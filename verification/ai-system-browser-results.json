@@ -1,0 +1,111 @@
+{
+  "checkedAt": "2026-12-04T19:59:04.922Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against development server",
+  "checks": [
+    {
+      "name": "Command Center opens",
+      "passed": true
+    },
+    {
+      "name": "Staging waits for review",
+      "passed": true
+    },
+    {
+      "name": "Registration needs a separate grant",
+      "passed": true
+    },
+    {
+      "name": "Owner receipt",
+      "passed": true
+    },
+    {
+      "name": "Duplicate denied",
+      "passed": true
+    },
+    {
+      "name": "Flight Recorder retains the registered alternate scene",
+      "passed": true
+    },
+    {
+      "name": "context-mismatch",
+      "passed": true
+    },
+    {
+      "name": "generation-denied",
+      "passed": true
+    },
+    {
+      "name": "budget-exhausted",
+      "passed": true
+    },
+    {
+      "name": "stale-approval",
+      "passed": true
+    },
+    {
+      "name": "unknown-external-outcome",
+      "passed": true
+    },
+    {
+      "name": "cancellation-unconfirmed",
+      "passed": true
+    },
+    {
+      "name": "invalid-output",
+      "passed": true
+    },
+    {
+      "name": "registration-rejected",
+      "passed": true
+    },
+    {
+      "name": "Global view hides operational receipts",
+      "passed": true
+    },
+    {
+      "name": "agents fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "skills-tools fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "models fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "providers fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "context-memory fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "governance fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "runs-observability fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "evolution-lab fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "command-center fits compact viewport",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

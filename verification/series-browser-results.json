@@ -1,0 +1,155 @@
+{
+  "checkedAt": "2026-11-23T16:33:18.199Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Series Builder renders shared context",
+      "passed": true
+    },
+    {
+      "name": "Series Bible renders shared context",
+      "passed": true
+    },
+    {
+      "name": "Episode Planner renders shared context",
+      "passed": true
+    },
+    {
+      "name": "Arc Timeline renders shared context",
+      "passed": true
+    },
+    {
+      "name": "Handoff preview preserves context and never applies downstream",
+      "passed": true
+    },
+    {
+      "name": "Research inspector resolves canonical evidence with read-only disclosure",
+      "passed": true
+    },
+    {
+      "name": "Locked episode disables direct plan edits",
+      "passed": true
+    },
+    {
+      "name": "Blueprint editor opens as native modal",
+      "passed": true
+    },
+    {
+      "name": "Proposal preview contains exact changed text",
+      "passed": true
+    },
+    {
+      "name": "Approval remains separate from apply",
+      "passed": true
+    },
+    {
+      "name": "Apply synchronizes canonical Builder content",
+      "passed": true
+    },
+    {
+      "name": "Bible reflects Builder edit after reload",
+      "passed": true
+    },
+    {
+      "name": "Editorial rules use the shared reviewed editor",
+      "passed": true
+    },
+    {
+      "name": "Visual conventions use the shared reviewed editor",
+      "passed": true
+    },
+    {
+      "name": "New canon entry remains an explicit editorial draft",
+      "passed": true
+    },
+    {
+      "name": "Custom narrative thread appears in shared matrix",
+      "passed": true
+    },
+    {
+      "name": "Draft beat is inspectable with a stable episode association",
+      "passed": true
+    },
+    {
+      "name": "Continuity view explains actionable issues",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Planning Board",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Episode List",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Dependencies",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Evidence Coverage",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Release Plan",
+      "passed": true
+    },
+    {
+      "name": "Episode contextual view: Episode Plan",
+      "passed": true
+    },
+    {
+      "name": "New episode is visible with a stable shared record",
+      "passed": true
+    },
+    {
+      "name": "Season switching isolates episodes",
+      "passed": true
+    },
+    {
+      "name": "Active season persists across routes and reload",
+      "passed": true
+    },
+    {
+      "name": "Secondary historical domain renders",
+      "passed": true
+    },
+    {
+      "name": "Secondary context persists across primary views",
+      "passed": true
+    },
+    {
+      "name": "Council exposes real registry metadata and mock disclosure",
+      "passed": true
+    },
+    {
+      "name": "Local Council review creates recommendations",
+      "passed": true
+    },
+    {
+      "name": "Council close returns keyboard focus to its opener",
+      "passed": true
+    },
+    {
+      "name": "builder fits a 960px viewport without page overflow",
+      "passed": true
+    },
+    {
+      "name": "bible fits a 960px viewport without page overflow",
+      "passed": true
+    },
+    {
+      "name": "episodes fits a 960px viewport without page overflow",
+      "passed": true
+    },
+    {
+      "name": "arc-timeline fits a 960px viewport without page overflow",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

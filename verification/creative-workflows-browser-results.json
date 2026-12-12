@@ -1,0 +1,104 @@
+{
+  "checkedAt": "2026-11-28T23:34:46.380Z",
+  "method": "Isolated headless Chrome over loopback against production build",
+  "checks": [
+    {
+      "name": "1920x1080 root redirects to Workflow Library under Pre-Production with zero overflow",
+      "passed": true
+    },
+    {
+      "name": "Reusable Recipes tab displays governed scene recipe contracts",
+      "passed": true
+    },
+    {
+      "name": "1920x1080 Graph Editor renders Scene 04 nodes, Minimap, Simulation badge, and zero overflow",
+      "passed": true
+    },
+    {
+      "name": "Fit frames every projected card inside the current canvas",
+      "passed": true
+    },
+    {
+      "name": "Creative Council Chamber opens structured Blackboard without chat clutter",
+      "passed": true
+    },
+    {
+      "name": "Approving Gate 1 commits 2 added nodes atomically without starting execution",
+      "passed": true
+    },
+    {
+      "name": "Undo reverts logical graph to 10 nodes cleanly",
+      "passed": true
+    },
+    {
+      "name": "Incompatible/unapproved port connection is rejected with explicit notice",
+      "passed": true
+    },
+    {
+      "name": "Revising Shot 02 marks Shot 02 stale while Shot 01 and Shot 03 remain current",
+      "passed": true
+    },
+    {
+      "name": "Skills Map Insights drawer displays 306 skills and NT-ADR-001..006",
+      "passed": true
+    },
+    {
+      "name": "Accepting the new shot revision clears its stale-reference findings",
+      "passed": true
+    },
+    {
+      "name": "Keyboard input in the authorization dialog preserves all graph nodes",
+      "passed": true
+    },
+    {
+      "name": "Authorizing Gate 2 simulates run and stages candidate awaiting Gate 3 review",
+      "passed": true
+    },
+    {
+      "name": "Pending artifact identifies its generating node and media type",
+      "passed": true
+    },
+    {
+      "name": "Gate 3 registers the selected current candidate",
+      "passed": true
+    },
+    {
+      "name": "Studio handoff resolves the exact approved registration",
+      "passed": true
+    },
+    {
+      "name": "History links the generating attempt to its candidate after navigation",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Execution History shows truthful cancellation states, quarantined late candidate, and zero overflow",
+      "passed": true
+    },
+    {
+      "name": "Switching workspace isolates VSA bilingual EN/AR workflow from Climate Documentary",
+      "passed": true
+    },
+    {
+      "name": "A workflow without a Council session cannot read the documentary Council",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Graph Editor preserves Canvas width and zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "960x640 collapses rails into overlay drawers and keeps zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin network requests",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors",
+      "passed": true
+    }
+  ],
+  "offOriginRequests": [],
+  "uncaughtErrors": []
+}

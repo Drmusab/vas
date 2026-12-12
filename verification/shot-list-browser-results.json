@@ -1,0 +1,171 @@
+{
+  "checkedAt": "2026-11-23T16:46:53.176Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Documentary opens on SH-043 with twelve demonstration shots",
+      "passed": true
+    },
+    {
+      "name": "Search narrows rows to the matching description",
+      "passed": true
+    },
+    {
+      "name": "Presentation sorting moves short shots ahead of the 18-second graphic",
+      "passed": true
+    },
+    {
+      "name": "Returning to story order restores position three",
+      "passed": true
+    },
+    {
+      "name": "Method and readiness filters identify the uncleared archive shot",
+      "passed": true
+    },
+    {
+      "name": "F2 focuses the in-cell duration editor",
+      "passed": true
+    },
+    {
+      "name": "Inline timing edit updates the scene total",
+      "passed": true
+    },
+    {
+      "name": "Editor updates the correct frame-linked shot",
+      "passed": true
+    },
+    {
+      "name": "Undo restores the previous text",
+      "passed": true
+    },
+    {
+      "name": "Explicit reorder changes story position",
+      "passed": true
+    },
+    {
+      "name": "Duplication assigns a new identity",
+      "passed": true
+    },
+    {
+      "name": "Removing the copy preserves the original",
+      "passed": true
+    },
+    {
+      "name": "Protected removal requires human confirmation and shows projected coverage",
+      "passed": true
+    },
+    {
+      "name": "Editorial approval makes the complete specification ready while execution remains in progress",
+      "passed": true
+    },
+    {
+      "name": "Approval captures an immutable named snapshot",
+      "passed": true
+    },
+    {
+      "name": "Ripple flags dependent shots and skips an unrelated shot",
+      "passed": true
+    },
+    {
+      "name": "Acknowledging one specification leaves other affected shots pending",
+      "passed": true
+    },
+    {
+      "name": "Alternative adoption preserves identity and reopens technical requirements",
+      "passed": true
+    },
+    {
+      "name": "Undo restores the motion design route",
+      "passed": true
+    },
+    {
+      "name": "Adopting a setup proposal preserves editorial order",
+      "passed": true
+    },
+    {
+      "name": "Omission requires a coverage rationale",
+      "passed": true
+    },
+    {
+      "name": "A deliberate omission is retained with its reason",
+      "passed": true
+    },
+    {
+      "name": "Confirmed bulk edit changes exactly the marked records",
+      "passed": true
+    },
+    {
+      "name": "Studio preview contains both selected records, source revisions and blockers",
+      "passed": true
+    },
+    {
+      "name": "JSON download contains the displayed preview",
+      "passed": true
+    },
+    {
+      "name": "CSV download contains the displayed preview",
+      "passed": true
+    },
+    {
+      "name": "Markdown download contains the displayed preview",
+      "passed": true
+    },
+    {
+      "name": "Planning assistance identifies the target revision and the simulated source",
+      "passed": true
+    },
+    {
+      "name": "Restoring a named snapshot retains the preceding working revision for inspection",
+      "passed": true
+    },
+    {
+      "name": "History retains the outgoing draft",
+      "passed": true
+    },
+    {
+      "name": "Storyboard intent creates a linked draft with unresolved production inputs",
+      "passed": true
+    },
+    {
+      "name": "Compact layout keeps overflow within the table",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens the selected shot in a modal inspector",
+      "passed": true
+    },
+    {
+      "name": "Escape restores focus to the inspector opener",
+      "passed": true
+    },
+    {
+      "name": "Blank project supports creation and selection",
+      "passed": true
+    },
+    {
+      "name": "File input accepts a revision-specific export from Storyboard",
+      "passed": true
+    },
+    {
+      "name": "Imported diagram reaches Ready after technical input and human approval",
+      "passed": true
+    },
+    {
+      "name": "Approved imported diagram fulfills the evidence close-up requirement",
+      "passed": true
+    },
+    {
+      "name": "Production handoff retains the imported frame revision, execution route, coverage, decision and manifest ID",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

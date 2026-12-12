@@ -1,0 +1,10 @@
+node_modules/
+.svelte-kit/
+build/
+.env
+*.local
+verification/screenshots/
+.tmp/
+.venv-transcript/
+.local/
+__pycache__/

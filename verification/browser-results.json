@@ -1,0 +1,242 @@
+{
+  "date": "2026-11-02",
+  "method": "Local in-app browser interaction checks through computer use",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 960,
+      "height": 640
+    }
+  ],
+  "checks": [
+    {
+      "name": "Pre-Production collapses",
+      "pass": true
+    },
+    {
+      "name": "Ideas Lab independently collapses",
+      "pass": true
+    },
+    {
+      "name": "Research expands",
+      "pass": true
+    },
+    {
+      "name": "Sidebar collapses",
+      "pass": true
+    },
+    {
+      "name": "New idea is searchable",
+      "pass": true
+    },
+    {
+      "name": "Rejected workflow choice resets",
+      "pass": true
+    },
+    {
+      "name": "Rejected milestone choice resets",
+      "pass": true
+    },
+    {
+      "name": "Approved idea moves to Research ready",
+      "pass": true
+    },
+    {
+      "name": "Research brief previews locally and Escape closes",
+      "pass": true
+    },
+    {
+      "name": "Created idea persists after reload",
+      "pass": true
+    },
+    {
+      "name": "Notes persist after reload",
+      "pass": true
+    },
+    {
+      "name": "Source links to selected idea",
+      "pass": true
+    },
+    {
+      "name": "Editing approved content revokes readiness",
+      "pass": true,
+      "note": "Retested after full-record update fix"
+    },
+    {
+      "name": "Full editor update revokes readiness and closes dialog",
+      "pass": true
+    },
+    {
+      "name": "Simulation results require explicit review",
+      "pass": true
+    },
+    {
+      "name": "Explicit proposal acceptance succeeds",
+      "pass": true
+    },
+    {
+      "name": "Simulation cancellation produces no proposal",
+      "pass": true
+    },
+    {
+      "name": "Timeline active route updates",
+      "pass": true
+    },
+    {
+      "name": "Timeline Day presentation works",
+      "pass": true
+    },
+    {
+      "name": "Timeline milestone filter applies",
+      "pass": true
+    },
+    {
+      "name": "Clusters active route updates",
+      "pass": true
+    },
+    {
+      "name": "Cluster selection updates shared Inspector",
+      "pass": true
+    },
+    {
+      "name": "Cluster rename propagates to shared Inspector",
+      "pass": true
+    },
+    {
+      "name": "Merge proposal can be previewed without applying",
+      "pass": true
+    },
+    {
+      "name": "Split proposal validates chosen members",
+      "pass": true
+    },
+    {
+      "name": "Cluster Series Proposal remains a local preview",
+      "pass": true
+    },
+    {
+      "name": "Cluster list presentation works",
+      "pass": true
+    },
+    {
+      "name": "Cluster category filter applies",
+      "pass": true
+    },
+    {
+      "name": "Mutation generation is explicitly simulated",
+      "pass": true
+    },
+    {
+      "name": "Mutation comparison shows both selected proposals",
+      "pass": true
+    },
+    {
+      "name": "Combining mutations creates a separate proposal",
+      "pass": true
+    },
+    {
+      "name": "Mutation selection updates shared Inspector",
+      "pass": true
+    },
+    {
+      "name": "Mutation refinement updates shared proposal details",
+      "pass": true
+    },
+    {
+      "name": "Mutation saves as a new idea and preserves the seed revision",
+      "pass": true
+    },
+    {
+      "name": "Selected mutation Series Proposal previews locally",
+      "pass": true
+    },
+    {
+      "name": "Saved mutation appears in searchable Vault",
+      "pass": true
+    },
+    {
+      "name": "Vault list presentation works",
+      "pass": true
+    },
+    {
+      "name": "Timeline task checks survive navigation and reload",
+      "pass": true
+    },
+    {
+      "name": "Active view survives refresh",
+      "pass": true
+    },
+    {
+      "name": "960×640 Timeline stays within document viewport",
+      "pass": true
+    },
+    {
+      "name": "960×640 Timeline scrolls internally",
+      "pass": true
+    },
+    {
+      "name": "Supporting panel starts closed at 960×640",
+      "pass": true
+    },
+    {
+      "name": "Selecting a Timeline item opens the correct Inspector",
+      "pass": true
+    },
+    {
+      "name": "Escape closes Inspector and returns focus to opener",
+      "pass": true
+    },
+    {
+      "name": "Toolbar-opened studio moves keyboard focus into drawer",
+      "pass": true
+    },
+    {
+      "name": "Source drawer opens with keyboard focus inside",
+      "pass": true
+    },
+    {
+      "name": "Source drawer Escape returns focus to its opener",
+      "pass": true
+    },
+    {
+      "name": "960×640 Board stays within document viewport",
+      "pass": true
+    },
+    {
+      "name": "960×640 Clusters stays within document viewport",
+      "pass": true
+    },
+    {
+      "name": "Mutation proposals persist across views and reload",
+      "pass": true
+    },
+    {
+      "name": "960×640 Mutation stays within document viewport",
+      "pass": true
+    },
+    {
+      "name": "Mutation dimension filter applies",
+      "pass": true
+    },
+    {
+      "name": "Stale proposal acceptance is disabled after an idea revision",
+      "pass": true
+    },
+    {
+      "name": "Stale proposal can still be rejected",
+      "pass": true
+    },
+    {
+      "name": "Unavailable skill contracts are disabled",
+      "pass": true
+    }
+  ],
+  "consoleWarningsAndErrors": [],
+  "limitations": [
+    "Merge and split previews were checked without applying a destructive merge to the sample data.",
+    "No real AI runtime or downstream handoff service exists."
+  ]
+}

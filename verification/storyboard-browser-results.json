@@ -1,0 +1,207 @@
+{
+  "checkedAt": "2026-11-23T16:45:52.415Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Storyboard opens through the shell on the documentary",
+      "passed": true
+    },
+    {
+      "name": "The board renders twelve individually identifiable full-size planning frames",
+      "passed": true
+    },
+    {
+      "name": "Initial inspector identifies the selected correlation frame",
+      "passed": true
+    },
+    {
+      "name": "Sequence selection synchronizes the frame inspector",
+      "passed": true
+    },
+    {
+      "name": "Source search finds only dependent panels",
+      "passed": true
+    },
+    {
+      "name": "Combined search and modality narrow to the archive frame",
+      "passed": true
+    },
+    {
+      "name": "Drag moves frame five before frame three across sequences",
+      "passed": true
+    },
+    {
+      "name": "Undo restores order and frame identities",
+      "passed": true
+    },
+    {
+      "name": "Keyboard reordering preserves frame identity",
+      "passed": true
+    },
+    {
+      "name": "Editing approved content updates timing and reopens editorial review",
+      "passed": true
+    },
+    {
+      "name": "Director view preserves the selected frame",
+      "passed": true
+    },
+    {
+      "name": "Local sketch undo removes the mark",
+      "passed": true
+    },
+    {
+      "name": "Composition drawing and guide appear on the director frame",
+      "passed": true
+    },
+    {
+      "name": "Timed animatic advances across the first frame boundary",
+      "passed": true
+    },
+    {
+      "name": "Pause holds the planned playhead",
+      "passed": true
+    },
+    {
+      "name": "Six consecutive planned markers resolve to the six expected frames",
+      "passed": true
+    },
+    {
+      "name": "Scrubbing selects the frame at planned time",
+      "passed": true
+    },
+    {
+      "name": "Seeking into a dissolve composites neighboring frames at the planned time",
+      "passed": true
+    },
+    {
+      "name": "Leaving animatic cancels playback",
+      "passed": true
+    },
+    {
+      "name": "Changing representation retains a separate rights review",
+      "passed": true
+    },
+    {
+      "name": "An alternative can be preferred before adoption",
+      "passed": true
+    },
+    {
+      "name": "Approving an alternative records a decision before adoption",
+      "passed": true
+    },
+    {
+      "name": "Adoption updates the frame and resets inherited provenance",
+      "passed": true
+    },
+    {
+      "name": "Continuity exceptions record the editorial rationale",
+      "passed": true
+    },
+    {
+      "name": "Ripple identifies the impacted claim relationships",
+      "passed": true
+    },
+    {
+      "name": "Selective acknowledgement leaves neighboring frames stale",
+      "passed": true
+    },
+    {
+      "name": "Coverage recognizes a voiceover-only script segment",
+      "passed": true
+    },
+    {
+      "name": "Shot List previews approved frames with scene, shot and source revisions",
+      "passed": true
+    },
+    {
+      "name": "Including an unresolved archive frame exposes its rights and source warnings",
+      "passed": true
+    },
+    {
+      "name": "Studio preview includes ordered frames, exact anchors and voiceover alignment",
+      "passed": true
+    },
+    {
+      "name": "Markdown export reflects the prepared package",
+      "passed": true
+    },
+    {
+      "name": "Download uses the displayed manifest and file type",
+      "passed": true
+    },
+    {
+      "name": "Registry adapter produces an inspectable local suggestion",
+      "passed": true
+    },
+    {
+      "name": "Accepting the sample changes only the chosen frame brief",
+      "passed": true
+    },
+    {
+      "name": "Snapshot captures a named working revision",
+      "passed": true
+    },
+    {
+      "name": "Snapshot summary identifies changed frame IDs",
+      "passed": true
+    },
+    {
+      "name": "Restore opens the captured content as a new working draft",
+      "passed": true
+    },
+    {
+      "name": "Empty plan supports creating a sequence and writing its first frame",
+      "passed": true
+    },
+    {
+      "name": "Duplicating a frame creates an independent identity",
+      "passed": true
+    },
+    {
+      "name": "Imported reference appears on the chosen frame from a local object URL",
+      "passed": true
+    },
+    {
+      "name": "Human approval is recorded on the reviewed frame",
+      "passed": true
+    },
+    {
+      "name": "Removing a duplicate leaves its original intact",
+      "passed": true
+    },
+    {
+      "name": "The approved board captures a named immutable revision",
+      "passed": true
+    },
+    {
+      "name": "Long bilingual tutorial supports a scrollable 48-frame grid",
+      "passed": true
+    },
+    {
+      "name": "Review controls fit inside every full-height frame card",
+      "passed": true
+    },
+    {
+      "name": "Compact workspace avoids page overflow and collapses its scene navigator",
+      "passed": true
+    },
+    {
+      "name": "Compact inspector is a keyboard-accessible modal",
+      "passed": true
+    },
+    {
+      "name": "Closing the drawer restores keyboard focus",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

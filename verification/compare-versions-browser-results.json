@@ -1,0 +1,163 @@
+{
+  "checkedAt": "2026-11-23T16:44:23.984Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Desktop canvas, rail, inspector and five immutable snapshots share the canonical shell",
+      "passed": true
+    },
+    {
+      "name": "Desktop has no document-wide horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Both sides select the moved finding",
+      "passed": true
+    },
+    {
+      "name": "Original and proposed texts have explicit insertions and deletions",
+      "passed": true
+    },
+    {
+      "name": "Selecting a filtered ledger row synchronizes the merge and both source beats",
+      "passed": true
+    },
+    {
+      "name": "Promise comparison exposes its declared payoff",
+      "passed": true
+    },
+    {
+      "name": "Diagnostic provenance opens the actual fixture record",
+      "passed": true
+    },
+    {
+      "name": "Archived example receipt remains inspectable",
+      "passed": true
+    },
+    {
+      "name": "Independent structural acceptance reaches the inspector",
+      "passed": true
+    },
+    {
+      "name": "Undo restores Needs review",
+      "passed": true
+    },
+    {
+      "name": "Redo restores acceptance",
+      "passed": true
+    },
+    {
+      "name": "Search and layer filter synchronize with inspector",
+      "passed": true
+    },
+    {
+      "name": "Unified diff preserves both edit directions",
+      "passed": true
+    },
+    {
+      "name": "Interpretation requests remain reviewable hypotheses",
+      "passed": true
+    },
+    {
+      "name": "Selective plan passes dependency validation",
+      "passed": true
+    },
+    {
+      "name": "Preview puts B-04 third and preserves uncertainty",
+      "passed": true
+    },
+    {
+      "name": "Handoff receipt carries unsent status",
+      "passed": true
+    },
+    {
+      "name": "Handoff retains source revisions",
+      "passed": true
+    },
+    {
+      "name": "Review history preserves transitions",
+      "passed": true
+    },
+    {
+      "name": "History retains the selective handoff",
+      "passed": true
+    },
+    {
+      "name": "Blind mode removes labels and dates from the version stack",
+      "passed": true
+    },
+    {
+      "name": "Blind view preserves semantic review warnings",
+      "passed": true
+    },
+    {
+      "name": "Reveal maps preference back to a named snapshot",
+      "passed": true
+    },
+    {
+      "name": "Declared ancestry yields edit-edit and delete-edit conflicts",
+      "passed": true
+    },
+    {
+      "name": "Resolution updates the local merge plan",
+      "passed": true
+    },
+    {
+      "name": "Branch switch rebuilds the session without transferring decisions",
+      "passed": true
+    },
+    {
+      "name": "Previous decisions survive in archived pair",
+      "passed": true
+    },
+    {
+      "name": "Human correspondence recalculates alignment and filter results",
+      "passed": true
+    },
+    {
+      "name": "Chapter rail limits both sequences to split members",
+      "passed": true
+    },
+    {
+      "name": "A successor flags the active session as stale",
+      "passed": true
+    },
+    {
+      "name": "Superseded comparisons block handoff",
+      "passed": true
+    },
+    {
+      "name": "Technical demo preserves Arabic source text",
+      "passed": true
+    },
+    {
+      "name": "Compact shell fits viewport and exposes inspector drawer",
+      "passed": true
+    },
+    {
+      "name": "Compact version list can collapse while pair selectors stay available",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens modal inspector and focuses its controls",
+      "passed": true
+    },
+    {
+      "name": "Escape closes inspector and returns focus to its opener",
+      "passed": true
+    },
+    {
+      "name": "Returning to a project restores its local review",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

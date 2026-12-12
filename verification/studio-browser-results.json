@@ -1,0 +1,94 @@
+{
+  "suite": "studio-v13-browser",
+  "mode": "preview",
+  "passed": 21,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "/studio redirects to /studio/execution-hub on SC-03 \"The Departure\"",
+      "passed": true
+    },
+    {
+      "name": "Studio header does NOT duplicate permanent top view tabs (Section 7)",
+      "passed": true
+    },
+    {
+      "name": "SC-03 renders honest Poster-Only preview with zero fake <video> elements",
+      "passed": true
+    },
+    {
+      "name": "SC-04 renders explicit Preview Unavailable diagnostic card",
+      "passed": true
+    },
+    {
+      "name": "VFX fine rotoscoping is marked blocked in Capability Routing",
+      "passed": true
+    },
+    {
+      "name": "Semantic intent compiles structured ExecutionProposal without auto-executing",
+      "passed": true
+    },
+    {
+      "name": "Stage 2 CIB Authorization dialog opens with focus trapped inside",
+      "passed": true
+    },
+    {
+      "name": "Authorized mock CIB execution reconciles document snapshot to v0.28",
+      "passed": true
+    },
+    {
+      "name": "Creative Coach diagnoses failed practice without mutating document revision",
+      "passed": true
+    },
+    {
+      "name": "Upstream Script Block revision selectively invalidates SC-03 while preserving SC-01/SC-02",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Creative Applications displays all 7 providers and 12-domain Gate 03 map",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Candidate V03 with offline media is blocked from Delivery Readiness (Scenario G)",
+      "passed": true
+    },
+    {
+      "name": "Newer Candidate V04 does not inherit V01 approval initially (Scenario H)",
+      "passed": true
+    },
+    {
+      "name": "Candidate V04 becomes Delivery Eligible after Stage 3 approval + Stage 5 Library registration",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Lost-acknowledgment command displays Automatic Retry Blocked in Operations (Scenario E)",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens Scene Context drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

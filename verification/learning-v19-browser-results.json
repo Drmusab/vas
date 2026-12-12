@@ -1,0 +1,78 @@
+{
+  "suite": "learning-v19-browser",
+  "mode": "preview",
+  "passed": 17,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "Learning V19 mounts at /analyze/learning with 0 duplicate header nav tabs, actionable debt badges, and active LRN Inspector",
+      "passed": true
+    },
+    {
+      "name": "Workspace Isolation: restricted VSA record LR-068 never appears in VAS registry or DOM",
+      "passed": true
+    },
+    {
+      "name": "LR-014 Knowledge Genome surfaces Shared-Origin Evidence Independence Guard and Grant GRANT-LR014-V2",
+      "passed": true
+    },
+    {
+      "name": "Preliminary candidate LC-042 blocks Active promotion until scope & empirical evidence pass",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Graph Mode renders authorized read-only semantic lineage and supports Accessible Table toggle without leaking secret edges",
+      "passed": true
+    },
+    {
+      "name": "Evolution Mode & Knowledge Time Machine flag KCP-019 (LR-079 v2) as Historical Only / Stale while v5 is current",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Playbook Mode flags PB-007 retracted/quarantined dependencies as blocked-stale-dependency and prepares clean upgrade draft",
+      "passed": true
+    },
+    {
+      "name": "Impact Mode renders Advisory Knowledge Context Packet KCP-024, Utilization Funnel, and 6 Skills + 8 Scripts + LRN-DATA-00",
+      "passed": true
+    },
+    {
+      "name": "Revoking GRANT-LR014-V2 immediately invalidates cross-workspace access to LR-014 in VAS",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace renders \"No suitable reviewed knowledge is available for this context.\" without fabricating lessons",
+      "passed": true
+    },
+    {
+      "name": "Focus Stage mode expands main knowledge canvas cleanly at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens LRN Inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

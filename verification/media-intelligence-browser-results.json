@@ -1,0 +1,120 @@
+{
+  "checkedAt": "2026-11-24T16:45:48.085Z",
+  "method": "Isolated headless Chrome over loopback against production build",
+  "checks": [
+    {
+      "name": "Semantic Search opens in preserved V7 shell with Media breadcrumb and honest disclosures",
+      "passed": true
+    },
+    {
+      "name": "Search filters results and synchronizes Retrieval Passport and Context Capsule",
+      "passed": true
+    },
+    {
+      "name": "OCR modality filter narrows discovery results to OCR matches",
+      "passed": true
+    },
+    {
+      "name": "Grid view toggles result layout",
+      "passed": true
+    },
+    {
+      "name": "Next result updates active hit and Retrieval Passport",
+      "passed": true
+    },
+    {
+      "name": "Clicking OCR marker on Search Spine updates selected observation and playhead",
+      "passed": true
+    },
+    {
+      "name": "Timeline zoom scales search spine canvas cleanly",
+      "passed": true
+    },
+    {
+      "name": "Observation review state updates and enables Undo",
+      "passed": true
+    },
+    {
+      "name": "Undo restores prior observation state and enables Redo",
+      "passed": true
+    },
+    {
+      "name": "Creating Smart Collection saves query definition and activates it",
+      "passed": true
+    },
+    {
+      "name": "Saving snapshot displays live-vs-snapshot diff summary",
+      "passed": true
+    },
+    {
+      "name": "Smart Collections route preserves session state and shows Smart Collections heading",
+      "passed": true
+    },
+    {
+      "name": "Media Detail opens with all 6 internal modes and no Sidebar route duplication",
+      "passed": true
+    },
+    {
+      "name": "Local Text Edit overlay saves non-destructively",
+      "passed": true
+    },
+    {
+      "name": "Media Detail mode \"Speakers\" renders truthful local fixture content",
+      "passed": true
+    },
+    {
+      "name": "Media Detail mode \"Translations\" renders truthful local fixture content",
+      "passed": true
+    },
+    {
+      "name": "Media Detail mode \"Captions\" renders truthful local fixture content",
+      "passed": true
+    },
+    {
+      "name": "Media Detail mode \"Summary\" renders truthful local fixture content",
+      "passed": true
+    },
+    {
+      "name": "Discovery Advisor exposes 7 real Skills Map adapters as non-connected with disabled Run controls",
+      "passed": true
+    },
+    {
+      "name": "Simulated local index sync repairs stale asset without claiming real backend indexing",
+      "passed": true
+    },
+    {
+      "name": "Historical Documentary workspace isolates records and surfaces restricted archive rights",
+      "passed": true
+    },
+    {
+      "name": "Handoff Preview surfaces rights warning and remains non-dispatched",
+      "passed": true
+    },
+    {
+      "name": "Still image asset uses Asset-Level Presentation without fake timeline",
+      "passed": true
+    },
+    {
+      "name": "Technical Education workspace renders bilingual Arabic/English content",
+      "passed": true
+    },
+    {
+      "name": "960x640 compact desktop keeps workspace usable with zero horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "Compact viewport opens Temporal Inspector as accessible modal drawer",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors",
+      "passed": true
+    }
+  ],
+  "offOriginRequests": [],
+  "uncaughtErrors": []
+}

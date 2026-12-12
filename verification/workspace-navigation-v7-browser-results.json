@@ -1,0 +1,87 @@
+{
+  "checkedAt": "2026-12-06T08:40:25.719Z",
+  "method": "Isolated headless Chrome over loopback against production build",
+  "checks": [
+    {
+      "name": "Series Studio is top-level after Home and removed from Pre-Production",
+      "passed": true
+    },
+    {
+      "name": "Series Studio breadcrumb shows Workspace → Series Studio → Series Builder without Pre-Production",
+      "passed": true
+    },
+    {
+      "name": "Clicking Media expands Library and Media Intelligence",
+      "passed": true
+    },
+    {
+      "name": "Library renders under Media with canonical Workspace → Media → Library breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Collapsing Media while Library is active preserves parent active indicator",
+      "passed": true
+    },
+    {
+      "name": "Keyboard Enter re-expands Media group",
+      "passed": true
+    },
+    {
+      "name": "Media Intelligence child preserves route and shows Workspace → Media → Media Intelligence → Semantic Search",
+      "passed": true
+    },
+    {
+      "name": "Legacy Series Studio URL redirects once and preserves query and hash",
+      "passed": true
+    },
+    {
+      "name": "Browser Back returns cleanly to Media Intelligence without redirect trap",
+      "passed": true
+    },
+    {
+      "name": "Legacy Series Studio root redirects to Series Builder with query and hash",
+      "passed": true
+    },
+    {
+      "name": "Episode 02 selected in VAS Creative Workspace has contextual Open Script link",
+      "passed": true
+    },
+    {
+      "name": "Open Script loads linked VSA project with Series context and return link",
+      "passed": true
+    },
+    {
+      "name": "Returning to Series Studio restores Workspace A, Series VSA, and Episode 02",
+      "passed": true
+    },
+    {
+      "name": "Switching to Workspace B isolates data so Workspace A series are never shown",
+      "passed": true
+    },
+    {
+      "name": "Command palette exposes canonical Library route",
+      "passed": true
+    },
+    {
+      "name": "Command palette exposes canonical Series Studio route",
+      "passed": true
+    },
+    {
+      "name": "Production Plan retains exactly 3 views and excludes Resources",
+      "passed": true
+    },
+    {
+      "name": "960px viewport preserves usability, workspace status footer, and zero overflow",
+      "passed": true
+    },
+    {
+      "name": "390px viewport has zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "No uncaught runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

@@ -1,0 +1,98 @@
+{
+  "suite": "analyze-v14-browser",
+  "mode": "preview",
+  "passed": 22,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "/analyze redirects to /analyze/overview on \"The Departure — Episode 03\"",
+      "passed": true
+    },
+    {
+      "name": "Analyze header omits duplicate permanent top view tabs while Sidebar exposes 6 views",
+      "passed": true
+    },
+    {
+      "name": "Missing revenue is shown as Unavailable (not $0), while legitimate 0 claims is preserved as 0",
+      "passed": true
+    },
+    {
+      "name": "Clicking a KPI opens its Metric Passport in the contextual inspector",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Retention Analyzer pins V04 / v0.27, warns about newer v0.28 draft, and renders zero fake <video> elements",
+      "passed": true
+    },
+    {
+      "name": "Creating a retention finding links an EvidencePassport and supports local Draft Undo",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Substack newsletter refuses fabricated video retention curves",
+      "passed": true
+    },
+    {
+      "name": "Audience view renders aggregate segments and privacy-suppressed (<100) slice without pie charts",
+      "passed": true
+    },
+    {
+      "name": "Opportunities view computes 1.69x Outlier Ratio and marks private competitor CTR/retention unavailable",
+      "passed": true
+    },
+    {
+      "name": "Thumbnail Packaging experiment shows supported outcome",
+      "passed": true
+    },
+    {
+      "name": "Hook Variant experiment shows inconclusive outcome despite higher secondary CTR",
+      "passed": true
+    },
+    {
+      "name": "Sensational Title experiment is blocked as invalid by Scientific Accuracy Guardrail",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Learning Applicability Checker rejects out-of-scope Substack application",
+      "passed": true
+    },
+    {
+      "name": "Learning Drift Sentinel flags contradictory evidence on rigid intro rule",
+      "passed": true
+    },
+    {
+      "name": "Action Proposal Gateway opens focus-trapped non-destructive handoff dialog",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace renders meaningful non-fabricated empty state",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens contextual inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

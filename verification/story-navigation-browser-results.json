@@ -1,0 +1,223 @@
+{
+  "checkedAt": "2026-11-28T02:23:48.535Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Story branch occurs once under Pre-Production and Media contains Library and Media Intelligence",
+      "passed": true
+    },
+    {
+      "name": "Six canonical children replace all former standalone duplicates",
+      "passed": true
+    },
+    {
+      "name": "Correct ancestors and a single leaf are highlighted",
+      "passed": true
+    },
+    {
+      "name": "Clicking Story Intelligence collapses only its children without navigating",
+      "passed": true
+    },
+    {
+      "name": "Space expands Story Intelligence with keyboard focus retained",
+      "passed": true
+    },
+    {
+      "name": "Enter also toggles without resetting feature selection",
+      "passed": true
+    },
+    {
+      "name": "Whole sidebar collapse preserves scene state and branch preferences",
+      "passed": true
+    },
+    {
+      "name": "Canonical Narrative Structure preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Narrative Structure opens its implemented Digital Twin workspace",
+      "passed": true
+    },
+    {
+      "name": "Canonical Key Moments preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Key Moments opens its editorial workspace in the canonical shell",
+      "passed": true
+    },
+    {
+      "name": "Canonical Scenes & Topics preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Canonical Teaching Flow preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Teaching Flow opens the implemented comprehension workspace",
+      "passed": true
+    },
+    {
+      "name": "Canonical Story Diagnostics preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Story Diagnostics opens its canonical diagnosis queue",
+      "passed": true
+    },
+    {
+      "name": "Canonical Compare Versions preserves its view and breadcrumb",
+      "passed": true
+    },
+    {
+      "name": "Compare Versions opens the version review canvas in the existing shell",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/narrative-structure redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /pre-production/narrative-structure redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/key-moments redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /pre-production/key-moments redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/scenes-topics redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /pre-production/scenes-topics redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/teaching-flow redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/story-diagnostics redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Legacy /media-intelligence/story/compare-versions redirects once and retains the full deep link",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Narrative Structure at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Key Moments at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Scenes & Topics at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Teaching Flow at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Story Diagnostics at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Direct refresh resolves Compare Versions at its canonical URL",
+      "passed": true
+    },
+    {
+      "name": "Saved old-parent preferences open the new active ancestors while preserving unrelated branches",
+      "passed": true
+    },
+    {
+      "name": "An inactive collapsed Story branch stays collapsed across reloads",
+      "passed": true
+    },
+    {
+      "name": "Client-side legacy cross-link reaches the canonical destination",
+      "passed": true
+    },
+    {
+      "name": "Back navigation returns to the prior module without a redirect trap",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Narrative Structure destination",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Key Moments destination",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Scenes & Topics destination",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Teaching Flow destination",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Story Diagnostics destination",
+      "passed": true
+    },
+    {
+      "name": "Workspace search exposes one canonical Compare Versions destination",
+      "passed": true
+    },
+    {
+      "name": "Search-result navigation opens the preserved Compare Versions view",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /pre-production/transcript retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /pre-production/research retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /series-studio/builder retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /library retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /media-intelligence/semantic-search retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Neighbor /media-intelligence/smart-collections retains its page and active navigation",
+      "passed": true
+    },
+    {
+      "name": "Contextual scene search still focuses the original workspace control",
+      "passed": true
+    },
+    {
+      "name": "960px desktop keeps the expanded Story group accessible without page overflow",
+      "passed": true
+    },
+    {
+      "name": "Narrow navigation closes after selecting a canonical child",
+      "passed": true
+    },
+    {
+      "name": "No uncaught navigation runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

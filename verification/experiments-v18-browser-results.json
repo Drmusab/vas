@@ -1,0 +1,78 @@
+{
+  "suite": "experiments-v18-browser",
+  "mode": "preview",
+  "passed": 17,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "Experiments V18 mounts at /analyze/experiments with 0 duplicate header nav tabs, zero <video> tags, and active EXP Inspector",
+      "passed": true
+    },
+    {
+      "name": "EXP-018 (5.92% vs 6.84%) computes true Cohen’s h = 0.0377, +0.92 pp, 95% CI [+0.31, +1.53] pp, and preserves Day 8 missing gap",
+      "passed": true
+    },
+    {
+      "name": "Mandatory Section 19.4 Fixture EXP-024 (108/2000 vs 122/2000) computes +0.70 pp, +12.96% lift, 95% CI [-0.74, +2.14] pp, and inconclusive outcome",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Provider-Native Verdict EXP-029 preserves verbatim verdict without fabricating raw counts, p-values, or CIs",
+      "passed": true
+    },
+    {
+      "name": "Design Mode renders Poster-Only variants, Variable Isolation, and Sample Size Planner (33,472/arm for 5.4% +0.50 pp)",
+      "passed": true
+    },
+    {
+      "name": "Locking unlocked draft protocol PROT-041 creates immutable pre-registration lock with local fingerprint",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Monitoring Mode flags severe Sample Ratio Mismatch (Chi-Sq = 144.4) on EXP-031 and surfaces EXP-041/EXP-042 collision",
+      "passed": true
+    },
+    {
+      "name": "Mandatory Scientific Accuracy Guardrail breach on EXP-026 strictly disables Adopt in Scope",
+      "passed": true
+    },
+    {
+      "name": "Scientific Decision appends immutable receipt preserved across Draft Undo, and Skills Map exposes 6 skills + 25 scripts + EXP-DATA-00",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace renders honest empty state without fabricating synthetic experiments or winners",
+      "passed": true
+    },
+    {
+      "name": "Focus Workbench mode expands main stage cleanly at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens EXP Inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

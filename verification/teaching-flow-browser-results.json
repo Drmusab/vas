@@ -1,0 +1,163 @@
+{
+  "checkedAt": "2026-11-23T16:42:20.952Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Canonical workspace and derived VSA counts render",
+      "passed": true
+    },
+    {
+      "name": "Desktop has three primary panels without horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Objective selection highlights the mapped stage and inspector",
+      "passed": true
+    },
+    {
+      "name": "Reorder updates cumulative planned intervals",
+      "passed": true
+    },
+    {
+      "name": "Undo restores sequence without restoring old revision",
+      "passed": true
+    },
+    {
+      "name": "Search has a meaningful empty objective state",
+      "passed": true
+    },
+    {
+      "name": "Status filtering applies to objective records",
+      "passed": true
+    },
+    {
+      "name": "Objective association updates the coverage numerator",
+      "passed": true
+    },
+    {
+      "name": "Mixed Arabic and English content remains direction-aware",
+      "passed": true
+    },
+    {
+      "name": "Local review exposes stable IDs, rule basis and suggestions",
+      "passed": true
+    },
+    {
+      "name": "Approved repair changes local concepts and retains decision history",
+      "passed": true
+    },
+    {
+      "name": "Handoff is a versioned preview containing planned units and source versions",
+      "passed": true
+    },
+    {
+      "name": "Re-running review clears repaired prerequisite findings",
+      "passed": true
+    },
+    {
+      "name": "Human approval rationale remains auditable",
+      "passed": true
+    },
+    {
+      "name": "Source inspector separates planned time and original source intervals",
+      "passed": true
+    },
+    {
+      "name": "Changed source revision flags historical handoff freshness",
+      "passed": true
+    },
+    {
+      "name": "What-if Lab presents isolated A and B alternatives with planning tradeoffs",
+      "passed": true
+    },
+    {
+      "name": "Segmentation adds a seventh unit while retaining total planned time",
+      "passed": true
+    },
+    {
+      "name": "Preferred variant becomes a draft proposal requiring review",
+      "passed": true
+    },
+    {
+      "name": "Documentary fixture uses optional-objective clarity mode",
+      "passed": true
+    },
+    {
+      "name": "Clarity mode does not raise missing-objective review",
+      "passed": true
+    },
+    {
+      "name": "Project switch restores the local VSA draft",
+      "passed": true
+    },
+    {
+      "name": "Minimum desktop width uses collapsible panels and inspector drawer",
+      "passed": true
+    },
+    {
+      "name": "Selecting a stage opens the responsive inspector dialog",
+      "passed": true
+    },
+    {
+      "name": "Escape closes the drawer and returns focus to its trigger",
+      "passed": true
+    },
+    {
+      "name": "Keyboard reordering updates the same shared sequence",
+      "passed": true
+    },
+    {
+      "name": "Runtime does not present fake learning percentages",
+      "passed": true
+    },
+    {
+      "name": "Audience assumptions recalculate prerequisite coverage",
+      "passed": true
+    },
+    {
+      "name": "Reviewed misconception annotations update the deterministic audit",
+      "passed": true
+    },
+    {
+      "name": "Authored expected reasoning satisfies required check coverage",
+      "passed": true
+    },
+    {
+      "name": "Adding a teaching unit updates the sequence and total duration",
+      "passed": true
+    },
+    {
+      "name": "Undo removes the added local unit and restores valid shared selection",
+      "passed": true
+    },
+    {
+      "name": "New draft objectives join the shared collection",
+      "passed": true
+    },
+    {
+      "name": "Draft objective removal retains other mappings",
+      "passed": true
+    },
+    {
+      "name": "Dependency editor exposes a blocking cycle for review",
+      "passed": true
+    },
+    {
+      "name": "Undoing the edge repairs the cycle on revalidation",
+      "passed": true
+    },
+    {
+      "name": "Skill descriptor exposes real registry metadata and unavailable execution",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

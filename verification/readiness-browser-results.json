@@ -1,0 +1,135 @@
+{
+  "checkedAt": "2026-11-23T16:48:43.917Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Six target-specific gates and ten editorial requirements",
+      "passed": true
+    },
+    {
+      "name": "Eligibility awaits explicit authorization",
+      "passed": true
+    },
+    {
+      "name": "Search uses source identities",
+      "passed": true
+    },
+    {
+      "name": "Editing has one blocking archive clearance finding",
+      "passed": true
+    },
+    {
+      "name": "Matrix sorts by requirement title",
+      "passed": true
+    },
+    {
+      "name": "Requirement inspector identifies the non-waivable asset scope",
+      "passed": true
+    },
+    {
+      "name": "Evidence wallet preserves original result and revision",
+      "passed": true
+    },
+    {
+      "name": "Navigator switches the evaluation and passport",
+      "passed": true
+    },
+    {
+      "name": "Unsafe operations cannot be selected",
+      "passed": true
+    },
+    {
+      "name": "Incorrect signer role is rejected",
+      "passed": true
+    },
+    {
+      "name": "An explicit authorized sign-off issues conditional GO",
+      "passed": true
+    },
+    {
+      "name": "Preview excludes restricted archive and release",
+      "passed": true
+    },
+    {
+      "name": "Downloaded passport identifies the signed scope, revisions and reviewer",
+      "passed": true
+    },
+    {
+      "name": "Cosmetic edits preserve effective approval",
+      "passed": true
+    },
+    {
+      "name": "Material drift disables the previous authorization",
+      "passed": true
+    },
+    {
+      "name": "Stale handoff cannot be exported",
+      "passed": true
+    },
+    {
+      "name": "Original signed decision remains inspectable",
+      "passed": true
+    },
+    {
+      "name": "Audit links the stale decision event",
+      "passed": true
+    },
+    {
+      "name": "Policy dry run shows the added safety rule",
+      "passed": true
+    },
+    {
+      "name": "Draft undo leaves active policy intact",
+      "passed": true
+    },
+    {
+      "name": "Re-evaluation saves the new incomplete result",
+      "passed": true
+    },
+    {
+      "name": "Unmatched search has a usable empty state",
+      "passed": true
+    },
+    {
+      "name": "Separate fixture session opens with recorded scope",
+      "passed": true
+    },
+    {
+      "name": "Compact matrix scroll stays inside the viewport",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens the modal inspector and moves focus inside",
+      "passed": true
+    },
+    {
+      "name": "Escape restores focus to the opener",
+      "passed": true
+    },
+    {
+      "name": "A scoped waiver retains the outstanding rights blocker",
+      "passed": true
+    },
+    {
+      "name": "Historical policy diff identifies the new location clearance",
+      "passed": true
+    },
+    {
+      "name": "Real paired upstream exports open a scoped unsigned gate",
+      "passed": true
+    },
+    {
+      "name": "The previous Resources URL opens Runway",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

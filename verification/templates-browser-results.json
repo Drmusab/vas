@@ -1,0 +1,100 @@
+{
+  "mode": "preview",
+  "passed": 23,
+  "checks": [
+    {
+      "name": "desktop 1920x1080 loads Templates V7 with Media breadcrumb & zero overflow",
+      "passed": true
+    },
+    {
+      "name": "desktop 1440x900 has zero horizontal overflow & clean 3-column layout",
+      "passed": true
+    },
+    {
+      "name": "Scenario E rejects unapproved brand color hex",
+      "passed": true
+    },
+    {
+      "name": "Scenario A creates pinned instance without mutating Master",
+      "passed": true
+    },
+    {
+      "name": "Scenario C Migration Lab blocks unmapped removed subtitle field",
+      "passed": true
+    },
+    {
+      "name": "Scenario I marks migration plan STALE after concurrent instance edit",
+      "passed": true
+    },
+    {
+      "name": "Scenario C & I commits explicit migration and records receipt",
+      "passed": true
+    },
+    {
+      "name": "Scenario G restricts source-package-export on Signal Lower Third",
+      "passed": true
+    },
+    {
+      "name": "Portable Manifest modal displays manifest-only notice and prohibited redistribution",
+      "passed": true
+    },
+    {
+      "name": "Scenario D marks Adobe MOGRT as poster-preview & unsupported for native instantiation",
+      "passed": true
+    },
+    {
+      "name": "Scenario B publishes v4.1-draft while keeping existing pinned instance untouched",
+      "passed": true
+    },
+    {
+      "name": "Scenario F flags missing font DIN Condensed Pro and offers approved substitute",
+      "passed": true
+    },
+    {
+      "name": "Scenario H blocks Broadcast Bug Pack on 9:16 project without auto-cropping",
+      "passed": true
+    },
+    {
+      "name": "Import Wizard rejects executable script payload",
+      "passed": true
+    },
+    {
+      "name": "Import Wizard registers valid data-only VAS Native manifest",
+      "passed": true
+    },
+    {
+      "name": "Studio Handoff Preview opens with UI-Only simulation disclosure",
+      "passed": true
+    },
+    {
+      "name": "Advisor modal shows 6 advisory roles and 6 disconnected Skills Map descriptors",
+      "passed": true
+    },
+    {
+      "name": "Multi-workspace switch loads Arabic RTL & Cyclic Dependency fixtures",
+      "passed": true
+    },
+    {
+      "name": "Dependency Inspector detects circular nested template cycle",
+      "passed": true
+    },
+    {
+      "name": "laptop 1280x800 collapses Explorer into drawer trigger with zero overflow",
+      "passed": true
+    },
+    {
+      "name": "compact 960x640 renders single column + Explorer/Inspector drawers with zero overflow",
+      "passed": true
+    },
+    {
+      "name": "zero uncaught runtime exceptions",
+      "passed": true
+    },
+    {
+      "name": "zero off-origin network requests",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "offOrigin": []
+}

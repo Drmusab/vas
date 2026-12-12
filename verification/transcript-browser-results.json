@@ -1,0 +1,171 @@
+{
+  "checkedAt": "2026-11-23T16:40:12.054Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Explicit transcript route reuses one global navigation and renders CT project",
+      "passed": true
+    },
+    {
+      "name": "Mock disclosure and unavailable playback are explicit",
+      "passed": true
+    },
+    {
+      "name": "All five editorial roles and eight inspector views render",
+      "passed": true
+    },
+    {
+      "name": "Transcript and source viewer share the main desktop row",
+      "passed": true
+    },
+    {
+      "name": "Slash shortcut focuses transcript search",
+      "passed": true
+    },
+    {
+      "name": "Alt-arrow shortcut moves selection between segments",
+      "passed": true
+    },
+    {
+      "name": "Segment selection synchronizes preview position",
+      "passed": true
+    },
+    {
+      "name": "Speech search filters segments and highlights matches",
+      "passed": true
+    },
+    {
+      "name": "Phrase result selects exact fixture words and seeks their original time",
+      "passed": true
+    },
+    {
+      "name": "Speaker filter narrows to attributed source segments",
+      "passed": true
+    },
+    {
+      "name": "Time filter excludes adjacent segments at boundaries",
+      "passed": true
+    },
+    {
+      "name": "Invalid or empty time filters show an error and suppress results",
+      "passed": true
+    },
+    {
+      "name": "Shift-click selects a contiguous word range",
+      "passed": true
+    },
+    {
+      "name": "Quote captures speaker, exact excerpt and media lineage",
+      "passed": true
+    },
+    {
+      "name": "Edit proposal supports reordered excerpts and excluded ranges",
+      "passed": true
+    },
+    {
+      "name": "Approved assembly opens a Studio preview without applying it",
+      "passed": true
+    },
+    {
+      "name": "Mark moment creates a linked record and derived count",
+      "passed": true
+    },
+    {
+      "name": "Comment is stored in the contextual moment inspector",
+      "passed": true
+    },
+    {
+      "name": "Script handoff retains claim IDs and original segment reference",
+      "passed": true
+    },
+    {
+      "name": "Storyboard handoff is a separate structured preview",
+      "passed": true
+    },
+    {
+      "name": "Correction updates revision and reports affected downstream references",
+      "passed": true
+    },
+    {
+      "name": "Captured quote survives correction and is flagged for review",
+      "passed": true
+    },
+    {
+      "name": "Stale approved proposal cannot be handed off after correction",
+      "passed": true
+    },
+    {
+      "name": "Undo restores source revision and removes correction impacts",
+      "passed": true
+    },
+    {
+      "name": "Research review creates a local unsent preview",
+      "passed": true
+    },
+    {
+      "name": "Evidence references open contextual details without network navigation",
+      "passed": true
+    },
+    {
+      "name": "Recommendation approval changes review state",
+      "passed": true
+    },
+    {
+      "name": "Recommendation rejection is represented independently",
+      "passed": true
+    },
+    {
+      "name": "Approved suggestion creates a local moment",
+      "passed": true
+    },
+    {
+      "name": "Concept focus highlights related transcript context",
+      "passed": true
+    },
+    {
+      "name": "Inspector resizing changes desktop grid width",
+      "passed": true
+    },
+    {
+      "name": "Inspector collapses without removing the editor",
+      "passed": true
+    },
+    {
+      "name": "Arabic transcript view renders RTL and exposes a separate translation editor",
+      "passed": true
+    },
+    {
+      "name": "Translation revision does not alter source transcript revision",
+      "passed": true
+    },
+    {
+      "name": "Non-medical example includes Arabic, English and mixed original segments",
+      "passed": true
+    },
+    {
+      "name": "Empty search and editor states offer recovery",
+      "passed": true
+    },
+    {
+      "name": "960px desktop fits without horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "390px layout fits without horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "Reload resets transcript changes to fixtures without transcript storage",
+      "passed": true
+    },
+    {
+      "name": "Transcript requests stay on the local frontend origin",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

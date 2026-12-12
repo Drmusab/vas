@@ -1,0 +1,139 @@
+{
+  "checkedAt": "2026-11-23T16:47:33.380Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Documentary opens on REQ-002 with twelve canonical requirements",
+      "passed": true
+    },
+    {
+      "name": "Search finds both duplicate candidates",
+      "passed": true
+    },
+    {
+      "name": "Sorting retains stable requirement identity",
+      "passed": true
+    },
+    {
+      "name": "Canvas zoom updates its local transform",
+      "passed": true
+    },
+    {
+      "name": "Pan changes the graph view only",
+      "passed": true
+    },
+    {
+      "name": "Keyboard selection of a graph package drives the inspector",
+      "passed": true
+    },
+    {
+      "name": "Blueprint focus keeps the graph in place and hides the matrix",
+      "passed": true
+    },
+    {
+      "name": "Bulk review updates both marked requirements",
+      "passed": true
+    },
+    {
+      "name": "Redo restores the atomic bulk review",
+      "passed": true
+    },
+    {
+      "name": "Archive contract shows diagnostics and disables compilation",
+      "passed": true
+    },
+    {
+      "name": "Approved voiceover package compiles locally",
+      "passed": true
+    },
+    {
+      "name": "Runway preview carries its own payload",
+      "passed": true
+    },
+    {
+      "name": "Resources preview carries its own payload",
+      "passed": true
+    },
+    {
+      "name": "Readiness preview carries its own payload",
+      "passed": true
+    },
+    {
+      "name": "Studio preview carries its own payload",
+      "passed": true
+    },
+    {
+      "name": "JSON download matches its preview",
+      "passed": true
+    },
+    {
+      "name": "Markdown download matches its preview",
+      "passed": true
+    },
+    {
+      "name": "CSV download matches its preview",
+      "passed": true
+    },
+    {
+      "name": "Gap inspection exposes source and structural rules",
+      "passed": true
+    },
+    {
+      "name": "Accepting a local suggestion creates a proposed draft",
+      "passed": true
+    },
+    {
+      "name": "Conflict resolution is recorded on the compared specifications",
+      "passed": true
+    },
+    {
+      "name": "Source import previews an actual Shot List export",
+      "passed": true
+    },
+    {
+      "name": "Registering a supplied teaching revision selects the new source",
+      "passed": true
+    },
+    {
+      "name": "Reassessment affects one requirement while other linked records remain stale",
+      "passed": true
+    },
+    {
+      "name": "Empty project shows an actionable matrix state",
+      "passed": true
+    },
+    {
+      "name": "Duplicate link is rejected with an actionable error",
+      "passed": true
+    },
+    {
+      "name": "End-to-end package includes the approved requirements, observed panel and untested output criterion",
+      "passed": true
+    },
+    {
+      "name": "Named snapshots retain a full specification revision",
+      "passed": true
+    },
+    {
+      "name": "960px layout contains table overflow and collapses secondary panels",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens a modal compact inspector",
+      "passed": true
+    },
+    {
+      "name": "Escape returns focus to the inspector opener",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

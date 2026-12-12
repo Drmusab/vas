@@ -1,0 +1,942 @@
+.km-workspace {
+  max-width: 1900px;
+  margin: auto;
+  padding: 19px clamp(12px, 1.25vw, 26px) 12px;
+  background: linear-gradient(155deg, #0e1b27 0%, #0a151e 65%);
+  min-height: calc(100vh - 58px);
+  color: #dfebef;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.km-workspace *,
+.km-dialog * {
+  min-width: 0;
+}
+.km-workspace .panel {
+  background: linear-gradient(145deg, #142431, #101d27 68%);
+  border: 1px solid #2c404e;
+  border-radius: 10px;
+  min-width: 0;
+}
+.km-title,
+.km-title-icon,
+.km-heading,
+.km-heading h2,
+.km-actions,
+.km-toolbar,
+.km-chips,
+.km-controls,
+.km-inline,
+.km-edge,
+.km-key,
+.km-scrub,
+.km-toolbar-end,
+.km-library-tools,
+.km-library-foot,
+.km-atlas-tools,
+.km-footer,
+.km-dialog-head,
+.km-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.km-title {
+  margin-bottom: 16px;
+  gap: 13px;
+}
+.km-title h1 {
+  font-size: clamp(26px, 2.2vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -1.1px;
+  font-weight: 680;
+}
+.km-title p {
+  color: #a6bbc7;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.km-title-icon {
+  color: var(--teal);
+  width: 47px;
+  height: 47px;
+  justify-content: center;
+  background: #15333c;
+  border: 1px solid #295453;
+  border-radius: 10px;
+}
+.km-project {
+  margin-left: auto;
+  max-width: 35%;
+}
+.km-project label {
+  display: block;
+  font-size: 10px;
+  color: #9fb8c4;
+  margin-bottom: 3px;
+}
+.km-project select {
+  max-width: 100%;
+}
+.km-workspace select,
+.km-dialog select,
+.km-dialog input:not([type='checkbox']),
+.km-dialog textarea {
+  border: 1px solid #37505e;
+  background: #10222d;
+  color: #e3eef1;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.km-workspace input[type='checkbox'],
+.km-workspace input[type='range'],
+.km-dialog input[type='checkbox'] {
+  accent-color: var(--teal);
+}
+.km-toolbar {
+  padding: 8px 9px;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.km-toolbar .search-field {
+  flex: 1;
+  min-width: 150px;
+  max-width: none;
+}
+.km-toolbar .search-field input {
+  font-size: 11px;
+}
+.km-toolbar-end {
+  margin-left: auto;
+}
+.km-role-filters,
+.km-tabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.km-chip,
+.km-tabs button,
+.km-atlas-tools .km-actions button {
+  font-size: 10px;
+  background: #122431;
+  border: 1px solid #314a57;
+  border-radius: 5px;
+  padding: 4px 7px;
+  color: #b6cad4;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.km-chip {
+  border-radius: 20px;
+}
+.km-workspace [aria-pressed='true'].km-chip,
+.km-tabs button[aria-pressed='true'],
+.km-choice[aria-pressed='true'] {
+  background: #153a40;
+  color: #a9f0e2;
+  border-color: #68bdae;
+}
+.km-controls,
+.km-chips {
+  flex-wrap: wrap;
+  color: #adbec9;
+  font-size: 11px;
+  padding: 5px 0 10px;
+  gap: 12px;
+}
+.km-main {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.24fr) minmax(0, 0.87fr);
+  gap: 10px;
+  align-items: stretch;
+}
+.km-heading,
+.km-library-tools,
+.km-atlas-tools,
+.km-library-foot,
+.km-footer,
+.km-dialog-head,
+.km-dialog-foot {
+  justify-content: space-between;
+}
+.km-heading {
+  min-height: 35px;
+  padding: 0 0 7px;
+}
+.km-heading h2 {
+  gap: 7px;
+  font-size: 14px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+}
+.km-heading svg,
+.km-bottom svg {
+  color: #81cfc4;
+}
+.km-workspace small,
+.km-dialog small {
+  font-size: 10px;
+  color: #a2b5c2;
+}
+.km-library,
+.km-box,
+.km-passport,
+.km-preview,
+.km-atlas {
+  padding: 11px;
+}
+.km-library {
+  display: flex;
+  flex-direction: column;
+}
+.km-library-tools {
+  gap: 3px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #2a3b48;
+}
+.km-library-tools select {
+  font-size: 10px;
+  padding: 4px;
+}
+.km-rows {
+  max-height: 385px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  flex: 1;
+  padding: 3px 1px;
+}
+.km-row {
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-bottom-color: #283b48;
+  border-radius: 5px;
+  margin: 1px 0;
+  padding: 5px 3px;
+  position: relative;
+  gap: 3px;
+}
+.km-row.active {
+  border-color: #6ccbbf;
+  background: linear-gradient(90deg, #193f44, #152c37);
+}
+.km-row:hover {
+  background-color: #1a303c;
+}
+.km-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  flex: 1;
+  background: transparent;
+  padding: 0;
+}
+.km-row > input {
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+}
+.km-thumb {
+  flex: none;
+  width: clamp(40px, 3.8vw, 70px);
+  height: 43px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #192f3b;
+}
+.km-still {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.km-fallback {
+  background: linear-gradient(135deg, #254b52, #152b3b 48%, #243848);
+  display: grid;
+  place-items: center;
+  color: #83b7b7;
+}
+.km-row-copy {
+  display: grid;
+  gap: 2px;
+  overflow: hidden;
+}
+.km-row-copy strong {
+  font-size: 12px;
+  font-weight: 630;
+  line-height: 1.2;
+}
+.km-row-copy small {
+  font-variant-numeric: tabular-nums;
+}
+.km-row-tags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  font-size: 9px;
+  color: #b8cbd4;
+}
+.km-row-tags i,
+.km-key i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.km-status {
+  display: inline-block;
+  text-transform: capitalize;
+  border: 1px solid #425362;
+  color: #c3d0dd;
+  background: #1c2d3b;
+  border-radius: 4px;
+  font-size: 9px;
+  padding: 0 4px;
+}
+.km-status.needs_context,
+.km-warn {
+  color: #e8c182 !important;
+}
+.km-status.needs_context {
+  border-color: #66573c;
+  background: #332f25;
+}
+.km-status.in_review {
+  color: #a9cee8;
+  border-color: #365771;
+}
+.km-status.approved,
+.km-good {
+  color: #9fdcb0;
+}
+.km-status.approved {
+  border-color: #315f49;
+  background: #172f29;
+}
+.km-status.rejected {
+  color: #e6a2ac;
+}
+.km-rows.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-content: start;
+}
+.gallery .km-row {
+  display: block;
+  background: #0d1d27;
+  border-color: #324953;
+  padding: 5px;
+}
+.gallery .km-row.active {
+  border-color: var(--teal);
+}
+.gallery .km-select {
+  display: block;
+  width: 100%;
+}
+.gallery .km-thumb {
+  display: block;
+  width: 100%;
+  height: 61px;
+  margin-bottom: 4px;
+}
+.gallery .km-row > input {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+.km-library-foot {
+  font-size: 10px;
+  color: #9db3c1;
+  border-top: 1px solid #2b404c;
+  padding: 6px 1px 0;
+  margin-top: auto;
+}
+.km-link {
+  background: none;
+  border: none;
+  padding: 2px 0;
+  color: #8cdacb;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.km-link:hover {
+  text-decoration: underline;
+}
+.km-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.km-viewer,
+.km-compare-still {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0a1721;
+  border-radius: 6px;
+}
+.km-viewer {
+  height: clamp(155px, 13vw, 236px);
+}
+.km-frame-label {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: #0a1922d9;
+  border: 1px solid #ffffff38;
+  color: #dce8e8;
+  font-size: 9px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.km-film-caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 22px 12px 9px;
+  background: linear-gradient(transparent, #060f19e8);
+  display: grid;
+}
+.km-film-caption small {
+  color: #cbdedb;
+}
+.km-film-caption strong {
+  font-size: 18px;
+  letter-spacing: -0.3px;
+}
+.km-scrub {
+  padding: 9px 0 6px;
+  gap: 6px;
+}
+.km-scrub b,
+.km-scrub small {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.km-scrub input {
+  flex: 1;
+  width: 50px;
+  height: 4px;
+  cursor: pointer;
+}
+.km-transcript > p {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #d3dfe6;
+}
+.km-transcript .km-actions {
+  margin-top: 4px;
+  gap: 12px;
+}
+.km-transcript small {
+  margin-left: auto;
+}
+.km-actions {
+  flex-wrap: wrap;
+}
+.km-atlas .km-heading {
+  min-height: 22px;
+}
+.km-atlas-tools {
+  margin-bottom: 4px;
+}
+.km-atlas-tools .km-actions {
+  gap: 3px;
+}
+.km-atlas-tools .km-actions button {
+  padding: 0px 6px;
+  font-size: 10px;
+}
+.km-axis {
+  position: relative;
+}
+.km-lane {
+  background: repeating-linear-gradient(90deg, #213644 0 1px, transparent 1px 25%), #172c3a;
+  position: relative;
+  border-radius: 4px;
+}
+.km-mark {
+  position: absolute;
+  height: 14px;
+  min-width: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 3px;
+  background: var(--role);
+  color: #182129;
+  font-size: 9px;
+}
+.km-mark.active {
+  outline: 2px solid white;
+  outline-offset: 1px;
+}
+.km-needle {
+  pointer-events: none;
+  position: absolute;
+  top: -3px;
+  bottom: -2px;
+  width: 1px;
+  background: #d9fff8;
+}
+.km-needle:before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  background: #d9fff8;
+  position: absolute;
+  top: 0;
+  left: -2px;
+  transform: rotate(45deg);
+}
+.km-context-track {
+  height: 5px;
+  position: relative;
+}
+.km-context-track i {
+  position: absolute;
+  top: 1px;
+  height: 2px;
+  background: #607d8b;
+}
+.km-context-track .chosen {
+  background: var(--teal);
+}
+.km-ruler {
+  display: flex;
+  background: transparent;
+  width: 100%;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: #9db5c3;
+  font-size: 9px;
+  cursor: crosshair;
+}
+.km-drawer-toggle {
+  display: none;
+}
+.km-passport h3 {
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.3px;
+}
+.km-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 12px;
+  margin: 8px 0;
+}
+.km-facts dt,
+.km-facts dd {
+  border-bottom: 1px solid #283a47;
+  padding: 4px 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.km-facts dt {
+  color: #a2b6c4;
+}
+.km-facts dd {
+  margin: 0;
+}
+.km-passport section {
+  padding: 5px 0;
+}
+.km-workspace h4,
+.km-dialog h4 {
+  font-size: 11px;
+  font-weight: 650;
+}
+.km-passport p,
+.km-box p,
+.km-dialog p {
+  font-size: 12px;
+  color: #c4d4dd;
+  line-height: 1.48;
+}
+.km-passport section p {
+  font-size: 11px;
+  margin-top: 3px;
+}
+.km-passport details,
+.km-dialog details {
+  border-top: 1px solid #30434e;
+  padding: 8px 0;
+  font-size: 11px;
+}
+.km-workspace summary,
+.km-dialog summary {
+  cursor: pointer;
+  color: #c2d9df;
+}
+.km-pass-actions {
+  margin-top: 7px;
+}
+.km-secondary {
+  display: grid;
+  grid-template-columns: 1.13fr 1fr 0.92fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.km-context-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  padding: 6px 0;
+  border-bottom: 1px solid #283b47;
+}
+.km-context-row .km-thumb {
+  width: 44px;
+  height: 30px;
+}
+.km-context-row strong {
+  font-size: 10px;
+  margin-right: 3px;
+}
+.km-context-row span span {
+  display: block;
+  font-size: 10px;
+  line-height: 1.35;
+  color: #b1c4d0;
+}
+.km-box .km-tabs button {
+  padding: 2px 8px;
+}
+.km-rating {
+  border-bottom: 1px solid #293d49;
+  padding: 7px 0;
+}
+.km-rating summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+.km-rating summary b {
+  font-size: 10px;
+  font-weight: 550;
+  color: #a1d9c9;
+}
+.km-rating summary b:after {
+  content: ' ›';
+}
+.km-rating p {
+  font-size: 11px;
+  margin-top: 5px;
+}
+.km-chart-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 13px 0 18px;
+}
+.km-chart-body > div:last-child {
+  flex: 1;
+  max-width: 150px;
+}
+.km-donut,
+.km-donut > div {
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.km-donut {
+  width: clamp(75px, 6.5vw, 112px);
+  aspect-ratio: 1;
+}
+.km-donut > div {
+  background: #11212c;
+  width: clamp(56px, 4.8vw, 82px);
+  aspect-ratio: 1;
+}
+.km-donut strong {
+  font-size: 22px;
+  line-height: 1.05;
+}
+.km-key {
+  font-size: 11px;
+  padding: 2px 0;
+}
+.km-key b {
+  margin-left: auto;
+  font-size: 10px;
+  color: #c0d1d8;
+}
+.km-bottom {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.km-bottom > button {
+  padding: 10px 12px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8fcec5;
+}
+.km-bottom > button span {
+  color: #e1edf0;
+  flex: 1;
+  font-weight: 600;
+}
+.km-bottom small {
+  display: block;
+  font-weight: 400;
+}
+.km-footer {
+  font-size: 10px;
+  color: #849eae;
+  margin-top: 9px;
+}
+.km-notice {
+  color: #a7daca;
+}
+.km-empty {
+  padding: 14px;
+}
+.km-dialog {
+  margin: auto;
+  width: min(690px, 94vw);
+  max-height: 86vh;
+  padding: 0;
+  color: #e2edf1;
+  background: #12222d;
+  border: 1px solid #47626f;
+  border-radius: 12px;
+  box-shadow: 0 20px 80px #0007;
+  overflow: hidden;
+}
+.km-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.km-dialog::backdrop {
+  background: #030b12ae;
+}
+.km-dialog-head,
+.km-dialog-foot {
+  padding: 14px 20px;
+  border-bottom: 1px solid #314652;
+  background: #142733;
+}
+.km-dialog-head h2 {
+  font-size: 22px;
+  font-weight: 630;
+}
+.km-dialog-body {
+  padding: 15px 20px;
+  overflow: auto;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.km-dialog-foot {
+  border-top: 1px solid #354b58;
+  border-bottom: 0;
+  gap: 10px;
+  font-size: 11px;
+  color: #bbd5d2;
+}
+.km-dialog-body h3 {
+  font-size: 15px;
+  font-weight: 640;
+  margin-top: 6px;
+}
+.km-dialog label:not(.km-inline) {
+  display: grid;
+  font-size: 11px;
+  color: #b9cdd6;
+  gap: 3px;
+}
+.km-dialog .button {
+  justify-self: start;
+}
+.km-dialog small {
+  display: block;
+}
+.km-dialog .km-pair,
+.km-cut-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.km-cut-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+.km-choice,
+.km-inset,
+.km-finding,
+.km-dialog blockquote,
+.km-queue-row {
+  padding: 10px;
+  border: 1px solid #344d5b;
+  border-radius: 7px;
+  background: #10202a;
+}
+.km-choice {
+  text-align: left;
+  display: grid;
+  gap: 2px;
+}
+.km-choice span {
+  font-size: 11px;
+}
+.km-dialog .km-inset p,
+.km-dialog details p {
+  margin: 4px 0;
+}
+.km-dialog .km-finding {
+  border-left: 3px solid #dbb578;
+}
+.km-dialog .km-finding.blocking {
+  border-left-color: #e5969b;
+}
+.km-finding b {
+  text-transform: capitalize;
+}
+.km-dialog table {
+  width: 100%;
+  font-size: 11px;
+  border-collapse: collapse;
+}
+.km-dialog th,
+.km-dialog td {
+  text-align: left;
+  padding: 4px;
+  border-bottom: 1px solid #293e4a;
+}
+.km-scroll {
+  max-height: 190px;
+  overflow: auto;
+}
+.km-queue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+}
+.km-compare-still {
+  height: 95px;
+  margin-top: 7px;
+}
+.km-edge {
+  justify-content: space-between;
+}
+.km-edge span {
+  color: var(--teal);
+}
+.km-dialog button:disabled {
+  opacity: 0.45;
+}
+.km-dialog input,
+.km-dialog select,
+.km-dialog textarea {
+  width: 100%;
+}
+.km-dialog input[type='checkbox'] {
+  width: auto;
+}
+@media (max-width: 1240px) {
+  .km-role-filters {
+    display: none;
+  }
+  .km-main {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.18fr);
+  }
+  .km-desktop-passport {
+    display: none;
+  }
+  .km-drawer-toggle {
+    display: inline-flex;
+  }
+  .km-chart-body {
+    display: none;
+  }
+  .km-secondary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .km-portfolio {
+    grid-column: 1/-1;
+  }
+  .km-portfolio .km-heading {
+    min-height: 20px;
+  }
+  .km-portfolio .km-heading ~ small {
+    display: block;
+  }
+  .km-library .km-rows {
+    max-height: 410px;
+  }
+  .km-title p {
+    max-width: 420px;
+  }
+  .km-bottom {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .km-title {
+    flex-wrap: wrap;
+  }
+  .km-project {
+    margin-left: 0;
+    max-width: 100%;
+  }
+  .km-main,
+  .km-secondary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .km-toolbar-end {
+    margin-left: 0;
+  }
+  .km-library .km-rows {
+    max-height: 240px;
+  }
+  .km-viewer {
+    height: 200px;
+  }
+  .km-dialog .km-pair {
+    grid-template-columns: 1fr;
+  }
+  .km-heading h2 {
+    font-size: 14px;
+  }
+  .km-thumb {
+    width: 52px;
+  }
+  .km-title-icon {
+    display: none;
+  }
+  .km-bottom {
+    gap: 5px;
+  }
+  .km-dialog-body {
+    padding: 12px;
+  }
+  .km-cut-grid {
+    gap: 4px;
+  }
+}

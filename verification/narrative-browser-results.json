@@ -1,0 +1,219 @@
+{
+  "checkedAt": "2026-11-23T16:35:03.189Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Canonical page renders in preserved shell",
+      "passed": true
+    },
+    {
+      "name": "Derived 8 chapters, 24 beats, 12 references, four claims and six findings",
+      "passed": true
+    },
+    {
+      "name": "Outline selection synchronizes twin, graph, inspector and council",
+      "passed": true
+    },
+    {
+      "name": "Graph selection expands and selects the matching outline beat",
+      "passed": true
+    },
+    {
+      "name": "Chapter reorder changes editorial order while source order is immutable",
+      "passed": true
+    },
+    {
+      "name": "Undo restores chapter order",
+      "passed": true
+    },
+    {
+      "name": "Redo restores chapter reorder",
+      "passed": true
+    },
+    {
+      "name": "Source mode leads with original source lane and preserves selection",
+      "passed": true
+    },
+    {
+      "name": "Narrative mode leads with editorial lane",
+      "passed": true
+    },
+    {
+      "name": "Keyboard-accessible beat reorder retains identity and provenance",
+      "passed": true
+    },
+    {
+      "name": "Beat edit synchronizes title and role with revision feedback",
+      "passed": true
+    },
+    {
+      "name": "Move across chapters retains one identity and source lineage",
+      "passed": true
+    },
+    {
+      "name": "Focused Beats view exposes editable canonical records",
+      "passed": true
+    },
+    {
+      "name": "Duplicate creates a new draft while preserving sources",
+      "passed": true
+    },
+    {
+      "name": "Confirmed draft removal updates derived beat count",
+      "passed": true
+    },
+    {
+      "name": "Undo restores removed draft",
+      "passed": true
+    },
+    {
+      "name": "Source inspector exposes canonical identity and independent revision",
+      "passed": true
+    },
+    {
+      "name": "Unavailable Key Moment does not fabricate content",
+      "passed": true
+    },
+    {
+      "name": "Stale source revision is visibly flagged",
+      "passed": true
+    },
+    {
+      "name": "Graph filters typed edges with an accessible relationship list",
+      "passed": true
+    },
+    {
+      "name": "Existing relationship is inspectable and protected",
+      "passed": true
+    },
+    {
+      "name": "Cycle candidate is rejected with actionable feedback",
+      "passed": true
+    },
+    {
+      "name": "Non-strict reverse reference is permitted",
+      "passed": true
+    },
+    {
+      "name": "Draft relationship removal updates graph records",
+      "passed": true
+    },
+    {
+      "name": "Promise inspection and resolution update the review findings",
+      "passed": true
+    },
+    {
+      "name": "Arc view follows five local threads and links to Series Studio",
+      "passed": true
+    },
+    {
+      "name": "Thread progression selection updates inspector",
+      "passed": true
+    },
+    {
+      "name": "Stale proposal displays current versus unapplied draft and blocks approval",
+      "passed": true
+    },
+    {
+      "name": "Reviewed proposal updates only local order and records the decision",
+      "passed": true
+    },
+    {
+      "name": "Undo restores pending proposal and previous narrative order",
+      "passed": true
+    },
+    {
+      "name": "Rejecting a proposal does not reorder the narrative",
+      "passed": true
+    },
+    {
+      "name": "Editor-authored proposal remains pending and unapplied",
+      "passed": true
+    },
+    {
+      "name": "Script handoff is an unapplied provenance snapshot with review warnings",
+      "passed": true
+    },
+    {
+      "name": "Storyboard handoff is a preview with no downstream mutation",
+      "passed": true
+    },
+    {
+      "name": "Readiness displays four explainable gates and local revision history",
+      "passed": true
+    },
+    {
+      "name": "All fourteen skill descriptors expose real IDs and disabled execution",
+      "passed": true
+    },
+    {
+      "name": "Non-medical project retains bilingual content and a flexible framework",
+      "passed": true
+    },
+    {
+      "name": "Framework selection preserves canonical chapter and beat counts",
+      "passed": true
+    },
+    {
+      "name": "100-beat fixture renders canonical graph nodes",
+      "passed": true
+    },
+    {
+      "name": "300-beat fixture renders stable nodes and preserves scrollable graphs",
+      "passed": true
+    },
+    {
+      "name": "Large fixture selection reaches the correct inspector and outline",
+      "passed": true
+    },
+    {
+      "name": "Curve comparison is explicitly illustrative and exposes reasons",
+      "passed": true
+    },
+    {
+      "name": "Native keyboard Enter activates beat reordering",
+      "passed": true
+    },
+    {
+      "name": "Workspace fits 1366×768 without document overflow",
+      "passed": true
+    },
+    {
+      "name": "Digital Twin remains scrollable at 1366px",
+      "passed": true
+    },
+    {
+      "name": "Workspace fits 960×640 without document overflow",
+      "passed": true
+    },
+    {
+      "name": "Digital Twin remains scrollable at 960px",
+      "passed": true
+    },
+    {
+      "name": "Council starts collapsed at 960px",
+      "passed": true
+    },
+    {
+      "name": "Workspace fits 390×844 without document overflow",
+      "passed": true
+    },
+    {
+      "name": "Digital Twin remains scrollable at 390px",
+      "passed": true
+    },
+    {
+      "name": "Council starts collapsed at 390px",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

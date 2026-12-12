@@ -1,0 +1,90 @@
+{
+  "suite": "audience-v17-browser",
+  "mode": "preview",
+  "passed": 20,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "Audience V17 mounts inside Analyze at /analyze/audience with 0 duplicate header nav tabs and active AUD Inspector",
+      "passed": true
+    },
+    {
+      "name": "Dataset A: Verified 100,000 monthly partition (62% New, 24% Casual, 14% Regular) is separated from overlapping Returning/Series cohorts and <100 suppressed slice",
+      "passed": true
+    },
+    {
+      "name": "Population Composition Dynamics separates +4 pp share shift from +47.4% relative count growth with anti-migration disclaimer",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Switching to incomplete/deprecated yt-reg-v1 snapshot automatically blocks 100% Partition Donut",
+      "passed": true
+    },
+    {
+      "name": "Dataset B: Voice of Audience displays 20.5% (86/420) & 15% (63/420) sample-denominator honesty, duplicate collapse, and non-persona Needs DNA",
+      "passed": true
+    },
+    {
+      "name": "Multilingual excerpts render RTL/Iraqi/MSA Arabic with dir=\"auto\", sarcasm ambiguity flag, and non-destructive Verify Translation",
+      "passed": true
+    },
+    {
+      "name": "Verifying missing Arabic translation updates translationStatus to human-verified while preserving original Arabic text and supports Draft Undo",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Relationship Map uses measured axes (Saves + Comments per 1,000 Views vs >=2 Sessions) and leaves unlinked feedback cohort unplotted",
+      "passed": true
+    },
+    {
+      "name": "Dataset C: Topic x Format Affinity Matrix computes exact 1.50x index, 0-Ref guard (never Infinity in cells), <100 suppression, and opposing-pattern divergence",
+      "passed": true
+    },
+    {
+      "name": "Datasets D & E: Strategy Alignment flags stale v1.9 without fake percentage bars in alignment rows, and Contradiction Explorer preserves co-occurring dual-need comment fb-04-dual",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Governance mode surfaces Silent Audience 99.63% check, 7 Skills Map passports, and AUD-DATA-00 gate",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace renders honest empty state without fabricating synthetic cohorts or comments",
+      "passed": true
+    },
+    {
+      "name": "Evidence-to-Action Bridge prepares approval-gated Learning draft proposal and supports Draft Undo",
+      "passed": true
+    },
+    {
+      "name": "Focus Cohort Atlas expands main stage cleanly in place",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens Audience Evidence Inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

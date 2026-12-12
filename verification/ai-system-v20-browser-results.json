@@ -1,0 +1,70 @@
+{
+  "module": "VAS — AI System V20",
+  "mode": "preview",
+  "passed": 15,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "/ai-system redirects to /ai-system/command-center with 9 Sidebar children and 0 duplicate top tabs",
+      "passed": true
+    },
+    {
+      "name": "End-to-end vertical slice produces canonical Media Library registration receipt",
+      "passed": true
+    },
+    {
+      "name": "Duplicate idempotencyKey registration attempt is deterministically prevented",
+      "passed": true
+    },
+    {
+      "name": "VAS Global config view hides workspace operational runs and project context",
+      "passed": true
+    },
+    {
+      "name": "Branching a draft revision preserves released v1.2 and selects editable v1.2-draft.1",
+      "passed": true
+    },
+    {
+      "name": "Prototype skill without certification is blocked as capability-unverified",
+      "passed": true
+    },
+    {
+      "name": "Capability with disabled dependency reports missing-dependency",
+      "passed": true
+    },
+    {
+      "name": "Local-only vision routing request returns No eligible route",
+      "passed": true
+    },
+    {
+      "name": "Providers separate connectivity, auth, compatibility, and reserve inert MCP/A2A/OTel boundaries",
+      "passed": true
+    },
+    {
+      "name": "Context & Memory displays task-sized budget (not 128K), stale L-0391 exclusion, and SC-04 r7 Digital Twin",
+      "passed": true
+    },
+    {
+      "name": "Consumed single-use grant GRT-400 replay is rejected in Governance workbench",
+      "passed": true
+    },
+    {
+      "name": "AI Flight Recorder shows 12,400 ms merged wall-clock and runs $0.00 fixture replay",
+      "passed": true
+    },
+    {
+      "name": "Evolution Lab blocks AGT-014 v1.3 release despite 98/100 task score due to 22/24 permission tests",
+      "passed": true
+    },
+    {
+      "name": "Minimum desktop viewport 960x640 preserves primary workbench without horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

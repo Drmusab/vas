@@ -1,0 +1,94 @@
+{
+  "suite": "content-retention-v15-browser",
+  "mode": "preview",
+  "passed": 21,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "Content & Retention V15 mounts inside Analyze with 0 duplicate top tabs and Platform = YouTube (never VAS)",
+      "passed": true
+    },
+    {
+      "name": "RET-018 (05:12–06:27 @ 06:00) derives 62.4% Observed, 75.2% Baseline, -12.8 pp Pointwise Δ, and distinct -18 pp / -7 pp / -11 pp Interval Changes",
+      "passed": true
+    },
+    {
+      "name": "Published Revision Binding isolates published Script r3 & Studio v0.27 from editable Script r7 & Studio v0.28",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Zoom Selection preserves native measurement bins without fabricating frame data",
+      "passed": true
+    },
+    {
+      "name": "Accessible Data Table renders raw bins and null Missing gaps",
+      "passed": true
+    },
+    {
+      "name": "Critical Moments Explorer synchronizes cursor & Evidence Inspector to Hook (+3.8 pp)",
+      "passed": true
+    },
+    {
+      "name": "Friction Fingerprint marks Playback as not-measured / Unscored (never 0) and preserves competing non-causal hypotheses",
+      "passed": true
+    },
+    {
+      "name": "Prediction Calibration computes -2.4 pp signed error (15.2pp vs 12.8pp) and rejects retrospective post-outcome prediction",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Comparative Analysis exposes Retention Loss Budget in percentage-point seconds and 17.2 pp Cohort Divergence",
+      "passed": true
+    },
+    {
+      "name": "Incompatible provider relative index suppresses percentage-point Delta chart",
+      "passed": true
+    },
+    {
+      "name": "Snapshot History surfaces overlapping-window warning, Diagnostic Revision Diff, and Data Integrity Monitor",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Revision mismatch blocks semantic overlays while keeping raw retention curve inspectable",
+      "passed": true
+    },
+    {
+      "name": "Evidence-to-Action Bridge creates descriptive Learning draft proposal and supports Draft Undo",
+      "passed": true
+    },
+    {
+      "name": "Secondary fixture \"Correlation vs Causation\" loads RET-CC-04 with claim guardrail",
+      "passed": true
+    },
+    {
+      "name": "Focus Workbench mode expands main analytical stage cleanly",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens Evidence Inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

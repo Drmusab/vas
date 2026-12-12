@@ -1,0 +1,78 @@
+{
+  "suite": "opportunities-v16-browser",
+  "mode": "preview",
+  "passed": 17,
+  "failed": 0,
+  "offOriginRequests": 0,
+  "uncaughtErrors": 0,
+  "checks": [
+    {
+      "name": "Opportunities V16 mounts at /analyze/opportunities with 0 duplicate header nav tabs and active Decision Inspector",
+      "passed": true
+    },
+    {
+      "name": "Pareto Frontier plots OPP-024 as Pareto-optimal, preserves negative -$1,355 OPP-031 below $0 line, and lists EUR/unestimated OPP-019 & OPP-033 as unplottable",
+      "passed": true
+    },
+    {
+      "name": "Portfolio enforces Hard Gate override on high-score OPP-019 (blocked), marks OPP-033 incomplete (never 0), and surfaces Runway Capacity + Benefit Overlap + Duplicate Candidate guards",
+      "passed": true
+    },
+    {
+      "name": "OPP-024 Action-Scoped Hard Gates enable Approve Validation while disabling Approve Development with explicit explanation and Contradiction Detector",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Mandatory Section 17 Economics Fixture (OPP-031) derives +15,000 views, $1,580 cost, -$1,355 net value, and +105.33% break-even lift",
+      "passed": true
+    },
+    {
+      "name": "Value of Information Lens compares $2,400 Full Implementation vs $180 (7.5%) Validation in qualitative mode without fabricated probabilities",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Content Recovery Matrix classifies Episode 02 as hidden-gem and keeps TikTok missing-baseline cut not-classifiable",
+      "passed": true
+    },
+    {
+      "name": "Validation Readiness Passport displays 4/6 checks, Minimum Viable Validation, and Draft VAL-024 contract",
+      "passed": true
+    },
+    {
+      "name": "Human Decision appends immutable OpportunityDecisionReceipt that is never erased by Draft Undo, alongside 8 Skills Map references and OPP-DATA-00 gate",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 1280x800",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace renders honest empty state without fabricating synthetic opportunities",
+      "passed": true
+    },
+    {
+      "name": "Focus Frontier mode expands main analytical stage cleanly",
+      "passed": true
+    },
+    {
+      "name": "Compact 960x640 viewport opens Decision Inspector drawer cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests and zero uncaught runtime errors",
+      "passed": true
+    }
+  ]
+}

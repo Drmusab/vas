@@ -1,0 +1,215 @@
+{
+  "checkedAt": "2026-11-24T00:40:04.638Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Canonical Story Intelligence route reuses global shell and opens scene 4",
+      "passed": true
+    },
+    {
+      "name": "Counts derive from records and mock disclosure is visible",
+      "passed": true
+    },
+    {
+      "name": "Wide workspace keeps explorers, matrix and advisor within page",
+      "passed": true
+    },
+    {
+      "name": "Scene selection synchronizes timeline, source preview, matrix and advisor",
+      "passed": true
+    },
+    {
+      "name": "Topic selection exposes separate occurrence and scene counts",
+      "passed": true
+    },
+    {
+      "name": "Cross-boundary occurrence highlights both scenes and seeks exact source time",
+      "passed": true
+    },
+    {
+      "name": "Matrix opens overlap, fixture strength, review and evidence separately",
+      "passed": true
+    },
+    {
+      "name": "Matrix arrow keys move keyboard focus between scene columns",
+      "passed": true
+    },
+    {
+      "name": "Relationship review updates shared matrix",
+      "passed": true
+    },
+    {
+      "name": "Rejected relationship remains inspectable with a distinct mark",
+      "passed": true
+    },
+    {
+      "name": "Topic alias search filters explorer and matrix together",
+      "passed": true
+    },
+    {
+      "name": "Scene search filters without losing selected source context",
+      "passed": true
+    },
+    {
+      "name": "Bookmarks and saved-only filtering work",
+      "passed": true
+    },
+    {
+      "name": "Topic filter shows all three containing scenes",
+      "passed": true
+    },
+    {
+      "name": "Scene ordering can change without changing chronology in timeline",
+      "passed": true
+    },
+    {
+      "name": "Topics-only timeline hides scene track",
+      "passed": true
+    },
+    {
+      "name": "Scenes-only timeline hides occurrence tracks",
+      "passed": true
+    },
+    {
+      "name": "Zoom creates internal timeline scrolling",
+      "passed": true
+    },
+    {
+      "name": "Fit and transition visibility controls work",
+      "passed": true
+    },
+    {
+      "name": "Source inspection resolves canonical Transcript record read-only",
+      "passed": true
+    },
+    {
+      "name": "Research evidence reference resolves its existing canonical ID",
+      "passed": true
+    },
+    {
+      "name": "OCR source reference resolves a distinct timed observation",
+      "passed": true
+    },
+    {
+      "name": "Missing source target stays explicitly unavailable",
+      "passed": true
+    },
+    {
+      "name": "Concept selection provides embedded lineage and ambiguity review",
+      "passed": true
+    },
+    {
+      "name": "Invalid interval disables boundary commit",
+      "passed": true
+    },
+    {
+      "name": "Boundary impact preview precedes mutation",
+      "passed": true
+    },
+    {
+      "name": "Boundary commit records before/after and flags dependent opportunities",
+      "passed": true
+    },
+    {
+      "name": "Boundary draft leaves canonical transcript interval unchanged",
+      "passed": true
+    },
+    {
+      "name": "Undo restores scene interval and clears dependent stale flag",
+      "passed": true
+    },
+    {
+      "name": "Generated draft retains source lineage and editable destination",
+      "passed": true
+    },
+    {
+      "name": "Opportunity rejection is a reversible review decision",
+      "passed": true
+    },
+    {
+      "name": "Approved opportunity produces a lineage-preserving handoff preview only",
+      "passed": true
+    },
+    {
+      "name": "Handoff approval stays local and prevents duplicate approval",
+      "passed": true
+    },
+    {
+      "name": "Advisor recommendation approval records an editorial decision",
+      "passed": true
+    },
+    {
+      "name": "Advisor roles expose distinct reviewable recommendations",
+      "passed": true
+    },
+    {
+      "name": "Activity includes rationale for local review decisions",
+      "passed": true
+    },
+    {
+      "name": "Skill descriptors use registry IDs and do not expose execution controls",
+      "passed": true
+    },
+    {
+      "name": "Review queue selects the same relationship inspector",
+      "passed": true
+    },
+    {
+      "name": "Slash keyboard shortcut focuses scene search",
+      "passed": true
+    },
+    {
+      "name": "Alt-arrow keyboard shortcut moves shared scene selection",
+      "passed": true
+    },
+    {
+      "name": "Density toggle changes workspace and advisor collapse is reversible",
+      "passed": true
+    },
+    {
+      "name": "Advisor can be collapsed",
+      "passed": true
+    },
+    {
+      "name": "Nonmedical Arabic scene uses automatic text direction",
+      "passed": true
+    },
+    {
+      "name": "Missing thumbnail, transcript coverage and links have explicit empty states",
+      "passed": true
+    },
+    {
+      "name": "960px workspace fits without horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "390px workspace keeps page width bounded",
+      "passed": true
+    },
+    {
+      "name": "50-scene fixture renders every scene and matrix cell",
+      "passed": true
+    },
+    {
+      "name": "100-scene fixture remains selectable with matrix overflow internal",
+      "passed": true
+    },
+    {
+      "name": "Empty fixture avoids stale selections and fabricated counts",
+      "passed": true
+    },
+    {
+      "name": "Reload resets local scene decisions without storing module data",
+      "passed": true
+    },
+    {
+      "name": "All requests stay on local frontend origin",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

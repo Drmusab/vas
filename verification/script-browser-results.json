@@ -1,0 +1,171 @@
+{
+  "checkedAt": "2026-11-23T16:45:02.012Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Story shell opens the documentary with a source-linked passage selected",
+      "passed": true
+    },
+    {
+      "name": "Desktop has navigator, canvas and inspector columns",
+      "passed": true
+    },
+    {
+      "name": "Live editing preserves the selected passage and word count updates",
+      "passed": true
+    },
+    {
+      "name": "Undo restores exact wording",
+      "passed": true
+    },
+    {
+      "name": "Redo restores edited words",
+      "passed": true
+    },
+    {
+      "name": "Source lens removes inline links and highlights",
+      "passed": true
+    },
+    {
+      "name": "Search finds actual linked references",
+      "passed": true
+    },
+    {
+      "name": "Block type and search combine",
+      "passed": true
+    },
+    {
+      "name": "Source preview exposes the local owner and its revision",
+      "passed": true
+    },
+    {
+      "name": "Escalated certainty requires an explicit review rationale",
+      "passed": true
+    },
+    {
+      "name": "Keeping a proposal preserves the passage",
+      "passed": true
+    },
+    {
+      "name": "Accept applies the reviewed wording and flags the displaced anchor",
+      "passed": true
+    },
+    {
+      "name": "Manual reattachment highlights the exact replacement span",
+      "passed": true
+    },
+    {
+      "name": "Unapproved anchor and cue appear in a revision-specific handoff",
+      "passed": true
+    },
+    {
+      "name": "Obsolete rewrite cannot be accepted",
+      "passed": true
+    },
+    {
+      "name": "Approved quote can enter a scoped Studio handoff preview",
+      "passed": true
+    },
+    {
+      "name": "Block approval updates the inspector",
+      "passed": true
+    },
+    {
+      "name": "New cue is displayed on its block",
+      "passed": true
+    },
+    {
+      "name": "Narration panel reflects the new delivery target",
+      "passed": true
+    },
+    {
+      "name": "New working draft appears in the canvas",
+      "passed": true
+    },
+    {
+      "name": "Restore preserves the outgoing draft and creates distinct ancestry",
+      "passed": true
+    },
+    {
+      "name": "JSON export retains captured handoffs and human review decisions",
+      "passed": true
+    },
+    {
+      "name": "Local download uses the active plain-text content and filename",
+      "passed": true
+    },
+    {
+      "name": "Empty project offers a first section",
+      "passed": true
+    },
+    {
+      "name": "Split creates two distinct editable blocks",
+      "passed": true
+    },
+    {
+      "name": "Merge retains the first stable identity and both passages",
+      "passed": true
+    },
+    {
+      "name": "Duplicate section owns its own blocks",
+      "passed": true
+    },
+    {
+      "name": "Reorder changes the canvas and navigator together",
+      "passed": true
+    },
+    {
+      "name": "Snapshot captures the reordered sections",
+      "passed": true
+    },
+    {
+      "name": "Section selection synchronizes navigator, inspector and canvas",
+      "passed": true
+    },
+    {
+      "name": "Lexicon exposes the protected pronunciation and its occurrence",
+      "passed": true
+    },
+    {
+      "name": "Changing a protected term produces a reviewable warning",
+      "passed": true
+    },
+    {
+      "name": "Undo restores the term and removes the edit warning",
+      "passed": true
+    },
+    {
+      "name": "Arabic composition at a mid-line caret keeps the native editor and surrounding English",
+      "passed": true
+    },
+    {
+      "name": "Focus mode preserves selection and expands the canvas",
+      "passed": true
+    },
+    {
+      "name": "Compact layout has no horizontal page overflow and exposes the inspector trigger",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens the compact inspector for the selected block",
+      "passed": true
+    },
+    {
+      "name": "Escape closes the inspector and restores keyboard focus",
+      "passed": true
+    },
+    {
+      "name": "Project switch restores the author’s in-session draft",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

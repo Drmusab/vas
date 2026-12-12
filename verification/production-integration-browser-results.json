@@ -1,0 +1,103 @@
+{
+  "checkedAt": "2026-11-24T00:40:17.666Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Idea brief creates questions in the originating Research workspace",
+      "passed": true
+    },
+    {
+      "name": "Separate CT research projects retain independent records",
+      "passed": true
+    },
+    {
+      "name": "Switching workspaces restores the accepted brief and shell identity",
+      "passed": true
+    },
+    {
+      "name": "Creative workspace restores its own selected CT project",
+      "passed": true
+    },
+    {
+      "name": "Named reviewer required before mutation",
+      "passed": true
+    },
+    {
+      "name": "Rejection leaves the selected block without an accepted reference",
+      "passed": true
+    },
+    {
+      "name": "Reviewed Research source pins its exact snapshot",
+      "passed": true
+    },
+    {
+      "name": "Deep link opens the Research source in its owner workspace",
+      "passed": true
+    },
+    {
+      "name": "Editing selection and receipt survive route navigation",
+      "passed": true
+    },
+    {
+      "name": "Beat links to the selected Script section",
+      "passed": true
+    },
+    {
+      "name": "Same block ID in another project has isolated editorial state",
+      "passed": true
+    },
+    {
+      "name": "Historical documentary citations keep an explicit missing-reference state",
+      "passed": true
+    },
+    {
+      "name": "Approved script block accepted by the visual plan",
+      "passed": true
+    },
+    {
+      "name": "A reviewed panel is pinned to the selected shot",
+      "passed": true
+    },
+    {
+      "name": "Shot origin reaches the canonical requirement",
+      "passed": true
+    },
+    {
+      "name": "Runway creates a separate scenario for the compiled work package",
+      "passed": true
+    },
+    {
+      "name": "960px workspace fits the desktop viewport",
+      "passed": true
+    },
+    {
+      "name": "Keyboard collapses the handoff inspector and retains focus",
+      "passed": true
+    },
+    {
+      "name": "Receiving workspace displays the imported requirement and one new assignment",
+      "passed": true
+    },
+    {
+      "name": "Validated schedule opens a scoped unsigned package passport",
+      "passed": true
+    },
+    {
+      "name": "Scoped producer signature authorizes package inspection",
+      "passed": true
+    },
+    {
+      "name": "Material Blueprint edit invalidates exactly the linked gate",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

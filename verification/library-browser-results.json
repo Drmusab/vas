@@ -1,0 +1,92 @@
+{
+  "checkedAt": "2026-11-24T16:45:35.792Z",
+  "method": "Isolated headless Chrome over loopback against production build",
+  "checks": [
+    {
+      "name": "Library opens in preserved V7 shell with Media breadcrumb and derived fixture counts",
+      "passed": true
+    },
+    {
+      "name": "List view renders semantic table with canonical Asset IDs",
+      "passed": true
+    },
+    {
+      "name": "Storage view displays physical File Instances separately from logical assets",
+      "passed": true
+    },
+    {
+      "name": "Rename updates display name while keeping Asset ID ASSET-VID-004827 unchanged",
+      "passed": true
+    },
+    {
+      "name": "Undo restores previous display name and enables Redo",
+      "passed": true
+    },
+    {
+      "name": "Registering simulated v4 preserves pinned Studio v2 reference",
+      "passed": true
+    },
+    {
+      "name": "Archive_12.mp4 reports offline original with local proxy and blocks last-copy removal",
+      "passed": true
+    },
+    {
+      "name": "Archive_12.mp4 is RESTRICTED in commercial context and CLEARED_FOR_USE in internal education",
+      "passed": true
+    },
+    {
+      "name": "Relink Resolver classifies verified, rejected checksum mismatch, and ambiguous candidates",
+      "passed": true
+    },
+    {
+      "name": "Confirmed simulated relink records receipt and preserves Asset ID ASSET-VID-004834",
+      "passed": true
+    },
+    {
+      "name": "Duplicate Inspector highlights independent-licensed-copy with separate legal rights",
+      "passed": true
+    },
+    {
+      "name": "Ingest Wizard blocks checksum mismatch fixture in Verified Ingest mode",
+      "passed": true
+    },
+    {
+      "name": "Clean Verified Ingest registers new simulated canonical Asset Record",
+      "passed": true
+    },
+    {
+      "name": "Atomic bulk tag operation applies and stays undoable",
+      "passed": true
+    },
+    {
+      "name": "Portability Manifest renders deduplicated JSON without claiming files were packed",
+      "passed": true
+    },
+    {
+      "name": "Library Advisor exposes 7 real Skills Map descriptors as Not Connected with disabled Run buttons",
+      "passed": true
+    },
+    {
+      "name": "Technical Education workspace isolates records, renders Arabic RTL and unknown storage capacity",
+      "passed": true
+    },
+    {
+      "name": "960x640 compact desktop keeps Library usable with zero horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "Compact viewport opens Asset Inspector as accessible modal drawer",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin requests",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors",
+      "passed": true
+    }
+  ],
+  "offOriginRequests": [],
+  "uncaughtErrors": []
+}

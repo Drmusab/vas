@@ -1,0 +1,171 @@
+{
+  "checkedAt": "2026-11-23T16:43:43.963Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Canonical shell renders seven findings and connected primary panels",
+      "passed": true
+    },
+    {
+      "name": "Desktop panels fit without horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Fixture distinguishes stale, missing source, and approved draft states",
+      "passed": true
+    },
+    {
+      "name": "Queue search uses stable IDs",
+      "passed": true
+    },
+    {
+      "name": "Severity filter retains two high findings",
+      "passed": true
+    },
+    {
+      "name": "Evidence sorting places strong support first",
+      "passed": true
+    },
+    {
+      "name": "Selection synchronizes evidence, inspector and repair options",
+      "passed": true
+    },
+    {
+      "name": "Before context seeks its original source interval",
+      "passed": true
+    },
+    {
+      "name": "Anchor inspector preserves timestamp and snapshot label",
+      "passed": true
+    },
+    {
+      "name": "Empty review rationale is rejected in the dialog",
+      "passed": true
+    },
+    {
+      "name": "Human confirmation updates canonical disposition",
+      "passed": true
+    },
+    {
+      "name": "Sandbox receipt records partial result and regression without claiming resolution",
+      "passed": true
+    },
+    {
+      "name": "Source wording survives simulation and regression appears separately",
+      "passed": true
+    },
+    {
+      "name": "Handoff captures IDs and is explicitly unsent",
+      "passed": true
+    },
+    {
+      "name": "Proposal edit saves and invalidates its approval",
+      "passed": true
+    },
+    {
+      "name": "Editing invalidates approval and blocks stale handoff authorization",
+      "passed": true
+    },
+    {
+      "name": "Comparison presents three alternatives with scope and uncertainty",
+      "passed": true
+    },
+    {
+      "name": "Cause review is a planning state",
+      "passed": true
+    },
+    {
+      "name": "Source revision change marks capture stale and triggers debt reconsideration",
+      "passed": true
+    },
+    {
+      "name": "Explicit reassessment reopens the finding",
+      "passed": true
+    },
+    {
+      "name": "Equivalent imported suggestion is deduplicated",
+      "passed": true
+    },
+    {
+      "name": "Conflicting interpretation remains an alternative",
+      "passed": true
+    },
+    {
+      "name": "Imported alternative enters canonical queue as unverified",
+      "passed": true
+    },
+    {
+      "name": "Intent creates scoped exception and leaves related factual diagnosis open",
+      "passed": true
+    },
+    {
+      "name": "Undo restores prior review and keeps regression receipts",
+      "passed": true
+    },
+    {
+      "name": "Audit retains original and compensating actions",
+      "passed": true
+    },
+    {
+      "name": "Empty queue provides an explicit reset action",
+      "passed": true
+    },
+    {
+      "name": "Arrow navigation selects and focuses another canonical finding",
+      "passed": true
+    },
+    {
+      "name": "Escape closes modal and returns keyboard focus",
+      "passed": true
+    },
+    {
+      "name": "Secondary genre reuses mixed-language source content",
+      "passed": true
+    },
+    {
+      "name": "Arabic and English source text is direction-aware",
+      "passed": true
+    },
+    {
+      "name": "X-ray repetition marker selects the canonical diagnosis",
+      "passed": true
+    },
+    {
+      "name": "Contextual council recommendation uses the selected finding",
+      "passed": true
+    },
+    {
+      "name": "Local rule review exposes deterministic limitations",
+      "passed": true
+    },
+    {
+      "name": "Export action reports success with local snapshot",
+      "passed": true
+    },
+    {
+      "name": "Switching project retains local review session",
+      "passed": true
+    },
+    {
+      "name": "960 by 640 layout uses inspector drawer without horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Compact inspector opens with functioning close control",
+      "passed": true
+    },
+    {
+      "name": "Legacy deep link preserves query and hash and redirects canonically",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

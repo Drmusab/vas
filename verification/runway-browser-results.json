@@ -1,0 +1,135 @@
+{
+  "checkedAt": "2026-11-23T16:48:14.344Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Eight shared items render with the graphics build selected",
+      "passed": true
+    },
+    {
+      "name": "Computed baseline and observed forecast are both visible",
+      "passed": true
+    },
+    {
+      "name": "Short task labels have distinct space on the fitted chart",
+      "passed": true
+    },
+    {
+      "name": "Package scoping filters Gantt bars",
+      "passed": true
+    },
+    {
+      "name": "Search shares the navigator and Gantt selection model",
+      "passed": true
+    },
+    {
+      "name": "Zoom changes the displayed time scale",
+      "passed": true
+    },
+    {
+      "name": "X-Ray dims unrelated tasks",
+      "passed": true
+    },
+    {
+      "name": "Keyboard task selection updates the inspector",
+      "passed": true
+    },
+    {
+      "name": "Keyboard resize enters impact review",
+      "passed": true
+    },
+    {
+      "name": "Confirmed edit changes the scenario duration",
+      "passed": true
+    },
+    {
+      "name": "Undo restores the prior duration",
+      "passed": true
+    },
+    {
+      "name": "Redo restores the reviewed edit",
+      "passed": true
+    },
+    {
+      "name": "Dragging creates a movement proposal with downstream impact",
+      "passed": true
+    },
+    {
+      "name": "The resize handle previews a duration change",
+      "passed": true
+    },
+    {
+      "name": "Fast Delivery preview reveals a capacity finding",
+      "passed": true
+    },
+    {
+      "name": "Capacity inspector reports simultaneous demand",
+      "passed": true
+    },
+    {
+      "name": "Relationship edit opens calculated impact",
+      "passed": true
+    },
+    {
+      "name": "A human decision creates a receipt",
+      "passed": true
+    },
+    {
+      "name": "Immutable fixture baseline is inspectable",
+      "passed": true
+    },
+    {
+      "name": "Calendar handoff carries approved dates and scoped revisions",
+      "passed": true
+    },
+    {
+      "name": "Downloaded payload matches the preview",
+      "passed": true
+    },
+    {
+      "name": "Invalid cycle opens a repairable diagnostic state",
+      "passed": true
+    },
+    {
+      "name": "Empty registry offers contract intake",
+      "passed": true
+    },
+    {
+      "name": "Actual Blueprint export supplies a voiceover requirement",
+      "passed": true
+    },
+    {
+      "name": "Imported work is blocked pending capacity data",
+      "passed": true
+    },
+    {
+      "name": "An unscoped capacity snapshot requires explicit workspace verification",
+      "passed": true
+    },
+    {
+      "name": "Imported package reaches an approved, source-linked Studio preview",
+      "passed": true
+    },
+    {
+      "name": "Compact Gantt contains timeline overflow",
+      "passed": true
+    },
+    {
+      "name": "Compact inspector traps keyboard focus",
+      "passed": true
+    },
+    {
+      "name": "Escape restores focus to the inspector opener",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

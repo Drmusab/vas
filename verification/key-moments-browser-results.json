@@ -1,0 +1,135 @@
+{
+  "checkedAt": "2026-11-23T16:41:40.289Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Canonical link, selected preview, passport, local context and atlas agree",
+      "passed": true
+    },
+    {
+      "name": "Arrow keys move shared selection and focus together",
+      "passed": true
+    },
+    {
+      "name": "Queue places moments needing context first",
+      "passed": true
+    },
+    {
+      "name": "Queue opens the selected review",
+      "passed": true
+    },
+    {
+      "name": "Warning filter is derived from context and source conditions",
+      "passed": true
+    },
+    {
+      "name": "Gallery selects the same canonical candidate",
+      "passed": true
+    },
+    {
+      "name": "Seeking in source time preserves selection",
+      "passed": true
+    },
+    {
+      "name": "Empty filter has a recovery action",
+      "passed": true
+    },
+    {
+      "name": "Annotated omission blocks approval",
+      "passed": true
+    },
+    {
+      "name": "Counterfactual preview includes the annotated qualification",
+      "passed": true
+    },
+    {
+      "name": "Human approval writes review history",
+      "passed": true
+    },
+    {
+      "name": "Approval updates portfolio count",
+      "passed": true
+    },
+    {
+      "name": "Studio draft previews the approved source and cut snapshot",
+      "passed": true
+    },
+    {
+      "name": "Mock source change separates approval and freshness",
+      "passed": true
+    },
+    {
+      "name": "Historical handoff remains flagged for review",
+      "passed": true
+    },
+    {
+      "name": "Comparator records the reason for a local preference",
+      "passed": true
+    },
+    {
+      "name": "Accepted council advice produces an unapplied draft",
+      "passed": true
+    },
+    {
+      "name": "Undo removes only the recommendation review",
+      "passed": true
+    },
+    {
+      "name": "Ten descriptor records are visibly simulated",
+      "passed": true
+    },
+    {
+      "name": "Related passport opens with the matching source identity",
+      "passed": true
+    },
+    {
+      "name": "Imported source range joins the registry",
+      "passed": true
+    },
+    {
+      "name": "Manual mark and portfolio multi-selection use stable IDs",
+      "passed": true
+    },
+    {
+      "name": "Portfolio counts the checked subset",
+      "passed": true
+    },
+    {
+      "name": "Technical fixture displays its own bilingual passage",
+      "passed": true
+    },
+    {
+      "name": "500 records render in bounded library pages",
+      "passed": true
+    },
+    {
+      "name": "Additional candidates remain reachable",
+      "passed": true
+    },
+    {
+      "name": "Returning to a project restores edits and selection",
+      "passed": true
+    },
+    {
+      "name": "Minimum window fits the document and collapses secondary content",
+      "passed": true
+    },
+    {
+      "name": "Small window provides a keyboard-accessible passport",
+      "passed": true
+    },
+    {
+      "name": "Escape dismisses the modal inspector",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

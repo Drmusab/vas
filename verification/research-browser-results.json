@@ -1,0 +1,157 @@
+{
+  "date": "2026-11-15",
+  "preview": "development on 127.0.0.1:5174",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 960,
+      "height": 640
+    }
+  ],
+  "checks": [
+    {
+      "name": "Narrow Council opens with focus on its close control",
+      "passed": true
+    },
+    {
+      "name": "Local query filters five candidates to two SOP matches",
+      "passed": true
+    },
+    {
+      "name": "Collected source selection carries from Discovery to Evidence",
+      "passed": true
+    },
+    {
+      "name": "Evidence editorial decision is independently recorded",
+      "passed": true
+    },
+    {
+      "name": "Claim Challenge presents counter-evidence",
+      "passed": true
+    },
+    {
+      "name": "Manual claim review records explicit rationale and revision",
+      "passed": true
+    },
+    {
+      "name": "Actual registry shows needs-repair skill and unverified execution",
+      "passed": true
+    },
+    {
+      "name": "Reviewed skill configuration saves as local preview",
+      "passed": true
+    },
+    {
+      "name": "Review scenario pauses with advance disabled",
+      "passed": true
+    },
+    {
+      "name": "Explicit run progression completes",
+      "passed": true
+    },
+    {
+      "name": "Replay and duplicate resync preserve completed run",
+      "passed": true
+    },
+    {
+      "name": "Blocked scenario stops at Discover",
+      "passed": true
+    },
+    {
+      "name": "Cancellation is terminal in the UI",
+      "passed": true
+    },
+    {
+      "name": "Handoff approval stays local and unapplied",
+      "passed": true
+    },
+    {
+      "name": "Evidence-to-Scene saves a provenance-bearing local note",
+      "passed": true
+    },
+    {
+      "name": "Vault collection creation updates canonical explorer",
+      "passed": true
+    },
+    {
+      "name": "Research snapshot preserves version references",
+      "passed": true
+    },
+    {
+      "name": "Medical project switching resets source context",
+      "passed": true
+    },
+    {
+      "name": "Source revision flags five artifact kinds without changing text",
+      "passed": true
+    },
+    {
+      "name": "Historical source snapshot remains inspectable",
+      "passed": true
+    },
+    {
+      "name": "Unresolved source revision blocks handoff approval",
+      "passed": true
+    },
+    {
+      "name": "Historical fixture changes domain context",
+      "passed": true
+    },
+    {
+      "name": "Escape closes Council and returns focus to opener",
+      "passed": true
+    },
+    {
+      "name": "Compact density is applied",
+      "passed": true
+    },
+    {
+      "name": "Research Overview fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Discovery Research fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Sources & Evidence fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Research Skills fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Research Runs fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Research Synthesis fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Research Vaults fits 960px document width",
+      "passed": true
+    },
+    {
+      "name": "Browser reload retains project and compact density without validation fallback",
+      "passed": true
+    },
+    {
+      "name": "Existing Ideas Board renders after Research navigation",
+      "passed": true
+    },
+    {
+      "name": "Verified preview flows have no console warnings or errors",
+      "passed": true
+    }
+  ],
+  "browserLogs": [],
+  "notes": [
+    "Manual browser interaction checks performed through computer-use, not an installed automated browser suite.",
+    "All research content and runtime actions were illustrative local simulations."
+  ]
+}
