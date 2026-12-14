@@ -13,6 +13,13 @@ import type {
   AgentKind,
   AgentRevisionState,
 } from './agents-v21-domain.ts';
+import type {
+  CapabilityAvailability,
+  CapabilityConfigurationScope,
+  CapabilityOriginKind,
+  CapabilityRevisionState,
+  V22ExecutionKind,
+} from './skills-tools-v22-domain.ts';
 
 export type { CreativeWorkflowAgentRunPolicy, ID, RevisionRef };
 
@@ -428,8 +435,26 @@ export interface CapabilityIdentity {
   lifecycleStage: string;
   classification: CapabilityClassification;
   activeRevisionId: string;
-  origin: 'skills-map-snapshot' | 'synthetic-control-plane';
+  origin: CapabilityOriginKind;
+
+  // Reconciled Skills & Tools V22 Canonical CapabilityDefinition Fields (Section 25.2)
+  canonicalName?: string;
+  displayName?: string;
+  description?: string;
+  ownerRef?: string;
+  scope?: CapabilityConfigurationScope;
+  categoryRefs?: readonly string[];
+  lifecycleStageRefs?: readonly string[];
+  currentDraftRevisionRef?: string | null;
+  defaultReleasedRevisionRef?: string | null;
+  availability?: CapabilityAvailability;
+  sourceRef?: string;
+  aliases?: readonly string[];
+  createdAt?: string;
+  updatedAt?: string;
 }
+
+export type CapabilityDefinition = CapabilityIdentity;
 
 export interface CapabilityRevision {
   id: string;
@@ -469,6 +494,26 @@ export interface CapabilityRevision {
   >;
 
   lifecycle: SkillLifecycleState;
+
+  // Reconciled Skills & Tools V22 Immutable Revision Engineering Fields (Section 25.3)
+  parentRevisionRef?: string | null;
+  v22ExecutionKind?: V22ExecutionKind;
+  revisionState?: CapabilityRevisionState;
+  missionRef?: string;
+  instructionRef?: string | null;
+  v22InputSchemaId?: string;
+  v22OutputSchemaId?: string;
+  failureContractRef?: string;
+  resourceRefs?: readonly string[];
+  entryPointRefs?: readonly string[];
+  runtimeRequirementRefs?: readonly string[];
+  modelRequirementRef?: string | null;
+  effectProfileRef?: string;
+  evaluationSuiteRefs?: readonly string[];
+  sourceIntegrityRef?: string | null;
+  changeSummary?: string;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export type InvocationValidationStatus =
@@ -1581,3 +1626,6 @@ export const FUTURE_AI_RUNTIME_GATE = {
 } as const;
 
 export * from './agents-v21-domain.ts';
+export * from './skills-tools-v22-domain.ts';
+export * from './context-memory-v24-domain.ts';
+export * from './evolution-lab-v26-domain.ts';

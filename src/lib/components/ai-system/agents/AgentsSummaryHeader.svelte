@@ -59,8 +59,7 @@
   <div class="ais-kpi-strip">
     <div class="ais-kpi-card">
       <span class="ais-kpi-label">Registered Agents</span>
-      <span class="ais-kpi-value text-[#a78bfa]"
-        >{store.agentsSummaryMetrics.registeredAgents}</span
+      <span class="ais-kpi-value text-[#a78bfa]">{store.agentsSummaryMetrics.registeredAgents}</span
       >
       <span class="ais-kpi-meta"
         >{store.agentsSummaryMetrics.distinctFamilies} canonical families · synthetic</span
@@ -160,7 +159,8 @@
           class="ais-select"
           value={store.operatorRole}
           onchange={(e) =>
-            (store.operatorRole = (e.currentTarget as HTMLSelectElement).value as HumanOperatorRole)}
+            (store.operatorRole = (e.currentTarget as HTMLSelectElement)
+              .value as HumanOperatorRole)}
         >
           {#each operatorRoles as op (op.id)}
             <option value={op.id}>{op.label}</option>
@@ -221,9 +221,9 @@
 
   <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
     <div>
-      <strong class="text-slate-300">Canonical Ownership Invariant:</strong> Agents defines reusable
-      identities, missions, bindings &amp; Council Profiles · Skills &amp; Tools owns capabilities ·
-      Governance owns permissions · Evolution Lab owns behavioral evaluation &amp; release gates.
+      <strong class="text-slate-300">Canonical Ownership Invariant:</strong> Agents defines reusable identities,
+      missions, bindings &amp; Council Profiles · Skills &amp; Tools owns capabilities · Governance owns
+      permissions · Evolution Lab owns behavioral evaluation &amp; release gates.
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <a href="/ai-system/skills-tools" class="text-[#2dd4bf] underline">Skills &amp; Tools</a>

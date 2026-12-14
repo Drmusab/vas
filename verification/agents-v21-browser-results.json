@@ -1,0 +1,50 @@
+{
+  "module": "VAS AI System — Agents V21",
+  "mode": "preview",
+  "passed": 10,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "1920x1080: /ai-system/agents integrates in 9-item Sidebar with 3-rail layout, 9-row Authority Envelope, and dated 306/259 Skills Map honesty",
+      "passed": true
+    },
+    {
+      "name": "Fixture I: Untrusted manifest privilege claims are stripped and imported strictly as an unverified draft",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Relationship Mode: Displays 57.14% (4 / 7) Jaccard capability overlap between AGT-014 and AGT-017 without fake 0.72 score or foreign consumer leak",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Council Mode: Minimality guardrail selects single-agent pattern when optional critic/coordinator are unneeded and validates HND-901-VALID",
+      "passed": true
+    },
+    {
+      "name": "Section 43 Stage 3: Unresolved required capability revision is detected in draft",
+      "passed": true
+    },
+    {
+      "name": "Section 43 Stage 6: Human owner release updates default pointer to v1.3-released while preserving pinned consumers on agt-014-rev-v12 and marking MIG-402-STALE stale",
+      "passed": true
+    },
+    {
+      "name": "960x640 Compare Mode: 4-Purpose Readiness Passport and Consumer Atlas render with zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "960x640: Authority Drawer opens cleanly on compact viewport",
+      "passed": true
+    },
+    {
+      "name": "Fixture U: Unmatched registry query renders honest zero-result state",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "module": "VAS — Channels / Connected Channels V28",
+  "mode": "preview",
+  "timestamp": "2026-12-14T00:17:27.268Z",
+  "passed": 8,
+  "checks": [
+    {
+      "name": "1920x1080 Topology Atlas: 3-rail layout inside 7-item Channels Sidebar with 8 in-place modes, platform-specific grants, zero duplicate global top nav, zero password inputs, and zero health percentages",
+      "passed": true
+    },
+    {
+      "name": "1920x1080 Registry & Capability Matrix: Destination-specific rows (CH-001 & CH-001B separate) + Manual Pkg (Local) kept separate from API permissions",
+      "passed": true
+    },
+    {
+      "name": "1920x1080 Permission & Health Lab: 10-layer engine separates destinationEligibility from actionAuthorization and Test Lab Check 11 reports not-testable-in-frontend",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Drift & Scenarios A/B/C/E: Immutable snapshot diff, granular reply loss, wrong-account block, shared Meta grant blast radius, and safe recovery verified",
+      "passed": true
+    },
+    {
+      "name": "1280x800 10-Step Wizard (Scenario D): Registers unverified manual destination without OAuth or credentials and synchronizes canonical registry",
+      "passed": true
+    },
+    {
+      "name": "960x640 Compact & Workspace Isolation: Left/right drawers operate without horizontal overflow and workspace switch clears incompatible selection cleanly",
+      "passed": true
+    },
+    {
+      "name": "Zero console/page runtime errors across Connected Channels V28 session",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin external network requests across Connected Channels V28 session",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "offOrigin": []
+}

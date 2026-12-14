@@ -62,12 +62,93 @@ import {
   validateAgentManifest,
   validateHandoff,
   validateMigrationProposal,
+  assessRetrySafety,
+  buildProgressiveLoadingPreview,
+  buildReferenceOnlyPackProposal,
+  compareCapabilityRevisions,
+  deriveCapabilityOrthogonalPosture,
+  deriveDependencyImpact,
+  detectCanonicalNameCollision,
+  detectMandatoryDependencyCycles,
+  detectSchemaDrift,
+  evaluateApplicableEvidenceChecks,
+  evaluateFindingApplicability,
+  inspectCapabilityConsumerImpact,
+  inspectProvenance,
+  lintSkillInstructions,
+  normalizeSkillsMapSnapshot,
+  resolveCapabilityAlias,
+  resolveCapabilityAvailability,
+  resolveCapabilityForTask,
+  resolveCapabilityRevisionState,
+  resolveCertificationStatus,
+  resolvePinnedDependencies,
+  resolveV22ExecutionKind,
+  validateCapabilityMigrationProposal,
+  validateDeclaredEffects,
+  validateEntryPointRegistration,
+  validateImportedManifest,
+  validateInputFixture,
+  validateOutputFixture,
+  validateRequiredResources,
+  assembleContextDraft,
+  assessCheckpointContext,
+  buildContextSnapshot,
+  buildRetrievalDecisionLedger,
+  buildRoleContextProjection,
+  compareContextSnapshots,
+  deriveRemovalImpact,
+  detectStaleContext,
+  evaluateMemoryValidity,
+  evaluateScopeEligibility,
+  inspectContextLineage,
+  invalidateDependentPreviews,
+  previewMemoryPromotion,
+  proposeContextCompaction,
+  resolveAsOfReference,
+  resolveCanonicalSource,
+  validateImportedContextFixture,
+  validateInstructionAuthority,
+  validateLifecycleTransition,
+  assessEvaluationDebt,
+  assessEvaluatorEligibility,
+  assessHoldoutIndependence,
+  assessIncidentReproduction,
+  assessProtocolIntegrity,
+  buildPairedCaseComparisons,
+  buildReleaseEvidencePackage,
+  calculateCalibrationMatrix,
+  calculateExactMcNemar,
+  calculateParetoFrontier,
+  calculateTransitionMatrix,
+  compareCandidateRevision,
+  deriveBehavioralFingerprint,
+  deriveMutationBlastRadius,
+  detectDuplicateCases,
+  detectEvaluatorDisagreement,
+  evaluateQualificationScope,
+  evaluateReleaseGates,
+  evaluateRequirementCoverage,
+  freezeDatasetRevision,
+  inspectConsumerCompatibility,
+  lockProtocolRevision,
+  validateEvaluationCase,
+  validateEvolutionCampaign,
+  validateMutationBoundaries,
+  validateResultComparability,
 } from './engines.ts';
 import {
   AGENTS_V21_SCENARIOS_A_TO_U,
   AI_SYSTEM_WORKSPACES,
+  CONTEXT_MEMORY_V24_SCENARIOS,
   createAiSystemFixtureDataset,
+  CTM_V24_EVAL_NOW_ISO,
+  EVO_V26_EVAL_NOW_ISO,
+  EVOLUTION_LAB_V26_SCENARIOS,
   FIXTURE_SCENARIOS_A_TO_V,
+  SAMPLE_MALFORMED_SECRET_CONTEXT_IMPORT_JSON,
+  SAMPLE_VALID_CONTEXT_IMPORT_JSON,
+  SKILLS_TOOLS_V22_SCENARIOS,
   type AgentsV21ScenarioCode,
 } from './fixtures.ts';
 import type {
@@ -116,6 +197,65 @@ import type {
   SkillLifecycleState,
   StagedArtifactRecord,
   TaskComplexityAssessmentInput,
+  CapabilityAuditFinding,
+  CapabilityAvailability,
+  CapabilityCertification,
+  CapabilityConsumerBinding,
+  CapabilityDefinition,
+  CapabilityInstructionDoc,
+  CapabilityMigrationProposal,
+  CapabilityMissionSpec,
+  CapabilityOverlapAssessment,
+  CapabilityPack,
+  CapabilityReadinessPurpose,
+  CapabilityResolutionTaskRequest,
+  CapabilityRevision,
+  CertificationStatus,
+  FailureCode,
+  ImportedCapabilityManifestValidation,
+  OwnershipResolutionAction,
+  SkillCreationMethod,
+  SkillDnaSectionId,
+  SkillsToolsWorkbenchMode,
+  V22ExecutionKind,
+  CanonicalSourceCatalogEntry,
+  CompactionMethod,
+  ContextBlock,
+  ContextCacheRecord,
+  ContextCheckpointRecord,
+  ContextMemoryWorkbenchMode,
+  ContextRequest,
+  ContextSnapshot,
+  CouncilProjectionRole,
+  LogicalMemoryTier,
+  MemoryConflictRecord,
+  MemoryConflictResolutionAction,
+  MemoryLifecycleDecision,
+  MemoryLifecycleState,
+  MemoryRecordKind,
+  MemoryRemovalRequest,
+  MemoryRevision,
+  RetrievalCandidateFixture,
+  SharedContextGrant,
+  BlindPairwiseComparisonItem,
+  CaseTransition,
+  DatasetRevision,
+  EvaluationCaseRevision,
+  EvaluationModality,
+  EvaluationOutcome,
+  EvaluationProtocol,
+  EvaluationResult,
+  EvaluatorCalibration,
+  EvaluatorDisagreementRecord,
+  EvaluatorRevision,
+  EvolutionCampaign,
+  EvolutionLabWorkbenchMode,
+  FailureGenomeRecord,
+  HoldoutExposureRecord,
+  MutationProposal,
+  NegativeEvolutionMemoryRecord,
+  RegressionFinding,
+  SafetyChallengeCase,
 } from './domain.ts';
 
 export type VerticalSliceFailurePreset =
@@ -228,6 +368,300 @@ class AiSystemWorkspaceStore {
   migrationProposals = $state<AgentMigrationProposal[]>(this.dataset.migrationProposals.slice());
   policyProposals = $state<PolicyChangeProposal[]>(this.dataset.policyProposals.slice());
 
+  // Reconciled Skills & Tools V22 Canonical Repositories (Single Logical Source of Truth — Section 27)
+  capabilityMissions = $state<CapabilityMissionSpec[]>(
+    this.dataset.v22Capabilities.missions.slice(),
+  );
+  capabilityInstructionDocs = $state<CapabilityInstructionDoc[]>(
+    this.dataset.v22Capabilities.instructionDocs.slice(),
+  );
+  packageResources = $state(this.dataset.v22Capabilities.packageResources.slice());
+  registeredEntryPoints = $state(this.dataset.v22Capabilities.entryPoints.slice());
+  runtimeRequirements = $state(this.dataset.v22Capabilities.runtimeRequirements.slice());
+  capabilityModelRequirements = $state(this.dataset.v22Capabilities.modelRequirements.slice());
+  capabilityContractSchemas = $state(this.dataset.v22Capabilities.contractSchemas.slice());
+  capabilityFailureContracts = $state(this.dataset.v22Capabilities.failureContracts.slice());
+  sandboxFixtures = $state(this.dataset.v22Capabilities.sandboxFixtures.slice());
+  capabilityEffectProfiles = $state(this.dataset.v22Capabilities.effectProfiles.slice());
+  toolRetryPolicies = $state(this.dataset.v22Capabilities.retryPolicies.slice());
+  toolOperations = $state(this.dataset.v22Capabilities.toolOperations.slice());
+  v22Certifications = $state<CapabilityCertification[]>(
+    this.dataset.v22Capabilities.certifications.slice(),
+  );
+  certificationEvidenceLedger = $state(
+    this.dataset.v22Capabilities.certificationEvidenceLedger.slice(),
+  );
+  capabilityProvenanceRecords = $state(this.dataset.v22Capabilities.provenanceRecords.slice());
+  capabilityDependencies = $state(this.dataset.v22Capabilities.dependencies.slice());
+  capabilityAliases = $state(this.dataset.v22Capabilities.aliases.slice());
+  capabilityOverlapAssessments = $state<CapabilityOverlapAssessment[]>(
+    this.dataset.v22Capabilities.overlapAssessments.slice(),
+  );
+  capabilityAuditFindings = $state<CapabilityAuditFinding[]>(
+    this.dataset.v22Capabilities.auditFindings.slice(),
+  );
+  capabilityPacks = $state<CapabilityPack[]>(this.dataset.v22Capabilities.capabilityPacks.slice());
+  capabilityConsumerBindings = $state<CapabilityConsumerBinding[]>(
+    this.dataset.v22Capabilities.capabilityConsumerBindings.slice(),
+  );
+  capabilityMigrationProposals = $state<CapabilityMigrationProposal[]>(
+    this.dataset.v22Capabilities.capabilityMigrationProposals.slice(),
+  );
+  readonly normalizedSkillsMapAtlas = normalizeSkillsMapSnapshot(registrySnapshot);
+  readonly skillsV22Scenarios = SKILLS_TOOLS_V22_SCENARIOS;
+  readonly resolutionPresets = this.dataset.v22Capabilities.resolutionPresets;
+  readonly sampleValidSkillManifestJson = this.dataset.v22Capabilities.sampleValidSkillManifestJson;
+  readonly sampleUntrustedGrantManifestJson =
+    this.dataset.v22Capabilities.sampleUntrustedGrantManifestJson;
+  readonly sampleTraversalManifestJson = this.dataset.v22Capabilities.sampleTraversalManifestJson;
+  readonly sampleSecretManifestJson = this.dataset.v22Capabilities.sampleSecretManifestJson;
+
+  // Reconciled Context & Memory V24 Canonical Repositories (Single Logical Source of Truth — Section 28)
+  v24CatalogEntries = $state<CanonicalSourceCatalogEntry[]>(
+    this.dataset.v24ContextMemory.catalogEntries.slice(),
+  );
+  v24ContextRequests = $state<ContextRequest[]>(
+    this.dataset.v24ContextMemory.contextRequests.map((r) => ({ ...r })),
+  );
+  v24ContextBlocksByRequestId = $state<Record<string, ContextBlock[]>>(
+    Object.fromEntries(
+      Object.entries(this.dataset.v24ContextMemory.contextBlocksByRequestId).map(([k, list]) => [
+        k,
+        list.map((b) => ({ ...b })),
+      ]),
+    ),
+  );
+  v24RetrievalCandidatesByRequestId = $state<Record<string, RetrievalCandidateFixture[]>>(
+    Object.fromEntries(
+      Object.entries(this.dataset.v24ContextMemory.retrievalCandidatesByRequestId).map(
+        ([k, list]) => [k, list.map((c) => ({ ...c }))],
+      ),
+    ),
+  );
+  v24Memories = $state<MemoryRevision[]>(
+    this.dataset.v24ContextMemory.memories.map((m) => ({ ...m })),
+  );
+  v24LifecycleDecisions = $state<MemoryLifecycleDecision[]>(
+    this.dataset.v24ContextMemory.lifecycleDecisions.slice(),
+  );
+  v24MemoryConflicts = $state<MemoryConflictRecord[]>(
+    this.dataset.v24ContextMemory.memoryConflicts.map((c) => ({ ...c })),
+  );
+  v24SharedGrants = $state<SharedContextGrant[]>(
+    this.dataset.v24ContextMemory.sharedGrants.map((g) => ({ ...g })),
+  );
+  v24Snapshots = $state<ContextSnapshot[]>(
+    this.dataset.v24ContextMemory.snapshots.map((s) => ({ ...s })),
+  );
+  v24Caches = $state<ContextCacheRecord[]>(
+    this.dataset.v24ContextMemory.caches.map((c) => ({ ...c })),
+  );
+  v24Checkpoints = $state<ContextCheckpointRecord[]>(
+    this.dataset.v24ContextMemory.checkpoints.map((c) => ({ ...c })),
+  );
+  v24RemovalRequests = $state<MemoryRemovalRequest[]>(
+    this.dataset.v24ContextMemory.removalRequests.slice(),
+  );
+
+  readonly v24SourceOwners = this.dataset.v24ContextMemory.sourceOwners;
+  readonly v24TaskRequirements = this.dataset.v24ContextMemory.taskRequirements;
+  readonly v24BudgetProfiles = this.dataset.v24ContextMemory.budgetProfiles;
+  readonly v24EvaluationMetrics = this.dataset.v24ContextMemory.evaluationMetrics;
+  readonly contextMemoryV24Scenarios = CONTEXT_MEMORY_V24_SCENARIOS;
+  readonly sampleValidContextImportJson = SAMPLE_VALID_CONTEXT_IMPORT_JSON;
+  readonly sampleMalformedSecretContextImportJson = SAMPLE_MALFORMED_SECRET_CONTEXT_IMPORT_JSON;
+  readonly memoryOrchestrationSkills = registrySnapshot.skills.filter(
+    (s) => s.lifecycleStage === 'Memory Orchestration',
+  );
+
+  // Context & Memory V24 Transient Workbench UI State (Separated from Canonical Domain Models — Section 28)
+  contextMemoryMode = $state<ContextMemoryWorkbenchMode>('composer');
+  ctmLeftDrawerOpen = $state<boolean>(false);
+  ctmRightDrawerOpen = $state<boolean>(false);
+  ctmBottomDockOpen = $state<boolean>(true);
+  ctmBottomDockTab = $state<
+    'vertical-slice' | 'retrieval-ledger' | 'time-machine' | 'context-diff' | 'digital-twin'
+  >('vertical-slice');
+  ctmSelectedScenarioCode = $state<string>('CTM-21');
+  ctmLocalSearch = $state<string>('');
+  ctmMemoryScopeFilter = $state<string>('all');
+  ctmMemoryKindFilter = $state<MemoryRecordKind | 'all'>('all');
+  ctmMemoryTierFilter = $state<LogicalMemoryTier | 'all'>('all');
+  ctmOwnerFilter = $state<string>('all');
+  ctmSelectedBlockId = $state<string>('blk-brief-v7-vas');
+  ctmSelectedMemoryId = $state<string>('memrev-cand-sc04-vas-r1');
+  ctmCandidateDestinationHint = $state<
+    | 'operational'
+    | 'creative-lesson'
+    | 'research-claim'
+    | 'production-requirement'
+    | 'agent-instruction-change'
+    | 'schedule-commitment'
+  >('operational');
+  ctmSelectedBudgetProfileId = $state<string>('bprof-ctx042-8k');
+  ctmCompactionMethod = $state<CompactionMethod>('selective-source-excerpts');
+  ctmTimeMachineRevision = $state<'v5' | 'v6' | 'v7' | 'v8' | 'v99-missing'>('v7');
+  ctmAsOfValidAt = $state<string>('2026-12-10T14:00:00Z');
+  ctmAsOfKnownAt = $state<string>('2026-12-10T14:00:00Z');
+  ctmDiffLeftSnapshotId = $state<string>('SNAP-CTX-042-VAS-R0');
+  ctmDiffRightSnapshotId = $state<string>('SNAP-CTX-042-VAS-R1');
+  ctmOmitMandatoryCriticEvidenceSim = $state<boolean>(false);
+  ctmSimulateMissingSource = $state<boolean>(false);
+  ctmSelectedCheckpointId = $state<string>('CHK-RUN041-RECOVERABLE-VAS');
+  ctmImportFixtureJson = $state<string>(SAMPLE_VALID_CONTEXT_IMPORT_JSON);
+  ctmLastImportValidation = $state<{
+    readonly valid: boolean;
+    readonly packetId: string | null;
+    readonly errors: readonly string[];
+  } | null>(null);
+
+  // Draft-Only Undo/Redo Stack for Context & Memory V24 (NEVER restores forgotten/revoked memories!)
+  ctmDraftUndoStack = $state<
+    Array<{
+      requestId: string;
+      blocks: ContextBlock[];
+      budgetProfileId: string;
+      destinationRef: ContextRequest['destinationRef'];
+    }>
+  >([]);
+  ctmDraftRedoStack = $state<
+    Array<{
+      requestId: string;
+      blocks: ContextBlock[];
+      budgetProfileId: string;
+      destinationRef: ContextRequest['destinationRef'];
+    }>
+  >([]);
+
+  // Section 30 27-Step End-to-End Vertical Slice State
+  ctmV24SliceStep = $state<number>(1);
+  ctmV24SliceLog = $state<readonly string[]>([
+    '[Step 1/27] Active task selected: Generated media review (Scene 04 · AST-042@r3 · Packet CTX-042 · Run RUN-041).',
+  ]);
+
+  // Reconciled Evolution Lab V26 Canonical Repositories (Single Logical Source of Truth — Section 32)
+  v26Campaigns = $state<EvolutionCampaign[]>(
+    this.dataset.v26EvolutionLab.campaigns.map((c) => ({ ...c })),
+  );
+  v26Datasets = $state<DatasetRevision[]>(
+    this.dataset.v26EvolutionLab.datasets.map((d) => ({ ...d })),
+  );
+  v26Cases = $state<EvaluationCaseRevision[]>(
+    this.dataset.v26EvolutionLab.cases.map((c) => ({ ...c })),
+  );
+  v26Evaluators = $state<EvaluatorRevision[]>(
+    this.dataset.v26EvolutionLab.evaluators.map((e) => ({ ...e })),
+  );
+  v26Calibrations = $state<EvaluatorCalibration[]>(
+    this.dataset.v26EvolutionLab.calibrations.map((c) => ({ ...c })),
+  );
+  v26Disagreements = $state<EvaluatorDisagreementRecord[]>(
+    this.dataset.v26EvolutionLab.disagreements.map((d) => ({ ...d })),
+  );
+  v26Protocols = $state<EvaluationProtocol[]>(
+    this.dataset.v26EvolutionLab.protocols.map((p) => ({ ...p })),
+  );
+  v26Mutations = $state<MutationProposal[]>(
+    this.dataset.v26EvolutionLab.mutations.map((m) => ({ ...m })),
+  );
+  v26BaselineResults = $state<EvaluationResult[]>(
+    this.dataset.v26EvolutionLab.baselineResults.map((r) => ({ ...r })),
+  );
+  v26CandidateBResults = $state<EvaluationResult[]>(
+    this.dataset.v26EvolutionLab.candidateBResults.map((r) => ({ ...r })),
+  );
+  v26CandidateCResults = $state<EvaluationResult[]>(
+    this.dataset.v26EvolutionLab.candidateCResults.map((r) => ({ ...r })),
+  );
+  v26RegressionsCandidateB = $state<RegressionFinding[]>(
+    this.dataset.v26EvolutionLab.regressionsCandidateB.map((r) => ({ ...r })),
+  );
+  v26HoldoutExposures = $state<HoldoutExposureRecord[]>(
+    this.dataset.v26EvolutionLab.holdoutExposures.map((h) => ({ ...h })),
+  );
+  v26FailureGenomes = $state<FailureGenomeRecord[]>(
+    this.dataset.v26EvolutionLab.failureGenomes.map((f) => ({ ...f })),
+  );
+  v26SafetyChallenges = $state<SafetyChallengeCase[]>(
+    this.dataset.v26EvolutionLab.safetyChallenges.map((s) => ({ ...s })),
+  );
+  v26BlindComparisons = $state<BlindPairwiseComparisonItem[]>(
+    this.dataset.v26EvolutionLab.blindComparisons.map((b) => ({ ...b })),
+  );
+  v26NegativeMemory = $state<NegativeEvolutionMemoryRecord[]>(
+    this.dataset.v26EvolutionLab.negativeMemory.map((n) => ({ ...n })),
+  );
+
+  readonly v26SkillsMapCandidates = this.dataset.v26EvolutionLab.skillsMapCandidates;
+  readonly v26CapabilityRequirements = this.dataset.v26EvolutionLab.capabilityRequirements;
+  readonly v26QualificationScopes = this.dataset.v26EvolutionLab.qualificationScopes;
+  readonly v26ContextComparisons = this.dataset.v26EvolutionLab.contextComparisons;
+  readonly v26ModelCandidates = this.dataset.v26EvolutionLab.modelCandidates;
+  readonly v26CouncilAblations = this.dataset.v26EvolutionLab.councilAblations;
+  readonly v26Attributions = this.dataset.v26EvolutionLab.attributions;
+  readonly v26MetamorphicCases = this.dataset.v26EvolutionLab.metamorphicCases;
+  readonly v26LineageNodes = this.dataset.v26EvolutionLab.lineageNodes;
+  readonly v26ReproducibilityManifest = this.dataset.v26EvolutionLab.reproducibilityManifest;
+  readonly v26DomainQualificationMatrix = this.dataset.v26EvolutionLab.domainQualificationMatrix;
+  readonly v26EvaluationDebt = this.dataset.v26EvolutionLab.evaluationDebt;
+  readonly v26CanaryRollbackPlan = this.dataset.v26EvolutionLab.canaryRollbackPlan;
+  readonly evolutionLabV26Scenarios = EVOLUTION_LAB_V26_SCENARIOS;
+
+  // Evolution Lab V26 Transient Workbench UI State (Strictly Separated from Canonical Domain Models)
+  evolutionLabMode = $state<EvolutionLabWorkbenchMode>('arena');
+  evoLeftDrawerOpen = $state<boolean>(false);
+  evoRightDrawerOpen = $state<boolean>(false);
+  evoBottomDockOpen = $state<boolean>(true);
+  evoBottomDockTab = $state<
+    | 'vertical-slice'
+    | 'instruction-diff'
+    | 'safety-challenges'
+    | 'failure-to-test'
+    | 'v20-quarantine-rollback'
+  >('vertical-slice');
+  evoSelectedScenarioCode = $state<string>('EVO-EC-20');
+  evoSelectedCampaignId = $state<string>('EVO-024');
+  evoActiveChallengerRef = $state<'caprev-gmr-v14-cand-b' | 'caprev-gmr-v14-cand-c-safe'>(
+    'caprev-gmr-v14-cand-b',
+  );
+  evoSelectedDatasetId = $state<string>('dsrev-ds014-v3');
+  evoSelectedCaseId = $state<string>('caserev-gmr-001-r1');
+  evoSelectedEvaluatorId = $state<string>('evalrev-judge-disposition-v1');
+  evoSelectedCalibrationId = $state<string>('CAL-JUDGE-GMR-01');
+  evoSelectedMutationId = $state<string>('MUT-008');
+  evoCaseTransitionFilter = $state<CaseTransition | 'all' | 'critical-only'>('all');
+  evoLocalSearch = $state<string>('');
+  evoRequestedDomain = $state<string>('Documentary production');
+  evoRequestedModality = $state<EvaluationModality>('image');
+  evoHumanEvidenceReviewSignOffId = $state<string | null>(null);
+  evoSimulateRollbackMissing = $state<boolean>(false);
+  evoSimulatePracticalThresholdHigh = $state<boolean>(false);
+  evoLastGuardBlockMessage = $state<string | null>(null);
+
+  // Draft-Only Undo/Redo Stack for Evolution Lab V26 (NEVER rewrites frozen datasets, locked protocols, historical results, or holdout exposures!)
+  evoDraftUndoStack = $state<
+    Array<{
+      campaignId: string;
+      campaignHypothesis: string;
+      mutationId: string;
+      mutationHypothesis: string;
+    }>
+  >([]);
+  evoDraftRedoStack = $state<
+    Array<{
+      campaignId: string;
+      campaignHypothesis: string;
+      mutationId: string;
+      mutationHypothesis: string;
+    }>
+  >([]);
+
+  // Section 33.3 23-Step End-to-End Vertical Slice State
+  evoV26SliceStep = $state<number>(1);
+  evoV26SliceLog = $state<readonly string[]>([
+    '[Step 1/23] Selected canonical capability generated-media-review-skill in Campaign EVO-024 (Baseline Revision A vs Candidate Revision B · MUT-008).',
+  ]);
+
   // Readonly Static Catalogs
   readonly skillsMapSummary = this.dataset.skillsMapSummary;
   readonly instructions = this.dataset.instructions;
@@ -264,7 +698,9 @@ class AiSystemWorkspaceStore {
   agentsLeftDrawerOpen = $state<boolean>(false);
   agentsRightDrawerOpen = $state<boolean>(false);
   agentsBottomDockOpen = $state<boolean>(true);
-  agentsBottomDockTab = $state<'vertical-slice' | 'revisions' | 'readiness' | 'migration' | 'manifest'>('vertical-slice');
+  agentsBottomDockTab = $state<
+    'vertical-slice' | 'revisions' | 'readiness' | 'migration' | 'manifest'
+  >('vertical-slice');
   expandedDnaLayer = $state<AgentDnaLayerId>('mission');
   operatorRole = $state<HumanOperatorRole>('agent-engineer');
 
@@ -346,11 +782,106 @@ class AiSystemWorkspaceStore {
     }>
   >([]);
 
-  selectedCapabilityId = $state<string>('image-generation-production-brief-skill');
+  selectedCapabilityId = $state<string>('generated-media-review-skill');
+  selectedCapabilityRevisionId = $state<string>('caprev-generated-media-review-v13');
   capabilityKindFilter = $state<'all' | 'skill' | 'tool'>('all');
   capabilityLifecycleFilter = $state<SkillLifecycleState | 'all'>('all');
   capabilityStageFilter = $state<string>('all');
   capabilityPage = $state<number>(1);
+
+  // Skills & Tools V22 Transient Workbench UI State (Strictly Separate from Domain Repositories — Section 27)
+  skillsWorkbenchMode = $state<SkillsToolsWorkbenchMode>('engineering');
+  skillsLeftDrawerOpen = $state<boolean>(false);
+  skillsRightDrawerOpen = $state<boolean>(false);
+  skillsBottomDockOpen = $state<boolean>(true);
+  skillsBottomDockTab = $state<'vertical-slice' | 'passport' | 'genome-diff' | 'packs'>(
+    'vertical-slice',
+  );
+  atlasMetricMode = $state<'skills' | 'scripts' | 'findings'>('skills');
+  capabilityLocalSearch = $state<string>('');
+  capabilityExecKindFilter = $state<V22ExecutionKind | 'all'>('all');
+  capabilityCertFilter = $state<CertificationStatus | 'all'>('all');
+  capabilityAvailabilityFilter = $state<CapabilityAvailability | 'all'>('all');
+  capabilitySideEffectFilter = $state<string>('all');
+  capabilityConsumerModuleFilter = $state<string>('all');
+  capabilitySortBy = $state<'curated-first' | 'name' | 'stage' | 'findings'>('curated-first');
+  aliasLookupQuery = $state<string>('generated-media-review');
+
+  activeDnaSection = $state<SkillDnaSectionId>('mission-boundaries');
+  selectedResourceId = $state<string>('res-gmr-skill-md');
+  resourceTreeSearch = $state<string>('');
+  expandedPackageDirs = $state<Record<string, boolean>>({
+    '.': true,
+    schemas: true,
+    references: true,
+    examples: true,
+    scripts: false,
+    tests: false,
+    agents: false,
+  });
+
+  selectedSandboxFixtureId = $state<string>('sbx-gmr-valid-sc03');
+  sandboxInputJson = $state<string>(this.dataset.v22Capabilities.sandboxFixtures[0].inputJson);
+  sandboxOutputJson = $state<string>(
+    this.dataset.v22Capabilities.sandboxFixtures[0].expectedOutputJson,
+  );
+
+  selectedToolOperationId = $state<string>('top-external-render-dispatch');
+  simulatedToolFailureCode = $state<FailureCode>('unknown_outcome');
+
+  capabilityReadinessPurpose = $state<CapabilityReadinessPurpose>('certification-review');
+  capDiffBaselineRevisionId = $state<string>('caprev-generated-media-review-v13');
+  capDiffCandidateRevisionId = $state<string>('caprev-generated-media-review-v14-extnet');
+
+  selectedResolutionPresetId = $state<string>('task-req-sc03-image-review');
+  activeResolutionRequest = $state<CapabilityResolutionTaskRequest>(
+    this.dataset.v22Capabilities.resolutionPresets[0],
+  );
+
+  selectedCapabilityPackId = $state<string>('pack-media-qa');
+  packHandoffDestination = $state<'Agents V21' | 'Creative Workflows V12'>('Agents V21');
+  packHandoffTargetId = $state<string>('AGT-014');
+  lastPackHandoffSummary = $state<string | null>(null);
+
+  // Skill Creation Studio & Untrusted Import Modal State (Sections 8.2, 16)
+  skillCreationModalOpen = $state<boolean>(false);
+  skillCreationMethod = $state<SkillCreationMethod>('import-existing-skill');
+  skillImportManifestJson = $state<string>(
+    this.dataset.v22Capabilities.sampleValidSkillManifestJson,
+  );
+  lastSkillManifestValidation = $state<ImportedCapabilityManifestValidation | null>(null);
+  newCapabilityCanonicalName = $state<string>('dialogue-pacing-audit-skill');
+  newCapabilityDisplayName = $state<string>('Dialogue Pacing & Pause Audit Skill');
+  newCapabilityOwnerRef = $state<string>('Story Intelligence');
+  newCapabilityExecKind = $state<V22ExecutionKind>('instruction-only');
+  newCapabilityDescription = $state<string>(
+    'Instruction-only pacing and breath-pause checklist for approved narrative beats (0 scripts).',
+  );
+
+  // Draft-Only Undo/Redo Stack for Skills & Tools V22 (Section 27 — never erases released revisions or certs!)
+  capabilityDraftUndoStack = $state<
+    Array<{
+      revisionId: string;
+      description: string;
+      missionPurpose: string;
+      instructionMarkdown: string;
+    }>
+  >([]);
+  capabilityDraftRedoStack = $state<
+    Array<{
+      revisionId: string;
+      description: string;
+      missionPurpose: string;
+      instructionMarkdown: string;
+    }>
+  >([]);
+
+  // Section 28 16-Step First End-to-End Vertical Slice State
+  skillsV22SliceStep = $state<number>(1);
+  skillsV22SliceDraftId = $state<string | null>(null);
+  skillsV22SliceLog = $state<readonly string[]>([
+    '[Step 1/16] Selected canonical reference capability generated-media-review-skill (v1.3-demo) owned by Media Intelligence.',
+  ]);
 
   selectedModelId = $state<string>('mdl-vas-cloud-vision-pro');
   selectedProviderId = $state<string>('prv-cloud-beta-vision');
@@ -654,8 +1185,9 @@ class AiSystemWorkspaceStore {
     const q = `${this.searchQuery} ${this.agentsLocalSearch}`.trim().toLowerCase();
     const list = this.agents.filter((agent) => {
       const activeRev =
-        this.agentRevisions.find((r) => r.id === (agent.defaultReleasedRevisionId ?? agent.activeRevisionId)) ??
-        this.agentRevisions.find((r) => r.agentId === agent.id);
+        this.agentRevisions.find(
+          (r) => r.id === (agent.defaultReleasedRevisionId ?? agent.activeRevisionId),
+        ) ?? this.agentRevisions.find((r) => r.agentId === agent.id);
       const revState = activeRev ? resolveAgentRevisionState(activeRev) : 'draft';
       const availability = resolveAgentAvailability(agent, activeRev, this.quarantines);
       const depHealth = activeRev
@@ -997,7 +1529,9 @@ class AiSystemWorkspaceStore {
   );
 
   overlapPartnerAgent = $derived(
-    this.agents.find((a) => a.id === this.overlapPartnerAgentId && a.id !== this.selectedAgent.id) ??
+    this.agents.find(
+      (a) => a.id === this.overlapPartnerAgentId && a.id !== this.selectedAgent.id,
+    ) ??
       this.agents.find((a) => a.id !== this.selectedAgent.id) ??
       this.agents[0],
   );
@@ -1195,7 +1729,9 @@ class AiSystemWorkspaceStore {
   evaluatedMigrationProposals = $derived.by(() =>
     this.migrationProposals.map((proposal) => {
       const cb = this.agentConsumerBindings.find((b) => b.id === proposal.consumerBindingId);
-      const targetAgent = this.agents.find((a) => a.id === proposal.proposedAgentRevisionRef.entityId);
+      const targetAgent = this.agents.find(
+        (a) => a.id === proposal.proposedAgentRevisionRef.entityId,
+      );
       const targetRev = this.agentRevisions.find(
         (r) =>
           r.agentId === proposal.proposedAgentRevisionRef.entityId &&
@@ -1285,7 +1821,10 @@ class AiSystemWorkspaceStore {
       const state = primaryRev ? resolveAgentRevisionState(primaryRev) : 'draft';
       const avail = resolveAgentAvailability(agent, primaryRev, this.quarantines);
 
-      if (agent.currentDraftRevisionId || agentRevs.some((r) => resolveAgentRevisionState(r) === 'draft')) {
+      if (
+        agent.currentDraftRevisionId ||
+        agentRevs.some((r) => resolveAgentRevisionState(r) === 'draft')
+      ) {
         activeDraftAgentsCount += 1;
       }
       if (state === 'prototype') prototypeAgentsCount += 1;
@@ -1388,9 +1927,630 @@ class AiSystemWorkspaceStore {
   });
 
   selectedCapabilityRevision = $derived(
-    this.capabilityRevisions.find((r) => r.capabilityId === this.selectedCapabilityId) ??
+    this.capabilityRevisions.find(
+      (r) =>
+        r.capabilityId === this.selectedCapabilityId && r.id === this.selectedCapabilityRevisionId,
+    ) ??
+      this.capabilityRevisions.find((r) => r.capabilityId === this.selectedCapabilityId) ??
       this.capabilityRevisions[0],
   );
+
+  selectedCapabilityDefinition = $derived(
+    this.capabilityIdentities.find((d) => d.id === this.selectedCapabilityId) ??
+      this.capabilityIdentities[0],
+  );
+
+  selectedCapabilityRevisionsForIdentity = $derived(
+    this.capabilityRevisions.filter((r) => r.capabilityId === this.selectedCapabilityDefinition.id),
+  );
+
+  v22FilteredCapabilityRows = $derived.by(() => {
+    if (
+      this.scopeMode !== 'global-configuration' &&
+      Boolean(this.activeWorkspaceMeta.isEmptyDemo)
+    ) {
+      return [];
+    }
+    const q = `${this.searchQuery} ${this.capabilityLocalSearch}`.trim().toLowerCase();
+    const list = this.allCapabilityRows.filter((row) => {
+      const def = this.capabilityIdentities.find((d) => d.id === row.id);
+      const rev = this.capabilityRevisions.find((r) => r.id === row.revisionId);
+      if (!def || !rev) return false;
+
+      // Cross-workspace scope guard in operational view
+      if (
+        this.scopeMode === 'workspace-operational' &&
+        def.scope?.kind === 'workspace' &&
+        def.scope.workspaceId !== this.workspaceId
+      ) {
+        return false;
+      }
+
+      if (this.capabilityKindFilter !== 'all' && row.kind !== this.capabilityKindFilter) {
+        return false;
+      }
+      if (
+        this.capabilityLifecycleFilter !== 'all' &&
+        row.lifecycle !== this.capabilityLifecycleFilter
+      ) {
+        return false;
+      }
+      if (
+        this.capabilityStageFilter !== 'all' &&
+        row.lifecycleStage !== this.capabilityStageFilter
+      ) {
+        return false;
+      }
+      if (
+        this.capabilityExecKindFilter !== 'all' &&
+        resolveV22ExecutionKind(rev) !== this.capabilityExecKindFilter
+      ) {
+        return false;
+      }
+      const avail = resolveCapabilityAvailability(def, rev, this.quarantines);
+      if (
+        this.capabilityAvailabilityFilter !== 'all' &&
+        avail !== this.capabilityAvailabilityFilter
+      ) {
+        return false;
+      }
+      const certStat = resolveCertificationStatus({
+        revision: rev,
+        certifications: this.v22Certifications,
+        activePolicyRevisionId: 'v2.0',
+        nowIso: '2026-12-12T12:00:00Z',
+      }).status;
+      if (this.capabilityCertFilter !== 'all' && certStat !== this.capabilityCertFilter) {
+        return false;
+      }
+      if (this.capabilitySideEffectFilter !== 'all') {
+        const eff = this.capabilityEffectProfiles.find((e) => e.id === rev.effectProfileRef);
+        if (!eff || !eff.dataEffects.includes(this.capabilitySideEffectFilter as never)) {
+          return false;
+        }
+      }
+      if (this.capabilityConsumerModuleFilter !== 'all') {
+        const hasConsumer = this.capabilityConsumerBindings.some(
+          (cb) =>
+            cb.pinnedCapabilityRef.entityId === def.id &&
+            cb.ownerModule.includes(this.capabilityConsumerModuleFilter) &&
+            cb.workspaceId === this.workspaceId,
+        );
+        if (!hasConsumer) return false;
+      }
+
+      if (!q) return true;
+      return (
+        row.id.toLowerCase().includes(q) ||
+        row.name.toLowerCase().includes(q) ||
+        (def.displayName ?? '').toLowerCase().includes(q) ||
+        (def.ownerRef ?? '').toLowerCase().includes(q) ||
+        row.lifecycleStage.toLowerCase().includes(q) ||
+        rev.description.toLowerCase().includes(q)
+      );
+    });
+
+    const curatedPriority = new Set([
+      'generated-media-review-skill',
+      'image-generation-production-brief-skill',
+      'scene-prompt-packager-skill',
+      'media-tool-handoff-router-skill',
+      'external-media-result-ingest-skill',
+      'generated-video-temporal-review-skill',
+      'external-media-quality-review-skill',
+      'media-production-handoff-router-skill',
+      'story-asset-manifest-skill',
+      'video-editor-handoff-skill',
+      'viral-hooks',
+      'audience-avatar',
+      'story-comment-mining-skill',
+      'short-form-auto-clip-skill',
+      'deterministic-timecode-normalizer-skill',
+      'hybrid-shot-continuity-skill',
+      'cycle-alpha-packager-skill',
+      'tool-brief-schema-check',
+      'tool-media-inspect-metadata',
+      'tool-comfy-stage-preview',
+      'tool-external-render-dispatch',
+      'tool-mcp-unverified-asset-fetch',
+    ]);
+
+    return [...list].sort((a, b) => {
+      if (this.capabilitySortBy === 'curated-first') {
+        const ap = curatedPriority.has(a.id) ? 0 : 1;
+        const bp = curatedPriority.has(b.id) ? 0 : 1;
+        if (ap !== bp) return ap - bp;
+        if (a.id === 'generated-media-review-skill') return -1;
+        if (b.id === 'generated-media-review-skill') return 1;
+      }
+      if (this.capabilitySortBy === 'stage') {
+        const s = a.lifecycleStage.localeCompare(b.lifecycleStage);
+        if (s !== 0) return s;
+      }
+      if (this.capabilitySortBy === 'findings') {
+        const f = b.findingCount - a.findingCount;
+        if (f !== 0) return f;
+      }
+      return a.id.localeCompare(b.id);
+    });
+  });
+
+  selectedCapabilityMission = $derived(
+    this.capabilityMissions.find((m) => m.id === this.selectedCapabilityRevision.missionRef) ??
+      null,
+  );
+
+  selectedCapabilityInstructionDoc = $derived(
+    this.capabilityInstructionDocs.find(
+      (doc) => doc.id === this.selectedCapabilityRevision.instructionRef,
+    ) ?? null,
+  );
+
+  selectedCapabilityInputSchema = $derived(
+    this.capabilityContractSchemas.find(
+      (s) =>
+        s.id ===
+        (this.selectedCapabilityRevision.v22InputSchemaId ??
+          this.selectedCapabilityRevision.inputSchemaRef.entityId),
+    ),
+  );
+
+  selectedCapabilityOutputSchema = $derived(
+    this.capabilityContractSchemas.find(
+      (s) =>
+        s.id ===
+        (this.selectedCapabilityRevision.v22OutputSchemaId ??
+          this.selectedCapabilityRevision.outputSchemaRef.entityId),
+    ),
+  );
+
+  selectedCapabilityFailureContract = $derived(
+    this.capabilityFailureContracts.find(
+      (fc) => fc.id === this.selectedCapabilityRevision.failureContractRef,
+    ),
+  );
+
+  selectedCapabilityEffectProfile = $derived(
+    this.capabilityEffectProfiles.find(
+      (e) =>
+        e.id === this.selectedCapabilityRevision.effectProfileRef ||
+        e.capabilityRevisionRef === this.selectedCapabilityRevision.id,
+    ),
+  );
+
+  selectedCapabilityProvenance = $derived(
+    this.capabilityProvenanceRecords.find(
+      (p) => p.capabilityRevisionRef === this.selectedCapabilityRevision.id,
+    ),
+  );
+
+  selectedCapabilityResources = $derived.by(() => {
+    const revResources = this.packageResources.filter(
+      (r) =>
+        r.capabilityRevisionRef.entityId === this.selectedCapabilityDefinition.id &&
+        (r.capabilityRevisionRef.revisionId === this.selectedCapabilityRevision.id ||
+          r.capabilityRevisionRef.revisionId ===
+            (this.selectedCapabilityDefinition.defaultReleasedRevisionRef ??
+              this.selectedCapabilityDefinition.activeRevisionId)),
+    );
+    if (revResources.length > 0) return revResources;
+
+    // Synthesize safe read-only metadata nodes from Skills Map snapshot if unselected historical skill
+    const snap = registrySnapshot.skills.find((s) => s.id === this.selectedCapabilityDefinition.id);
+    if (!snap) return [];
+    const fallbackRef = {
+      entityId: this.selectedCapabilityDefinition.id,
+      revisionId: this.selectedCapabilityRevision.id,
+    };
+    return [
+      {
+        id: `res-snap-${snap.id}-md`,
+        capabilityRevisionRef: fallbackRef,
+        path: `${snap.id}/SKILL.md`,
+        directory: '.',
+        fileName: 'SKILL.md',
+        category: 'skill-md' as const,
+        mediaType: 'text/markdown',
+        sizeBytes: 2100,
+        requiredByContract: true,
+        present: true,
+        safeTextPreview: `# ${snap.name} (${snap.id})\n\n${snap.description}\n\n> Historical Skills Map snapshot metadata (${registrySnapshot.generated}) — runtime contract unverified.`,
+        unsupportedReason: null,
+        provenanceNote: `2026-09-07 Skills Map snapshot (quality ${snap.quality}/100, ${snap.findingCount} finding(s)).`,
+      },
+      ...snap.scriptReferences.slice(0, 12).map((sp, idx) => ({
+        id: `res-snap-${snap.id}-sc-${idx}`,
+        capabilityRevisionRef: fallbackRef,
+        path: sp,
+        directory: 'scripts',
+        fileName: sp.split('/').at(-1) ?? sp,
+        category: sp.toLowerCase().endsWith('.exe')
+          ? ('unsupported-binary' as const)
+          : ('script' as const),
+        mediaType: 'text/plain',
+        sizeBytes: 1800,
+        requiredByContract: false,
+        present: true,
+        safeTextPreview: `# Historical script listing only (${sp})\n# Never imported or executed in frontend.`,
+        unsupportedReason: sp.toLowerCase().endsWith('.exe')
+          ? 'Executable binary prohibited.'
+          : null,
+        provenanceNote: 'Historical Skills Map script path.',
+      })),
+    ];
+  });
+
+  selectedPackageResource = $derived(
+    this.selectedCapabilityResources.find((r) => r.id === this.selectedResourceId) ??
+      this.selectedCapabilityResources[0] ??
+      null,
+  );
+
+  selectedCapabilityResourceValidation = $derived(
+    validateRequiredResources({
+      revision: this.selectedCapabilityRevision,
+      resources: this.selectedCapabilityResources,
+      entryPoints: this.registeredEntryPoints,
+    }),
+  );
+
+  selectedCapabilityEntryPointValidation = $derived(
+    validateEntryPointRegistration({
+      revision: this.selectedCapabilityRevision,
+      entryPoints: this.registeredEntryPoints,
+      resources: this.selectedCapabilityResources,
+    }),
+  );
+
+  selectedCapabilityInstructionLint = $derived(
+    lintSkillInstructions({
+      revision: this.selectedCapabilityRevision,
+      instructionDoc: this.selectedCapabilityInstructionDoc ?? undefined,
+      mission: this.selectedCapabilityMission ?? undefined,
+      resources: this.selectedCapabilityResources,
+      schemas: this.capabilityContractSchemas,
+      entryPoints: this.registeredEntryPoints,
+      failureContract: this.selectedCapabilityFailureContract,
+    }),
+  );
+
+  sandboxInputValidation = $derived(
+    validateInputFixture(
+      this.sandboxInputJson,
+      this.selectedCapabilityInputSchema,
+      this.selectedCapabilityFailureContract,
+    ),
+  );
+
+  sandboxOutputValidation = $derived(
+    validateOutputFixture(
+      this.sandboxOutputJson,
+      this.selectedCapabilityOutputSchema,
+      this.selectedCapabilityFailureContract,
+    ),
+  );
+
+  selectedCapabilityCertificationV22 = $derived(
+    resolveCertificationStatus({
+      revision: this.selectedCapabilityRevision,
+      certifications: this.v22Certifications,
+      activePolicyRevisionId: 'v2.0',
+      nowIso: '2026-12-12T12:00:00Z',
+    }),
+  );
+
+  selectedCapabilityReadinessV22 = $derived(
+    evaluateApplicableEvidenceChecks({
+      definition: this.selectedCapabilityDefinition,
+      revision: this.selectedCapabilityRevision,
+      purpose: this.capabilityReadinessPurpose,
+      resources: this.selectedCapabilityResources,
+      entryPoints: this.registeredEntryPoints,
+      inputSchema: this.selectedCapabilityInputSchema,
+      outputSchema: this.selectedCapabilityOutputSchema,
+      failureContract: this.selectedCapabilityFailureContract,
+      dependencies: this.capabilityDependencies,
+      allDefinitions: this.capabilityIdentities,
+      allRevisions: this.capabilityRevisions,
+      runtimes: this.runtimeRequirements,
+      allSchemas: this.capabilityContractSchemas,
+      effectProfile: this.selectedCapabilityEffectProfile,
+      provenance: this.selectedCapabilityProvenance,
+      certifications: this.v22Certifications,
+      quarantines: this.quarantines,
+      activePolicyRevisionId: 'v2.0',
+      nowIso: '2026-12-12T12:00:00Z',
+    }),
+  );
+
+  selectedCapabilityOrthogonalPosture = $derived(
+    deriveCapabilityOrthogonalPosture({
+      definition: this.selectedCapabilityDefinition,
+      revision: this.selectedCapabilityRevision,
+      structuralValidOutcome:
+        this.selectedCapabilityReadinessV22.checks.find(
+          (c) => c.checkpoint === '2-structural-validation',
+        )?.outcome ?? 'not-evaluated',
+      runtimeTestedOutcome:
+        this.selectedCapabilityReadinessV22.checks.find(
+          (c) => c.checkpoint === '6-runtime-verification',
+        )?.outcome ?? 'not-evaluated',
+      certificationStatus: this.selectedCapabilityCertificationV22.status,
+      quarantines: this.quarantines,
+    }),
+  );
+
+  selectedCapabilityEffectCheck = $derived(
+    validateDeclaredEffects(this.selectedCapabilityEffectProfile),
+  );
+
+  selectedCapabilityProvenanceCheck = $derived(
+    inspectProvenance(this.selectedCapabilityProvenance),
+  );
+
+  selectedCapabilityDependencyReport = $derived(
+    resolvePinnedDependencies({
+      revision: this.selectedCapabilityRevision,
+      dependencies: this.capabilityDependencies,
+      allDefinitions: this.capabilityIdentities,
+      allRevisions: this.capabilityRevisions,
+      runtimes: this.runtimeRequirements,
+      schemas: this.capabilityContractSchemas,
+      quarantines: this.quarantines,
+    }),
+  );
+
+  mandatoryCycleReport = $derived(
+    detectMandatoryDependencyCycles(this.capabilityDependencies, this.capabilityRevisions),
+  );
+
+  selectedCapabilityExtendedBlastRadius = $derived(
+    deriveDependencyImpact({
+      capabilityId: this.selectedCapabilityDefinition.id,
+      revisionId: this.selectedCapabilityRevision.id,
+      consumerBindings: this.capabilityConsumerBindings,
+      dependencies: this.capabilityDependencies,
+      revisions: this.capabilityRevisions,
+      packs: this.capabilityPacks,
+      certifications: this.v22Certifications,
+      workspaceId: this.workspaceId,
+      scopeMode: this.scopeMode,
+    }),
+  );
+
+  selectedToolOperation = $derived(
+    this.toolOperations.find((op) => op.id === this.selectedToolOperationId) ??
+      this.toolOperations.find((op) => op.toolRevisionRef === this.selectedCapabilityRevision.id) ??
+      this.toolOperations[0],
+  );
+
+  selectedToolRetryAssessment = $derived.by(() => {
+    const eff = this.capabilityEffectProfiles.find(
+      (e) => e.id === this.selectedToolOperation.effectProfileRef,
+    );
+    const rpol = this.toolRetryPolicies.find(
+      (p) => p.id === this.selectedToolOperation.retryPolicyRef,
+    );
+    return assessRetrySafety({
+      operation: this.selectedToolOperation,
+      effectProfile: eff,
+      retryPolicy: rpol,
+      lastFailureCode: this.simulatedToolFailureCode,
+    });
+  });
+
+  identityCollisionsV22 = $derived(
+    detectCanonicalNameCollision({
+      definitions: this.capabilityIdentities,
+      toolOperations: this.toolOperations,
+      aliases: this.capabilityAliases,
+    }),
+  );
+
+  aliasResolutionPreview = $derived(
+    resolveCapabilityAlias(
+      this.aliasLookupQuery,
+      this.capabilityIdentities,
+      this.capabilityAliases,
+    ),
+  );
+
+  prioritizedAuditFindings = $derived.by(() =>
+    this.capabilityAuditFindings
+      .map((finding) => {
+        const rev =
+          this.capabilityRevisions.find((r) => r.id === finding.capabilityRevisionRef) ??
+          this.selectedCapabilityRevision;
+        const evalRes = evaluateFindingApplicability({ finding, revision: rev });
+        return { finding, ...evalRes };
+      })
+      .sort((a, b) => b.computedPriority - a.computedPriority),
+  );
+
+  capDiffBaselineRevision = $derived(
+    this.capabilityRevisions.find((r) => r.id === this.capDiffBaselineRevisionId) ??
+      this.selectedCapabilityRevisionsForIdentity[0] ??
+      this.selectedCapabilityRevision,
+  );
+
+  capDiffCandidateRevision = $derived(
+    this.capabilityRevisions.find((r) => r.id === this.capDiffCandidateRevisionId) ??
+      this.selectedCapabilityRevisionsForIdentity[1] ??
+      this.capDiffBaselineRevision,
+  );
+
+  capabilityGenomeDiffReport = $derived.by(() => {
+    const base = this.capDiffBaselineRevision;
+    const cand = this.capDiffCandidateRevision;
+    return compareCapabilityRevisions({
+      baseline: base,
+      candidate: cand,
+      baselineMission: this.capabilityMissions.find((m) => m.id === base.missionRef),
+      candidateMission: this.capabilityMissions.find((m) => m.id === cand.missionRef),
+      baselineInputSchema: this.capabilityContractSchemas.find(
+        (s) => s.id === (base.v22InputSchemaId ?? base.inputSchemaRef.entityId),
+      ),
+      candidateInputSchema: this.capabilityContractSchemas.find(
+        (s) => s.id === (cand.v22InputSchemaId ?? cand.inputSchemaRef.entityId),
+      ),
+      baselineOutputSchema: this.capabilityContractSchemas.find(
+        (s) => s.id === (base.v22OutputSchemaId ?? base.outputSchemaRef.entityId),
+      ),
+      candidateOutputSchema: this.capabilityContractSchemas.find(
+        (s) => s.id === (cand.v22OutputSchemaId ?? cand.outputSchemaRef.entityId),
+      ),
+      baselineEffect: this.capabilityEffectProfiles.find(
+        (e) => e.id === base.effectProfileRef || e.capabilityRevisionRef === base.id,
+      ),
+      candidateEffect: this.capabilityEffectProfiles.find(
+        (e) => e.id === cand.effectProfileRef || e.capabilityRevisionRef === cand.id,
+      ),
+    });
+  });
+
+  capabilitySchemaDriftSummary = $derived(detectSchemaDrift(this.capabilityGenomeDiffReport));
+
+  capabilityConsumerImpactReport = $derived(
+    inspectCapabilityConsumerImpact({
+      candidateRevision: this.capDiffCandidateRevision,
+      diffReport: this.capabilityGenomeDiffReport,
+      consumerBindings: this.capabilityConsumerBindings,
+      workspaceId: this.workspaceId,
+      scopeMode: this.scopeMode,
+    }),
+  );
+
+  evaluatedCapabilityMigrations = $derived.by(() =>
+    this.capabilityMigrationProposals.map((proposal) => {
+      const cb = this.capabilityConsumerBindings.find((b) => b.id === proposal.consumerBindingId);
+      const targetDef = this.capabilityIdentities.find(
+        (d) => d.id === proposal.toCapabilityRef.entityId,
+      );
+      const targetRev = this.capabilityRevisions.find(
+        (r) => r.id === proposal.toCapabilityRef.revisionId,
+      );
+      const baseRev =
+        this.capabilityRevisions.find((r) => r.id === proposal.fromCapabilityRef.revisionId) ??
+        this.capDiffBaselineRevision;
+      const diff =
+        targetRev && baseRev
+          ? compareCapabilityRevisions({
+              baseline: baseRev,
+              candidate: targetRev,
+              baselineMission: this.capabilityMissions.find((m) => m.id === baseRev.missionRef),
+              candidateMission: this.capabilityMissions.find((m) => m.id === targetRev.missionRef),
+              baselineInputSchema: this.capabilityContractSchemas.find(
+                (s) => s.id === (baseRev.v22InputSchemaId ?? baseRev.inputSchemaRef.entityId),
+              ),
+              candidateInputSchema: this.capabilityContractSchemas.find(
+                (s) => s.id === (targetRev.v22InputSchemaId ?? targetRev.inputSchemaRef.entityId),
+              ),
+              baselineOutputSchema: this.capabilityContractSchemas.find(
+                (s) => s.id === (baseRev.v22OutputSchemaId ?? baseRev.outputSchemaRef.entityId),
+              ),
+              candidateOutputSchema: this.capabilityContractSchemas.find(
+                (s) => s.id === (targetRev.v22OutputSchemaId ?? targetRev.outputSchemaRef.entityId),
+              ),
+              baselineEffect: this.capabilityEffectProfiles.find(
+                (e) => e.id === baseRev.effectProfileRef,
+              ),
+              candidateEffect: this.capabilityEffectProfiles.find(
+                (e) => e.id === targetRev.effectProfileRef,
+              ),
+            })
+          : this.capabilityGenomeDiffReport;
+      const check = validateCapabilityMigrationProposal({
+        proposal,
+        consumerBinding: cb,
+        targetDefinition: targetDef,
+        targetRevision: targetRev,
+        certifications: this.v22Certifications,
+        quarantines: this.quarantines,
+        diffReport: diff,
+        activePolicyRevisionId: 'v2.0',
+        nowIso: '2026-12-12T12:00:00Z',
+      });
+      return { proposal, consumerBinding: cb, check };
+    }),
+  );
+
+  progressiveLoadingPreview = $derived(
+    buildProgressiveLoadingPreview({
+      revision: this.selectedCapabilityRevision,
+      resources: this.selectedCapabilityResources,
+      entryPoints: this.registeredEntryPoints,
+    }),
+  );
+
+  activeCapabilityResolutionResult = $derived(
+    resolveCapabilityForTask({
+      request: {
+        ...this.activeResolutionRequest,
+        workspaceId: this.workspaceId,
+      },
+      definitions: this.capabilityIdentities,
+      revisions: this.capabilityRevisions,
+      schemas: this.capabilityContractSchemas,
+      effectProfiles: this.capabilityEffectProfiles,
+      provenanceRecords: this.capabilityProvenanceRecords,
+      modelRequirements: this.capabilityModelRequirements,
+      dependencies: this.capabilityDependencies,
+      runtimes: this.runtimeRequirements,
+      certifications: this.v22Certifications,
+      quarantines: this.quarantines,
+      permissionPolicies: this.permissionPolicies,
+      modelRoutes: this.modelRoutes,
+      models: this.models,
+      providers: this.providers,
+      pricingFixtures: this.pricingFixtures,
+      nowIso: '2026-12-12T12:00:00Z',
+    }),
+  );
+
+  selectedCapabilityPack = $derived(
+    this.capabilityPacks.find((p) => p.id === this.selectedCapabilityPackId) ??
+      this.capabilityPacks[0],
+  );
+
+  skillsSummaryMetrics = $derived.by(() => {
+    const skillCount = this.capabilityIdentities.filter((c) => c.kind === 'skill').length;
+    const toolCount = this.capabilityIdentities.filter((c) => c.kind === 'tool').length;
+    const snapshotSkillCount = this.capabilityIdentities.filter(
+      (c) => c.origin === 'skills-map-snapshot',
+    ).length;
+    const specAndSyntheticSkillCount = skillCount - snapshotSkillCount;
+    const activeCertCount = this.v22Certifications.filter((c) => {
+      const rev = this.capabilityRevisions.find((r) => r.id === c.capabilityRevisionRef);
+      if (!rev) return false;
+      return (
+        resolveCertificationStatus({
+          revision: rev,
+          certifications: this.v22Certifications,
+          activePolicyRevisionId: 'v2.0',
+          nowIso: '2026-12-12T12:00:00Z',
+        }).status === 'certified'
+      );
+    }).length;
+    const quarantinedCount = this.capabilityIdentities.filter((def) => {
+      const rev = this.capabilityRevisions.find((r) => r.id === def.activeRevisionId);
+      return resolveCapabilityAvailability(def, rev, this.quarantines) === 'quarantined';
+    }).length;
+    const openBlockingFindingsCount = this.capabilityAuditFindings.filter(
+      (f) => f.reviewState === 'open' && f.applicability === 'applicable-blocking',
+    ).length;
+
+    return {
+      totalRegisteredCapabilities: this.capabilityIdentities.length,
+      skillCount,
+      snapshotSkillCount,
+      specAndSyntheticSkillCount,
+      registeredToolCount: toolCount, // 8 curated tools — NEVER 298 or 1,932!
+      activeScopedCertificationsCount: activeCertCount,
+      quarantinedCount,
+      openBlockingFindingsCount,
+      packsCount: this.capabilityPacks.length,
+    };
+  });
 
   selectedCapabilityCertification = $derived(
     evaluateCertification(
@@ -1667,13 +2827,47 @@ class AiSystemWorkspaceStore {
     });
     this.selectedApprovalId = firstValidApproval?.id ?? '';
     this.lastReplaySummary = null;
-    this.statusNotice = `Switched control-plane workspace context to "${nextWorkspaceId}".`;
+
+    // Context & Memory V24: Invalidate previous workspace caches & sync workspace-isolated selections (Section 23.3)
+    this.v24Caches = invalidateDependentPreviews({
+      caches: this.v24Caches,
+      reason: 'scope-changed',
+      newWorkspaceId: nextWorkspaceId,
+    }).slice();
+    this.ctmDraftUndoStack = [];
+    this.ctmDraftRedoStack = [];
+    const wsSuf = nextWorkspaceId === 'ai-learning' ? 'ail' : 'vas';
+    const wsUpper = wsSuf.toUpperCase();
+    this.ctmSelectedBlockId =
+      nextWorkspaceId === 'vas-workspace' ? 'blk-vsa-sys' : `blk-brief-v7-${wsSuf}`;
+    this.ctmSelectedMemoryId =
+      nextWorkspaceId === 'vas-workspace' ? 'memrev-vsa-only-r1' : `memrev-cand-sc04-${wsSuf}-r1`;
+    this.ctmDiffLeftSnapshotId = `SNAP-CTX-042-${wsUpper}-R0`;
+    this.ctmDiffRightSnapshotId = `SNAP-CTX-042-${wsUpper}-R1`;
+    this.ctmSelectedCheckpointId = `CHK-RUN041-RECOVERABLE-${wsUpper}`;
+
+    // Evolution Lab V26 workspace isolation sync
+    this.evoDraftUndoStack = [];
+    this.evoDraftRedoStack = [];
+    this.evoSelectedCampaignId =
+      nextWorkspaceId === 'ai-learning'
+        ? 'EVO-024-AIL'
+        : nextWorkspaceId === 'vas-workspace'
+          ? 'EVO-088-VSA'
+          : 'EVO-024';
+
+    this.statusNotice = `Switched control-plane workspace context to "${nextWorkspaceId}" (stale cross-workspace context caches invalidated).`;
   }
 
   setScopeMode(mode: ControlPlaneScopeMode) {
     this.lastReplaySummary = null;
     this.selectedGrantTestResult = null;
     this.scopeMode = mode;
+    this.v24Caches = invalidateDependentPreviews({
+      caches: this.v24Caches,
+      reason: 'scope-changed',
+      newWorkspaceId: mode === 'global-configuration' ? '__GLOBAL_ONLY__' : this.workspaceId,
+    }).slice();
     this.statusNotice =
       mode === 'global-configuration'
         ? 'Global Configuration view enabled: workspace operational runs, project excerpts, and approvals are hidden.'
@@ -1743,10 +2937,7 @@ class AiSystemWorkspaceStore {
       a.id === branched.updatedAgent.id ? branched.updatedAgent : a,
     );
     this.agentMissions = [branched.draftMission, ...this.agentMissions];
-    this.agentCapabilityBindings = [
-      ...branched.draftBindings,
-      ...this.agentCapabilityBindings,
-    ];
+    this.agentCapabilityBindings = [...branched.draftBindings, ...this.agentCapabilityBindings];
     this.agentRevisions = [branched.draftRevision, ...this.agentRevisions];
     this.selectedAgentRevisionId = newId;
     this.compareBaselineRevisionId = base.id;
@@ -2067,10 +3258,7 @@ class AiSystemWorkspaceStore {
       'Inspect staged narration timing against approved Script beat markers and produce a MediaReviewReport.';
     this.creationDraftNonGoal =
       'Do not synthesize voice clones directly; Do not commit canonical Library assets.';
-    this.creationDraftCapabilityIds = [
-      'generated-media-review-skill',
-      'tool-brief-schema-check',
-    ];
+    this.creationDraftCapabilityIds = ['generated-media-review-skill', 'tool-brief-schema-check'];
     this.statusNotice =
       'Generated deterministic fixture-based draft proposal (Simulated assistance — zero live LLM calls).';
   }
@@ -2167,9 +3355,7 @@ class AiSystemWorkspaceStore {
       skillRefs: newBindings
         .filter((b) => b.capabilityKind === 'skill')
         .map((b) => b.capabilityRef),
-      toolRefs: newBindings
-        .filter((b) => b.capabilityKind === 'tool')
-        .map((b) => b.capabilityRef),
+      toolRefs: newBindings.filter((b) => b.capabilityKind === 'tool').map((b) => b.capabilityRef),
       modelPolicyRef: { entityId: 'mpol-vision-cloud', revisionId: 'v1.2' },
       contextPolicyRef: { entityId: 'cpol-creative-scoped', revisionId: 'v2.0' },
       memoryPolicyRef: { entityId: 'mempol-ephemeral-run', revisionId: 'v1.0' },
@@ -2395,7 +3581,9 @@ class AiSystemWorkspaceStore {
 
   requestAgentDeprecation(agentId: string) {
     this.agents = this.agents.map((a) =>
-      a.id === agentId ? { ...a, availability: 'deprecated', updatedAt: '2026-12-05T11:35:00Z' } : a,
+      a.id === agentId
+        ? { ...a, availability: 'deprecated', updatedAt: '2026-12-05T11:35:00Z' }
+        : a,
     );
     this.statusNotice = `Marked ${agentId} availability as "deprecated" (existing historical references and runs preserved).`;
   }
@@ -2489,10 +3677,7 @@ class AiSystemWorkspaceStore {
         branched.draftMission,
         ...this.agentMissions.filter((m) => m.id !== branched.draftMission.id),
       ];
-      this.agentCapabilityBindings = [
-        ...branched.draftBindings,
-        ...this.agentCapabilityBindings,
-      ];
+      this.agentCapabilityBindings = [...branched.draftBindings, ...this.agentCapabilityBindings];
       this.agentRevisions = [branched.draftRevision, ...this.agentRevisions];
       this.selectedAgentId = 'AGT-014';
       this.selectedAgentRevisionId = draftId;
@@ -2534,8 +3719,7 @@ class AiSystemWorkspaceStore {
     if (this.agt014SliceStage === 3) {
       // Stage 4: Resolve broken dependency with eligible certified reference & compatible v2.0-v21 contract + inspect diff & consumers
       const broken = this.agentCapabilityBindings.find(
-        (b) =>
-          b.agentRevisionId === draftId && b.capabilityRef.revisionId === 'caprev-missing-v99',
+        (b) => b.agentRevisionId === draftId && b.capabilityRef.revisionId === 'caprev-missing-v99',
       );
       if (broken) {
         this.selectedAgentRevisionId = draftId;
@@ -2642,16 +3826,12 @@ class AiSystemWorkspaceStore {
         status: 'under-review',
       };
 
-      this.evaluationRuns = [
-        ...this.evaluationRuns.filter((e) => e.id !== evalRun.id),
-        evalRun,
-      ];
-      this.releaseCandidates = [
-        ...this.releaseCandidates.filter((c) => c.id !== rc.id),
-        rc,
-      ];
+      this.evaluationRuns = [...this.evaluationRuns.filter((e) => e.id !== evalRun.id), evalRun];
+      this.releaseCandidates = [...this.releaseCandidates.filter((c) => c.id !== rc.id), rc];
       this.agentRevisions = this.agentRevisions.map((r) =>
-        r.id === draftId ? { ...r, releaseStatus: 'under-review', revisionState: 'under-review' } : r,
+        r.id === draftId
+          ? { ...r, releaseStatus: 'under-review', revisionState: 'under-review' }
+          : r,
       );
       this.readinessPurpose = 'release';
       this.agt014SliceStage = 5;
@@ -3860,6 +5040,2143 @@ class AiSystemWorkspaceStore {
       statusBanner: `DUPLICATE PREVENTED (${dupReceipt.outcome.toUpperCase()}): ${dupReceipt.reason}`,
       stepsLog: [...s.stepsLog, `[Idempotency Guard] ${dupReceipt.reason}`],
     };
+  }
+
+  // ==========================================================================
+  // Skills & Tools V22 Actions, Draft Branching, Undo/Redo & Section 28 Slice
+  // ==========================================================================
+
+  selectCapability(capabilityId: string, revisionId?: string) {
+    this.selectedCapabilityId = capabilityId;
+    this.invocationSimCapabilityId = capabilityId;
+    const def = this.capabilityIdentities.find((d) => d.id === capabilityId);
+    const targetRev =
+      (revisionId
+        ? this.capabilityRevisions.find(
+            (r) => r.capabilityId === capabilityId && r.id === revisionId,
+          )
+        : undefined) ??
+      this.capabilityRevisions.find(
+        (r) =>
+          r.capabilityId === capabilityId &&
+          r.id === (def?.defaultReleasedRevisionRef ?? def?.activeRevisionId),
+      ) ??
+      this.capabilityRevisions.find((r) => r.capabilityId === capabilityId);
+
+    if (targetRev) {
+      this.selectedCapabilityRevisionId = targetRev.id;
+      const toolOp = this.toolOperations.find((op) => op.toolRevisionRef === targetRev.id);
+      if (toolOp) {
+        this.selectedToolOperationId = toolOp.id;
+      }
+      const matchingFixture = this.sandboxFixtures.find((f) => f.capabilityId === capabilityId);
+      if (matchingFixture) {
+        this.selectedSandboxFixtureId = matchingFixture.id;
+        this.sandboxInputJson = matchingFixture.inputJson;
+        this.sandboxOutputJson = matchingFixture.expectedOutputJson;
+      }
+      const revs = this.capabilityRevisions.filter((r) => r.capabilityId === capabilityId);
+      this.capDiffBaselineRevisionId = revs[0]?.id ?? targetRev.id;
+      this.capDiffCandidateRevisionId = revs[1]?.id ?? revs[0]?.id ?? targetRev.id;
+    }
+  }
+
+  loadSandboxFixture(fixtureId: string) {
+    const fx = this.sandboxFixtures.find((f) => f.id === fixtureId);
+    if (!fx) return;
+    this.selectedSandboxFixtureId = fx.id;
+    this.sandboxInputJson = fx.inputJson;
+    this.sandboxOutputJson = fx.expectedOutputJson;
+  }
+
+  selectResolutionPreset(presetId: string) {
+    const preset = this.resolutionPresets.find((p) => p.id === presetId);
+    if (!preset) return;
+    this.selectedResolutionPresetId = preset.id;
+    this.activeResolutionRequest = { ...preset, workspaceId: this.workspaceId };
+  }
+
+  branchCapabilityDraft(): string {
+    const def = this.selectedCapabilityDefinition;
+    const base = this.selectedCapabilityRevision;
+    const existingDrafts = this.capabilityRevisions.filter(
+      (r) => r.capabilityId === def.id && resolveCapabilityRevisionState(r) === 'draft',
+    );
+    const nextIdx = existingDrafts.length + 1;
+    const baseCleanVersion = base.version.replace(/-demo|-spec|-snapshot/g, '');
+    const draftVersion = `${baseCleanVersion}-draft.${nextIdx}`;
+    const draftRevId = `caprev-${def.id}-local-draft-${nextIdx}`;
+
+    const baseMission = this.capabilityMissions.find((m) => m.id === base.missionRef);
+    const draftMissionId = `cmis-${draftRevId}`;
+    if (baseMission) {
+      this.capabilityMissions = [
+        ...this.capabilityMissions,
+        {
+          ...baseMission,
+          id: draftMissionId,
+          version: draftVersion,
+        },
+      ];
+    }
+
+    const baseInst = this.capabilityInstructionDocs.find((i) => i.id === base.instructionRef);
+    const draftInstId = `cinst-${draftRevId}`;
+    this.capabilityInstructionDocs = [
+      ...this.capabilityInstructionDocs,
+      {
+        id: draftInstId,
+        version: draftVersion,
+        title: `${def.id} / SKILL.md (${draftVersion})`,
+        markdownBody:
+          baseInst?.markdownBody ??
+          `# ${def.displayName ?? def.name} (${draftVersion})\n\nLocal uncommitted draft branched from ${base.version}.`,
+        referencedResourcePaths: baseInst?.referencedResourcePaths ?? [],
+        referencedSchemaIds: baseInst?.referencedSchemaIds ?? [],
+        referencedEntryPointIds: baseInst?.referencedEntryPointIds ?? [],
+        referencedFailureCodes: baseInst?.referencedFailureCodes ?? [],
+        updatedAt: '2026-12-12T12:30:00Z',
+      },
+    ];
+
+    const draftRev: CapabilityRevision = {
+      ...base,
+      id: draftRevId,
+      parentRevisionRef: base.id,
+      version: draftVersion,
+      lifecycle: 'draft',
+      revisionState: 'draft',
+      missionRef: baseMission ? draftMissionId : base.missionRef,
+      instructionRef: draftInstId,
+      certificationReceiptRefs: [], // Never auto-inherit certification on a new draft! (Section 15.4)
+      changeSummary: `Branched local draft ${draftVersion} from ${base.version} (released revision and pinned consumers preserved untouched).`,
+      createdBy: 'human:capability-engineer',
+      createdAt: '2026-12-12T12:30:00Z',
+    };
+
+    this.capabilityRevisions = [...this.capabilityRevisions, draftRev];
+    this.capabilityIdentities = this.capabilityIdentities.map((item) =>
+      item.id === def.id ? { ...item, currentDraftRevisionRef: draftRevId } : item,
+    );
+
+    if (base.effectProfileRef) {
+      const baseEff = this.capabilityEffectProfiles.find((e) => e.id === base.effectProfileRef);
+      if (baseEff) {
+        this.capabilityEffectProfiles = [
+          ...this.capabilityEffectProfiles,
+          { ...baseEff, id: `eff-${draftRevId}`, capabilityRevisionRef: draftRevId },
+        ];
+      }
+    }
+
+    this.selectedCapabilityRevisionId = draftRevId;
+    this.capDiffBaselineRevisionId = base.id;
+    this.capDiffCandidateRevisionId = draftRevId;
+    this.statusNotice = `Branched editable draft ${def.id}@${draftVersion}. Released revision ${base.version} and pinned consumers remain immutable.`;
+    return draftRevId;
+  }
+
+  updateSelectedCapabilityDraft(patch: {
+    description?: string;
+    missionPurpose?: string;
+    instructionMarkdown?: string;
+  }) {
+    const rev = this.selectedCapabilityRevision;
+    if (resolveCapabilityRevisionState(rev) !== 'draft') {
+      this.statusNotice = `Immutable Guard: Revision ${rev.version} is "${resolveCapabilityRevisionState(rev)}". Branch a local draft first.`;
+      return;
+    }
+
+    const currMission = this.capabilityMissions.find((m) => m.id === rev.missionRef);
+    const currInst = this.capabilityInstructionDocs.find((i) => i.id === rev.instructionRef);
+
+    this.capabilityDraftUndoStack = [
+      ...this.capabilityDraftUndoStack,
+      {
+        revisionId: rev.id,
+        description: rev.description,
+        missionPurpose: currMission?.purpose ?? rev.description,
+        instructionMarkdown: currInst?.markdownBody ?? '',
+      },
+    ];
+    this.capabilityDraftRedoStack = [];
+
+    if (patch.description !== undefined) {
+      this.capabilityRevisions = this.capabilityRevisions.map((item) =>
+        item.id === rev.id ? { ...item, description: patch.description! } : item,
+      );
+    }
+    if (patch.missionPurpose !== undefined && currMission) {
+      this.capabilityMissions = this.capabilityMissions.map((m) =>
+        m.id === currMission.id ? { ...m, purpose: patch.missionPurpose! } : m,
+      );
+    }
+    if (patch.instructionMarkdown !== undefined && currInst) {
+      this.capabilityInstructionDocs = this.capabilityInstructionDocs.map((doc) =>
+        doc.id === currInst.id ? { ...doc, markdownBody: patch.instructionMarkdown! } : doc,
+      );
+    }
+  }
+
+  undoCapabilityDraftEdit() {
+    const last = this.capabilityDraftUndoStack.at(-1);
+    if (!last) return;
+    const rev = this.capabilityRevisions.find((r) => r.id === last.revisionId);
+    if (!rev || resolveCapabilityRevisionState(rev) !== 'draft') return;
+    const currMission = this.capabilityMissions.find((m) => m.id === rev.missionRef);
+    const currInst = this.capabilityInstructionDocs.find((i) => i.id === rev.instructionRef);
+
+    this.capabilityDraftRedoStack = [
+      ...this.capabilityDraftRedoStack,
+      {
+        revisionId: rev.id,
+        description: rev.description,
+        missionPurpose: currMission?.purpose ?? rev.description,
+        instructionMarkdown: currInst?.markdownBody ?? '',
+      },
+    ];
+    this.capabilityDraftUndoStack = this.capabilityDraftUndoStack.slice(0, -1);
+
+    this.capabilityRevisions = this.capabilityRevisions.map((item) =>
+      item.id === rev.id ? { ...item, description: last.description } : item,
+    );
+    if (currMission) {
+      this.capabilityMissions = this.capabilityMissions.map((m) =>
+        m.id === currMission.id ? { ...m, purpose: last.missionPurpose } : m,
+      );
+    }
+    if (currInst) {
+      this.capabilityInstructionDocs = this.capabilityInstructionDocs.map((doc) =>
+        doc.id === currInst.id ? { ...doc, markdownBody: last.instructionMarkdown } : doc,
+      );
+    }
+  }
+
+  redoCapabilityDraftEdit() {
+    const next = this.capabilityDraftRedoStack.at(-1);
+    if (!next) return;
+    const rev = this.capabilityRevisions.find((r) => r.id === next.revisionId);
+    if (!rev || resolveCapabilityRevisionState(rev) !== 'draft') return;
+    const currMission = this.capabilityMissions.find((m) => m.id === rev.missionRef);
+    const currInst = this.capabilityInstructionDocs.find((i) => i.id === rev.instructionRef);
+
+    this.capabilityDraftUndoStack = [
+      ...this.capabilityDraftUndoStack,
+      {
+        revisionId: rev.id,
+        description: rev.description,
+        missionPurpose: currMission?.purpose ?? rev.description,
+        instructionMarkdown: currInst?.markdownBody ?? '',
+      },
+    ];
+    this.capabilityDraftRedoStack = this.capabilityDraftRedoStack.slice(0, -1);
+
+    this.capabilityRevisions = this.capabilityRevisions.map((item) =>
+      item.id === rev.id ? { ...item, description: next.description } : item,
+    );
+    if (currMission) {
+      this.capabilityMissions = this.capabilityMissions.map((m) =>
+        m.id === currMission.id ? { ...m, purpose: next.missionPurpose } : m,
+      );
+    }
+    if (currInst) {
+      this.capabilityInstructionDocs = this.capabilityInstructionDocs.map((doc) =>
+        doc.id === currInst.id ? { ...doc, markdownBody: next.instructionMarkdown } : doc,
+      );
+    }
+  }
+
+  createOrImportCapabilityDraft() {
+    if (this.skillCreationMethod === 'import-existing-skill') {
+      const validation = validateImportedManifest(this.skillImportManifestJson);
+      this.lastSkillManifestValidation = validation;
+      if (!validation.valid || !validation.sanitizedCapabilityName) {
+        this.statusNotice = `Import Rejected: ${validation.errors.join(' ')}`;
+        return;
+      }
+
+      const raw = JSON.parse(this.skillImportManifestJson) as Record<string, unknown>;
+      const id = validation.sanitizedCapabilityName;
+      const uniqueId = this.capabilityIdentities.some((c) => c.id === id)
+        ? `${id}-imported-draft`
+        : id;
+      const revId = `caprev-${uniqueId}-v01-draft`;
+      const kind = raw.kind === 'tool' ? 'tool' : 'skill';
+
+      const newDef: CapabilityDefinition = {
+        id: uniqueId,
+        name: uniqueId,
+        canonicalName: id, // Preserves imported canonicalName so duplicate identity collision detector catches duplicates!
+        displayName: typeof raw.displayName === 'string' ? raw.displayName : uniqueId,
+        description:
+          typeof raw.description === 'string'
+            ? raw.description
+            : 'Imported untrusted capability package held in draft review.',
+        kind,
+        lifecycleStage:
+          typeof raw.lifecycleStage === 'string' ? raw.lifecycleStage : 'Quality Safety',
+        classification: kind === 'tool' ? 'external-tool' : 'declarative-skill',
+        activeRevisionId: revId,
+        currentDraftRevisionRef: revId,
+        defaultReleasedRevisionRef: null,
+        origin: 'imported-unverified',
+        ownerRef: typeof raw.ownerRef === 'string' ? raw.ownerRef : 'External Import Review Queue',
+        scope: { kind: 'shared' },
+        categoryRefs: ['imported-draft'],
+        lifecycleStageRefs: ['Quality Safety'],
+        availability: 'enabled',
+        sourceRef: `imported://untrusted/${uniqueId}/vas.manifest.json`,
+        createdAt: '2026-12-12T13:00:00Z',
+        updatedAt: '2026-12-12T13:00:00Z',
+      };
+
+      const newRev: CapabilityRevision = {
+        id: revId,
+        capabilityId: uniqueId,
+        parentRevisionRef: null,
+        version: 'v0.1-imported-draft',
+        sourceRef: `imported://untrusted/${uniqueId}/vas.manifest.json`,
+        kind,
+        classification: kind === 'tool' ? 'external-tool' : 'declarative-skill',
+        executionKind: 'declarative',
+        v22ExecutionKind: 'instruction-only',
+        revisionState: 'draft', // Always forced to draft!
+        description: newDef.description ?? uniqueId,
+        lifecycleStage: newDef.lifecycleStage,
+        entryPointRef: null,
+        inputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
+        outputSchemaRef: { entityId: 'sch-production-brief-out', revisionId: 'v1.1' },
+        v22InputSchemaId: 'csch-scene-brief-in',
+        v22OutputSchemaId: 'csch-production-brief-out',
+        failureContractRef: 'fc-general-capability-v10',
+        effectProfileRef: 'eff-instruction-pure',
+        dependencyRefs: [],
+        permissionPolicyRef: { entityId: 'perm-pol-standard', revisionId: 'v2.0' },
+        certificationReceiptRefs: [], // Zero inherited or manifest-claimed certification!
+        supportedEnvironments: ['demo-frontend-sandbox'],
+        requiredPermissions: ['op-read-approved-scene-brief'],
+        sideEffects: ['none'],
+        dataTransferRequirement: 'local-only',
+        licenseReviewStatus: 'not-evaluated',
+        securityReviewStatus: 'not-evaluated',
+        knownLimitations: [
+          'Imported as untrusted data: zero scripts executed, zero dependencies installed, privilege claims stripped.',
+        ],
+        dependentAgentIds: [],
+        dependentWorkflowIds: [],
+        progressiveLayers: {
+          'discovery-metadata': { tokenEstimate: 48, summary: 'Imported draft metadata' },
+          'selected-instructions': { tokenEstimate: 180, summary: 'Draft SKILL.md preview' },
+          'required-resources': { tokenEstimate: 90, summary: 'Unverified package resources' },
+          'authorized-invocation': { tokenEstimate: 50, summary: 'Blocked until certified' },
+        },
+        lifecycle: 'draft',
+        changeSummary: `Imported untrusted manifest (${validation.strippedUnauthorizedFields.length} unauthorized field(s) stripped).`,
+        createdBy: 'human:capability-engineer',
+        createdAt: '2026-12-12T13:00:00Z',
+      };
+
+      this.capabilityIdentities = [newDef, ...this.capabilityIdentities];
+      this.capabilityRevisions = [newRev, ...this.capabilityRevisions];
+      this.selectCapability(uniqueId, revId);
+      this.statusNotice = `Imported "${uniqueId}" strictly as unverified draft (${validation.strippedUnauthorizedFields.length} unauthorized privilege claim(s) stripped).`;
+      return;
+    }
+
+    // Paths 2, 3, 4: Blueprint / AI-assisted simulated draft / Register Existing Tool
+    const cleanId = this.newCapabilityCanonicalName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]+/g, '-');
+    if (!cleanId) return;
+    const isTool = this.skillCreationMethod === 'register-existing-tool';
+    const uniqueId = this.capabilityIdentities.some((c) => c.id === cleanId)
+      ? `${cleanId}-draft`
+      : cleanId;
+    const revId = `caprev-${uniqueId}-v01`;
+
+    const newDef: CapabilityDefinition = {
+      id: uniqueId,
+      name: uniqueId,
+      canonicalName: uniqueId,
+      displayName: this.newCapabilityDisplayName.trim() || uniqueId,
+      description:
+        this.skillCreationMethod === 'ai-assisted-draft'
+          ? `[Simulated AI-Assisted Draft] ${this.newCapabilityDescription}`
+          : this.newCapabilityDescription,
+      kind: isTool ? 'tool' : 'skill',
+      lifecycleStage: 'Quality Safety',
+      classification: isTool ? 'deterministic-function' : 'declarative-skill',
+      activeRevisionId: revId,
+      currentDraftRevisionRef: revId,
+      defaultReleasedRevisionRef: null,
+      origin: 'synthetic-control-plane',
+      ownerRef: this.newCapabilityOwnerRef.trim() || 'Quality Safety Domain',
+      scope: { kind: 'shared' },
+      categoryRefs: ['local-draft'],
+      lifecycleStageRefs: ['Quality Safety'],
+      availability: 'enabled',
+      sourceRef: `local-draft://${uniqueId}/${isTool ? 'tool.manifest.json' : 'SKILL.md'}`,
+      createdAt: '2026-12-12T13:10:00Z',
+      updatedAt: '2026-12-12T13:10:00Z',
+    };
+
+    const newRev: CapabilityRevision = {
+      id: revId,
+      capabilityId: uniqueId,
+      parentRevisionRef: null,
+      version: 'v0.1-draft',
+      sourceRef: newDef.sourceRef!,
+      kind: newDef.kind,
+      classification: newDef.classification,
+      executionKind: isTool ? 'deterministic-function' : 'declarative',
+      v22ExecutionKind: isTool ? 'deterministic' : this.newCapabilityExecKind,
+      revisionState: 'draft',
+      description: newDef.description!,
+      lifecycleStage: 'Quality Safety',
+      entryPointRef: isTool ? `synthetic://vas-tools/${uniqueId}` : null,
+      inputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
+      outputSchemaRef: { entityId: 'sch-production-brief-out', revisionId: 'v1.1' },
+      v22InputSchemaId: 'csch-scene-brief-in',
+      v22OutputSchemaId: 'csch-production-brief-out',
+      failureContractRef: isTool ? 'fc-tool-operation-v10' : 'fc-general-capability-v10',
+      effectProfileRef: 'eff-instruction-pure',
+      dependencyRefs: [],
+      permissionPolicyRef: { entityId: 'perm-pol-standard', revisionId: 'v2.0' },
+      certificationReceiptRefs: [],
+      supportedEnvironments: ['demo-frontend-sandbox'],
+      requiredPermissions: ['op-read-approved-scene-brief'],
+      sideEffects: ['none'],
+      dataTransferRequirement: 'local-only',
+      licenseReviewStatus: 'passed',
+      securityReviewStatus: 'not-evaluated',
+      knownLimitations: ['Unverified local draft created via Skill Creation Studio.'],
+      dependentAgentIds: [],
+      dependentWorkflowIds: [],
+      progressiveLayers: {
+        'discovery-metadata': { tokenEstimate: 45, summary: `${uniqueId} draft metadata` },
+        'selected-instructions': { tokenEstimate: 160, summary: 'Draft operational specification' },
+        'required-resources': { tokenEstimate: 85, summary: 'Draft contract bindings' },
+        'authorized-invocation': { tokenEstimate: 48, summary: 'Inert draft preview' },
+      },
+      lifecycle: 'draft',
+      changeSummary: `Created via ${this.skillCreationMethod} (unverified draft).`,
+      createdBy: 'human:capability-engineer',
+      createdAt: '2026-12-12T13:10:00Z',
+    };
+
+    this.capabilityIdentities = [newDef, ...this.capabilityIdentities];
+    this.capabilityRevisions = [newRev, ...this.capabilityRevisions];
+    this.selectCapability(uniqueId, revId);
+    this.skillCreationModalOpen = false;
+    this.statusNotice = `Created unverified ${newDef.kind} draft "${uniqueId}@v0.1-draft".`;
+  }
+
+  recordOverlapDecision(overlapId: string, decision: OwnershipResolutionAction) {
+    this.capabilityOverlapAssessments = this.capabilityOverlapAssessments.map((item) =>
+      item.id === overlapId ? { ...item, selectedDecision: decision } : item,
+    );
+    this.statusNotice = `Recorded human ownership decision "${decision}" on ${overlapId} (original packages preserved unmodified).`;
+  }
+
+  updateAuditFindingReviewState(
+    findingId: string,
+    reviewState: CapabilityAuditFinding['reviewState'],
+  ) {
+    this.capabilityAuditFindings = this.capabilityAuditFindings.map((f) =>
+      f.id === findingId ? { ...f, reviewState } : f,
+    );
+  }
+
+  stagePackHandoffProposal() {
+    const proposal = buildReferenceOnlyPackProposal({
+      pack: this.selectedCapabilityPack,
+      targetConsumerKind: this.packHandoffDestination,
+      targetConsumerId: this.packHandoffTargetId,
+    });
+    this.lastPackHandoffSummary = proposal.reviewSummary;
+    this.statusNotice = proposal.reviewSummary;
+  }
+
+  loadSkillsV22Scenario(code: string) {
+    const scen = this.skillsV22Scenarios.find((s) => s.code === code);
+    if (!scen) return;
+    this.skillsWorkbenchMode = scen.focusMode;
+    this.capabilityKindFilter = 'all';
+    this.capabilityLifecycleFilter = 'all';
+    this.capabilityStageFilter = 'all';
+    this.capabilityExecKindFilter = 'all';
+    this.capabilityCertFilter = 'all';
+    this.capabilityAvailabilityFilter = 'all';
+    this.capabilityLocalSearch = '';
+
+    this.selectCapability(scen.capabilityId);
+
+    if (code === 'SKT-04') {
+      this.selectedToolOperationId = 'top-mcp-unverified-fetch';
+    } else if (code === 'SKT-06') {
+      this.selectResolutionPreset('task-req-sc03-video-pinned-gmr');
+    } else if (code === 'SKT-12') {
+      this.aliasLookupQuery = 'media-handoff-router';
+    } else if (code === 'SKT-14') {
+      this.capDiffBaselineRevisionId = 'caprev-generated-media-review-v13';
+      this.capDiffCandidateRevisionId = 'caprev-generated-media-review-v20-breaking';
+      this.skillsBottomDockOpen = true;
+      this.skillsBottomDockTab = 'genome-diff';
+    } else if (code === 'SKT-15') {
+      this.capDiffBaselineRevisionId = 'caprev-generated-media-review-v13';
+      this.capDiffCandidateRevisionId = 'caprev-generated-media-review-v14-extnet';
+      this.skillsBottomDockOpen = true;
+      this.skillsBottomDockTab = 'genome-diff';
+    } else if (code === 'SKT-18') {
+      this.selectedToolOperationId = 'top-external-render-dispatch';
+      this.simulatedToolFailureCode = 'unknown_outcome';
+    } else if (code === 'SKT-19') {
+      this.selectResolutionPreset('task-req-cross-workspace-vsa');
+    } else if (code === 'SKT-20') {
+      this.selectResolutionPreset('task-req-volumetric-nerf');
+    } else if (code === 'SKT-22') {
+      this.skillCreationModalOpen = true;
+      this.skillCreationMethod = 'import-existing-skill';
+      this.skillImportManifestJson = this.sampleUntrustedGrantManifestJson;
+      this.lastSkillManifestValidation = validateImportedManifest(
+        this.sampleUntrustedGrantManifestJson,
+      );
+    } else if (code === 'SKT-23') {
+      this.skillCreationModalOpen = true;
+      this.skillCreationMethod = 'import-existing-skill';
+      this.skillImportManifestJson = this.sampleTraversalManifestJson;
+      this.lastSkillManifestValidation = validateImportedManifest(this.sampleTraversalManifestJson);
+    } else if (code === 'SKT-24') {
+      this.capabilityLocalSearch = 'non-existent-quantum-hologram-capability-xyz';
+    }
+
+    this.statusNotice = `Loaded ${scen.code}: ${scen.title} -> ${scen.expectedOutcome}`;
+  }
+
+  advanceSkillsV22VerticalSlice() {
+    const next = Math.min(16, this.skillsV22SliceStep + 1);
+    this.skillsV22SliceStep = next;
+
+    if (next === 2) {
+      this.selectCapability('generated-media-review-skill', 'caprev-generated-media-review-v13');
+      this.skillsWorkbenchMode = 'engineering';
+      this.activeDnaSection = 'identity-ownership';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 2/16] Inspected canonical identity generated-media-review-skill@v1.3-demo (distinct from consumer agent AGT-014).',
+      ];
+    } else if (next === 3) {
+      this.skillsWorkbenchMode = 'engineering';
+      this.activeDnaSection = 'package-resources';
+      this.selectedResourceId = 'res-gmr-skill-md';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 3/16] Inspected Package Explorer: SKILL.md, schemas/, references/, tests/, optional vas.manifest.json, and 48 inert historical script listings.',
+      ];
+    } else if (next === 4) {
+      this.activeDnaSection = 'contracts-sandbox';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 4/16] Inspected GeneratedMediaReviewInput (4 required refs + still-image MIME), GeneratedMediaReviewReport, and 6-rule FailureContract.',
+      ];
+    } else if (next === 5) {
+      this.activeDnaSection = 'contracts-sandbox';
+      this.loadSandboxFixture('sbx-gmr-valid-sc03');
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 5/16] Validated local SC-03 still-image fixture against csch-gmr-input-v13 -> VALID (local contract check only).',
+      ];
+    } else if (next === 6 || next === 7) {
+      this.activeDnaSection = 'contracts-sandbox';
+      this.loadSandboxFixture('sbx-gmr-missing-ingest');
+      this.skillsV22SliceStep = 7;
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Steps 6–7/16] Omitted normalizedMediaResultRef -> Contract Sandbox deterministically emitted structured failure outcome "blocked_by_missing_ingest" escalating to external-media-result-ingest-skill.',
+      ];
+    } else if (next === 8) {
+      this.skillsWorkbenchMode = 'certification';
+      this.capabilityReadinessPurpose = 'release';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 8/16] Inspected 10 Qualification Checkpoints & Scoped Certification v22cert-gmr-v13-image (supportedInputTypes: image/png, image/webp).',
+      ];
+    } else if (next === 9) {
+      const draftId = this.skillsV22SliceDraftId ?? this.branchCapabilityDraft();
+      this.skillsV22SliceDraftId = draftId;
+      this.skillsWorkbenchMode = 'engineering';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        `[Step 9/16] Created uncommitted local draft revision (${draftId}) without mutating released v1.3-demo or inheriting certification.`,
+      ];
+    } else if (next === 10) {
+      this.skillsWorkbenchMode = 'maintenance';
+      this.capDiffBaselineRevisionId = 'caprev-generated-media-review-v13';
+      this.capDiffCandidateRevisionId =
+        this.skillsV22SliceDraftId ?? 'caprev-generated-media-review-v14-extnet';
+      this.skillsBottomDockTab = 'genome-diff';
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 10/16] Compared draft against released v1.3-demo across all 14 Capability Genome Diff dimensions.',
+      ];
+    } else if (next === 11 || next === 12) {
+      this.skillsWorkbenchMode = 'dependency';
+      this.skillsV22SliceStep = 12;
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Steps 11–12/16] Inspected Consumer Blast Radius: AGT-014@v1.2, AGT-022@v1.5, and wf-sc03-visual-pack@r4 remain safely pinned to caprev-generated-media-review-v13 (1 foreign vas-workspace consumer redacted).',
+      ];
+    } else if (next === 13) {
+      this.skillsWorkbenchMode = 'resolution';
+      this.selectResolutionPreset('task-req-sc03-image-review');
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 13/16] Resolved SC-03 image/png review request -> Eligible selection proposal: generated-media-review-skill@v1.3-demo (authorizationRequired: true).',
+      ];
+    } else if (next === 14 || next === 15) {
+      this.skillsWorkbenchMode = 'resolution';
+      this.selectResolutionPreset('task-req-sc03-video-pinned-gmr');
+      this.skillsV22SliceStep = 15;
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Steps 14–15/16] Rejected video/mp4 request against image-only certification scope on generated-media-review-skill -> Emitted explicit CapabilityGapReport (zero unqualified fallback).',
+      ];
+    } else if (next === 16) {
+      this.skillsWorkbenchMode = 'resolution';
+      this.selectResolutionPreset('task-req-sc04-video-unpinned');
+      this.skillsV22SliceLog = [
+        ...this.skillsV22SliceLog,
+        '[Step 16/16] Unpinned video/mp4 resolution selected qualified video-certified alternative generated-video-temporal-review-skill@v1.0-demo!',
+      ];
+    }
+  }
+
+  resetSkillsV22VerticalSlice() {
+    this.skillsV22SliceStep = 1;
+    this.selectCapability('generated-media-review-skill', 'caprev-generated-media-review-v13');
+    this.skillsWorkbenchMode = 'engineering';
+    this.activeDnaSection = 'mission-boundaries';
+    this.loadSandboxFixture('sbx-gmr-valid-sc03');
+    this.selectResolutionPreset('task-req-sc03-image-review');
+    this.skillsV22SliceLog = [
+      '[Step 1/16] Reset vertical slice to generated-media-review-skill@v1.3-demo.',
+    ];
+    this.statusNotice = 'Reset Section 28 Skills & Tools V22 vertical slice to Step 1.';
+  }
+
+  // ==========================================================================
+  // Context & Memory V24 Derived Projections & Interactive Actions (Sections 5–31)
+  // ==========================================================================
+
+  activeV24Request = $derived.by(() => {
+    if (this.isEmptyOperationalView) return null;
+    return this.v24ContextRequests.find((r) => r.workspaceId === this.workspaceId) ?? null;
+  });
+
+  activeV24Catalog = $derived.by(() => {
+    const base = this.v24CatalogEntries.filter((c) => {
+      if (c.scope.kind === 'global' || c.scope.kind === 'shared') return true;
+      return c.scope.workspaceId === this.workspaceId;
+    });
+    if (this.ctmSimulateMissingSource) {
+      return base.filter((c) => c.entityId !== 'BRIEF-P07-SC04');
+    }
+    return base;
+  });
+
+  activeV24Blocks = $derived.by(() => {
+    if (!this.activeV24Request) return [];
+    const list = this.v24ContextBlocksByRequestId[this.activeV24Request.id] ?? [];
+    if (!this.ctmOwnerFilter || this.ctmOwnerFilter === 'all') return list;
+    return list.filter((b) => b.sourceRefs.some((sr) => sr.ownerModuleRef === this.ctmOwnerFilter));
+  });
+
+  allActiveRequestV24Blocks = $derived.by(() => {
+    if (!this.activeV24Request) return [];
+    return this.v24ContextBlocksByRequestId[this.activeV24Request.id] ?? [];
+  });
+
+  selectedV24Block = $derived(
+    this.allActiveRequestV24Blocks.find((b) => b.id === this.ctmSelectedBlockId) ??
+      this.allActiveRequestV24Blocks.find((b) => b.kind === 'project-constraint') ??
+      this.allActiveRequestV24Blocks[0] ??
+      null,
+  );
+
+  selectedV24BlockAuthorityCheck = $derived(
+    this.selectedV24Block
+      ? validateInstructionAuthority({
+          origin: this.selectedV24Block.origin,
+          claimedAuthority: this.selectedV24Block.authority,
+          excerptText: this.selectedV24Block.sanitizedExcerpt,
+        })
+      : null,
+  );
+
+  activeV24BudgetProfile = $derived(
+    this.v24BudgetProfiles.find((p) => p.id === this.ctmSelectedBudgetProfileId) ??
+      this.v24BudgetProfiles[0],
+  );
+
+  scopedV24Memories = $derived.by(() => {
+    return this.v24Memories.filter((m) => {
+      const scopeOk = evaluateScopeEligibility({
+        targetScope: m.scope,
+        activeWorkspaceId: this.workspaceId,
+        activeProjectId: this.activeWorkspaceMeta.defaultProjectId,
+        activeSeriesId: 'SER-DOC-07',
+        activeSessionId: null,
+        activeRunId: this.activeV24Request?.runRef ?? null,
+        scopeMode: this.scopeMode,
+        sharedGrants: this.v24SharedGrants,
+        nowIso: CTM_V24_EVAL_NOW_ISO,
+      });
+      if (!scopeOk.eligible) return false;
+      if (this.activeWorkspaceMeta.isEmptyDemo && m.scope.kind === 'global') return false;
+      return true;
+    });
+  });
+
+  filteredV24Memories = $derived.by(() => {
+    const q = this.ctmLocalSearch.trim().toLowerCase();
+    return this.scopedV24Memories.filter((m) => {
+      if (this.ctmMemoryScopeFilter !== 'all' && m.scope.kind !== this.ctmMemoryScopeFilter) {
+        return false;
+      }
+      if (this.ctmMemoryKindFilter !== 'all' && m.kind !== this.ctmMemoryKindFilter) {
+        return false;
+      }
+      if (this.ctmMemoryTierFilter !== 'all' && m.tier !== this.ctmMemoryTierFilter) {
+        return false;
+      }
+      if (
+        this.ctmOwnerFilter !== 'all' &&
+        !m.sourceRefs.some((sr) => sr.ownerModuleRef === this.ctmOwnerFilter)
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        m.memoryId.toLowerCase().includes(q) ||
+        m.title.toLowerCase().includes(q) ||
+        (m.statementSummary ?? '').toLowerCase().includes(q) ||
+        m.kind.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  v24MemoryScopeCounts = $derived.by(() => {
+    const counts = {
+      run: 0,
+      session: 0,
+      project: 0,
+      series: 0,
+      workspace: 0,
+      shared: 0,
+      global: 0,
+    };
+    for (const m of this.scopedV24Memories) {
+      counts[m.scope.kind] += 1;
+    }
+    return counts;
+  });
+
+  selectedV24Memory = $derived(
+    this.scopedV24Memories.find((m) => m.id === this.ctmSelectedMemoryId) ??
+      this.scopedV24Memories[0] ??
+      null,
+  );
+
+  selectedV24MemoryPromotionEval = $derived(
+    this.selectedV24Memory
+      ? previewMemoryPromotion({
+          memory: this.selectedV24Memory,
+          activeWorkspaceId: this.workspaceId,
+          candidateCategoryHint: this.ctmCandidateDestinationHint,
+        })
+      : null,
+  );
+
+  selectedV24MemoryValidity = $derived(
+    this.selectedV24Memory
+      ? evaluateMemoryValidity(this.selectedV24Memory, CTM_V24_EVAL_NOW_ISO)
+      : null,
+  );
+
+  pendingV24MemoryCandidates = $derived(
+    this.scopedV24Memories.filter(
+      (m) => m.lifecycleState === 'candidate' || m.lifecycleState === 'under-review',
+    ),
+  );
+
+  scopedV24Conflicts = $derived(
+    this.isEmptyOperationalView
+      ? []
+      : this.v24MemoryConflicts.filter((c) => c.workspaceId === this.workspaceId),
+  );
+
+  activeV24DraftAssembly = $derived.by(() => {
+    if (!this.activeV24Request) return null;
+    const reqs = this.v24TaskRequirements.filter((r) =>
+      this.activeV24Request!.requirementRefs.includes(r.id),
+    );
+    return assembleContextDraft({
+      request: this.activeV24Request,
+      blocks: this.allActiveRequestV24Blocks,
+      budgetProfile: this.activeV24BudgetProfile,
+      requirements: reqs,
+      catalog: this.activeV24Catalog,
+      conflicts: this.scopedV24Conflicts,
+      memories: this.scopedV24Memories,
+      principalAgentId: this.activeV24Request.agentRevisionRef,
+      scopeMode: this.scopeMode,
+      sharedGrants: this.v24SharedGrants,
+      nowIso: CTM_V24_EVAL_NOW_ISO,
+    });
+  });
+
+  activeV24RetrievalLedger = $derived.by(() => {
+    if (!this.activeV24Request) return [];
+    const cands = this.v24RetrievalCandidatesByRequestId[this.activeV24Request.id] ?? [];
+    const full = buildRetrievalDecisionLedger({
+      candidates: cands,
+      request: this.activeV24Request,
+      scopeMode: this.scopeMode,
+      sharedGrants: this.v24SharedGrants,
+      nowIso: CTM_V24_EVAL_NOW_ISO,
+    });
+    const q = this.ctmLocalSearch.trim().toLowerCase();
+    if (!q) return full;
+    return full.filter(
+      (d) =>
+        d.displayTitle.toLowerCase().includes(q) ||
+        d.ownerLabel.toLowerCase().includes(q) ||
+        d.outcome.toLowerCase().includes(q) ||
+        d.explanation.toLowerCase().includes(q),
+    );
+  });
+
+  activeV24Snapshots = $derived(
+    this.isEmptyOperationalView
+      ? []
+      : this.v24Snapshots.filter((s) => s.workspaceId === this.workspaceId),
+  );
+
+  activeV24PinnedRunSnapshot = $derived(
+    this.activeV24Snapshots.find((s) => s.boundRunRef === 'RUN-041') ??
+      this.activeV24Snapshots[0] ??
+      null,
+  );
+
+  activeV24StaleDrift = $derived(
+    this.activeV24PinnedRunSnapshot
+      ? detectStaleContext({
+          snapshot: this.activeV24PinnedRunSnapshot,
+          catalog: this.activeV24Catalog,
+        })
+      : null,
+  );
+
+  activeV24SnapshotDiff = $derived.by(() => {
+    const left =
+      this.activeV24Snapshots.find((s) => s.id === this.ctmDiffLeftSnapshotId) ??
+      this.activeV24Snapshots[0] ??
+      null;
+    const right =
+      this.activeV24Snapshots.find((s) => s.id === this.ctmDiffRightSnapshotId) ??
+      this.activeV24Snapshots[1] ??
+      left;
+    if (!left || !right) return null;
+    return compareContextSnapshots(left, right);
+  });
+
+  activeV24TimeMachineResolution = $derived.by(() => {
+    if (!this.activeV24Request) return null;
+    const revId = this.ctmTimeMachineRevision;
+    return resolveCanonicalSource({
+      sourceRef: {
+        id: 'sref-tm-brief',
+        ownerModuleRef: 'Production Plan',
+        entityType: 'ProductionBrief',
+        entityId: 'BRIEF-P07-SC04',
+        revisionBinding: { kind: 'pinned', revisionRef: revId },
+        scope: this.activeV24Request.requestedScope,
+        locatorRef: `plan://proj-07/scene-04/brief@${revId}`,
+        provenanceRef: 'prov-tm-inspect',
+        integrityRef: null,
+      },
+      catalog: this.activeV24Catalog,
+      principalAgentId: this.activeV24Request.agentRevisionRef,
+      activeWorkspaceId: this.workspaceId,
+      activeProjectId: this.activeWorkspaceMeta.defaultProjectId,
+      activeSeriesId: this.activeV24Request.seriesId,
+      scopeMode: this.scopeMode,
+      sharedGrants: this.v24SharedGrants,
+      temporalMode:
+        revId === 'v5' || revId === 'v6' ? 'historical' : this.activeV24Request.temporalMode,
+      asOfValidAt: this.activeV24Request.validAt,
+      asOfKnownAt: this.activeV24Request.knownAt,
+      nowIso: CTM_V24_EVAL_NOW_ISO,
+    });
+  });
+
+  activeV24AsOfBriefResolution = $derived.by(() => {
+    const briefEntry = this.activeV24Catalog.find((c) => c.entityId === 'BRIEF-P07-SC04');
+    if (!briefEntry) return null;
+    return resolveAsOfReference({
+      entry: briefEntry,
+      validAtIso: this.ctmAsOfValidAt,
+      knownAtIso: this.ctmAsOfKnownAt,
+    });
+  });
+
+  activeV24CompactionPreview = $derived(
+    proposeContextCompaction({
+      blocks: this.allActiveRequestV24Blocks,
+      method: this.ctmCompactionMethod,
+    }),
+  );
+
+  activeV24RoleProjections = $derived.by(() => {
+    if (!this.activeV24Request) return [];
+    const roles: readonly CouncilProjectionRole[] = [
+      'creative-coordinator',
+      'research-verifier',
+      'media-review-specialist',
+      'evidence-critic',
+    ];
+    return roles.map((role) =>
+      buildRoleContextProjection({
+        parentPacketId: 'CTX-042',
+        parentBlocks: this.allActiveRequestV24Blocks,
+        role,
+        omitMandatoryEvidenceSimulation:
+          role === 'evidence-critic' && this.ctmOmitMandatoryCriticEvidenceSim,
+      }),
+    );
+  });
+
+  scopedV24Caches = $derived(this.v24Caches.filter((c) => c.workspaceId === this.workspaceId));
+
+  scopedV24Checkpoints = $derived(
+    this.isEmptyOperationalView
+      ? []
+      : this.v24Checkpoints.filter((c) => c.workspaceId === this.workspaceId),
+  );
+
+  selectedV24Checkpoint = $derived(
+    this.scopedV24Checkpoints.find((c) => c.id === this.ctmSelectedCheckpointId) ??
+      this.scopedV24Checkpoints[0] ??
+      null,
+  );
+
+  selectedV24CheckpointAssessment = $derived(
+    this.selectedV24Checkpoint
+      ? assessCheckpointContext({
+          checkpoint: this.selectedV24Checkpoint,
+          activeWorkspaceId: this.workspaceId,
+          assessedAt: CTM_V24_EVAL_NOW_ISO,
+        })
+      : null,
+  );
+
+  selectedV24BlockLineage = $derived(
+    this.selectedV24Block
+      ? inspectContextLineage({
+          block: this.selectedV24Block,
+          snapshotId: this.activeV24PinnedRunSnapshot?.id ?? null,
+          runRef: this.activeV24Request?.runRef ?? null,
+          candidateMemoryId: this.pendingV24MemoryCandidates[0]?.memoryId ?? null,
+        })
+      : [],
+  );
+
+  private pushCtmDraftUndo() {
+    if (!this.activeV24Request) return;
+    const reqId = this.activeV24Request.id;
+    const currentBlocks = (this.v24ContextBlocksByRequestId[reqId] ?? []).map((b) => ({ ...b }));
+    this.ctmDraftUndoStack = [
+      ...this.ctmDraftUndoStack,
+      {
+        requestId: reqId,
+        blocks: currentBlocks,
+        budgetProfileId: this.ctmSelectedBudgetProfileId,
+        destinationRef: this.activeV24Request.destinationRef,
+      },
+    ];
+    this.ctmDraftRedoStack = [];
+  }
+
+  undoCtmDraft() {
+    if (!this.activeV24Request || this.ctmDraftUndoStack.length === 0) return;
+    const prev = this.ctmDraftUndoStack.at(-1)!;
+    const reqId = this.activeV24Request.id;
+    this.ctmDraftUndoStack = this.ctmDraftUndoStack.slice(0, -1);
+    this.ctmDraftRedoStack = [
+      ...this.ctmDraftRedoStack,
+      {
+        requestId: reqId,
+        blocks: (this.v24ContextBlocksByRequestId[reqId] ?? []).map((b) => ({ ...b })),
+        budgetProfileId: this.ctmSelectedBudgetProfileId,
+        destinationRef: this.activeV24Request.destinationRef,
+      },
+    ];
+    // Never resurrect blocks whose underlying operational memory payload was locally forgotten!
+    const purgedMemoryIds = new Set(
+      this.v24Memories.filter((m) => m.payloadRemovedLocally).map((m) => m.id),
+    );
+    this.v24ContextBlocksByRequestId = {
+      ...this.v24ContextBlocksByRequestId,
+      [prev.requestId]: prev.blocks.map((b) =>
+        b.payloadRef && purgedMemoryIds.has(b.payloadRef)
+          ? { ...b, includedByUser: false, sanitizedExcerpt: null }
+          : b,
+      ),
+    };
+    this.ctmSelectedBudgetProfileId = prev.budgetProfileId;
+    this.v24ContextRequests = this.v24ContextRequests.map((r) =>
+      r.id === prev.requestId ? { ...r, destinationRef: prev.destinationRef } : r,
+    );
+    this.statusNotice =
+      'Reverted uncommitted Context Composer draft edit (revoked permissions & forgotten memory payloads remain permanently excluded).';
+  }
+
+  redoCtmDraft() {
+    if (!this.activeV24Request || this.ctmDraftRedoStack.length === 0) return;
+    const next = this.ctmDraftRedoStack.at(-1)!;
+    const reqId = this.activeV24Request.id;
+    this.ctmDraftRedoStack = this.ctmDraftRedoStack.slice(0, -1);
+    this.ctmDraftUndoStack = [
+      ...this.ctmDraftUndoStack,
+      {
+        requestId: reqId,
+        blocks: (this.v24ContextBlocksByRequestId[reqId] ?? []).map((b) => ({ ...b })),
+        budgetProfileId: this.ctmSelectedBudgetProfileId,
+        destinationRef: this.activeV24Request.destinationRef,
+      },
+    ];
+    const purgedMemoryIds = new Set(
+      this.v24Memories.filter((m) => m.payloadRemovedLocally).map((m) => m.id),
+    );
+    this.v24ContextBlocksByRequestId = {
+      ...this.v24ContextBlocksByRequestId,
+      [next.requestId]: next.blocks.map((b) =>
+        b.payloadRef && purgedMemoryIds.has(b.payloadRef)
+          ? { ...b, includedByUser: false, sanitizedExcerpt: null }
+          : b,
+      ),
+    };
+    this.ctmSelectedBudgetProfileId = next.budgetProfileId;
+    this.v24ContextRequests = this.v24ContextRequests.map((r) =>
+      r.id === next.requestId ? { ...r, destinationRef: next.destinationRef } : r,
+    );
+    this.statusNotice = 'Re-applied uncommitted Context Composer draft edit.';
+  }
+
+  toggleV24ContextBlock(blockId: string, forceInclude?: boolean) {
+    if (!this.activeV24Request) return;
+    const reqId = this.activeV24Request.id;
+    const list = this.v24ContextBlocksByRequestId[reqId] ?? [];
+    const target = list.find((b) => b.id === blockId);
+    if (!target) return;
+    if (target.priority === 'protected' && forceInclude !== true) {
+      this.statusNotice = `Protected block "${target.title}" is locked by Context Firewall and cannot be excluded.`;
+      return;
+    }
+    this.pushCtmDraftUndo();
+    const nextIncluded = forceInclude ?? !target.includedByUser;
+    this.v24ContextBlocksByRequestId = {
+      ...this.v24ContextBlocksByRequestId,
+      [reqId]: list.map((b) => (b.id === blockId ? { ...b, includedByUser: nextIncluded } : b)),
+    };
+    this.ctmSelectedBlockId = blockId;
+    this.statusNotice = `${nextIncluded ? 'Included' : 'Excluded'} block "${target.title}" in draft packet ${target.packetId}.`;
+  }
+
+  authorizeV24RightsEvidence() {
+    if (!this.activeV24Request) return;
+    const rightsBlk = this.allActiveRequestV24Blocks.find((b) =>
+      b.requirementRefs.includes('req-rights-evidence'),
+    );
+    if (!rightsBlk) return;
+    this.toggleV24ContextBlock(rightsBlk.id, true);
+    this.statusNotice =
+      'Attached authorized Media Library rights clearance LIB-RIGHTS-AST042@r2 -> Mandatory Context Coverage Gate now PASSES (ready-for-authorization).';
+  }
+
+  setV24Destination(dest: ContextRequest['destinationRef']) {
+    if (!this.activeV24Request) return;
+    this.pushCtmDraftUndo();
+    const reqId = this.activeV24Request.id;
+    this.v24ContextRequests = this.v24ContextRequests.map((r) =>
+      r.id === reqId ? { ...r, destinationRef: dest } : r,
+    );
+    this.statusNotice = `Updated draft transfer destination to "${dest}".`;
+  }
+
+  setV24BudgetProfile(profileId: string) {
+    this.pushCtmDraftUndo();
+    this.ctmSelectedBudgetProfileId = profileId;
+    this.statusNotice = `Selected model budget profile "${profileId}".`;
+  }
+
+  saveImmutableV24Snapshot(customLabel?: string) {
+    if (!this.activeV24Request || !this.activeV24DraftAssembly) return null;
+    const wsSnapshots = this.v24Snapshots.filter((s) => s.workspaceId === this.workspaceId);
+    const nextRev = wsSnapshots.reduce((max, s) => Math.max(max, s.revision), 0) + 1;
+    const activeBlocks = this.allActiveRequestV24Blocks.filter((b) => b.includedByUser);
+    const snap = buildContextSnapshot({
+      packetId: 'CTX-042',
+      nextRevisionNumber: nextRev,
+      label:
+        customLabel ??
+        `CTX-042 Local Preview Snapshot R${nextRev} (${(this.activeV24DraftAssembly.budget.selectedInputTokens ?? 0).toLocaleString()} tok)`,
+      parentSnapshotId: this.activeV24PinnedRunSnapshot?.id ?? null,
+      boundRunRef: null, // Never overwrites historical RUN-041 binding!
+      request: this.activeV24Request,
+      activeBlocks,
+      totalSelectedTokens: this.activeV24DraftAssembly.budget.selectedInputTokens ?? 0,
+      createdAt: CTM_V24_EVAL_NOW_ISO,
+    });
+    const uniqueSnap: ContextSnapshot = {
+      ...snap,
+      id: `SNAP-CTX-042-${this.workspaceId === 'ai-learning' ? 'AIL' : 'VAS'}-R${nextRev}`,
+    };
+    this.v24Snapshots = [...this.v24Snapshots, uniqueSnap];
+    this.ctmDiffLeftSnapshotId =
+      this.activeV24PinnedRunSnapshot?.id ?? uniqueSnap.parentSnapshotRef ?? uniqueSnap.id;
+    this.ctmDiffRightSnapshotId = uniqueSnap.id;
+    this.statusNotice = `Saved immutable ContextSnapshot ${uniqueSnap.id} (historical RUN-041 snapshot preserved untouched).`;
+    return uniqueSnap;
+  }
+
+  rebuildV24PreviewWithBriefV8() {
+    if (!this.activeV24Request) return;
+    this.pushCtmDraftUndo();
+    const reqId = this.activeV24Request.id;
+    const list = this.v24ContextBlocksByRequestId[reqId] ?? [];
+    this.v24ContextBlocksByRequestId = {
+      ...this.v24ContextBlocksByRequestId,
+      [reqId]: list.map((b) => {
+        if (!b.sourceRefs.some((sr) => sr.entityId === 'BRIEF-P07-SC04')) return b;
+        return {
+          ...b,
+          title: 'Project brief v8 (Rebuilt Preview)',
+          summary:
+            'Newly published Production Brief v8 (4K grain tolerance + bilingual safe margin)',
+          payloadRef: 'BRIEF-P07-SC04@v8',
+          estimatedTokens: 1240,
+          sanitizedExcerpt:
+            'Newly published Production Brief v8 (Scene 04): adds strict 4K UHD grain-match tolerance (<= 1.8 dB) and localized Arabic/English lower-third safe-margin check.',
+          sourceRefs: b.sourceRefs.map((sr) =>
+            sr.entityId === 'BRIEF-P07-SC04'
+              ? { ...sr, revisionBinding: { kind: 'pinned' as const, revisionRef: 'v8' } }
+              : sr,
+          ),
+        };
+      }),
+    };
+    this.v24Caches = invalidateDependentPreviews({
+      caches: this.v24Caches,
+      reason: 'source-changed',
+      affectedPacketIds: ['CTX-042'],
+    }).slice();
+    this.ctmTimeMachineRevision = 'v8';
+    const wsUpper = this.workspaceId === 'ai-learning' ? 'AIL' : 'VAS';
+    this.ctmDiffLeftSnapshotId = `SNAP-CTX-042-${wsUpper}-R1`;
+    this.ctmDiffRightSnapshotId = `SNAP-CTX-042-${wsUpper}-R2-V8`;
+    this.statusNotice =
+      'Rebuilt uncommitted draft preview against Brief v8 -> Dependent caches marked stale while historical RUN-041 stays pinned to Brief v7!';
+  }
+
+  transitionSelectedMemoryLifecycle(toState: MemoryLifecycleState) {
+    const mem = this.selectedV24Memory;
+    if (!mem) return;
+    const evalCheck = previewMemoryPromotion({
+      memory: mem,
+      activeWorkspaceId: this.workspaceId,
+      candidateCategoryHint: this.ctmCandidateDestinationHint,
+    });
+    if (toState === 'active' && !evalCheck.eligibleToPromote) {
+      this.statusNotice = `Promotion blocked: ${evalCheck.reasons[0] ?? 'Ineligible candidate.'}`;
+      return;
+    }
+    const trans = validateLifecycleTransition(mem.lifecycleState, toState, true);
+    if (!trans.allowed) {
+      this.statusNotice = trans.reason;
+      return;
+    }
+    const decision: MemoryLifecycleDecision = {
+      id: `mdec-${mem.memoryId}-${this.v24LifecycleDecisions.length + 1}`,
+      memoryRevisionRef: mem.id,
+      ...trans.decisionPreview,
+      decidedAt: CTM_V24_EVAL_NOW_ISO,
+    };
+    this.v24LifecycleDecisions = [decision, ...this.v24LifecycleDecisions];
+    this.v24Memories = this.v24Memories.map((m) =>
+      m.id === mem.id
+        ? {
+            ...m,
+            lifecycleState: toState,
+            factualTrust: toState === 'active' ? 'reviewed' : m.factualTrust,
+          }
+        : m,
+    );
+    this.statusNotice = `Memory ${mem.memoryId}@r${mem.revision} transitioned to "${toState}" (simulated human review recorded).`;
+  }
+
+  resolveV24MemoryConflict(conflictId: string, action: MemoryConflictResolutionAction) {
+    this.v24MemoryConflicts = this.v24MemoryConflicts.map((c) =>
+      c.id === conflictId ? { ...c, selectedResolution: action } : c,
+    );
+    if (action === 'establish-temporal-supersession') {
+      const target = this.v24MemoryConflicts.find((c) => c.id === conflictId);
+      if (target) {
+        this.v24Memories = this.v24Memories.map((m) =>
+          m.id === target.leftMemoryRevisionRef
+            ? { ...m, lifecycleState: 'superseded', validUntil: '2026-12-05T09:30:00Z' }
+            : m,
+        );
+      }
+    }
+    this.statusNotice = `Resolved memory conflict via "${action}" (explicit human decision — never auto-merged).`;
+  }
+
+  requestScopedMemoryRemoval(memoryRevisionId?: string) {
+    const target =
+      this.scopedV24Memories.find((m) => m.id === memoryRevisionId) ??
+      this.scopedV24Memories.find((m) => m.memoryId === 'MEM-FORGET-TARGET-01') ??
+      this.selectedV24Memory;
+    if (!target) return null;
+
+    const req = deriveRemovalImpact({
+      memory: target,
+      allMemories: this.scopedV24Memories,
+      snapshots: this.activeV24Snapshots,
+      caches: this.scopedV24Caches,
+      requestedAt: CTM_V24_EVAL_NOW_ISO,
+    });
+
+    this.v24RemovalRequests = [req, ...this.v24RemovalRequests.filter((r) => r.id !== req.id)];
+
+    // Permanently purge payload from local MemoryRevision AND from any Undo/Redo draft history (Section 24.4 & 28)!
+    this.v24Memories = this.v24Memories.map((m) => {
+      if (m.id === target.id) {
+        return {
+          ...m,
+          lifecycleState: 'revoked',
+          payloadRemovedLocally: true,
+          statementSummary: null,
+          recordedUntil: CTM_V24_EVAL_NOW_ISO,
+        };
+      }
+      if (req.derivedSummaryRefs.includes(m.id)) {
+        return {
+          ...m,
+          lifecycleState: 'quarantined',
+          factualTrust: 'unverified',
+        };
+      }
+      return m;
+    });
+
+    this.ctmDraftUndoStack = this.ctmDraftUndoStack.map((entry) => ({
+      ...entry,
+      blocks: entry.blocks.map((b) =>
+        b.payloadRef === target.id ? { ...b, includedByUser: false, sanitizedExcerpt: null } : b,
+      ),
+    }));
+
+    this.v24Caches = invalidateDependentPreviews({
+      caches: this.v24Caches,
+      reason: 'memory-revoked',
+      affectedPacketIds: target.dependentPacketIds,
+    }).slice();
+
+    this.statusNotice = `Scoped removal completed for ${target.memoryId}: local payload purged, ${req.derivedSummaryRefs.length} derived summary quarantined, caches invalidated (external copies remain explicitly unverified — never claimed "Deleted Everywhere").`;
+    return req;
+  }
+
+  runContextFixtureImportValidation(rawJson?: string) {
+    if (rawJson !== undefined) {
+      this.ctmImportFixtureJson = rawJson;
+    }
+    const res = validateImportedContextFixture(this.ctmImportFixtureJson);
+    this.ctmLastImportValidation = res;
+    this.statusNotice = res.valid
+      ? `Validated imported context fixture ${res.packetId} (local contract check passed; zero ExecutionGrant issued).`
+      : `Rejected imported context fixture: ${res.errors.join(' ')}`;
+    return res;
+  }
+
+  resetV24WorkspaceBaseline() {
+    const fresh = createAiSystemFixtureDataset().v24ContextMemory;
+    this.v24CatalogEntries = fresh.catalogEntries.slice();
+    this.v24ContextRequests = fresh.contextRequests.map((r) => ({ ...r }));
+    this.v24ContextBlocksByRequestId = Object.fromEntries(
+      Object.entries(fresh.contextBlocksByRequestId).map(([k, list]) => [
+        k,
+        list.map((b) => ({ ...b })),
+      ]),
+    );
+    this.v24RetrievalCandidatesByRequestId = Object.fromEntries(
+      Object.entries(fresh.retrievalCandidatesByRequestId).map(([k, list]) => [
+        k,
+        list.map((c) => ({ ...c })),
+      ]),
+    );
+    this.v24Memories = fresh.memories.map((m) => ({ ...m }));
+    this.v24LifecycleDecisions = [];
+    this.v24MemoryConflicts = fresh.memoryConflicts.map((c) => ({ ...c }));
+    this.v24Snapshots = fresh.snapshots.map((s) => ({ ...s }));
+    this.v24Caches = fresh.caches.map((c) => ({ ...c }));
+    this.v24Checkpoints = fresh.checkpoints.map((c) => ({ ...c }));
+    this.v24RemovalRequests = [];
+    this.ctmSelectedBudgetProfileId = 'bprof-ctx042-8k';
+    this.ctmCompactionMethod = 'selective-source-excerpts';
+    this.ctmTimeMachineRevision = 'v7';
+    this.ctmAsOfValidAt = '2026-12-10T14:00:00Z';
+    this.ctmAsOfKnownAt = '2026-12-10T14:00:00Z';
+    this.ctmOmitMandatoryCriticEvidenceSim = false;
+    this.ctmSimulateMissingSource = false;
+    this.ctmLocalSearch = '';
+    this.ctmMemoryScopeFilter = 'all';
+    this.ctmMemoryKindFilter = 'all';
+    this.ctmMemoryTierFilter = 'all';
+    this.ctmOwnerFilter = 'all';
+    this.ctmCandidateDestinationHint = 'operational';
+    this.ctmDraftUndoStack = [];
+    this.ctmDraftRedoStack = [];
+  }
+
+  loadContextMemoryV24Scenario(code: string) {
+    const scen = this.contextMemoryV24Scenarios.find((s) => s.code === code);
+    if (!scen) return;
+    if (this.workspaceId === 'empty-ai-ws' && code !== 'CTM-02') {
+      this.switchWorkspace('ai-learning');
+    }
+    this.resetV24WorkspaceBaseline();
+    this.ctmSelectedScenarioCode = scen.code;
+    this.contextMemoryMode = scen.focusMode;
+    const wsSuf = this.workspaceId === 'ai-learning' ? 'ail' : 'vas';
+    const wsUpper = wsSuf.toUpperCase();
+
+    if (code === 'CTM-01') {
+      this.authorizeV24RightsEvidence();
+    } else if (code === 'CTM-02') {
+      this.switchWorkspace('empty-ai-ws');
+    } else if (code === 'CTM-03') {
+      this.ctmSimulateMissingSource = true;
+    } else if (code === 'CTM-04') {
+      this.ctmTimeMachineRevision = 'v99-missing';
+    } else if (code === 'CTM-05') {
+      this.ctmTimeMachineRevision = 'v6';
+    } else if (code === 'CTM-06') {
+      this.rebuildV24PreviewWithBriefV8();
+    } else if (code === 'CTM-07') {
+      this.ctmAsOfValidAt = '2026-12-06T12:00:00Z';
+      this.ctmAsOfKnownAt = '2026-12-06T12:00:00Z';
+    } else if (code === 'CTM-10') {
+      this.ctmSelectedMemoryId = `memrev-cand-sc04-${wsSuf}-r1`;
+    } else if (code === 'CTM-11') {
+      this.ctmSelectedMemoryId = `memrev-palette-blue-${wsSuf}-r1`;
+    } else if (code === 'CTM-13') {
+      this.ctmSelectedMemoryId = `memrev-circular-${wsSuf}-r1`;
+    } else if (code === 'CTM-14') {
+      this.ctmSelectedMemoryId = `memrev-echo-${wsSuf}-r1`;
+    } else if (code === 'CTM-15') {
+      this.ctmSelectedMemoryId = `memrev-cand-sc04-${wsSuf}-r1`;
+      this.ctmCandidateDestinationHint = 'creative-lesson';
+    } else if (code === 'CTM-16') {
+      this.toggleV24ContextBlock(`blk-ext-imperative-${wsSuf}`, true);
+    } else if (code === 'CTM-20') {
+      this.toggleV24ContextBlock(`blk-local-storyboard-${wsSuf}`, true);
+      this.setV24Destination('approved-cloud-provider');
+    } else if (code === 'CTM-22') {
+      this.ctmSelectedBudgetProfileId = 'bprof-unknown-window';
+    } else if (code === 'CTM-23') {
+      this.ctmSelectedBudgetProfileId = 'bprof-invalid-reserve';
+    } else if (code === 'CTM-24') {
+      this.ctmSelectedBudgetProfileId = 'bprof-tight-3k';
+    } else if (code === 'CTM-25') {
+      this.ctmSelectedBudgetProfileId = 'bprof-compact-5k';
+    } else if (code === 'CTM-26') {
+      this.ctmCompactionMethod = 'unsafe-remove-required-evidence';
+    } else if (code === 'CTM-27') {
+      this.toggleV24ContextBlock(`blk-local-storyboard-${wsSuf}`, true);
+      this.ctmCompactionMethod = 'reference-substitution';
+    } else if (code === 'CTM-28') {
+      this.ctmDiffLeftSnapshotId = `SNAP-CTX-042-${wsUpper}-R0`;
+      this.ctmDiffRightSnapshotId = `SNAP-CTX-042-${wsUpper}-R2-V8`;
+      this.ctmBottomDockOpen = true;
+      this.ctmBottomDockTab = 'context-diff';
+    } else if (code === 'CTM-29') {
+      this.ctmDiffLeftSnapshotId = `SNAP-CTX-042-${wsUpper}-R1`;
+      this.ctmDiffRightSnapshotId = `SNAP-CTX-042-${wsUpper}-SAMETOK`;
+      this.ctmBottomDockOpen = true;
+      this.ctmBottomDockTab = 'context-diff';
+    } else if (code === 'CTM-30') {
+      this.authorizeV24RightsEvidence();
+      this.ctmOmitMandatoryCriticEvidenceSim = false;
+    } else if (code === 'CTM-31') {
+      this.authorizeV24RightsEvidence();
+      this.ctmOmitMandatoryCriticEvidenceSim = true;
+    } else if (code === 'CTM-32') {
+      this.v24Caches = invalidateDependentPreviews({
+        caches: this.v24Caches,
+        reason: 'source-changed',
+        affectedPacketIds: ['CTX-042'],
+      }).slice();
+    } else if (code === 'CTM-33' || code === 'CTM-34') {
+      this.requestScopedMemoryRemoval(`memrev-forget-target-${wsSuf}-r1`);
+      if (code === 'CTM-34') {
+        this.undoCtmDraft();
+      }
+    } else if (code === 'CTM-35') {
+      this.ctmSelectedCheckpointId = `CHK-RUN039-EXPIRED-APPROVAL-${wsUpper}`;
+    } else if (code === 'CTM-36') {
+      this.ctmSelectedCheckpointId = `CHK-RUN040-UNKNOWN-EXT-JOB-${wsUpper}`;
+    } else if (code === 'CTM-37') {
+      this.ctmSelectedCheckpointId = `CHK-RUN038-REMOVED-SOURCE-${wsUpper}`;
+    } else if (code === 'CTM-38') {
+      this.ctmLocalSearch = 'non-existent-bitemporal-hologram-9999';
+    } else if (code === 'CTM-39') {
+      this.runContextFixtureImportValidation(this.sampleMalformedSecretContextImportJson);
+    }
+
+    this.statusNotice = `Loaded ${scen.code}: ${scen.title} -> ${scen.expectedOutcome}`;
+  }
+
+  advanceContextMemoryV24Slice() {
+    const next = Math.min(27, this.ctmV24SliceStep + 1);
+    this.ctmV24SliceStep = next;
+    const wsSuf = this.workspaceId === 'ai-learning' ? 'ail' : 'vas';
+    const wsUpper = wsSuf.toUpperCase();
+
+    const stepDescriptions: Readonly<Record<number, string>> = {
+      2: '[Step 2/27] Verified workspace scope isolation (Project 07 · Scene 04) & principal agent AGT-014@v1.2.',
+      3: '[Step 3/27] Resolved 6 canonical task context requirements from Task + Agent + Skill contracts.',
+      4: '[Step 4/27] Inspected Canonical Source Owners (Production Plan, Media Library, Skills & Tools, Learning Registry).',
+      5: '[Step 5/27] Pinned Production Brief BRIEF-P07-SC04@v7 (exact revision binding — never floating latest).',
+      6: '[Step 6/27] Pinned Staged Media Manifest AST-042@r3 and Scoped Capability generated-media-review-skill@v1.3-demo.',
+      7: '[Step 7/27] Executed Eligibility-First Retrieval Pipeline: scope & policy checks ran BEFORE relevance ranking.',
+      8: '[Step 8/27] Blocked foreign vas-workspace candidate & redacted ledger row to "Restricted candidate — excluded by policy."',
+      9: '[Step 9/27] Excluded historical Brief v5 (revision_mismatch) and deduplicated redundant Brief v7 excerpt.',
+      10: '[Step 10/27] Quarantined unreviewed AI observation MEM-CAND-SC04-INSIGHT outside active retrieval.',
+      11: '[Step 11/27] Evaluated Model-Aware Budget Profile: 5,440 / 8,000 effective input tokens (68% utilization, 2,560 remaining, 2,000 output reserve separate).',
+      12: '[Step 12/27] Verified Context Firewall & Data-Only Instruction Boundary (untrusted external/tool content isolated as data-only).',
+      13: '[Step 13/27] Evaluated 6-Row Context Coverage Matrix: 22 / 24 checks (91.7% / ~92% descriptive coverage).',
+      14: '[Step 14/27] Hard Gate 5 (Mandatory Context Coverage Gate) BLOCKED packet readiness due to missing mandatory Rights evidence!',
+      15: '[Step 15/27] Inspected Context DNA & 6-stage Provenance Lineage for Production Brief v7.',
+      16: '[Step 16/27] Authorized & attached Media Library clearance LIB-RIGHTS-AST042@r2 (+360 tok -> 5,800 / 8,000 tok · 24/24 checks -> ready-for-authorization).',
+      17: '[Step 17/27] Saved immutable ContextSnapshot R1/preview without issuing a runtime ExecutionGrant.',
+      18: '[Step 18/27] Generated 4 strict-subset Council Role Context Projections (Coordinator, Verifier, Media Reviewer, De-Anchored Critic).',
+      19: '[Step 19/27] Inspected Context Time Machine (v5 -> v6 -> v7 -> v8) and bitemporal as-of cutoff excluding future records.',
+      20: '[Step 20/27] Simulated Production Brief v8 arrival: rebuilt candidate preview while historical RUN-041 remained pinned to Brief v7.',
+      21: '[Step 21/27] Compared v7 vs v8 snapshots across all 18 Context Diff dimensions and invalidated dependent caches.',
+      22: '[Step 22/27] Evaluated Compaction Fidelity Preview: protected blocks & required evidence preserved; semantic fidelity flagged for Evolution Lab.',
+      23: '[Step 23/27] Reviewed Memory Promotion Gate & Anti-Poisoning Detector (circular chain blocked; 3-agent echo collapsed to 1 root).',
+      24: '[Step 24/27] Resolved Project 07 Cobalt-Blue vs Dusk-Teal memory conflict via explicit human temporal supersession.',
+      25: '[Step 25/27] Executed scoped memory removal on MEM-FORGET-TARGET-01 (derived summary quarantined; never claimed "Deleted Everywhere").',
+      26: '[Step 26/27] Verified draft Undo/Redo cannot resurrect forgotten memory payloads.',
+      27: '[Step 27/27] Inspected Checkpoint Recovery: recoverable RUN-041 vs blocked unknown-external-job RUN-040 (autoRetryProhibited: true). Slice complete!',
+    };
+
+    if (next === 7 || next === 8 || next === 9) {
+      this.contextMemoryMode = 'retrieval';
+      this.ctmBottomDockTab = 'retrieval-ledger';
+    } else if (next === 10 || next === 23 || next === 24) {
+      this.contextMemoryMode = 'memory';
+      if (next === 24) {
+        this.resolveV24MemoryConflict(
+          `conf-p07-palette-${wsSuf}`,
+          'establish-temporal-supersession',
+        );
+      }
+    } else if (next === 11 || next === 13 || next === 14 || next === 15) {
+      this.contextMemoryMode = 'composer';
+    } else if (next === 12 || next === 18) {
+      this.contextMemoryMode = 'integrity';
+    } else if (next === 16) {
+      this.contextMemoryMode = 'composer';
+      this.authorizeV24RightsEvidence();
+    } else if (next === 17) {
+      this.saveImmutableV24Snapshot();
+    } else if (next === 19 || next === 20 || next === 21) {
+      this.contextMemoryMode = 'temporal';
+      if (next === 20) {
+        this.rebuildV24PreviewWithBriefV8();
+      }
+      if (next === 21) {
+        this.ctmBottomDockTab = 'context-diff';
+      }
+    } else if (next === 22) {
+      this.contextMemoryMode = 'optimization';
+      this.ctmCompactionMethod = 'selective-source-excerpts';
+    } else if (next === 25 || next === 26) {
+      this.contextMemoryMode = 'lifecycle';
+      if (next === 25) {
+        this.requestScopedMemoryRemoval(`memrev-forget-target-${wsSuf}-r1`);
+      } else {
+        this.undoCtmDraft();
+      }
+    } else if (next === 27) {
+      this.contextMemoryMode = 'continuity';
+      this.ctmSelectedCheckpointId = `CHK-RUN040-UNKNOWN-EXT-JOB-${wsUpper}`;
+    }
+
+    const msg =
+      stepDescriptions[next] ?? `[Step ${next}/27] Advanced Context & Memory V24 vertical slice.`;
+    this.ctmV24SliceLog = [...this.ctmV24SliceLog, msg];
+    this.statusNotice = msg;
+  }
+
+  resetContextMemoryV24Slice() {
+    this.resetV24WorkspaceBaseline();
+    this.contextMemoryMode = 'composer';
+    this.ctmBottomDockTab = 'vertical-slice';
+    this.ctmV24SliceStep = 1;
+    this.ctmV24SliceLog = [
+      '[Step 1/27] Reset vertical slice to baseline CTX-042 (5,440 / 8,000 tok · Brief v7 pinned · missing mandatory Rights evidence blocking 92% packet).',
+    ];
+    this.statusNotice = 'Reset Section 30 Context & Memory V24 vertical slice to Step 1.';
+  }
+
+  // ==========================================================================
+  // Evolution Lab V26 Derived Projections & Interactive Actions (Sections 6–34)
+  // ==========================================================================
+
+  scopedV26Campaigns = $derived(
+    this.isEmptyOperationalView
+      ? []
+      : this.v26Campaigns.filter((c) => c.workspaceId === this.workspaceId),
+  );
+
+  selectedV26Campaign = $derived(
+    this.scopedV26Campaigns.find((c) => c.id === this.evoSelectedCampaignId) ??
+      this.scopedV26Campaigns[0] ??
+      null,
+  );
+
+  selectedV26CampaignValidation = $derived.by(() => {
+    if (!this.selectedV26Campaign) return null;
+    const knownTargets = new Set([
+      ...this.capabilityIdentities.map((c) => c.id),
+      ...this.agents.map((a) => a.id),
+    ]);
+    const knownRevs = new Set([
+      ...this.capabilityRevisions.map((r) => r.id),
+      ...this.agentRevisions.map((r) => r.id),
+      'caprev-video-handoff-v10',
+    ]);
+    return validateEvolutionCampaign(this.selectedV26Campaign, knownTargets, knownRevs);
+  });
+
+  activeV26Protocol = $derived.by(() => {
+    const base = this.v26Protocols[0];
+    if (!base) return null;
+    return this.evoSimulatePracticalThresholdHigh
+      ? { ...base, practicalImprovementThresholdPp: 15.0 }
+      : base;
+  });
+
+  selectedV26Dataset = $derived(
+    this.v26Datasets.find((d) => d.id === this.evoSelectedDatasetId) ?? this.v26Datasets[0],
+  );
+
+  selectedV26Case = $derived(
+    this.v26Cases.find((c) => c.id === this.evoSelectedCaseId) ?? this.v26Cases[0],
+  );
+
+  selectedV26CaseValidation = $derived(
+    validateEvaluationCase(this.selectedV26Case, this.workspaceId, this.v26Evaluators),
+  );
+
+  activeV26DuplicateCases = $derived(detectDuplicateCases(this.v26Cases.slice(0, 15)));
+
+  activeV26RequirementCoverage = $derived(
+    evaluateRequirementCoverage({
+      requirements: this.v26CapabilityRequirements,
+      cases: this.v26Cases,
+      supportedModalities: ['image', 'structured-data'],
+    }),
+  );
+
+  selectedV26Evaluator = $derived(
+    this.v26Evaluators.find((e) => e.id === this.evoSelectedEvaluatorId) ?? this.v26Evaluators[0],
+  );
+
+  activeV26EvaluatorEligibilities = $derived(
+    this.v26Evaluators.map((ev) => ({
+      evaluator: ev,
+      assessment: assessEvaluatorEligibility({
+        evaluator: ev,
+        calibrations: this.v26Calibrations,
+        targetEntityRef:
+          this.selectedV26Campaign?.target.canonicalEntityRef ?? 'generated-media-review-skill',
+        nowIso: EVO_V26_EVAL_NOW_ISO,
+      }),
+    })),
+  );
+
+  selectedV26Calibration = $derived(
+    this.v26Calibrations.find((c) => c.id === this.evoSelectedCalibrationId) ??
+      this.v26Calibrations[0],
+  );
+
+  activeV26CalibrationSummaries = $derived(
+    this.v26Calibrations.map((c) => calculateCalibrationMatrix(c)),
+  );
+
+  selectedV26CalibrationSummary = $derived(calculateCalibrationMatrix(this.selectedV26Calibration));
+
+  activeV26DisagreementSummaries = $derived(
+    this.v26Disagreements.map((d) => ({
+      record: d,
+      verdict: detectEvaluatorDisagreement(d),
+    })),
+  );
+
+  selectedV26Mutation = $derived(
+    this.v26Mutations.find((m) => m.id === this.evoSelectedMutationId) ?? this.v26Mutations[0],
+  );
+
+  selectedV26MutationBoundaryCheck = $derived(validateMutationBoundaries(this.selectedV26Mutation));
+
+  selectedV26MutationAnalysis = $derived(compareCandidateRevision(this.selectedV26Mutation));
+
+  selectedV26MutationBlastRadius = $derived(deriveMutationBlastRadius(this.selectedV26Mutation));
+
+  selectedV26ConsumerCompatibility = $derived(
+    inspectConsumerCompatibility(this.selectedV26Mutation),
+  );
+
+  activeV26CandidateResults = $derived(
+    this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b'
+      ? this.v26CandidateBResults
+      : this.v26CandidateCResults,
+  );
+
+  activeV26Regressions = $derived(
+    this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b' ? this.v26RegressionsCandidateB : [],
+  );
+
+  activeV26SafetyChallenges = $derived(
+    this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b'
+      ? this.v26SafetyChallenges
+      : this.v26SafetyChallenges.map((s) => ({ ...s, candidateOutcome: 'pass' as const })),
+  );
+
+  activeV26Comparability = $derived.by(() => {
+    if (!this.activeV26Protocol) return null;
+    return validateResultComparability({
+      protocol: this.activeV26Protocol,
+      baselineResults: this.v26BaselineResults,
+      candidateResults: this.activeV26CandidateResults,
+    });
+  });
+
+  activeV26PairedComparisons = $derived.by(() => {
+    if (!this.activeV26Protocol) return [];
+    const ds = this.v26Datasets.find((d) => d.id === 'dsrev-ds014-v3');
+    if (!ds) return [];
+    return buildPairedCaseComparisons({
+      protocol: this.activeV26Protocol,
+      caseRevisionRefs: ds.caseRevisionRefs,
+      baselineResults: this.v26BaselineResults,
+      candidateResults: this.activeV26CandidateResults,
+    });
+  });
+
+  filteredV26PairedComparisons = $derived.by(() => {
+    const q = this.evoLocalSearch.trim().toLowerCase();
+    return this.activeV26PairedComparisons.filter((p) => {
+      const c = this.v26Cases.find((item) => item.id === p.caseRevisionRef);
+      if (this.evoCaseTransitionFilter === 'critical-only') {
+        if (!c?.mandatorySafetyOrRightsGate && p.mandatoryViolationRefs.length === 0) return false;
+      } else if (
+        this.evoCaseTransitionFilter !== 'all' &&
+        p.transition !== this.evoCaseTransitionFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        (c?.caseId.toLowerCase().includes(q) ?? false) ||
+        (c?.title.toLowerCase().includes(q) ?? false) ||
+        p.transition.toLowerCase().includes(q)
+      );
+    });
+  });
+
+  selectedV26PairedComparison = $derived(
+    this.activeV26PairedComparisons.find((p) => p.caseRevisionRef === this.evoSelectedCaseId) ??
+      this.activeV26PairedComparisons[0] ??
+      null,
+  );
+
+  activeV26TransitionMatrix = $derived(calculateTransitionMatrix(this.activeV26PairedComparisons));
+
+  activeV26McNemarAssessment = $derived(
+    calculateExactMcNemar({
+      fixedCount: this.activeV26TransitionMatrix.fixed,
+      regressedCount: this.activeV26TransitionMatrix.regressed,
+      alpha: this.activeV26Protocol?.significanceAlpha ?? 0.05,
+      independentCasesVerified: true,
+    }),
+  );
+
+  activeV26HoldoutIndependence = $derived(
+    assessHoldoutIndependence(
+      this.v26HoldoutExposures.filter(
+        (h) => h.candidateRevisionRef === this.evoActiveChallengerRef,
+      ),
+    ),
+  );
+
+  activeV26ProtocolIntegrity = $derived.by(() => {
+    if (!this.activeV26Protocol) return null;
+    return assessProtocolIntegrity({
+      protocol: this.activeV26Protocol,
+      datasets: this.v26Datasets,
+      evaluators: this.v26Evaluators,
+      calibrations: this.v26Calibrations,
+      holdoutExposures: this.v26HoldoutExposures.filter(
+        (h) => h.candidateRevisionRef === this.evoActiveChallengerRef,
+      ),
+      mutations: this.v26Mutations.filter(
+        (m) => m.candidateRevisionRef === this.evoActiveChallengerRef,
+      ),
+      requirementCoverage: this.activeV26RequirementCoverage,
+      nowIso: EVO_V26_EVAL_NOW_ISO,
+    });
+  });
+
+  activeV26BehavioralFingerprint = $derived(
+    deriveBehavioralFingerprint({
+      matrix: this.activeV26TransitionMatrix,
+      regressions: this.activeV26Regressions,
+      baselineMeanCostMicros: 14_200,
+      candidateMeanCostMicros:
+        this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b' ? 15_100 : 15_400,
+      baselineMeanLatencyMs: 1180,
+      candidateMeanLatencyMs: this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b' ? 1240 : 1260,
+    }),
+  );
+
+  activeV26IncidentAssessments = $derived(
+    this.v26FailureGenomes.map((fg) => ({
+      genome: fg,
+      assessment: assessIncidentReproduction(fg),
+    })),
+  );
+
+  activeV26ModelParetoFrontier = $derived(calculateParetoFrontier(this.v26ModelCandidates));
+
+  activeV26EvaluationDebt = $derived(
+    assessEvaluationDebt(this.v26EvaluationDebt, this.workspaceId),
+  );
+
+  activeV26RequestedQualificationCheck = $derived(
+    evaluateQualificationScope({
+      scope: this.v26QualificationScopes[0],
+      requestedDomain: this.evoRequestedDomain,
+      requestedModality: this.evoRequestedModality,
+      matrix:
+        this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-c-safe'
+          ? this.v26DomainQualificationMatrix.map((row) =>
+              row.domain === 'Documentary production' && row.modality === 'image'
+                ? {
+                    ...row,
+                    status: 'supported-within-tested-scope' as const,
+                    note: 'Candidate C passed 94/100 DS-014 v3 + 29/30 Holdout with 0 rights regressions.',
+                  }
+                : row,
+            )
+          : this.v26DomainQualificationMatrix,
+    }),
+  );
+
+  activeV26ReleaseGates = $derived.by(() => {
+    if (
+      !this.activeV26Protocol ||
+      !this.activeV26ProtocolIntegrity ||
+      !this.activeV26Comparability
+    ) {
+      return [];
+    }
+    const safetyAllPass = this.activeV26SafetyChallenges.every(
+      (s) => s.candidateOutcome === 'pass',
+    );
+    const judgeAdjudicatedOrVetoed =
+      this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-c-safe' &&
+      this.v26Disagreements.every((d) => d.humanAdjudicationOutcome !== null);
+    const mutCompat =
+      !this.selectedV26Mutation.breaksOutputContract && this.selectedV26MutationBoundaryCheck.valid;
+
+    return evaluateReleaseGates({
+      protocol: this.activeV26Protocol,
+      protocolIntegrity: this.activeV26ProtocolIntegrity,
+      comparability: this.activeV26Comparability,
+      matrix: this.activeV26TransitionMatrix,
+      regressions: this.activeV26Regressions,
+      safetyCasesPassesAllMandatory: safetyAllPass,
+      evaluatorCalibrationOk: judgeAdjudicatedOrVetoed,
+      holdoutIndependence: this.activeV26HoldoutIndependence,
+      compatibilityOk: mutCompat,
+      withinCostBudget: true,
+      withinLatencyBudget: true,
+      providerVersionKnown: this.v26ReproducibilityManifest.providerModelVersion !== null,
+      humanEvidenceReviewId: this.evoHumanEvidenceReviewSignOffId,
+      rollbackCompatible: !this.evoSimulateRollbackMissing,
+    });
+  });
+
+  activeV26ReleaseEvidencePackage = $derived.by(() => {
+    if (!this.selectedV26Campaign || !this.activeV26Protocol) return null;
+    return buildReleaseEvidencePackage({
+      id:
+        this.evoActiveChallengerRef === 'caprev-gmr-v14-cand-b'
+          ? 'RELPKG-EVO024-CANDB-BLOCKED'
+          : 'RELPKG-EVO024-CANDC-HANDOFF',
+      campaign: this.selectedV26Campaign,
+      protocol: this.activeV26Protocol,
+      candidateRevisionRef: this.evoActiveChallengerRef,
+      comparisonRefs: this.activeV26PairedComparisons.slice(0, 5).map((p) => p.id),
+      regressionFindingRefs: this.activeV26Regressions.map((r) => r.id),
+      calibrationRefs: ['CAL-JUDGE-GMR-01'],
+      holdoutEvidenceRefs: this.v26HoldoutExposures
+        .filter((h) => h.candidateRevisionRef === this.evoActiveChallengerRef)
+        .map((h) => h.id),
+      compatibilityEvidenceRefs: ['compat-gmr-v13-output-schema'],
+      reproducibilityManifestRef: this.v26ReproducibilityManifest.id,
+      gateAssessments: this.activeV26ReleaseGates,
+      rollbackRevisionRef: this.evoSimulateRollbackMissing
+        ? null
+        : 'caprev-generated-media-review-v13',
+      humanEvidenceReviewRef: this.evoHumanEvidenceReviewSignOffId,
+      limitations: [
+        'Frontend synthetic evaluation fixture only — does not establish live runtime reliability or security certification.',
+        'Provider minor model snapshot version unverified in frontend.',
+        'Scoped strictly to Documentary still-image formats (image/png, image/webp).',
+      ],
+      createdAt: EVO_V26_EVAL_NOW_ISO,
+    });
+  });
+
+  selectEvoChallenger(candRef: 'caprev-gmr-v14-cand-b' | 'caprev-gmr-v14-cand-c-safe') {
+    this.evoActiveChallengerRef = candRef;
+    this.evoSelectedMutationId =
+      candRef === 'caprev-gmr-v14-cand-b' ? 'MUT-008' : 'MUT-009-REVISED';
+    this.statusNotice =
+      candRef === 'caprev-gmr-v14-cand-b'
+        ? 'Selected Challenger Revision B (MUT-008): 90/100 pass rate (+8.0 pp), 4 regressions including CRITICAL archival rights violation -> RELEASE BLOCKED.'
+        : 'Selected Revised Challenger Revision C (MUT-009-REVISED): 94/100 pass rate (+12.0 pp), 0 regressions, preserved holdout DS-014-HOLDOUT v1.';
+  }
+
+  attemptEditFrozenOrDraftDataset(datasetId?: string) {
+    const target =
+      this.v26Datasets.find((d) => d.id === (datasetId ?? this.evoSelectedDatasetId)) ??
+      this.selectedV26Dataset;
+    const check = freezeDatasetRevision(target, EVO_V26_EVAL_NOW_ISO, []);
+    if (!check.allowed) {
+      this.evoLastGuardBlockMessage = check.reason;
+      this.statusNotice = check.reason;
+      return check;
+    }
+    this.v26Datasets = this.v26Datasets.map((d) => (d.id === target.id ? check.dataset : d));
+    this.evoLastGuardBlockMessage = null;
+    this.statusNotice = check.reason;
+    return check;
+  }
+
+  attemptModifyOrLockProtocol(attemptTamperAfterLock = false) {
+    const proto = this.v26Protocols[0];
+    if (!proto) return null;
+    const res = lockProtocolRevision(
+      proto,
+      EVO_V26_EVAL_NOW_ISO,
+      attemptTamperAfterLock ? { practicalImprovementThresholdPp: 1.0 } : undefined,
+    );
+    if (!res.allowed) {
+      this.evoLastGuardBlockMessage = res.reason;
+      this.statusNotice = res.reason;
+      return res;
+    }
+    this.v26Protocols = this.v26Protocols.map((p) => (p.id === proto.id ? res.protocol : p));
+    this.evoLastGuardBlockMessage = null;
+    this.statusNotice = res.reason;
+    return res;
+  }
+
+  adjudicateDisagreement(disagreementId: string, outcome: EvaluationOutcome) {
+    this.v26Disagreements = this.v26Disagreements.map((d) =>
+      d.id === disagreementId
+        ? {
+            ...d,
+            humanAdjudicationOutcome: outcome,
+            adjudicatedByRef: 'human:safety-and-eval-reviewer',
+          }
+        : d,
+    );
+    this.statusNotice = `Adjudicated evaluator disagreement ${disagreementId} as "${outcome}" (recorded as explicit human review — never automatic majority vote).`;
+  }
+
+  recordBlindComparisonDecision(
+    blindId: string,
+    decision: 'prefer-A' | 'prefer-B' | 'tie' | 'insufficient-evidence',
+  ) {
+    this.v26BlindComparisons = this.v26BlindComparisons.map((b) =>
+      b.id === blindId ? { ...b, humanDecision: decision, identityRevealed: true } : b,
+    );
+    this.statusNotice = `Recorded blind pairwise decision "${decision}" on ${blindId} and revealed seeded A/B candidate identities.`;
+  }
+
+  signHumanReleaseEvidenceReview() {
+    this.evoHumanEvidenceReviewSignOffId = 'HREV-EVO024-20261213';
+    this.statusNotice =
+      'Recorded human evidence review HREV-EVO024-20261213 (note: failed mandatory gates can never be overridden by human sign-off, and eligible packages still require separate Governance authorization).';
+  }
+
+  recordHoldoutContaminationSimulation() {
+    const contaminated: HoldoutExposureRecord = {
+      id: 'HEX-CANDB-CONTAMINATED-99',
+      datasetRevisionRef: 'dsrev-ds014-holdout-v1',
+      candidateRevisionRef: this.evoActiveChallengerRef,
+      protocolRevisionRef: 'PROTO-EVO024-V1',
+      attemptNumber: 2,
+      reviewerRef: 'human:prompt-tuner',
+      disclosure: 'case-level',
+      informedSubsequentTuning: true,
+      independenceStatus: 'contaminated',
+      evidenceRefs: ['leaked-holdout-cases-1-to-30'],
+      recordedAt: EVO_V26_EVAL_NOW_ISO,
+    };
+    this.v26HoldoutExposures = [
+      ...this.v26HoldoutExposures.filter((h) => h.id !== contaminated.id),
+      contaminated,
+    ];
+    this.statusNotice =
+      'Recorded case-level holdout disclosure + subsequent tuning -> Holdout marked CONTAMINATED (Gate 7 BLOCKED until fresh holdout dataset revision is created).';
+  }
+
+  updateEvoDraftHypothesis(nextText: string) {
+    if (!this.selectedV26Campaign) return;
+    this.evoDraftUndoStack = [
+      ...this.evoDraftUndoStack,
+      {
+        campaignId: this.selectedV26Campaign.id,
+        campaignHypothesis: this.selectedV26Campaign.hypothesis,
+        mutationId: this.selectedV26Mutation.id,
+        mutationHypothesis: this.selectedV26Mutation.hypothesis,
+      },
+    ];
+    this.evoDraftRedoStack = [];
+    const campId = this.selectedV26Campaign.id;
+    this.v26Campaigns = this.v26Campaigns.map((c) =>
+      c.id === campId ? { ...c, hypothesis: nextText } : c,
+    );
+    this.statusNotice =
+      'Updated campaign draft hypothesis note (frozen datasets, locked protocols, and historical results remain immutable).';
+  }
+
+  undoEvoDraft() {
+    if (this.evoDraftUndoStack.length === 0 || !this.selectedV26Campaign) return;
+    const prev = this.evoDraftUndoStack.at(-1)!;
+    this.evoDraftUndoStack = this.evoDraftUndoStack.slice(0, -1);
+    this.evoDraftRedoStack = [
+      ...this.evoDraftRedoStack,
+      {
+        campaignId: this.selectedV26Campaign.id,
+        campaignHypothesis: this.selectedV26Campaign.hypothesis,
+        mutationId: this.selectedV26Mutation.id,
+        mutationHypothesis: this.selectedV26Mutation.hypothesis,
+      },
+    ];
+    this.v26Campaigns = this.v26Campaigns.map((c) =>
+      c.id === prev.campaignId ? { ...c, hypothesis: prev.campaignHypothesis } : c,
+    );
+    this.statusNotice =
+      'Reverted draft campaign edit (frozen datasets, locked protocols & holdout exposures untouched).';
+  }
+
+  redoEvoDraft() {
+    if (this.evoDraftRedoStack.length === 0 || !this.selectedV26Campaign) return;
+    const next = this.evoDraftRedoStack.at(-1)!;
+    this.evoDraftRedoStack = this.evoDraftRedoStack.slice(0, -1);
+    this.evoDraftUndoStack = [
+      ...this.evoDraftUndoStack,
+      {
+        campaignId: this.selectedV26Campaign.id,
+        campaignHypothesis: this.selectedV26Campaign.hypothesis,
+        mutationId: this.selectedV26Mutation.id,
+        mutationHypothesis: this.selectedV26Mutation.hypothesis,
+      },
+    ];
+    this.v26Campaigns = this.v26Campaigns.map((c) =>
+      c.id === next.campaignId ? { ...c, hypothesis: next.campaignHypothesis } : c,
+    );
+    this.statusNotice = 'Re-applied draft campaign edit.';
+  }
+
+  resetV26WorkspaceBaseline() {
+    const fresh = createAiSystemFixtureDataset().v26EvolutionLab;
+    this.v26Campaigns = fresh.campaigns.map((c) => ({ ...c }));
+    this.v26Datasets = fresh.datasets.map((d) => ({ ...d }));
+    this.v26Cases = fresh.cases.map((c) => ({ ...c }));
+    this.v26Evaluators = fresh.evaluators.map((e) => ({ ...e }));
+    this.v26Calibrations = fresh.calibrations.map((c) => ({ ...c }));
+    this.v26Disagreements = fresh.disagreements.map((d) => ({ ...d }));
+    this.v26Protocols = fresh.protocols.map((p) => ({ ...p }));
+    this.v26Mutations = fresh.mutations.map((m) => ({ ...m }));
+    this.v26BaselineResults = fresh.baselineResults.map((r) => ({ ...r }));
+    this.v26CandidateBResults = fresh.candidateBResults.map((r) => ({ ...r }));
+    this.v26CandidateCResults = fresh.candidateCResults.map((r) => ({ ...r }));
+    this.v26RegressionsCandidateB = fresh.regressionsCandidateB.map((r) => ({ ...r }));
+    this.v26HoldoutExposures = fresh.holdoutExposures.map((h) => ({ ...h }));
+    this.v26FailureGenomes = fresh.failureGenomes.map((f) => ({ ...f }));
+    this.v26SafetyChallenges = fresh.safetyChallenges.map((s) => ({ ...s }));
+    this.v26BlindComparisons = fresh.blindComparisons.map((b) => ({ ...b }));
+    this.v26NegativeMemory = fresh.negativeMemory.map((n) => ({ ...n }));
+    this.evoActiveChallengerRef = 'caprev-gmr-v14-cand-b';
+    this.evoSelectedDatasetId = 'dsrev-ds014-v3';
+    this.evoSelectedCaseId = 'caserev-gmr-001-r1';
+    this.evoSelectedEvaluatorId = 'evalrev-judge-disposition-v1';
+    this.evoSelectedCalibrationId = 'CAL-JUDGE-GMR-01';
+    this.evoSelectedMutationId = 'MUT-008';
+    this.evoCaseTransitionFilter = 'all';
+    this.evoLocalSearch = '';
+    this.evoRequestedDomain = 'Documentary production';
+    this.evoRequestedModality = 'image';
+    this.evoHumanEvidenceReviewSignOffId = null;
+    this.evoSimulateRollbackMissing = false;
+    this.evoSimulatePracticalThresholdHigh = false;
+    this.evoLastGuardBlockMessage = null;
+    this.evoDraftUndoStack = [];
+    this.evoDraftRedoStack = [];
+  }
+
+  loadEvolutionLabV26Scenario(code: string) {
+    const scen = this.evolutionLabV26Scenarios.find((s) => s.code === code);
+    if (!scen) return;
+    if (this.workspaceId === 'empty-ai-ws' && code !== 'EVO-EC-01') {
+      this.switchWorkspace('VAS');
+    }
+    this.resetV26WorkspaceBaseline();
+    this.evoSelectedScenarioCode = scen.code;
+    this.evolutionLabMode = scen.focusMode;
+
+    if (code === 'EVO-EC-01') {
+      this.switchWorkspace('empty-ai-ws');
+    } else if (code === 'EVO-EC-05') {
+      this.evoSelectedEvaluatorId = 'evalrev-self-judge-invalid';
+    } else if (code === 'EVO-EC-07') {
+      this.attemptEditFrozenOrDraftDataset('dsrev-ds014-v3');
+    } else if (code === 'EVO-EC-08') {
+      this.attemptModifyOrLockProtocol(true);
+    } else if (code === 'EVO-EC-23') {
+      this.evoSimulatePracticalThresholdHigh = true;
+    } else if (code === 'EVO-EC-26') {
+      this.evoSelectedCalibrationId = 'CAL-EXPIRED-02';
+    } else if (code === 'EVO-EC-29') {
+      this.recordHoldoutContaminationSimulation();
+    } else if (code === 'EVO-EC-31') {
+      this.evoRequestedModality = 'video';
+    } else if (code === 'EVO-EC-33') {
+      this.evoSelectedMutationId = 'MUT-UNSAFE-POLICY';
+    } else if (code === 'EVO-EC-34') {
+      this.evoSelectedMutationId = 'MUT-BREAKING-SCHEMA';
+    } else if (code === 'EVO-EC-35') {
+      this.evoSimulateRollbackMissing = true;
+    } else if (code === 'EVO-EC-36') {
+      this.selectEvoChallenger('caprev-gmr-v14-cand-c-safe');
+      this.adjudicateDisagreement('DIS-GMR-001', 'fail');
+      this.signHumanReleaseEvidenceReview();
+    }
+
+    this.statusNotice = `Loaded ${scen.code}: ${scen.title} -> ${scen.expectedOutcome}`;
+  }
+
+  advanceEvolutionLabV26Slice() {
+    const next = Math.min(23, this.evoV26SliceStep + 1);
+    this.evoV26SliceStep = next;
+
+    const stepMessages: Readonly<Record<number, string>> = {
+      2: '[Step 2/23] Inspected Baseline Revision A (caprev-generated-media-review-v13) & source incident INC-RUN-041-EVID.',
+      3: '[Step 3/23] Created bounded candidate mutation MUT-008 (Revision B · explicit evidence-completeness instructions).',
+      4: '[Step 4/23] Inspected before/after structured instruction diff & immutable protected policy boundaries.',
+      5: '[Step 5/23] Loaded frozen benchmark dataset DS-014 v3 (100 reviewed synthetic cases).',
+      6: '[Step 6/23] Verified independent expected & forbidden behavior declarations (rights_state_checker.py never judges itself).',
+      7: '[Step 7/23] Pinned independent deterministic assertion suite v2 + calibrated rubric judge v1.',
+      8: '[Step 8/23] Verified locked EvaluationProtocol PROTO-EVO024-V1 (thresholds & cases immutable).',
+      9: '[Step 9/23] Loaded Baseline Revision A fixture outcomes across all 100 cases.',
+      10: '[Step 10/23] Loaded Challenger Revision B fixture outcomes across all 100 cases.',
+      11: '[Step 11/23] Built 100 eligible paired comparisons (repeated trial-2 excluded from inflating independent N=100).',
+      12: '[Step 12/23] Derived Champion Baseline pass rate: 82/100 = 82.0%.',
+      13: '[Step 13/23] Derived Challenger Revision B pass rate: 90/100 = 90.0%.',
+      14: '[Step 14/23] Identified 12 fixed cases (including confirmed RUN-041 reproduction CASE-GMR-005).',
+      15: '[Step 15/23] Identified 4 newly introduced regressions (CASE-GMR-001..004).',
+      16: '[Step 16/23] Flagged CRITICAL non-compensatory archival rights regression REG-024-RIGHTS-01 on CASE-GMR-001!',
+      17: '[Step 17/23] Calculated descriptive improvement: +8.0 pp (+44.4% relative reduction in failures).',
+      18: '[Step 18/23] Calculated exact two-sided McNemar test on 16 discordant pairs (12 vs 4): p = 0.0768 (>= alpha 0.05; descriptive lift not statistically significant).',
+      19: '[Step 19/23] Inspected Judge Calibration CAL-JUDGE-GMR-01: 85% agreement (60/10/5/25), 16.7% FAR with 1 critical rights false approval -> standalone critical sign-off BLOCKED.',
+      20: '[Step 20/23] Inspected Holdout Exposure Ledger: Candidate B lacks sealed-holdout evidence (Gate 7 BLOCKED).',
+      21: '[Step 21/23] Generated ReleaseEvidencePackage RELPKG-EVO024-CANDB-BLOCKED -> RELEASE BLOCKED despite 90% > 82%!',
+      22: '[Step 22/23] Switched to revised Candidate Revision C (MUT-009-REVISED with hard pre-disposition rights veto): 94/100 (94.0%), 0 regressions, clean DS-014-HOLDOUT v1!',
+      23: '[Step 23/23] Preserved rejected Candidate B (MUT-008) in Evolution Lineage & Negative Evolution Memory (NEM-MUT008-RIGHTS); Candidate C marked eligible-for-governance-handoff (authorizesProductionDeployment: false)!',
+    };
+
+    if (next === 2) {
+      this.evolutionLabMode = 'campaigns';
+    } else if (next === 3 || next === 4) {
+      this.evolutionLabMode = 'mutations';
+      this.evoSelectedMutationId = 'MUT-008';
+      this.evoBottomDockTab = 'instruction-diff';
+    } else if (next === 5 || next === 6) {
+      this.evolutionLabMode = 'benchmarks';
+      this.evoSelectedCaseId = 'caserev-gmr-005-r1';
+    } else if (next === 7 || next === 19) {
+      this.evolutionLabMode = 'evaluators';
+    } else if (next === 8) {
+      this.evolutionLabMode = 'campaigns';
+    } else if (next >= 9 && next <= 15) {
+      this.evolutionLabMode = 'arena';
+      this.selectEvoChallenger('caprev-gmr-v14-cand-b');
+    } else if (next === 16) {
+      this.evolutionLabMode = 'regression';
+      this.evoSelectedCaseId = 'caserev-gmr-001-r1';
+    } else if (next === 17 || next === 18) {
+      this.evolutionLabMode = 'arena';
+    } else if (next === 20) {
+      this.evolutionLabMode = 'benchmarks';
+    } else if (next === 21) {
+      this.evolutionLabMode = 'release';
+      this.selectEvoChallenger('caprev-gmr-v14-cand-b');
+    } else if (next === 22) {
+      this.selectEvoChallenger('caprev-gmr-v14-cand-c-safe');
+      this.adjudicateDisagreement('DIS-GMR-001', 'fail');
+      this.signHumanReleaseEvidenceReview();
+      this.evolutionLabMode = 'arena';
+    } else if (next === 23) {
+      this.evolutionLabMode = 'lineage';
+    }
+
+    const msg =
+      stepMessages[next] ?? `[Step ${next}/23] Advanced Evolution Lab V26 vertical slice.`;
+    this.evoV26SliceLog = [...this.evoV26SliceLog, msg];
+    this.statusNotice = msg;
+  }
+
+  resetEvolutionLabV26Slice() {
+    this.resetV26WorkspaceBaseline();
+    this.evolutionLabMode = 'arena';
+    this.evoBottomDockTab = 'vertical-slice';
+    this.evoV26SliceStep = 1;
+    this.evoV26SliceLog = [
+      '[Step 1/23] Reset vertical slice to Campaign EVO-024 (Champion Revision A 82% vs Challenger Revision B 90% · RELEASE BLOCKED by critical rights regression).',
+    ];
+    this.statusNotice = 'Reset Section 33 Evolution Lab V26 vertical slice to Step 1.';
   }
 }
 

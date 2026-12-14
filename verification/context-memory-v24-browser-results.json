@@ -1,0 +1,50 @@
+{
+  "module": "VAS AI System — Context & Memory V24",
+  "mode": "preview",
+  "passed": 10,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "1920x1080: /ai-system/context-memory integrates in 9-item Sidebar with 3-rail layout, CTX-042 (5,440 / 8,000, 68%, 2,560, 2,000 output reserve), 92% blocked by missing rights, redacted foreign candidate, and 2 Memory Orchestration entries",
+      "passed": true
+    },
+    {
+      "name": "Attaching authorized Media Library rights evidence LIB-RIGHTS-AST042@r2 updates input to 5,800 / 8,000 and clears missing-rights block",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Temporal Mode: Non-destructively rebuilds preview on Brief v8 while keeping historical RUN-041 on v7 across 18 Context Diff dimensions",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Memory Mode: Resolves Cobalt-Blue vs Dusk-Teal conflict via explicit human temporal supersession",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Lifecycle Mode: Executes scoped memory removal, quarantines derived summary, and explicitly refuses \"Deleted Everywhere\" claim",
+      "passed": true
+    },
+    {
+      "name": "Integrity Mode: Projects 4 council roles and rejects malformed/secret-leaking imported context fixture (CTM-39)",
+      "passed": true
+    },
+    {
+      "name": "960x640 Continuity Mode: CHK-RUN040-UNKNOWN-EXT-JOB prohibits automatic retry with zero horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "960x640: Context DNA & Firewall Drawer opens cleanly on compact viewport",
+      "passed": true
+    },
+    {
+      "name": "CTM-02: Empty AI Sandbox renders honest zero-memory empty state without fabricated records",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

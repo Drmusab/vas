@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-06T08:40:25.719Z",
+  "checkedAt": "2026-12-14T00:17:43.514Z",
   "method": "Isolated headless Chrome over loopback against production build",
   "checks": [
     {

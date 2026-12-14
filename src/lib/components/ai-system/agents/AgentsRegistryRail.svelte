@@ -1,10 +1,7 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import { AGENT_FAMILY_LABELS, type AgentRevisionState } from '$lib/ai-system/domain';
-  import {
-    resolveAgentAvailability,
-    resolveAgentRevisionState,
-  } from '$lib/ai-system/engines';
+  import { resolveAgentAvailability, resolveAgentRevisionState } from '$lib/ai-system/engines';
   import { aiSystemWorkspace } from '$lib/ai-system/workspace.svelte';
 
   const store = aiSystemWorkspace();
@@ -134,7 +131,9 @@
           <div class="mt-0.5 text-xs font-semibold text-slate-100">{agent.name}</div>
 
           <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
-            <span>{agent.familyRef ? AGENT_FAMILY_LABELS[agent.familyRef] : agent.taxonomyRole}</span>
+            <span
+              >{agent.familyRef ? AGENT_FAMILY_LABELS[agent.familyRef] : agent.taxonomyRole}</span
+            >
             {#if agent.executionBacking === 'deterministic-validator'}
               <span class="ais-badge ais-badge-cap !text-[10px]">No-LLM Validator</span>
             {/if}
@@ -145,7 +144,9 @@
 
           <p class="mt-1 line-clamp-2 text-[11px] text-slate-400">{primaryRev.mission}</p>
 
-          <div class="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+          <div
+            class="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400"
+          >
             <span>
               {store.scopeMode === 'global-configuration'
                 ? 'Consumers hidden (Global)'

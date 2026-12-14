@@ -1,0 +1,50 @@
+{
+  "module": "VAS AI System — Evolution Lab V26",
+  "mode": "preview",
+  "passed": 10,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "1920x1080 Arena Mode: /ai-system/evolution-lab integrates in 9-item Sidebar with EVO-024 (82% vs 90%, +8 pp, 44.4% fail red., p = 0.0768, RELEASE BLOCKED by REG-024-RIGHTS-01)",
+      "passed": true
+    },
+    {
+      "name": "EVO-EC-07: Attempting to edit frozen benchmark dataset DS-014 v3 is deterministically blocked",
+      "passed": true
+    },
+    {
+      "name": "EVO-EC-08: Attempting to modify locked protocol thresholds after lock is deterministically blocked",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Evaluators Mode: Displays 60/10/5/25 calibration matrix (85% agreement, 16.7% FAR, 14.3% FRR, 1 critical false approval) and blocks majority-vote safety override",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Regression Mode: Separates confirmed RUN-041 baseline failure reproduction from prospective challenge and unconfirmed timeout incident",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Lineage Mode: Preserves rejected MUT-008 in Negative Evolution Memory and keeps independent sample N = 100 across 2 trials",
+      "passed": true
+    },
+    {
+      "name": "960x640 Release Mode: Revised Candidate C reaches eligible-for-governance-handoff with authorizesProductionDeployment: false and zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "960x640: Evidence & Validity Drawer opens cleanly on compact viewport",
+      "passed": true
+    },
+    {
+      "name": "EVO-EC-01: Empty AI Sandbox renders honest zero-campaign empty state without fabricated pass rates",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

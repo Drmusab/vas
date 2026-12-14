@@ -92,7 +92,16 @@
         role="img"
         aria-label="Read-only relationship radial summary for {store.selectedAgent.id}"
       >
-        <rect x="295" y="76" width="170" height="56" rx="10" fill="#1a2936" stroke="#a78bfa" stroke-width="2" />
+        <rect
+          x="295"
+          y="76"
+          width="170"
+          height="56"
+          rx="10"
+          fill="#1a2936"
+          stroke="#a78bfa"
+          stroke-width="2"
+        />
         <text x="380" y="100" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">
           {store.selectedAgent.id} · {store.selectedAgentRevision.version}
         </text>
@@ -344,11 +353,7 @@
             </span>
           {/if}
         </div>
-        <button
-          type="button"
-          class="ais-btn"
-          onclick={() => (store.selectedMatrixCellKey = null)}
-        >
+        <button type="button" class="ais-btn" onclick={() => (store.selectedMatrixCellKey = null)}>
           Clear Cell
         </button>
       </div>
@@ -424,7 +429,8 @@
             </div>
             <p class="text-slate-300">{col.summary}</p>
             <p class="text-[11px] text-emerald-300">
-              <strong>Governed Resolution:</strong> {col.resolutionRule}
+              <strong>Governed Resolution:</strong>
+              {col.resolutionRule}
             </p>
           </div>
         {/each}

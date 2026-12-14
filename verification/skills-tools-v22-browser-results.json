@@ -1,0 +1,50 @@
+{
+  "module": "VAS AI System — Skills & Tools V22",
+  "mode": "preview",
+  "passed": 10,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "1920x1080: /ai-system/skills-tools integrates in 9-item Sidebar with 3-rail layout, Skill DNA, 8 Registered Tools (!= 298 scripts), and 0 fake readiness bars",
+      "passed": true
+    },
+    {
+      "name": "Contract Sandbox deterministically emits blocked_by_missing_ingest without executing skill scripts",
+      "passed": true
+    },
+    {
+      "name": "SKT-22: Untrusted manifest privilege claims are stripped and staged strictly as an unverified draft",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Maintenance Mode: Accounts for all 274 findings (264 + 10 unclassified), Section 18 Jaccard overlap, and security-sensitive Genome Diff",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Resolution Mode: Rejects video/mp4 against still-image certification scope and emits explicit Capability Gap Report with video alternative",
+      "passed": true
+    },
+    {
+      "name": "Section 28 Step 16: Unpinned video/mp4 request selects qualified video-certified alternative with authorizationRequired=true",
+      "passed": true
+    },
+    {
+      "name": "960x640 Certification Mode: 10-Checkpoint Qualification Passport renders cleanly with zero horizontal page overflow",
+      "passed": true
+    },
+    {
+      "name": "960x640: Trust & Qualification Drawer opens cleanly on compact viewport",
+      "passed": true
+    },
+    {
+      "name": "SKT-24: Unmatched capability search renders honest zero-result state",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

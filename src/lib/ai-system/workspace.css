@@ -489,3 +489,56 @@
     border: 0;
   }
 }
+
+/* ============================================================================
+   Skills & Tools V22 Capability OS Accents (Section 6 Design Tokens)
+   ============================================================================ */
+
+.skt22-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.34rem 0.68rem;
+  border-radius: 0.45rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--ais-border);
+  background: #0f1822;
+  color: var(--ais-muted);
+  cursor: pointer;
+}
+
+.skt22-mode-btn:hover {
+  color: var(--ais-text);
+  border-color: rgba(45, 212, 191, 0.48);
+}
+
+.skt22-mode-btn[aria-pressed='true'] {
+  background: rgba(45, 212, 191, 0.16);
+  border-color: rgba(45, 212, 191, 0.6);
+  color: #99f6e4;
+}
+
+.skt22-cap-card {
+  display: block;
+  width: 100%;
+  text-align: start;
+  background: #0f1822;
+  border: 1px solid var(--ais-border);
+  border-radius: 0.52rem;
+  padding: 0.52rem 0.64rem;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.skt22-cap-card:hover {
+  background: var(--ais-elevated);
+  border-color: rgba(45, 212, 191, 0.45);
+}
+
+.skt22-cap-card.is-selected {
+  background: rgba(45, 212, 191, 0.12);
+  border-color: var(--ais-cap);
+}

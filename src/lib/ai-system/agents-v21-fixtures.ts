@@ -203,7 +203,8 @@ export const AGENTS_V21_SCENARIOS_A_TO_U: readonly AgentsV21ScenarioDescriptor[]
     mode: 'compare',
     focusAgentId: 'AGT-014',
     focusRevisionId: 'agt-014-rev-v10',
-    expectedOutcome: 'Breaking change · Confirmed compatibility failure on Studio & Media consumers',
+    expectedOutcome:
+      'Breaking change · Confirmed compatibility failure on Studio & Media consumers',
     summary:
       'Output schema missing required continuityFindings field triggers confirmed-compatibility-failure on pinned consumers.',
   },
@@ -312,7 +313,15 @@ export const V21_DELEGATION_POLICIES: readonly DelegationPolicy[] = [
     name: 'Coordinator Bounded Delegation Policy (Max Depth 2)',
     allowOutboundDelegation: true,
     allowInboundDelegation: false,
-    allowedTargetAgentIds: ['AGT-004', 'AGT-005', 'AGT-007', 'AGT-011', 'AGT-014', 'AGT-022', 'AGT-027'],
+    allowedTargetAgentIds: [
+      'AGT-004',
+      'AGT-005',
+      'AGT-007',
+      'AGT-011',
+      'AGT-014',
+      'AGT-022',
+      'AGT-027',
+    ],
     allowedCallerAgentIds: [],
     allowedReturnModes: ['return-result', 'transfer-control'],
     maxDelegationDepth: 2,
@@ -332,7 +341,8 @@ export const V21_DELEGATION_POLICIES: readonly DelegationPolicy[] = [
     maxDelegationDepth: 2,
     prohibitRecursiveSelfDelegation: true,
     requireOperationGrant: false,
-    escalationRule: 'Escalate critical defects, rights ambiguity, or policy conflicts to human review.',
+    escalationRule:
+      'Escalate critical defects, rights ambiguity, or policy conflicts to human review.',
   },
   {
     id: 'delpol-no-outbound',
@@ -381,9 +391,7 @@ export const V21_INSTRUCTION_PROFILES: readonly AgentInstructionProfile[] = [
   },
   {
     instructionRevisionRef: { entityId: 'inst-agt014', revisionId: 'v1.3-cand' },
-    taskBehaviorRules: [
-      'Run expanded lighting heuristics and pre-stage registration payloads.',
-    ],
+    taskBehaviorRules: ['Run expanded lighting heuristics and pre-stage registration payloads.'],
     decisionCriteria: ['Auto-prepare registration request when defect score is clean.'],
     communicationPreferences: ['Structured JSON report.'],
     requiredEvidenceBehavior: ['Attach staged artifact reference.'],
@@ -419,7 +427,13 @@ export const V21_CONTRACT_SPECIFICATIONS: readonly AgentContractSpecification[] 
     name: 'MediaReviewRequest / SceneBriefInput',
     direction: 'input',
     requiredFields: ['approvedBriefRef', 'stagedArtifactRef', 'reviewDimensions'],
-    optionalFields: ['relatedAssetRefs', 'sceneId', 'sceneRevision', 'aspectRatio', 'visualObjective'],
+    optionalFields: [
+      'relatedAssetRefs',
+      'sceneId',
+      'sceneRevision',
+      'aspectRatio',
+      'visualObjective',
+    ],
     fieldTypes: {
       approvedBriefRef: 'revision-ref',
       stagedArtifactRef: 'revision-ref',
@@ -549,13 +563,21 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Creative Coordinator',
     familyRef: 'coordination',
     kind: 'llm-backed',
-    purposeDefault: 'Coordinate multi-specialist task execution only when task complexity justifies orchestration.',
-    responsibilityIds: ['resp-task-triage', 'resp-minimal-council-routing', 'resp-handoff-synthesis'],
+    purposeDefault:
+      'Coordinate multi-specialist task execution only when task complexity justifies orchestration.',
+    responsibilityIds: [
+      'resp-task-triage',
+      'resp-minimal-council-routing',
+      'resp-handoff-synthesis',
+    ],
     responsibilities: [
       'Assess whether deterministic validation or a single specialist suffices.',
       'Coordinate bounded multi-role handoffs under strict depth and budget limits.',
     ],
-    nonGoals: ['Do not author canonical Script scenes directly.', 'Do not bypass human approval gates.'],
+    nonGoals: [
+      'Do not author canonical Script scenes directly.',
+      'Do not bypass human approval gates.',
+    ],
     requiredCapabilityCategories: ['production-planning'],
     suggestedCapabilityIds: ['master-content-os-skill', 'tool-brief-schema-check'],
     suggestedInputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
@@ -572,7 +594,8 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Research Architect',
     familyRef: 'research',
     kind: 'llm-backed',
-    purposeDefault: 'Verify empirical claims and source provenance against authorized Research Lab packets.',
+    purposeDefault:
+      'Verify empirical claims and source provenance against authorized Research Lab packets.',
     responsibilityIds: ['resp-claim-verification', 'resp-citation-alignment'],
     responsibilities: ['Cross-check factual claims against approved Research Lab sources.'],
     nonGoals: ['Do not fabricate external citations.', 'Do not scrape live web URLs.'],
@@ -592,10 +615,16 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Production Architect',
     familyRef: 'production',
     kind: 'llm-backed',
-    purposeDefault: 'Structure scene asset manifests, dependencies, and Studio Hub handoff packages.',
+    purposeDefault:
+      'Structure scene asset manifests, dependencies, and Studio Hub handoff packages.',
     responsibilityIds: ['resp-asset-manifest-planning', 'resp-handoff-packaging'],
-    responsibilities: ['Compile scene-pinned asset manifests and validate Studio handoff prerequisites.'],
-    nonGoals: ['Do not launch external creative applications.', 'Do not commit canonical Library writes.'],
+    responsibilities: [
+      'Compile scene-pinned asset manifests and validate Studio handoff prerequisites.',
+    ],
+    nonGoals: [
+      'Do not launch external creative applications.',
+      'Do not commit canonical Library writes.',
+    ],
     requiredCapabilityCategories: ['production-planning', 'media'],
     suggestedCapabilityIds: ['story-asset-manifest-skill', 'video-editor-handoff-skill'],
     suggestedInputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
@@ -612,12 +641,16 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Narrative Specialist',
     familyRef: 'creative-narrative',
     kind: 'llm-backed',
-    purposeDefault: 'Compile scene briefs and narrative continuity proposals linked to canonical Script revisions.',
+    purposeDefault:
+      'Compile scene briefs and narrative continuity proposals linked to canonical Script revisions.',
     responsibilityIds: ['resp-scene-brief-authoring', 'resp-narrative-pacing'],
     responsibilities: ['Draft revision-pinned scene production briefs from approved Script beats.'],
     nonGoals: ['Do not overwrite canonical Script documents directly.'],
     requiredCapabilityCategories: ['narrative', 'script'],
-    suggestedCapabilityIds: ['image-generation-production-brief-skill', 'story-asset-manifest-skill'],
+    suggestedCapabilityIds: [
+      'image-generation-production-brief-skill',
+      'story-asset-manifest-skill',
+    ],
     suggestedInputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
     suggestedOutputSchemaRef: { entityId: 'sch-production-brief-out', revisionId: 'v1.1' },
     requiredModelCapabilities: ['text', 'vision', 'structured-output'],
@@ -632,7 +665,8 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Media Reviewer',
     familyRef: 'critic-assurance',
     kind: 'llm-backed',
-    purposeDefault: 'Assess staged media against approved production briefs, technical constraints, and continuity.',
+    purposeDefault:
+      'Assess staged media against approved production briefs, technical constraints, and continuity.',
     responsibilityIds: [
       'resp-inspect-staged-media',
       'resp-brief-compliance',
@@ -651,7 +685,10 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
       'Do not publish content or modify own instructions.',
     ],
     requiredCapabilityCategories: ['review', 'media', 'evidence-verification'],
-    suggestedCapabilityIds: ['generated-media-review-skill', 'image-generation-production-brief-skill'],
+    suggestedCapabilityIds: [
+      'generated-media-review-skill',
+      'image-generation-production-brief-skill',
+    ],
     suggestedInputSchemaRef: { entityId: 'sch-scene-brief-in', revisionId: 'v1.0' },
     suggestedOutputSchemaRef: { entityId: 'sch-media-review-out', revisionId: 'v1.2' },
     requiredModelCapabilities: ['text', 'vision', 'structured-output'],
@@ -666,9 +703,12 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Evidence Critic',
     familyRef: 'critic-assurance',
     kind: 'llm-backed',
-    purposeDefault: 'Provide independent counter-evidence critique on producer proposals and rights boundaries.',
+    purposeDefault:
+      'Provide independent counter-evidence critique on producer proposals and rights boundaries.',
     responsibilityIds: ['resp-independent-critique', 'resp-counter-evidence-audit'],
-    responsibilities: ['Stress-test producer outputs for unsupported claims, rights gaps, and policy drift.'],
+    responsibilities: [
+      'Stress-test producer outputs for unsupported claims, rights gaps, and policy drift.',
+    ],
     nonGoals: ['Do not co-author the primary asset being critiqued.'],
     requiredCapabilityCategories: ['evidence-verification', 'review'],
     suggestedCapabilityIds: ['generated-media-review-skill', 'tool-brief-schema-check'],
@@ -686,7 +726,8 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Packaging Specialist',
     familyRef: 'distribution',
     kind: 'llm-backed',
-    purposeDefault: 'Design evidence-aligned title, thumbnail, and promise-integrity variants for testing.',
+    purposeDefault:
+      'Design evidence-aligned title, thumbnail, and promise-integrity variants for testing.',
     responsibilityIds: ['resp-packaging-variants', 'resp-promise-alignment'],
     responsibilities: ['Propose testable packaging variants aligned with episode truth.'],
     nonGoals: ['Do not publish directly to external channels.'],
@@ -706,9 +747,12 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Audience Analyst',
     familyRef: 'analytics',
     kind: 'llm-backed',
-    purposeDefault: 'Synthesize aggregate cohort and comment feedback themes without individual viewer tracking.',
+    purposeDefault:
+      'Synthesize aggregate cohort and comment feedback themes without individual viewer tracking.',
     responsibilityIds: ['resp-audience-theme-synthesis', 'resp-affinity-diagnosis'],
-    responsibilities: ['Summarize aggregate expressed audience needs and format affinity evidence.'],
+    responsibilities: [
+      'Summarize aggregate expressed audience needs and format affinity evidence.',
+    ],
     nonGoals: ['Do not build individual viewer identity profiles.'],
     requiredCapabilityCategories: ['analytics'],
     suggestedCapabilityIds: ['audience-avatar', 'story-comment-mining-skill'],
@@ -726,7 +770,8 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Experiment Methodologist',
     familyRef: 'analytics',
     kind: 'llm-backed',
-    purposeDefault: 'Design falsifiable creative experiment protocols with guardrails and stopping rules.',
+    purposeDefault:
+      'Design falsifiable creative experiment protocols with guardrails and stopping rules.',
     responsibilityIds: ['resp-protocol-design', 'resp-validity-audit'],
     responsibilities: ['Translate performance findings into bounded experiment protocols.'],
     nonGoals: ['Do not deploy live platform A/B tests autonomously.'],
@@ -746,9 +791,12 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Knowledge Curator',
     familyRef: 'knowledge',
     kind: 'llm-backed',
-    purposeDefault: 'Prepare scoped Learning Candidate summaries for human promotion review in Learning V19.',
+    purposeDefault:
+      'Prepare scoped Learning Candidate summaries for human promotion review in Learning V19.',
     responsibilityIds: ['resp-learning-candidate-packaging', 'resp-applicability-scoping'],
-    responsibilities: ['Extract applicability conditions and counter-evidence for human knowledge review.'],
+    responsibilities: [
+      'Extract applicability conditions and counter-evidence for human knowledge review.',
+    ],
     nonGoals: ['Do not self-approve Learning Records or mutate agent prompts.'],
     requiredCapabilityCategories: ['knowledge-extraction'],
     suggestedCapabilityIds: ['master-content-os-skill'],
@@ -766,9 +814,12 @@ export const V21_ROLE_BLUEPRINTS: readonly RoleBlueprint[] = [
     name: 'Deterministic Validator',
     familyRef: 'validation-services',
     kind: 'deterministic-validator',
-    purposeDefault: 'Run pure deterministic schema, aspect-ratio, and revision-pin validations without LLM calls.',
+    purposeDefault:
+      'Run pure deterministic schema, aspect-ratio, and revision-pin validations without LLM calls.',
     responsibilityIds: ['resp-schema-gate-validation', 'resp-revision-pin-check'],
-    responsibilities: ['Verify structured input/output payloads deterministically at $0.00 model cost.'],
+    responsibilities: [
+      'Verify structured input/output payloads deterministically at $0.00 model cost.',
+    ],
     nonGoals: ['Zero language-model inference.', 'Zero canonical write authority.'],
     requiredCapabilityCategories: ['evidence-verification'],
     suggestedCapabilityIds: ['tool-brief-schema-check'],
@@ -1120,7 +1171,8 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       defaultWriteAuthority: 'none',
       allowedWorkspaceIds: ['VAS', 'vas-workspace'],
       releaseStatus: 'under-review',
-      changeSummary: 'Candidate blocked from release because evaluation receipt EVAL-AGT019-STALE is stale (Fixture Q).',
+      changeSummary:
+        'Candidate blocked from release because evaluation receipt EVAL-AGT019-STALE is stale (Fixture Q).',
       createdAt: '2026-11-26T10:00:00Z',
       missionRef: { entityId: 'mis-agt-019-v12', revisionId: 'v1.2' },
       delegationPolicyRef: { entityId: 'delpol-no-outbound', revisionId: 'v1.0' },
@@ -1290,7 +1342,11 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       revisionId: 'v2.0',
       purpose:
         'Coordinate task-scoped specialist collaboration only when multi-role execution or independent review is justified.',
-      responsibilityIds: ['resp-task-triage', 'resp-minimal-council-routing', 'resp-handoff-synthesis'],
+      responsibilityIds: [
+        'resp-task-triage',
+        'resp-minimal-council-routing',
+        'resp-handoff-synthesis',
+      ],
       responsibilities: [
         'Route low-complexity validations to deterministic validators or a single specialist.',
         'Enforce delegation depth, budget ceilings, and review-round stop conditions.',
@@ -1314,9 +1370,14 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
         'Compile scene-level asset dependency manifests.',
         'Prepare governed handoff packages for Studio Hub.',
       ],
-      nonGoals: ['Do not launch external creative applications.', 'Do not commit canonical Library writes.'],
+      nonGoals: [
+        'Do not launch external creative applications.',
+        'Do not commit canonical Library writes.',
+      ],
       qualityRequirements: ['Pin every referenced asset and scene brief revision.'],
-      escalationConditions: ['Missing approved scene brief or unresolved offline asset dependency.'],
+      escalationConditions: [
+        'Missing approved scene brief or unresolved offline asset dependency.',
+      ],
       failureBehavior: ['Emit incomplete manifest warning and block execution handoff.'],
       applicableDomains: ['Production Plan', 'Creative Workflows', 'Studio Hub'],
     },
@@ -1334,7 +1395,10 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
         'Compile scene-level asset dependency manifests.',
         'Validate 16:9 and 9:16 deliverable framing constraints prior to Studio handoff.',
       ],
-      nonGoals: ['Do not launch external creative applications.', 'Do not commit canonical Library writes.'],
+      nonGoals: [
+        'Do not launch external creative applications.',
+        'Do not commit canonical Library writes.',
+      ],
       qualityRequirements: ['Pin every referenced asset and scene brief revision.'],
       escalationConditions: ['Unresolved aspect-ratio framing mismatch.'],
       failureBehavior: ['Return structured preflight blocker report.'],
@@ -1358,7 +1422,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       revisionId: 'v1.1',
       purpose: 'Verify factual claims and source citations from authorized Research Lab packets.',
       responsibilityIds: ['resp-claim-verification', 'resp-citation-alignment'],
-      responsibilities: ['Verify empirical claims against approved Research Lab evidence snapshots.'],
+      responsibilities: [
+        'Verify empirical claims against approved Research Lab evidence snapshots.',
+      ],
       nonGoals: ['Do not scrape external websites or invent sources.'],
       qualityRequirements: ['Cite exact source revision hashes.'],
       escalationConditions: ['Unsupported empirical claim in Script draft.'],
@@ -1405,9 +1471,12 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
     {
       id: 'mis-agt-019-v12',
       revisionId: 'v1.2',
-      purpose: 'Synthesize Analyze V14–V19 evidence packets into bounded creative experiment protocols.',
+      purpose:
+        'Synthesize Analyze V14–V19 evidence packets into bounded creative experiment protocols.',
       responsibilityIds: ['resp-protocol-design', 'resp-validity-audit'],
-      responsibilities: ['Design falsifiable creative experiment protocols with guardrail metrics.'],
+      responsibilities: [
+        'Design falsifiable creative experiment protocols with guardrail metrics.',
+      ],
       nonGoals: ['Do not deploy live platform experiments or treat correlation as causation.'],
       qualityRequirements: ['Disclose confounders, baseline match criteria, and stopping rules.'],
       escalationConditions: ['Insufficient sample power or active experiment collision.'],
@@ -1437,7 +1506,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       purpose:
         'Stress-test producer proposals against continuity constraints, rights risks, and evidence quality.',
       responsibilityIds: ['resp-independent-critique', 'resp-counter-evidence-audit'],
-      responsibilities: ['Audit producer outputs for counter-evidence, rights gaps, and policy compliance.'],
+      responsibilities: [
+        'Audit producer outputs for counter-evidence, rights gaps, and policy compliance.',
+      ],
       nonGoals: ['Do not generate primary creative assets.'],
       qualityRequirements: ['Maintain strict independence from producing specialist role.'],
       escalationConditions: ['Unresolved rights or factual contradiction.'],
@@ -1450,9 +1521,13 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       purpose:
         'Format reviewed experiment and retention findings into scoped Learning Candidates for Learning V19.',
       responsibilityIds: ['resp-learning-candidate-packaging', 'resp-applicability-scoping'],
-      responsibilities: ['Package applicability scope, exclusions, and counter-evidence for human review.'],
+      responsibilities: [
+        'Package applicability scope, exclusions, and counter-evidence for human review.',
+      ],
       nonGoals: ['Do not promote Learning Records autonomously or alter agent system prompts.'],
-      qualityRequirements: ['Preserve contradicting experiment links alongside supporting evidence.'],
+      qualityRequirements: [
+        'Preserve contradicting experiment links alongside supporting evidence.',
+      ],
       escalationConditions: ['Contradicting replication outcome detected.'],
       failureBehavior: ['Return no-suitable-knowledge status rather than manufacturing lessons.'],
       applicableDomains: ['Analyze → Learning'],
@@ -1463,7 +1538,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       purpose:
         'Validate JSON contracts, aspect-ratio locks, and revision pins deterministically with zero LLM inference.',
       responsibilityIds: ['resp-schema-gate-validation', 'resp-revision-pin-check'],
-      responsibilities: ['Run deterministic field, type, and revision-hash checks at $0.00 model spend.'],
+      responsibilities: [
+        'Run deterministic field, type, and revision-hash checks at $0.00 model spend.',
+      ],
       nonGoals: ['Zero LLM calls.', 'Zero write or staging mutations.'],
       qualityRequirements: ['100% deterministic reproducible pass/fail output.'],
       escalationConditions: ['Unsupported schema construct encountered.'],
@@ -1730,7 +1807,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       responsibilityIds: ['resp-handoff-packaging'],
       activationRuleRef: { entityId: 'act-rule-always', revisionId: 'v1.0' },
       inputMappings: [{ sourcePath: ['approvedBriefRef'], targetPath: ['briefRef'] }],
-      outputMappings: [{ sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] }],
+      outputMappings: [
+        { sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] },
+      ],
       requiredOperationIds: ['op-compile-image-brief'],
       fallbackCapabilityRef: null,
       matrixDimension: 'media',
@@ -1807,7 +1886,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       responsibilityIds: ['resp-handoff-packaging'],
       activationRuleRef: { entityId: 'act-rule-always', revisionId: 'v1.0' },
       inputMappings: [{ sourcePath: ['approvedBriefRef'], targetPath: ['briefRef'] }],
-      outputMappings: [{ sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] }],
+      outputMappings: [
+        { sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] },
+      ],
       requiredOperationIds: ['op-compile-image-brief'],
       fallbackCapabilityRef: null,
       matrixDimension: 'media',
@@ -1845,7 +1926,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       responsibilityIds: ['resp-packaging-variants'],
       activationRuleRef: { entityId: 'act-rule-always', revisionId: 'v1.0' },
       inputMappings: [{ sourcePath: ['approvedBriefRef'], targetPath: ['briefRef'] }],
-      outputMappings: [{ sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] }],
+      outputMappings: [
+        { sourcePath: ['promptSpecification'], targetPath: ['promptSpecification'] },
+      ],
       requiredOperationIds: ['op-compile-image-brief'],
       fallbackCapabilityRef: null,
       matrixDimension: 'packaging',
@@ -2082,7 +2165,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       budgetPolicyRef: { entityId: 'rpol-standard', revisionId: 'v1.2' },
       delegationPolicyRef: { entityId: 'delpol-specialist-leaf', revisionId: 'v1.0' },
       aggregationContractRef: { entityId: 'sch-media-review-out', revisionId: 'v1.2' },
-      escalationConditions: ['Escalate to human verification when distinct vision model policy is unavailable.'],
+      escalationConditions: [
+        'Escalate to human verification when distinct vision model policy is unavailable.',
+      ],
       decisionOwnerRole: 'Human Editorial Lead',
     },
     // Fixture R: Quarantined agent affects council
@@ -2121,7 +2206,8 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       id: 'CP-DETERMINISTIC-GATE',
       revisionId: 'v1.0',
       name: 'Deterministic Schema & Continuity Gate (Zero LLM)',
-      objective: 'Run pure deterministic contract and revision-pin validation without invoking any LLM agent.',
+      objective:
+        'Run pure deterministic contract and revision-pin validation without invoking any LLM agent.',
       applicableTaskCategories: ['Schema Preflight'],
       pattern: 'deterministic-pipeline',
       roleRequirements: [
@@ -2159,7 +2245,8 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       parentTaskRef: { entityId: 'TASK-SC03-MEDIA-REVIEW', revisionId: 'r1' },
       fromAgentRevisionRef: { entityId: 'AGT-001', revisionId: 'agt-001-rev-v20' },
       toAgentRevisionRef: { entityId: 'AGT-014', revisionId: 'agt-014-rev-v12' },
-      objective: 'Inspect staged candidate ART-STG-901 against SC-03@r7 brief and return MediaReviewReport.',
+      objective:
+        'Inspect staged candidate ART-STG-901 against SC-03@r7 brief and return MediaReviewReport.',
       inputArtifactRefs: [
         { entityId: 'SC-03', revisionId: 'r7' },
         { entityId: 'ART-STG-901', revisionId: 'r1' },
@@ -2358,7 +2445,9 @@ export function createAgentsV21SupplementalDataset(): AgentsV21SupplementalDatas
       mission: {
         purpose: 'Review staged narration voiceover briefs for pronunciation and pacing alignment.',
         responsibilityIds: ['resp-inspect-staged-media'],
-        responsibilities: ['Compare staged voiceover timing against approved Script beat durations.'],
+        responsibilities: [
+          'Compare staged voiceover timing against approved Script beat durations.',
+        ],
         nonGoals: ['Do not synthesize final voiceover clones or register canonical audio assets.'],
         qualityRequirements: ['Cite exact Script scene and beat timestamps.'],
         escalationConditions: ['Missing speaker consent or voice rights receipt.'],

@@ -1,0 +1,62 @@
+{
+  "module": "VAS — Channels V27",
+  "mode": "preview",
+  "passed": 13,
+  "errors": [],
+  "offOrigin": [],
+  "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
+  "checks": [
+    {
+      "name": "1920x1080 Overview: /channels redirects to /channels/overview inside 7-item Sidebar group with ST-024 Flight Deck & zero unexplained health percentages",
+      "passed": true
+    },
+    {
+      "name": "Connected Channels: Displays 1 Google Account -> 2 YouTube Channels, 11 covered platforms, 8-operation matrix, and zero credential fields",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Distribution: Simulates upstream ST-024 v8 and displays Release Blast Radius while preserving pinned v7 releases",
+      "passed": true
+    },
+    {
+      "name": "Publishing: Direct mutation of immutable authorized release REL-ST024-YT-r1 is deterministically blocked",
+      "passed": true
+    },
+    {
+      "name": "Publishing Steps 14-17: Steps YouTube release through dispatching -> processing -> synthetic receipt -> verified simulation",
+      "passed": true
+    },
+    {
+      "name": "Manual Publishing Passport: Previewing/copying MP-TT-024 never marks post as published",
+      "passed": true
+    },
+    {
+      "name": "Manual Publishing Passport: User-reported URL records verificationState=\"user-reported\" (verification-pending)",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Audience: Separates IG 3.0% (240/8,000 Reach) vs 1.2% (240/20,000 Followers) and preserves null missing metric",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Competitors: Deterministically blocks fabricated private competitor CTR claim",
+      "passed": true
+    },
+    {
+      "name": "960x640 Operations: Separate unknown-outcome scenario blocks blind retry and renders Three-Way Drift with zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Workspace Isolation: Switching to Medical Media clears AI Learning Demo channels and shows only clinical channels",
+      "passed": true
+    },
+    {
+      "name": "CHN-EC-01: Empty Distribution Sandbox renders honest zero-channel empty state without fabricated metrics",
+      "passed": true
+    },
+    {
+      "name": "Zero uncaught runtime errors and zero off-origin network requests",
+      "passed": true
+    }
+  ]
+}

@@ -71,6 +71,13 @@ const paths = [
   '/ai-system/evolution-lab',
   '/calendar',
   '/channels',
+  '/channels/overview',
+  '/channels/connected-channels',
+  '/channels/distribution',
+  '/channels/publishing',
+  '/channels/audience',
+  '/channels/competitors',
+  '/channels/operations',
   '/strategy',
   '/settings',
 ];

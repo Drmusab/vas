@@ -1,5 +1,6 @@
 import { aiSystemPages, aiSystemPageForPath } from '../ai-system/navigation.ts';
 import { analyzePages, analyzePageForPath } from '../analyze/navigation.ts';
+import { channelsPages, channelsPageForPath } from '../channels/navigation.ts';
 import { creativeWorkflowPages } from '../creative-workflows/navigation.ts';
 import { studioPages, studioPageForPath } from '../studio/navigation.ts';
 import { seriesPages, seriesPageForPath } from './series-navigation.ts';
@@ -159,12 +160,17 @@ export const navigation: NavItem[] = [
       route(label, href, icon, searchLabel),
     ),
   ),
-  ...[
-    ['Calendar', 'calendar'],
-    ['Channels', 'radio'],
-    ['Strategy', 'target'],
-    ['Settings', 'settings'],
-  ].map(([label, icon]) => route(label, `/${label.toLowerCase().replaceAll(' ', '-')}`, icon)),
+  route('Calendar', '/calendar', 'calendar'),
+  group(
+    'channels',
+    'Channels',
+    'radio',
+    channelsPages.map(({ label, icon, href, searchLabel }) =>
+      route(label, href, icon, searchLabel),
+    ),
+  ),
+  route('Strategy', '/strategy', 'target'),
+  route('Settings', '/settings', 'settings'),
 ];
 
 export function flattenNavigation(items: NavItem[] = navigation): NavItem[] {
@@ -196,6 +202,8 @@ export function resolveCanonicalPathname(pathname: string): string {
   if (analyze) return analyze.href;
   const aiSystem = aiSystemPageForPath(normalized);
   if (aiSystem) return aiSystem.href;
+  const channels = channelsPageForPath(normalized);
+  if (channels) return channels.href;
   return normalized;
 }
 

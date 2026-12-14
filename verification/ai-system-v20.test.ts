@@ -143,7 +143,7 @@ test('42.1 Agent & Capability Governance: immutable releases, non-LLM validator,
     ds.certificationReceipts,
     snapshotStats,
   );
-  assert.equal(rows.filter((r) => r.kind === 'tool').length, 4);
+  assert.equal(rows.filter((r) => r.kind === 'tool').length, 8);
 
   // Fixture D: Prototype skill with 100 audit quality and 0 findings is NOT certified
   const protoRev = ds.capabilityRevisions.find(

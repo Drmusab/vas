@@ -169,9 +169,10 @@
         {#if store.expandedDnaLayer === 'identity'}
           <strong>1. Identity Layer:</strong> ID <code>{store.selectedAgent.id}</code> · Name
           <strong>{store.selectedAgent.name}</strong> · Kind
-          <code>{store.selectedAgent.kind ?? store.selectedAgent.executionBacking}</code> · Parent Rev:
-          <code>{store.selectedAgentRevision.parentRevisionId ?? 'Root revision'}</code> · Default Released
-          Pointer: <code>{store.selectedAgent.defaultReleasedRevisionId ?? 'None'}</code>
+          <code>{store.selectedAgent.kind ?? store.selectedAgent.executionBacking}</code> · Parent
+          Rev:
+          <code>{store.selectedAgentRevision.parentRevisionId ?? 'Root revision'}</code> · Default
+          Released Pointer: <code>{store.selectedAgent.defaultReleasedRevisionId ?? 'None'}</code>
         {:else if store.expandedDnaLayer === 'mission'}
           <strong>2. Mission Layer:</strong> Structured Mission Contract
           <code>{store.selectedAgentMission.id}@{store.selectedAgentMission.revisionId}</code> with
@@ -180,8 +181,8 @@
           replace, Governance policies).
         {:else if store.expandedDnaLayer === 'behavior'}
           <strong>3. Behavior &amp; Instructions Layer:</strong> Bound to
-          <code>{store.selectedAgentInstruction.id}@{store.selectedAgentInstruction.version}</code> —
-          "{store.selectedAgentInstruction.systemDirectiveSummary}" (Prohibitions:
+          <code>{store.selectedAgentInstruction.id}@{store.selectedAgentInstruction.version}</code>
+          — "{store.selectedAgentInstruction.systemDirectiveSummary}" (Prohibitions:
           {store.selectedAgentInstruction.explicitProhibitions.join(' | ')}).
         {:else if store.expandedDnaLayer === 'capabilities'}
           <strong>4. Capabilities Layer:</strong>
@@ -222,7 +223,8 @@
             >{store.selectedAgentRevision.permissionPolicyRef.entityId}@{store.selectedAgentRevision
               .permissionPolicyRef.revisionId}</code
           >
-          · Default write authority: <code>{store.selectedAgentRevision.defaultWriteAuthority}</code>.
+          · Default write authority:
+          <code>{store.selectedAgentRevision.defaultWriteAuthority}</code>.
         {:else if store.expandedDnaLayer === 'collaboration'}
           <strong>10. Collaboration Layer:</strong> DelegationPolicy
           <code
@@ -247,7 +249,8 @@
               .outputSchemaRef.revisionId}</code
           >
           ({store.selectedAgentOutputContract?.name ?? 'Unresolved'}) · Canonical owner:
-          <strong>{store.selectedAgentOutputContract?.canonicalOwnerModule ?? 'Unresolved'}</strong>.
+          <strong>{store.selectedAgentOutputContract?.canonicalOwnerModule ?? 'Unresolved'}</strong
+          >.
         {:else if store.expandedDnaLayer === 'execution'}
           <strong>13. Execution &amp; Budget Layer:</strong> Shared AgentRunPolicy
           <code
@@ -341,8 +344,7 @@
               onchange={(e) =>
                 store.updateSelectedDraftStructuredMission({
                   responsibilitiesText: (e.currentTarget as HTMLTextAreaElement).value,
-                })}
-            ></textarea>
+                })}></textarea>
           {:else}
             <ul class="list-disc space-y-0.5 pl-4 text-slate-300">
               {#each store.selectedAgentMission.responsibilities as resp (resp)}
@@ -368,8 +370,7 @@
               onchange={(e) =>
                 store.updateSelectedDraftStructuredMission({
                   nonGoalsText: (e.currentTarget as HTMLTextAreaElement).value,
-                })}
-            ></textarea>
+                })}></textarea>
           {:else}
             <ul class="list-disc space-y-0.5 pl-4 text-slate-300">
               {#each store.selectedAgentMission.nonGoals as ng (ng)}
@@ -464,9 +465,7 @@
       <div>
         <div class="ais-panel-title">
           <Icon name="sparkles" size={15} />
-          <span>
-            Capability Bindings (Referenced from Skills &amp; Tools — Never Duplicated)
-          </span>
+          <span> Capability Bindings (Referenced from Skills &amp; Tools — Never Duplicated) </span>
         </div>
         <p class="ais-panel-subtitle">
           A Skills Map static audit score of 100 does not establish runtime readiness. Required
@@ -591,8 +590,7 @@
             value={capBrowserLifecycle}
             onchange={(e) =>
               (capBrowserLifecycle = (e.currentTarget as HTMLSelectElement).value as
-                | SkillLifecycleState
-                | 'all')}
+                SkillLifecycleState | 'all')}
           >
             <option value="all">All lifecycles</option>
             <option value="released">released</option>

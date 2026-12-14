@@ -104,7 +104,9 @@
               )}
               <div class="rounded border border-emerald-500/30 bg-emerald-950/20 p-2">
                 <div class="flex flex-wrap items-center justify-between gap-1">
-                  <strong class="text-emerald-300">{roleSlot?.label ?? assign.roleRequirementId}</strong>
+                  <strong class="text-emerald-300"
+                    >{roleSlot?.label ?? assign.roleRequirementId}</strong
+                  >
                   <span class="font-mono text-[#a78bfa]">
                     {assign.agentRevisionRef.entityId}@{assign.agentRevisionRef.revisionId}
                   </span>
@@ -146,13 +148,17 @@
           </div>
         {/if}
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#2b3c4b]/60 pt-1.5 text-[11px] text-slate-400">
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-[#2b3c4b]/60 pt-1.5 text-[11px] text-slate-400"
+        >
           <span>
             Sim Coordination Overhead:
             {formatMicrosUsd(store.minimalCouncilPreview.estimatedCoordinationCostMicrosUsd)}
           </span>
           <span>
-            Remaining Budget: {formatMicrosUsd(store.minimalCouncilPreview.remainingBudgetMicrosUsd)}
+            Remaining Budget: {formatMicrosUsd(
+              store.minimalCouncilPreview.remainingBudgetMicrosUsd,
+            )}
           </span>
           <span>Decision Owner: {store.selectedCouncilProfile.decisionOwnerRole}</span>
         </div>
@@ -190,8 +196,8 @@
         </div>
         <p class="ais-panel-subtitle">
           Distinguishes <code>return-result</code> (coordinator keeps responsibility) from
-          <code>transfer-control</code> (scoped task transfer without domain-ownership transfer).
-          Enforces depth limits, cycle detection, and non-null grant requirements.
+          <code>transfer-control</code> (scoped task transfer without domain-ownership transfer). Enforces
+          depth limits, cycle detection, and non-null grant requirements.
         </p>
       </div>
 
@@ -217,9 +223,15 @@
         </div>
         <div>
           <span class="text-slate-400">From → To:</span>
-          <code>{store.selectedHandoff.fromAgentRevisionRef.entityId}@{store.selectedHandoff.fromAgentRevisionRef.revisionId}</code>
+          <code
+            >{store.selectedHandoff.fromAgentRevisionRef.entityId}@{store.selectedHandoff
+              .fromAgentRevisionRef.revisionId}</code
+          >
           →
-          <code>{store.selectedHandoff.toAgentRevisionRef.entityId}@{store.selectedHandoff.toAgentRevisionRef.revisionId}</code>
+          <code
+            >{store.selectedHandoff.toAgentRevisionRef.entityId}@{store.selectedHandoff
+              .toAgentRevisionRef.revisionId}</code
+          >
         </div>
         <div><span class="text-slate-400">Objective:</span> {store.selectedHandoff.objective}</div>
         <div>
@@ -280,7 +292,8 @@
       <div>
         <div class="ais-panel-title">
           <Icon name="clipboard" size={16} />
-          <span>Role Contract Blueprint Library ({store.roleBlueprints.length} Reusable Roles)</span>
+          <span>Role Contract Blueprint Library ({store.roleBlueprints.length} Reusable Roles)</span
+          >
         </div>
         <p class="ais-panel-subtitle">
           Blueprints define mission defaults, capability categories, and evaluation requirements
@@ -302,7 +315,9 @@
               Suggested skills: {bp.suggestedCapabilityIds.join(', ')}
             </div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-1 border-t border-[#2b3c4b]/60 pt-1.5">
+          <div
+            class="flex flex-wrap items-center justify-between gap-1 border-t border-[#2b3c4b]/60 pt-1.5"
+          >
             <span class="text-[10px] text-emerald-300">Zero inherited grants</span>
             <button
               type="button"

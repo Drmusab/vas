@@ -76,7 +76,7 @@
   );
 </script>
 
-{#if store.inspectorOpen}
+{#if store.inspectorOpen || store.agentsRightDrawerOpen}
   <aside
     class="ais-panel agt21-right-rail space-y-2.5 text-xs"
     class:is-drawer-open={store.agentsRightDrawerOpen}

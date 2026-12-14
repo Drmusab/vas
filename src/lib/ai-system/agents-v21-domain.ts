@@ -15,28 +15,12 @@ import type {
 // 1. Workbench Modes, Lifecycle Separation & Taxonomy (Sections 8, 11, 32, 39.1)
 // ============================================================================
 
-export type AgentsWorkbenchMode =
-  | 'registry'
-  | 'architect'
-  | 'relationship'
-  | 'council'
-  | 'compare';
+export type AgentsWorkbenchMode = 'registry' | 'architect' | 'relationship' | 'council' | 'compare';
 
 export type AgentRevisionState =
-  | 'draft'
-  | 'prototype'
-  | 'under-review'
-  | 'approved'
-  | 'released'
-  | 'rejected'
-  | 'superseded';
+  'draft' | 'prototype' | 'under-review' | 'approved' | 'released' | 'rejected' | 'superseded';
 
-export type AgentAvailability =
-  | 'enabled'
-  | 'disabled'
-  | 'quarantined'
-  | 'deprecated'
-  | 'retired';
+export type AgentAvailability = 'enabled' | 'disabled' | 'quarantined' | 'deprecated' | 'retired';
 
 export type AgentKind = 'llm-backed' | 'hybrid' | 'deterministic-validator';
 
@@ -53,15 +37,10 @@ export type AgentFamilyId =
   | 'validation-services';
 
 export type AgentConfigurationScope =
-  | { readonly kind: 'shared' }
-  | { readonly kind: 'workspace'; readonly workspaceId: string };
+  { readonly kind: 'shared' } | { readonly kind: 'workspace'; readonly workspaceId: string };
 
 export type AgentCreationMethod =
-  | 'scratch'
-  | 'role-blueprint'
-  | 'capability-first'
-  | 'import-manifest'
-  | 'ai-assisted-draft';
+  'scratch' | 'role-blueprint' | 'capability-first' | 'import-manifest' | 'ai-assisted-draft';
 
 export type AgentCreationState =
   | 'initial'
@@ -313,10 +292,7 @@ export interface MediaReviewFinding {
 
 export interface MediaReviewReport {
   decision:
-    | 'recommend-accept'
-    | 'recommend-revision'
-    | 'recommend-reject'
-    | 'insufficient-evidence';
+    'recommend-accept' | 'recommend-revision' | 'recommend-reject' | 'insufficient-evidence';
   findings: readonly MediaReviewFinding[];
   evidenceRefs: readonly RevisionRef[];
   limitations: readonly string[];
@@ -407,10 +383,7 @@ export type AgentManagementAction =
   | 'request-retirement';
 
 export type HumanOperatorRole =
-  | 'creative-producer-invoker'
-  | 'agent-engineer'
-  | 'governance-lead'
-  | 'read-only-auditor';
+  'creative-producer-invoker' | 'agent-engineer' | 'governance-lead' | 'read-only-auditor';
 
 // ============================================================================
 // 6. Council Profiles, Minimal Council Composer & Structured Handoffs (Sections 23–25, 39.8–39.11)
@@ -670,10 +643,7 @@ export interface BoundaryCollisionFinding {
 }
 
 export type MissionLintClassification =
-  | 'deterministically-invalid'
-  | 'potential-conflict'
-  | 'human-review-required'
-  | 'not-evaluated';
+  'deterministically-invalid' | 'potential-conflict' | 'human-review-required' | 'not-evaluated';
 
 export interface MissionLintFinding {
   ruleId: string;
@@ -688,19 +658,10 @@ export interface MissionLintFinding {
 // ============================================================================
 
 export type ReadinessOutcome =
-  | 'pass'
-  | 'warn'
-  | 'fail'
-  | 'unknown'
-  | 'not-evaluated'
-  | 'stale'
-  | 'not-applicable';
+  'pass' | 'warn' | 'fail' | 'unknown' | 'not-evaluated' | 'stale' | 'not-applicable';
 
 export type ReadinessPurpose =
-  | 'configuration'
-  | 'evaluation-request'
-  | 'release'
-  | 'simulated-invocation';
+  'configuration' | 'evaluation-request' | 'release' | 'simulated-invocation';
 
 export type ReadinessDimension =
   | 'identity'
@@ -881,9 +842,7 @@ export interface AgentRetirementPlan {
 }
 
 export type ManifestConflictMode =
-  | 'create-new-draft-identity'
-  | 'import-as-proposed-revision'
-  | 'reject-on-conflict';
+  'create-new-draft-identity' | 'import-as-proposed-revision' | 'reject-on-conflict';
 
 export interface AgentManifestPackage {
   manifestSchemaVersion: 'vas.agent-manifest.v1';

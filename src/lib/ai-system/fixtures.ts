@@ -10,6 +10,25 @@ import {
   type AgentsV21ScenarioCode,
   type AgentsV21ScenarioDescriptor,
 } from './agents-v21-fixtures.ts';
+import {
+  createSkillsToolsV22SupplementalDataset,
+  SKILLS_TOOLS_V22_SCENARIOS,
+  type SkillsToolsV22SupplementalDataset,
+} from './skills-tools-v22-fixtures.ts';
+import {
+  CONTEXT_MEMORY_V24_SCENARIOS,
+  createContextMemoryV24SupplementalDataset,
+  CTM_V24_EVAL_NOW_ISO,
+  SAMPLE_MALFORMED_SECRET_CONTEXT_IMPORT_JSON,
+  SAMPLE_VALID_CONTEXT_IMPORT_JSON,
+  type ContextMemoryV24SupplementalDataset,
+} from './context-memory-v24-fixtures.ts';
+import {
+  createEvolutionLabV26SupplementalDataset,
+  EVO_V26_EVAL_NOW_ISO,
+  EVOLUTION_LAB_V26_SCENARIOS,
+  type EvolutionLabV26SupplementalDataset,
+} from './evolution-lab-v26-fixtures.ts';
 import type {
   ActivationRuleContract,
   AgentCapabilityBinding,
@@ -70,8 +89,23 @@ import type {
   TaskCapabilityRequirementItem,
 } from './domain.ts';
 
-export { AGENTS_V21_SCENARIOS_A_TO_U };
-export type { AgentsV21ScenarioCode, AgentsV21ScenarioDescriptor };
+export {
+  AGENTS_V21_SCENARIOS_A_TO_U,
+  CONTEXT_MEMORY_V24_SCENARIOS,
+  CTM_V24_EVAL_NOW_ISO,
+  EVO_V26_EVAL_NOW_ISO,
+  EVOLUTION_LAB_V26_SCENARIOS,
+  SAMPLE_MALFORMED_SECRET_CONTEXT_IMPORT_JSON,
+  SAMPLE_VALID_CONTEXT_IMPORT_JSON,
+  SKILLS_TOOLS_V22_SCENARIOS,
+};
+export type {
+  AgentsV21ScenarioCode,
+  AgentsV21ScenarioDescriptor,
+  ContextMemoryV24SupplementalDataset,
+  EvolutionLabV26SupplementalDataset,
+  SkillsToolsV22SupplementalDataset,
+};
 
 export interface AiSystemWorkspaceDescriptor {
   id: string;
@@ -87,6 +121,12 @@ export const AI_SYSTEM_WORKSPACES: readonly AiSystemWorkspaceDescriptor[] = [
     label: 'VAS Documentary Studio',
     defaultProjectId: 'proj-sc03-departure',
     projectLabel: 'SC-03 · The Departure',
+  },
+  {
+    id: 'ai-learning',
+    label: 'AI Learning',
+    defaultProjectId: 'proj-07',
+    projectLabel: 'Project 07 · Scene 04',
   },
   {
     id: 'vas-workspace',
@@ -406,6 +446,15 @@ export interface AiSystemFixtureDataset {
   sampleValidImportManifestJson: string;
   sampleUntrustedPrivilegeManifestJson: string;
   sampleSecretRejectedManifestJson: string;
+
+  // Reconciled Skills & Tools V22 Canonical Companion Collections
+  v22Capabilities: SkillsToolsV22SupplementalDataset;
+
+  // Reconciled Context & Memory V24 Canonical Companion Collections
+  v24ContextMemory: ContextMemoryV24SupplementalDataset;
+
+  // Reconciled Evolution Lab V26 Canonical Companion Collections
+  v26EvolutionLab: EvolutionLabV26SupplementalDataset;
 }
 
 const DEMO_CERTIFIED_SKILL_IDS = new Set([
@@ -4215,9 +4264,178 @@ export function createAiSystemFixtureDataset(): AiSystemFixtureDataset {
     ...v21Supp.extraRevisions,
   ];
 
-  const mergedEvaluationRuns: EvaluationRun[] = [
-    ...evaluationRuns,
-    ...v21Supp.extraEvaluationRuns,
+  const mergedEvaluationRuns: EvaluationRun[] = [...evaluationRuns, ...v21Supp.extraEvaluationRuns];
+  const v22Supp = createSkillsToolsV22SupplementalDataset();
+
+  const ownerBySkillId: Record<string, string> = {
+    'generated-media-review-skill': 'Media Intelligence',
+    'image-generation-production-brief-skill': 'Pre-Production & Creative Workflows',
+    'scene-prompt-packager-skill': 'Creative Workflows',
+    'story-asset-manifest-skill': 'Story Intelligence',
+    'video-editor-handoff-skill': 'Studio Hub',
+    'master-content-os-skill': 'AI System Control Plane',
+    'creator-experimentation-learning-loop-skill': 'Analyze -> Experiments & Learning',
+    'story-comment-mining-skill': 'Analyze -> Audience',
+    'viral-hooks': 'Packaging Lab',
+    'audience-avatar': 'Strategy & Audience',
+    'funnel-builder-skill': 'Discovery Research',
+    'short-form-auto-clip-skill': 'Distribution Repurposing',
+    'tool-brief-schema-check': 'AI System Validators',
+    'tool-comfy-stage-preview': 'Creative Workflows Staging',
+    'tool-library-register-command': 'Media Library Gateway',
+    'tool-filmcraft-timeline-bridge': 'Studio Hub CIB',
+  };
+
+  const enrichedCapabilityIdentities: CapabilityIdentity[] = [
+    ...capabilityIdentities.map((cap) => {
+      const baseRev = capabilityRevisions.find((r) => r.id === cap.activeRevisionId);
+      const isReleased = baseRev?.lifecycle === 'released';
+      const isQuarantined = baseRev?.lifecycle === 'quarantined';
+      const isDisabled = baseRev?.lifecycle === 'disabled';
+      return {
+        ...cap,
+        canonicalName: cap.id,
+        displayName: cap.name,
+        description: baseRev?.description ?? cap.name,
+        ownerRef: ownerBySkillId[cap.id] ?? `${cap.lifecycleStage} Domain`,
+        scope: { kind: 'shared' as const },
+        categoryRefs: [cap.lifecycleStage.toLowerCase().replace(/\s+/g, '-'), cap.kind],
+        lifecycleStageRefs: [cap.lifecycleStage],
+        currentDraftRevisionRef: isReleased ? null : cap.activeRevisionId,
+        defaultReleasedRevisionRef: isReleased ? cap.activeRevisionId : null,
+        availability: isQuarantined
+          ? ('quarantined' as const)
+          : isDisabled
+            ? ('disabled' as const)
+            : ('enabled' as const),
+        sourceRef: baseRev?.sourceRef ?? `${cap.id}/SKILL.md`,
+        createdAt: '2026-09-07T00:00:00Z',
+        updatedAt: '2026-10-11T12:00:00Z',
+      };
+    }),
+    ...v22Supp.extraDefinitions,
+  ];
+
+  const enrichedCapabilityRevisions: CapabilityRevision[] = [
+    ...capabilityRevisions.map((rev) => {
+      if (rev.id === 'caprev-generated-media-review-v13') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'llm-assisted' as const,
+          revisionState: 'released' as const,
+          missionRef: 'cmis-gmr-v13',
+          instructionRef: 'cinst-gmr-v13',
+          v22InputSchemaId: 'csch-gmr-input-v13',
+          v22OutputSchemaId: 'csch-gmr-output-v13',
+          failureContractRef: 'fc-media-review-v13',
+          effectProfileRef: 'eff-gmr-v13',
+          modelRequirementRef: 'mreq-vision-structured',
+          entryPointRefs: ['ep-gmr-review-core'],
+          runtimeRequirementRefs: ['rt-demo-frontend-sandbox'],
+          resourceRefs: v22Supp.packageResources
+            .filter((r) => r.capabilityRevisionRef.revisionId === rev.id)
+            .map((r) => r.path),
+          evaluationSuiteRefs: ['suite-media-review-core@v3.0'],
+          sourceIntegrityRef: registrySnapshot.sha256,
+          changeSummary:
+            'Released specification-derived V22 Generated Media Review profile (scoped to still-image formats).',
+          createdBy: 'human:lead-architect',
+          createdAt: '2026-10-11T12:00:00Z',
+        };
+      }
+      if (rev.id === 'caprev-image-brief-v12') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'llm-assisted' as const,
+          revisionState: 'released' as const,
+          missionRef: 'cmis-image-brief-v12',
+          v22InputSchemaId: 'csch-scene-brief-in',
+          v22OutputSchemaId: 'csch-production-brief-out',
+          failureContractRef: 'fc-general-capability-v10',
+          effectProfileRef: 'eff-image-brief-v12',
+          modelRequirementRef: 'mreq-vision-structured',
+          runtimeRequirementRefs: ['rt-demo-frontend-sandbox'],
+          changeSummary: 'Released scene visual production brief compiler.',
+          createdBy: 'human:lead-architect',
+          createdAt: '2026-10-11T12:00:00Z',
+        };
+      }
+      if (rev.id === 'caprev-viral-hooks-snap') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'instruction-only' as const,
+          revisionState: 'draft' as const,
+          missionRef: 'cmis-viral-hooks',
+          instructionRef: 'cinst-viral-hooks',
+          v22InputSchemaId: 'csch-scene-brief-in',
+          v22OutputSchemaId: 'csch-production-brief-out',
+          failureContractRef: 'fc-general-capability-v10',
+          effectProfileRef: 'eff-instruction-pure',
+          resourceRefs: ['viral-hooks/SKILL.md'],
+          changeSummary: 'Instruction-only skill without executable scripts (SKT-01).',
+          createdBy: 'skills-map-import',
+          createdAt: '2026-09-07T00:00:00Z',
+        };
+      }
+      if (rev.id === 'caprev-tool-schema-v10') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'deterministic' as const,
+          revisionState: 'released' as const,
+          v22InputSchemaId: 'csch-scene-brief-in',
+          v22OutputSchemaId: 'csch-tool-inspect-out',
+          effectProfileRef: 'eff-tool-schema-v10',
+          failureContractRef: 'fc-tool-operation-v10',
+          entryPointRefs: ['ep-tool-schema-check'],
+          runtimeRequirementRefs: ['rt-demo-frontend-sandbox'],
+          createdBy: 'human:lead-architect',
+          createdAt: '2026-10-10T12:00:00Z',
+        };
+      }
+      if (rev.id === 'caprev-tool-comfy-v11') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'external-adapter' as const,
+          revisionState: 'released' as const,
+          effectProfileRef: 'eff-tool-comfy-v11',
+          failureContractRef: 'fc-tool-operation-v10',
+          entryPointRefs: ['ep-tool-comfy-stage'],
+          runtimeRequirementRefs: ['rt-demo-frontend-sandbox'],
+          createdBy: 'human:lead-architect',
+          createdAt: '2026-10-10T12:00:00Z',
+        };
+      }
+      if (rev.id === 'caprev-tool-libreg-v10') {
+        return {
+          ...rev,
+          v22ExecutionKind: 'deterministic' as const,
+          revisionState: 'released' as const,
+          effectProfileRef: 'eff-tool-libreg-v10',
+          failureContractRef: 'fc-tool-operation-v10',
+          entryPointRefs: ['ep-tool-libreg'],
+          runtimeRequirementRefs: ['rt-demo-frontend-sandbox'],
+          createdBy: 'human:lead-architect',
+          createdAt: '2026-10-10T12:00:00Z',
+        };
+      }
+      return {
+        ...rev,
+        revisionState:
+          rev.lifecycle === 'released'
+            ? ('released' as const)
+            : rev.lifecycle === 'under-review'
+              ? ('under-review' as const)
+              : ('draft' as const),
+        effectProfileRef:
+          rev.id === 'caprev-story-manifest-v11'
+            ? 'eff-story-manifest-v11'
+            : rev.id === 'caprev-master-os-v10'
+              ? 'eff-master-os-v10'
+              : 'eff-instruction-pure',
+        failureContractRef: 'fc-general-capability-v10',
+      };
+    }),
+    ...v22Supp.extraRevisions,
   ];
 
   return {
@@ -4231,8 +4449,8 @@ export function createAiSystemFixtureDataset(): AiSystemFixtureDataset {
     runPolicies,
     agents: enrichedAgents,
     agentRevisions: enrichedRevisions,
-    capabilityIdentities,
-    capabilityRevisions,
+    capabilityIdentities: enrichedCapabilityIdentities,
+    capabilityRevisions: enrichedCapabilityRevisions,
     certificationReceipts,
     models,
     pricingFixtures,
@@ -4279,5 +4497,8 @@ export function createAiSystemFixtureDataset(): AiSystemFixtureDataset {
     sampleValidImportManifestJson: v21Supp.sampleValidImportManifestJson,
     sampleUntrustedPrivilegeManifestJson: v21Supp.sampleUntrustedPrivilegeManifestJson,
     sampleSecretRejectedManifestJson: v21Supp.sampleSecretRejectedManifestJson,
+    v22Capabilities: v22Supp,
+    v24ContextMemory: createContextMemoryV24SupplementalDataset(),
+    v26EvolutionLab: createEvolutionLabV26SupplementalDataset(),
   };
 }

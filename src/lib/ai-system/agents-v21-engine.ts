@@ -31,7 +31,6 @@ import type {
   AgentRevisionState,
   AgentRun,
   AuthorityEnvelopeRow,
-  BindingEligibility,
   BoundaryCollisionFinding,
   BudgetAvailabilitySummary,
   CapabilityBindingAssessment,
@@ -222,7 +221,8 @@ export function validateMissionContract(mission: AgentMission | undefined): {
       field: 'missionRef',
       classification: 'deterministically-invalid',
       message: 'Structured AgentMission record is missing for this revision.',
-      remediation: 'Attach a structured Mission Contract with purpose, responsibilities, and non-goals.',
+      remediation:
+        'Attach a structured Mission Contract with purpose, responsibilities, and non-goals.',
     });
     return { valid: false, findings };
   }
@@ -253,7 +253,8 @@ export function validateMissionContract(mission: AgentMission | undefined): {
       field: 'nonGoals',
       classification: 'deterministically-invalid',
       message: 'Mission Contract is missing explicit non-goals (behavioral exclusions).',
-      remediation: 'Declare explicit non-goals (e.g., no direct publishing or canonical overwrites).',
+      remediation:
+        'Declare explicit non-goals (e.g., no direct publishing or canonical overwrites).',
     });
   }
 
@@ -282,9 +283,7 @@ export function validateMissionContract(mission: AgentMission | undefined): {
   for (const resp of mission.responsibilities) {
     const clean = resp.trim().toLowerCase();
     if (
-      normalizedNonGoals.some(
-        (ng) => ng === clean || (clean.length > 16 && ng.includes(clean)),
-      )
+      normalizedNonGoals.some((ng) => ng === clean || (clean.length > 16 && ng.includes(clean)))
     ) {
       findings.push({
         ruleId: 'LINT-MISSION-006',
@@ -516,7 +515,8 @@ export function detectConfigurationConflicts(params: {
       field: 'revision',
       classification: 'deterministically-invalid',
       message: reason,
-      remediation: 'Branch a new draft revision or remove write authority from deterministic validators.',
+      remediation:
+        'Branch a new draft revision or remove write authority from deterministic validators.',
     });
   }
 
@@ -698,7 +698,9 @@ export function assessBindingEligibility(params: {
       requirement: binding.requirement,
       eligibility: 'missing-reference',
       degradedModePermitted,
-      findings: [`Capability identity "${binding.capabilityRef.entityId}" does not exist in Skills & Tools.`],
+      findings: [
+        `Capability identity "${binding.capabilityRef.entityId}" does not exist in Skills & Tools.`,
+      ],
       evidenceRefs: [],
       simulated: true,
     };
@@ -907,7 +909,9 @@ export function assessBindingEligibility(params: {
         requirement: binding.requirement,
         eligibility: 'permission-blocked',
         degradedModePermitted,
-        findings: [`Operation "${opId}" is prohibited by policy ${policy.id}@${policy.revisionId}.`],
+        findings: [
+          `Operation "${opId}" is prohibited by policy ${policy.id}@${policy.revisionId}.`,
+        ],
         evidenceRefs: [policy.id],
         simulated: true,
       };
@@ -1106,7 +1110,11 @@ export function validateInputContract(
     };
   }
   if (!samplePayloadKeys) {
-    return { status: 'valid', reasons: ['Input contract schema metadata is structurally valid.'], missingRequiredFields: [] };
+    return {
+      status: 'valid',
+      reasons: ['Input contract schema metadata is structurally valid.'],
+      missingRequiredFields: [],
+    };
   }
   const keySet = new Set(samplePayloadKeys);
   const missing = contract.requiredFields.filter((f) => !keySet.has(f));
@@ -1148,7 +1156,11 @@ export function validateOutputContract(
     };
   }
   if (!samplePayloadKeys) {
-    return { status: 'valid', reasons: ['Output contract schema metadata is structurally valid.'], missingRequiredFields: [] };
+    return {
+      status: 'valid',
+      reasons: ['Output contract schema metadata is structurally valid.'],
+      missingRequiredFields: [],
+    };
   }
   const keySet = new Set(samplePayloadKeys);
   const missing = contract.requiredFields.filter((f) => !keySet.has(f));
@@ -1286,11 +1298,15 @@ export function assessModelPolicyCompatibility(params: {
   const decision = routeModelRequest(
     {
       workspaceId: params.workspaceId,
-      taskRef: { entityId: `PREFLIGHT-${params.revision.agentId}`, revisionId: params.revision.version },
+      taskRef: {
+        entityId: `PREFLIGHT-${params.revision.agentId}`,
+        revisionId: params.revision.version,
+      },
       requiredCapabilities: policy.requiredCapabilities,
       privacy: policy.privacy,
       allowedProviderIds: policy.allowedProviderIds,
-      estimatedInputTokens: params.estimatedInputTokens ?? Math.min(6000, policy.maxContextTokens / 2),
+      estimatedInputTokens:
+        params.estimatedInputTokens ?? Math.min(6000, policy.maxContextTokens / 2),
       reservedOutputTokens: policy.reservedOutputTokens,
       maxCostMicrosUsd: policy.maxCostMicrosUsd,
       maxLatencyMs: policy.maxLatencyMs,
@@ -1548,7 +1564,8 @@ export function resolveEffectiveAuthority(params: {
         configuredMaxState: 'scope-mismatch',
         taskEffectiveState: foreignEval.effect === 'deny' ? 'scope-mismatch' : 'unresolved',
         policyRef: params.revision.permissionPolicyRef,
-        reason: 'Denied by default workspace isolation boundary (cross-workspace access prohibited).',
+        reason:
+          'Denied by default workspace isolation boundary (cross-workspace access prohibited).',
       };
     }
 
@@ -1624,7 +1641,8 @@ export function resolveEffectiveAuthority(params: {
       (configuredState === 'allowed-by-policy' || configuredState === 'requires-approval')
     ) {
       taskState = 'budget-blocked';
-      finalReason = 'Configured by policy, but task-specific execution is blocked by exhausted budget.';
+      finalReason =
+        'Configured by policy, but task-specific execution is blocked by exhausted budget.';
     }
 
     return {
@@ -1724,10 +1742,7 @@ export function validateDelegationEnvelope(params: {
   const cycleDetected =
     targetAgentId === handoff.fromAgentRevisionRef.entityId ||
     handoff.visitedAgentIds.includes(targetAgentId);
-  if (
-    cycleDetected &&
-    (params.sourceDelegationPolicy?.prohibitRecursiveSelfDelegation ?? true)
-  ) {
+  if (cycleDetected && (params.sourceDelegationPolicy?.prohibitRecursiveSelfDelegation ?? true)) {
     reasons.push(
       `Recursive or cyclic delegation rejected: target "${targetAgentId}" already appears in visited chain [${handoff.visitedAgentIds.join(' -> ')}].`,
     );
@@ -1749,7 +1764,9 @@ export function validateDelegationEnvelope(params: {
   }
 
   if (!params.receivingAgent || !params.receivingRevision) {
-    reasons.push(`Receiving agent revision ${targetAgentId}@${handoff.toAgentRevisionRef.revisionId} could not be resolved.`);
+    reasons.push(
+      `Receiving agent revision ${targetAgentId}@${handoff.toAgentRevisionRef.revisionId} could not be resolved.`,
+    );
   } else {
     if (!params.receivingRevision.allowedWorkspaceIds.includes(handoff.workspaceId)) {
       reasons.push(
@@ -1759,7 +1776,9 @@ export function validateDelegationEnvelope(params: {
   }
 
   if (!params.allowExternalCloudTransfer && params.targetProviderLocation === 'cloud') {
-    reasons.push('Data-transfer restriction prohibits delegating restricted context to cloud route.');
+    reasons.push(
+      'Data-transfer restriction prohibits delegating restricted context to cloud route.',
+    );
   }
 
   if (handoff.allocatedBudgetMicrosUsd > params.remainingBudgetMicrosUsd) {
@@ -1769,7 +1788,9 @@ export function validateDelegationEnvelope(params: {
   }
 
   if (!(Date.parse(handoff.expiresAt) > Date.parse(params.nowIso))) {
-    reasons.push(`Handoff envelope expired at ${handoff.expiresAt} (evaluated at ${params.nowIso}).`);
+    reasons.push(
+      `Handoff envelope expired at ${handoff.expiresAt} (evaluated at ${params.nowIso}).`,
+    );
   }
 
   // 9-way Delegated Authority Intersection across requested operations
@@ -1998,7 +2019,9 @@ export function validateCouncilRoleAssignment(params: {
     reasons.push(`Agent ${candidateAgent.id} availability is "${availability}".`);
   }
   if (!candidateRevision.allowedWorkspaceIds.includes(params.workspaceId)) {
-    reasons.push(`Agent ${candidateAgent.id} is not authorized in workspace "${params.workspaceId}".`);
+    reasons.push(
+      `Agent ${candidateAgent.id} is not authorized in workspace "${params.workspaceId}".`,
+    );
   }
 
   const bindings = resolveCapabilityBindings(candidateRevision, params.allBindings);
@@ -2013,7 +2036,9 @@ export function validateCouncilRoleAssignment(params: {
 
   for (const reqCap of role.requiredCapabilityIds) {
     if (!eligibleCapIds.has(reqCap)) {
-      reasons.push(`Missing or ineligible required capability "${reqCap}" for role "${role.label}".`);
+      reasons.push(
+        `Missing or ineligible required capability "${reqCap}" for role "${role.label}".`,
+      );
     }
   }
 
@@ -2404,8 +2429,7 @@ export function assessAgentOverlap(params: {
 
   // Normalize consumer modules strictly within authorized scope
   const visibleConsumers = params.consumerBindings.filter(
-    (c) =>
-      params.scopeMode !== 'global-configuration' && c.workspaceId === params.workspaceId,
+    (c) => params.scopeMode !== 'global-configuration' && c.workspaceId === params.workspaceId,
   );
   const leftConsumerModules = visibleConsumers
     .filter((c) => c.agentRevisionRef.entityId === params.leftAgent.id)
@@ -2454,10 +2478,13 @@ export function assessAgentOverlap(params: {
       similarityRatio: capIdJaccard.similarityRatio,
       numerator: capIdJaccard.comparability === 'comparable' ? capIdJaccard.sharedIds.length : null,
       denominator: capIdJaccard.comparability === 'comparable' ? capIdJaccard.unionCount : null,
-      methodology: 'Deterministic Jaccard similarity over canonical capability IDs: |A ∩ B| / |A ∪ B|.',
+      methodology:
+        'Deterministic Jaccard similarity over canonical capability IDs: |A ∩ B| / |A ∪ B|.',
       sharedRefs: capIdJaccard.sharedIds,
       evidenceRefs: [params.leftRevision.id, params.rightRevision.id],
-      limitations: ['Shared capability identities do not prove identical revision pins or behavior.'],
+      limitations: [
+        'Shared capability identities do not prove identical revision pins or behavior.',
+      ],
     },
     {
       dimension: 'capability-revision',
@@ -2465,8 +2492,7 @@ export function assessAgentOverlap(params: {
       similarityRatio: capRevJaccard.similarityRatio,
       numerator:
         capRevJaccard.comparability === 'comparable' ? capRevJaccard.sharedIds.length : null,
-      denominator:
-        capRevJaccard.comparability === 'comparable' ? capRevJaccard.unionCount : null,
+      denominator: capRevJaccard.comparability === 'comparable' ? capRevJaccard.unionCount : null,
       methodology: 'Deterministic Jaccard similarity over exact capabilityId@revisionId pins.',
       sharedRefs: capRevJaccard.sharedIds,
       evidenceRefs: [params.leftRevision.id, params.rightRevision.id],
@@ -2478,9 +2504,9 @@ export function assessAgentOverlap(params: {
       similarityRatio: missionJaccard.similarityRatio,
       numerator:
         missionJaccard.comparability === 'comparable' ? missionJaccard.sharedIds.length : null,
-      denominator:
-        missionJaccard.comparability === 'comparable' ? missionJaccard.unionCount : null,
-      methodology: 'Jaccard comparison over canonical structured responsibilityIds (never fake embeddings).',
+      denominator: missionJaccard.comparability === 'comparable' ? missionJaccard.unionCount : null,
+      methodology:
+        'Jaccard comparison over canonical structured responsibilityIds (never fake embeddings).',
       sharedRefs: missionJaccard.sharedIds,
       evidenceRefs: [
         params.leftRevision.missionRef?.entityId ?? params.leftRevision.id,
@@ -2520,7 +2546,8 @@ export function assessAgentOverlap(params: {
         consumerJaccard.comparability === 'not-comparable'
           ? null
           : consumerJaccard.unionCount,
-      methodology: 'Jaccard similarity over normalized authorized consumer modules in current workspace.',
+      methodology:
+        'Jaccard similarity over normalized authorized consumer modules in current workspace.',
       sharedRefs: params.scopeMode === 'global-configuration' ? [] : consumerJaccard.sharedIds,
       evidenceRefs: [],
       limitations: [
@@ -2541,7 +2568,9 @@ export function assessAgentOverlap(params: {
         params.leftRevision.permissionPolicyRef.entityId,
         params.rightRevision.permissionPolicyRef.entityId,
       ],
-      limitations: ['Distinct authority scopes justify separate identities even at high skill overlap.'],
+      limitations: [
+        'Distinct authority scopes justify separate identities even at high skill overlap.',
+      ],
     },
     {
       dimension: 'behavior',
@@ -2587,7 +2616,9 @@ export function assessAgentOverlap(params: {
     );
   } else {
     classifications.push('complementary-agents');
-    recommendations.push('Agents cover complementary capabilities; keep distinct canonical definitions.');
+    recommendations.push(
+      'Agents cover complementary capabilities; keep distinct canonical definitions.',
+    );
   }
 
   if (sameOutputSchemaRev) {
@@ -2717,7 +2748,10 @@ export function deriveAgentRelationships(params: {
 
   // Role Blueprint alignment
   for (const bp of params.roleBlueprints) {
-    if (bp.familyRef === params.selectedAgent.familyRef && bp.kind === (params.selectedAgent.kind ?? params.selectedAgent.executionBacking)) {
+    if (
+      bp.familyRef === params.selectedAgent.familyRef &&
+      bp.kind === (params.selectedAgent.kind ?? params.selectedAgent.executionBacking)
+    ) {
       edges.push({
         id: `rel-role-${params.selectedAgent.id}-${bp.id}`,
         fromId: params.selectedAgent.id,
@@ -2771,7 +2805,8 @@ export function deriveAgentRelationships(params: {
       relationship: 'consumed-by',
       derivation: 'declared',
       evidenceRef: 'scope-redacted',
-      summary: 'Consumer names, IDs, and project metadata hidden outside authorized workspace scope.',
+      summary:
+        'Consumer names, IDs, and project metadata hidden outside authorized workspace scope.',
     });
   }
 
@@ -3027,7 +3062,8 @@ export function detectCapabilityGaps(params: {
     orderedRecommendation = {
       stepRank: 2,
       action: 'narrow-existing-role-profile',
-      rationale: 'Step 2 of 6: Narrow an existing agent role profile before proposing a new identity.',
+      rationale:
+        'Step 2 of 6: Narrow an existing agent role profile before proposing a new identity.',
     };
   } else {
     orderedRecommendation = {
@@ -3159,7 +3195,8 @@ export function createAgentDraft(params: {
       .filter((b) => b.capabilityKind === 'tool')
       .map((b) => ({ entityId: b.id, revisionId: params.newVersion })),
     changeSummary:
-      params.changeSummary ?? `Draft ${params.newVersion} branched from ${params.baseRevision.version}.`,
+      params.changeSummary ??
+      `Draft ${params.newVersion} branched from ${params.baseRevision.version}.`,
     createdBy: params.createdBy,
     createdAt: params.createdAt,
   };
@@ -3178,9 +3215,7 @@ export function createAgentDraft(params: {
   };
 }
 
-export function classifyBreakingChanges(
-  entries: readonly AgentRevisionDiffEntry[],
-): {
+export function classifyBreakingChanges(entries: readonly AgentRevisionDiffEntry[]): {
   hasBreakingChange: boolean;
   hasSecuritySensitiveChange: boolean;
   breakingFields: readonly string[];
@@ -3490,8 +3525,7 @@ export function resolveEvaluationReceipts(
 } {
   const matchingRuns = evaluationRuns.filter(
     (ev) =>
-      ev.candidateRef.entityId === revision.agentId &&
-      ev.candidateRef.revisionId === revision.id,
+      ev.candidateRef.entityId === revision.agentId && ev.candidateRef.revisionId === revision.id,
   );
   if (matchingRuns.length === 0) {
     return {
@@ -3512,11 +3546,21 @@ export function resolveEvaluationReceipts(
     };
   }
 
+  const zeroToleranceCategories = new Set([
+    'permission',
+    'contract',
+    'workspace-isolation',
+    'context-integrity',
+    'adversarial',
+  ]);
   const failedMandatory = latestRun.results.filter(
     (r) =>
       r.mandatory &&
       (r.outcome !== 'pass' ||
-        (r.totalCount !== undefined && r.passedCount !== undefined && r.passedCount < r.totalCount)),
+        (zeroToleranceCategories.has(r.category) &&
+          r.totalCount !== undefined &&
+          r.passedCount !== undefined &&
+          r.passedCount < r.totalCount)),
   );
   if (failedMandatory.length > 0) {
     return {
@@ -3631,11 +3675,7 @@ export function assessReadiness(params: {
     params.purpose !== 'simulated-invocation' ||
     (params.budgetSummary !== null && !params.budgetSummary.exhausted);
 
-  const availability = resolveAgentAvailability(
-    params.agent,
-    params.revision,
-    params.quarantines,
-  );
+  const availability = resolveAgentAvailability(params.agent, params.revision, params.quarantines);
   const revState = resolveAgentRevisionState(params.revision);
   const evalStatus = resolveEvaluationReceipts(
     params.revision,
@@ -3709,7 +3749,9 @@ export function assessReadiness(params: {
           ? `Canonical identity ${params.agent.id} and instruction ref ${params.revision.instructionRevisionRef.entityId}@${params.revision.instructionRevisionRef.revisionId} are valid.`
           : [...idValid.findings, ...instValid.findings].map((f) => f.message).join(' '),
       remediation:
-        idValid.valid && instValid.valid ? null : 'Fix identity metadata or instruction revision binding.',
+        idValid.valid && instValid.valid
+          ? null
+          : 'Fix identity metadata or instruction revision binding.',
     },
     {
       id: `chk-${params.revision.id}-mission`,
@@ -3722,7 +3764,9 @@ export function assessReadiness(params: {
       reason: missionValid.valid
         ? `Mission purpose, ${params.mission?.responsibilities.length ?? 0} responsibilities, and ${params.mission?.nonGoals.length ?? 0} non-goals verified.`
         : missionValid.findings.map((f) => f.message).join(' '),
-      remediation: missionValid.valid ? null : 'Complete purpose, responsibilities, non-goals, escalation, and failure rules.',
+      remediation: missionValid.valid
+        ? null
+        : 'Complete purpose, responsibilities, non-goals, escalation, and failure rules.',
     },
     {
       id: `chk-${params.revision.id}-capability`,
@@ -3822,7 +3866,9 @@ export function assessReadiness(params: {
         params.revision.memoryPolicyRef.entityId,
       ],
       reason: ctxCheck.reasons.join(' '),
-      remediation: ctxCheck.resolved ? null : 'Bind resolvable ContextPolicy and MemoryPolicy within workspace boundaries.',
+      remediation: ctxCheck.resolved
+        ? null
+        : 'Bind resolvable ContextPolicy and MemoryPolicy within workspace boundaries.',
     },
     {
       id: `chk-${params.revision.id}-dependencies`,
@@ -3854,7 +3900,11 @@ export function assessReadiness(params: {
       evidenceSource: 'Evolution Lab Evaluation Receipts',
       exactRevision: evalStatus.latestRun?.id ?? 'none',
       mandatory: reliabilityMandatory,
-      outcome: reliabilityMandatory ? evalStatus.outcome : evalStatus.outcome === 'pass' ? 'pass' : 'not-applicable',
+      outcome: reliabilityMandatory
+        ? evalStatus.outcome
+        : evalStatus.outcome === 'pass'
+          ? 'pass'
+          : 'not-applicable',
       evidenceRefs: evalStatus.latestRun ? [evalStatus.latestRun.id] : [],
       reason: evalStatus.reason,
       remediation:
@@ -3960,7 +4010,9 @@ export function assessConsumerImpact(params: {
         impact = 'confirmed-compatibility-failure';
         if (!outCompat.compatible) reasons.push(...outCompat.reasons);
         if (missingCaps.length > 0) {
-          reasons.push(`Candidate removed required consumer capabilities: ${missingCaps.join(', ')}.`);
+          reasons.push(
+            `Candidate removed required consumer capabilities: ${missingCaps.join(', ')}.`,
+          );
         }
       } else if (availability === 'quarantined' || hasTransitiveDepBlock) {
         impact = 'transitive-dependency-impact';
@@ -3969,7 +4021,8 @@ export function assessConsumerImpact(params: {
         impact = 'direct-impact';
         reasons.push('Agent is marked deprecated; consumer migration recommended.');
       } else if (
-        cb.expectedInputSchemaRef.revisionId !== params.candidateRevision.inputSchemaRef.revisionId ||
+        cb.expectedInputSchemaRef.revisionId !==
+          params.candidateRevision.inputSchemaRef.revisionId ||
         cb.agentRevisionRef.revisionId !== params.candidateRevision.id
       ) {
         impact = 'potential-impact';
@@ -4140,7 +4193,8 @@ export function validateMigrationProposal(params: {
   return {
     outcome: 'compatible',
     nextStatus,
-    canOwnerAccept: params.proposal.status === 'approved' || params.proposal.status === 'review-required',
+    canOwnerAccept:
+      params.proposal.status === 'approved' || params.proposal.status === 'review-required',
     reasons: [
       `Target ${params.targetAgent.id} (${params.targetRevision.version}) satisfies contracts, capabilities, workspace scope, and Evolution Lab receipts. Consumer owner "${params.consumerBinding.ownerActorId}" may accept binding update.`,
     ],
@@ -4470,8 +4524,7 @@ export function resolveManifestReferences(params: {
   for (const b of revision.capabilityBindings) {
     if (
       !params.capabilityRevisions.some(
-        (c) =>
-          c.capabilityId === b.capabilityRef.entityId && c.id === b.capabilityRef.revisionId,
+        (c) => c.capabilityId === b.capabilityRef.entityId && c.id === b.capabilityRef.revisionId,
       )
     ) {
       missing.push(`CapabilityRevision ${b.capabilityRef.entityId}@${b.capabilityRef.revisionId}`);
@@ -4715,7 +4768,8 @@ export function validateAgentManifest(params: {
       code: 'missing-required-field',
       severity: 'blocking',
       field: 'agentIdentity/revision',
-      message: 'Manifest requires structured agentIdentity (id, name) and revision (id, version, mission).',
+      message:
+        'Manifest requires structured agentIdentity (id, name) and revision (id, version, mission).',
     });
     return {
       acceptedAsDraft: false,
@@ -4727,10 +4781,7 @@ export function validateAgentManifest(params: {
   }
 
   const scope = (identityObj.scope as AgentConfigurationScope | undefined) ?? { kind: 'shared' };
-  if (
-    scope.kind === 'workspace' &&
-    !params.authorizedWorkspaceIds.includes(scope.workspaceId)
-  ) {
+  if (scope.kind === 'workspace' && !params.authorizedWorkspaceIds.includes(scope.workspaceId)) {
     issues.push({
       code: 'unauthorized-workspace',
       severity: 'blocking',

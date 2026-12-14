@@ -43,7 +43,11 @@
 
   <div
     class="ais-workbench-grid"
-    class:inspector-closed={!store.inspectorOpen || activeView === 'agents'}
+    class:inspector-closed={!store.inspectorOpen ||
+      activeView === 'agents' ||
+      activeView === 'skills-tools' ||
+      activeView === 'context-memory' ||
+      activeView === 'evolution-lab'}
   >
     <main aria-label="{currentPage.label} workbench" class="min-w-0">
       {#if activeView === 'command-center'}
@@ -67,7 +71,7 @@
       {/if}
     </main>
 
-    {#if store.inspectorOpen && activeView !== 'agents'}
+    {#if store.inspectorOpen && activeView !== 'agents' && activeView !== 'skills-tools' && activeView !== 'context-memory' && activeView !== 'evolution-lab'}
       <button
         type="button"
         class="ais-inspector-backdrop"

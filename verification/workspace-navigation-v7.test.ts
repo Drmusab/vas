@@ -100,6 +100,20 @@ test('V7 top-level navigation places Series Studio at Workspace level and consol
       ['Evolution Lab', '/ai-system/evolution-lab'],
     ],
   );
+  const channels = navigation.find((item) => item.id === 'channels')!;
+  assert.equal(channels.kind, 'group');
+  assert.deepEqual(
+    channels.children!.map((item) => [item.label, item.href]),
+    [
+      ['Overview', '/channels/overview'],
+      ['Connected Channels', '/channels/connected-channels'],
+      ['Distribution', '/channels/distribution'],
+      ['Publishing', '/channels/publishing'],
+      ['Audience', '/channels/audience'],
+      ['Competitors', '/channels/competitors'],
+      ['Operations', '/channels/operations'],
+    ],
+  );
 });
 
 test('V7 Media group organizes Library and Media Intelligence without merging routes or ownership', () => {
@@ -243,6 +257,14 @@ test('V7 breadcrumbs and active states reflect relocated Series Studio, Media gr
     ['/ai-system/governance', 'board', ['Workspace', 'AI System', 'Governance']],
     ['/ai-system/runs-observability', 'board', ['Workspace', 'AI System', 'Runs & Observability']],
     ['/ai-system/evolution-lab', 'board', ['Workspace', 'AI System', 'Evolution Lab']],
+    ['/channels', 'board', ['Workspace', 'Channels', 'Overview']],
+    ['/channels/overview', 'board', ['Workspace', 'Channels', 'Overview']],
+    ['/channels/connected-channels', 'board', ['Workspace', 'Channels', 'Connected Channels']],
+    ['/channels/distribution', 'board', ['Workspace', 'Channels', 'Distribution']],
+    ['/channels/publishing', 'board', ['Workspace', 'Channels', 'Publishing']],
+    ['/channels/audience', 'board', ['Workspace', 'Channels', 'Audience']],
+    ['/channels/competitors', 'board', ['Workspace', 'Channels', 'Competitors']],
+    ['/channels/operations', 'board', ['Workspace', 'Channels', 'Operations']],
   ];
   for (const [pathname, view, expected] of cases) {
     const crumbs = breadcrumbsForLocation(pathname, view);
@@ -313,6 +335,13 @@ test('V7 command palette derives canonical unique routes from the navigation reg
     '/ai-system/governance',
     '/ai-system/runs-observability',
     '/ai-system/evolution-lab',
+    '/channels/overview',
+    '/channels/connected-channels',
+    '/channels/distribution',
+    '/channels/publishing',
+    '/channels/audience',
+    '/channels/competitors',
+    '/channels/operations',
   ]) {
     assert.ok(hrefs.includes(expected), `Expected command palette route: ${expected}`);
   }

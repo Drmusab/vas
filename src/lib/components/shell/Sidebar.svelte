@@ -45,6 +45,9 @@
   let aiSystemContext = $derived(
     page.url.pathname === '/ai-system' || page.url.pathname.startsWith('/ai-system/'),
   );
+  let channelsContext = $derived(
+    page.url.pathname === '/channels' || page.url.pathname.startsWith('/channels/'),
+  );
   onMount(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('vas-sidebar-branches-v1') ?? 'null');
@@ -144,7 +147,9 @@
                             ? 'Analyze · Intelligence'
                             : aiSystemContext
                               ? 'AI System · Control Plane'
-                              : 'Personal workspace'}</small
+                              : channelsContext
+                                ? 'Channels · Distribution OS'
+                                : 'Personal workspace'}</small
         ></span
       ><Icon name="down" size={14} />{:else}<Icon name="brain" size={22} />{/if}
   </div>

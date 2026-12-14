@@ -97,8 +97,7 @@
         value={store.agentFamilyFilter}
         onchange={(e) =>
           (store.agentFamilyFilter = (e.currentTarget as HTMLSelectElement).value as
-            | AgentFamilyId
-            | 'all')}
+            AgentFamilyId | 'all')}
       >
         <option value="all">All families</option>
         {#each familyKeys as fam (fam)}
@@ -115,8 +114,7 @@
         value={store.agentRevisionStateFilter}
         onchange={(e) =>
           (store.agentRevisionStateFilter = (e.currentTarget as HTMLSelectElement).value as
-            | AgentRevisionState
-            | 'all')}
+            AgentRevisionState | 'all')}
       >
         {#each revisionStates as st (st)}
           <option value={st}>{st}</option>
@@ -132,8 +130,7 @@
         value={store.agentAvailabilityFilter}
         onchange={(e) =>
           (store.agentAvailabilityFilter = (e.currentTarget as HTMLSelectElement).value as
-            | AgentAvailability
-            | 'all')}
+            AgentAvailability | 'all')}
       >
         {#each availabilities as av (av)}
           <option value={av}>{av}</option>
@@ -164,8 +161,7 @@
         class="ais-select"
         value={store.agentConsumerFilter}
         disabled={store.scopeMode === 'global-configuration'}
-        onchange={(e) =>
-          (store.agentConsumerFilter = (e.currentTarget as HTMLSelectElement).value)}
+        onchange={(e) => (store.agentConsumerFilter = (e.currentTarget as HTMLSelectElement).value)}
       >
         <option value="all">
           {store.scopeMode === 'global-configuration' ? 'Hidden in Global Config' : 'All consumers'}
@@ -201,9 +197,7 @@
         value={store.agentSortBy}
         onchange={(e) =>
           (store.agentSortBy = (e.currentTarget as HTMLSelectElement).value as
-            | 'name'
-            | 'revision'
-            | 'review-state')}
+            'name' | 'revision' | 'review-state')}
       >
         <option value="name">Stable ID / Name</option>
         <option value="revision">Latest Revision</option>

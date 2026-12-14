@@ -84,6 +84,12 @@ export function summarizeSkillsMapCatalog(snapshot: RegistrySnapshot): SkillsMap
         skillsContainingCount: 196,
         caveat: 'Examples are illustrative fixtures, not certified invocation receipts.',
       },
+      {
+        component: 'Assets',
+        skillsContainingCount: 9,
+        caveat:
+          'Static asset folders are local documentation/template resources, not canonical Media Library assets.',
+      },
     ],
     interpretationLimitations: [
       `Dated Skills Map audit snapshot (${snapshot.generated}); not a live verified runtime inventory.`,
