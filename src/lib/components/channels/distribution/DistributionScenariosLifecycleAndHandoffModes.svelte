@@ -3,6 +3,11 @@
 
   let { mode }: { mode: 'scenarios' | 'lifecycle' | 'handoff' } = $props();
   const store = channelsWorkspace();
+  const workspaceImpactReports = $derived(
+    store.dataset.v29Distribution.impactReports.filter(
+      (r) => r.workspaceId === store.activeWorkspaceId,
+    ),
+  );
 </script>
 
 {#if mode === 'scenarios'}
@@ -52,7 +57,8 @@
                   {ev.bindingCount} bindings / {ev.uniqueDestinationCount} dests
                 </td>
                 <td class="font-mono text-slate-200">{ev.knownRemainingHours.toFixed(1)} h</td>
-                <td class="font-mono text-teal-300">{ev.sharedWorkHoursCountedOnce.toFixed(1)} h</td>
+                <td class="font-mono text-teal-300">{ev.sharedWorkHoursCountedOnce.toFixed(1)} h</td
+                >
                 <td>
                   {#if ev.unknownEstimateCount > 0}
                     <span class="chn-badge chn-badge-warn">{ev.unknownEstimateCount} unknown</span>
@@ -118,11 +124,16 @@
           <div class="mt-1 grid gap-2 sm:grid-cols-3 text-[11px]">
             <div>
               Added Bindings:
-              <code>{store.v29ScenarioAdoptionPreviewDiff.addedBindingRefs.join(', ') || 'None'}</code>
+              <code
+                >{store.v29ScenarioAdoptionPreviewDiff.addedBindingRefs.join(', ') || 'None'}</code
+              >
             </div>
             <div>
               Removed Bindings:
-              <code>{store.v29ScenarioAdoptionPreviewDiff.removedBindingRefs.join(', ') || 'None'}</code>
+              <code
+                >{store.v29ScenarioAdoptionPreviewDiff.removedBindingRefs.join(', ') ||
+                  'None'}</code
+              >
             </div>
             <div>
               Budget: {store.v29ScenarioAdoptionPreviewDiff.previousBudgetHours ?? 'null'}h &rarr;
@@ -142,15 +153,18 @@
         {#if store.v29SelectedMarginalContribution}
           <div class="chn-card text-[11px]">
             <div class="font-semibold text-slate-100">
-              Marginal Impact ({store.v29SelectedMarginalContribution.action} {store
-                .v29SelectedMarginalContribution.bindingRevisionRef}):
+              Marginal Impact ({store.v29SelectedMarginalContribution.action}
+              {store.v29SelectedMarginalContribution.bindingRevisionRef}):
             </div>
             <div class="mt-0.5 text-slate-300">
-              Delta Effort: <code>{store.v29SelectedMarginalContribution.deltaKnownEffortHours}h</code>
+              Delta Effort: <code
+                >{store.v29SelectedMarginalContribution.deltaKnownEffortHours}h</code
+              >
               · Unique Concepts:
               <code
-                >{store.v29SelectedMarginalContribution.additionalUniqueConceptCoverage.join(', ') ||
-                  'Complementary purpose/locale'}</code
+                >{store.v29SelectedMarginalContribution.additionalUniqueConceptCoverage.join(
+                  ', ',
+                ) || 'Complementary purpose/locale'}</code
               >
             </div>
             <div class="mt-0.5 text-[10px] text-slate-400">
@@ -312,11 +326,16 @@
     </div>
 
     <!-- Section 19: Source Revision Impact & Release Blast Radius (Preserves exact V27 compatibility!) -->
-    <section class="chn-panel flex flex-col gap-2.5" aria-label="Source Revision Impact and Release Blast Radius">
+    <section
+      class="chn-panel flex flex-col gap-2.5"
+      aria-label="Source Revision Impact and Release Blast Radius"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 class="text-sm font-semibold text-slate-100">
-            Release Blast Radius (ST-024: Pinned v7 vs Upstream v8) &amp; Selective Revision Impact
+            Release Blast Radius ({store.v29PlanStory?.id ?? 'ST-024'}: Pinned {store.v29PlanStory
+              ?.revisionId ?? 'v7'} vs Upstream {store.v29PlanStory?.latestAvailableRevisionId ??
+              'v8'}) &amp; Selective Revision Impact
           </h3>
           <p class="text-xs text-slate-400">
             Historical publications and frozen intent payloads are never rewritten; affected
@@ -333,8 +352,8 @@
         </button>
       </div>
 
-      {#if store.dataset.v29Distribution.impactReports.length > 0}
-        {@const latestReport = store.dataset.v29Distribution.impactReports[0]}
+      {#if workspaceImpactReports.length > 0}
+        {@const latestReport = workspaceImpactReports[0]}
         <div class="chn-table-wrap">
           <table class="chn-table">
             <thead>
@@ -402,7 +421,8 @@
     <!-- Section 18.3: Negative Distribution History -->
     <section class="chn-panel flex flex-col gap-2" aria-label="Negative Distribution History">
       <h3 class="text-xs font-semibold text-slate-100">
-        Negative Distribution History (Referenced from Analyze &rarr; Learning V19 · Zero Duplicate Registry)
+        Negative Distribution History (Referenced from Analyze &rarr; Learning V19 · Zero Duplicate
+        Registry)
       </h3>
       <div class="grid gap-2 md:grid-cols-2 text-xs">
         {#each store.dataset.v29Distribution.negativeHistory.filter((n) => n.workspaceId === store.activeWorkspaceId) as neg (neg.id)}
@@ -431,8 +451,8 @@
           </h2>
           <p class="text-xs text-slate-400">
             Strict two-level readiness separation: <strong>Planning Handoff</strong> (Distribution)
-            &ne; <strong>Ready for Dispatch</strong> (owned exclusively by Publishing). Zero OAuth
-            tokens or write permissions enter Distribution Intents.
+            &ne; <strong>Ready for Dispatch</strong> (owned exclusively by Publishing). Zero OAuth tokens
+            or write permissions enter Distribution Intents.
           </p>
         </div>
         <div class="flex flex-wrap gap-1.5">
@@ -459,7 +479,8 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <strong class="text-slate-100">
               Selected Binding Evaluation: {store.v29SelectedBinding.revisionId} &rarr; {store
-                .v29SelectedBinding.destinationChannelRef} ({store.v29SelectedBinding.platformFormatRef})
+                .v29SelectedBinding.destinationChannelRef} ({store.v29SelectedBinding
+                .platformFormatRef})
             </strong>
             <span
               class="chn-badge {store.v29SelectedBindingIntentCheck.outcome === 'planning-ready'
@@ -479,7 +500,10 @@
       {/if}
     </section>
 
-    <section class="chn-panel flex flex-col gap-2" aria-label="Immutable Distribution Intent Ledger">
+    <section
+      class="chn-panel flex flex-col gap-2"
+      aria-label="Immutable Distribution Intent Ledger"
+    >
       <h3 class="text-xs font-semibold text-slate-100">
         Immutable Distribution Intent Payloads &amp; Separate Lifecycle Events ({store
           .v29WorkspaceIntents.length})
@@ -521,7 +545,9 @@
                     </div>
                   </td>
                   <td class="text-[11px] text-slate-200">
-                    <div>{item.payload.destinationChannelRef} · {item.payload.platformFormatRef}</div>
+                    <div>
+                      {item.payload.destinationChannelRef} · {item.payload.platformFormatRef}
+                    </div>
                     <div class="text-[10px] text-slate-400">
                       {item.payload.locale} · {item.payload.communicationPurpose} · {item.payload
                         .deliveryModePreference}

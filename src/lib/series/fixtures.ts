@@ -36,6 +36,7 @@ export function createSeriesFixtures(
     agentRuns: [],
     events: [],
     handoffs: [],
+    conceptMappings: [],
   };
   const definitions = medical
     ? [
@@ -343,6 +344,7 @@ export function createSeriesFixtures(
           objective: `Develop a clear account of ${title.toLowerCase()} within the season objective.`,
           takeaway:
             'Distinguish the supported observation from assumptions and unresolved questions.',
+          viewerSuccessCriterion: `The viewer can explain ${title.toLowerCase()} and name at least one explicit boundary or assumption.`,
           narrativeFunction:
             index === 0
               ? 'Introduce the framework'
@@ -469,7 +471,7 @@ export function createSeriesFixtures(
             type: 'payoff',
             description: 'Return to the original promise and make remaining limitations explicit.',
             researchReferenceIds: [`${end}-research`],
-            approval: 'draft',
+            approval: 'approved',
             revision: 1,
           });
         state.setups.push({
@@ -513,7 +515,7 @@ export function createSeriesFixtures(
           status: 'approved',
           revision: 1,
         });
-      if (s === 'vsa' && seasonIndex === 0)
+      if (s === 'vsa' && seasonIndex === 0) {
         state.dependencies.push({
           id: 'vsa-invalid-candidate',
           seriesId: s,
@@ -526,6 +528,111 @@ export function createSeriesFixtures(
           status: 'proposed',
           revision: 1,
         });
+        state.conceptMappings!.push(
+          {
+            id: 'vsa-cm-task-boundary',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-task-boundary',
+            label: 'Task–review boundary',
+            introducedInEpisodeId: epIds[0],
+            introducedInBeatId: `${epIds[0]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[2]],
+            recapHint:
+              'Recap in 20s: VSA delegates bounded steps while a named human operator keeps review ownership.',
+          },
+          {
+            id: 'vsa-cm-net-time-saved',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-net-time-saved',
+            label: 'Net time saved',
+            introducedInEpisodeId: epIds[1],
+            introducedInBeatId: `${epIds[1]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[4]],
+            recapHint:
+              'Recap in 25s: Net time saved subtracts review and verification overhead from gross task time saved.',
+          },
+          {
+            id: 'vsa-cm-failure-modes',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-failure-modes',
+            label: 'Delegation failure modes',
+            introducedInEpisodeId: epIds[2],
+            introducedInBeatId: `${epIds[2]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[3]],
+            recapHint:
+              'Recap in 20s: Unchecked handoffs fail silently when scope boundaries and error checks are missing.',
+          },
+          {
+            id: 'vsa-cm-review-checkpoint',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-review-checkpoint',
+            label: 'Review checkpoint',
+            introducedInEpisodeId: epIds[3],
+            introducedInBeatId: `${epIds[3]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[5]],
+            recapHint:
+              'Recap in 20s: A review checkpoint verifies outputs against source rules before downstream handoff.',
+          },
+          {
+            id: 'vsa-cm-break-even',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-break-even',
+            label: 'Break-even',
+            introducedInEpisodeId: epIds[4],
+            introducedInBeatId: `${epIds[4]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[5]],
+            recapHint:
+              'Recap in 25s: Automation reaches break-even only when cumulative net time saved exceeds setup and maintenance cost.',
+          },
+        );
+      }
+      if (s === 'apollo' && seasonIndex === 0) {
+        state.conceptMappings!.push(
+          {
+            id: 'apollo-cm-primary-record',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-primary-mission-record',
+            label: 'Primary mission record',
+            introducedInEpisodeId: epIds[0],
+            introducedInBeatId: `${epIds[0]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[1], epIds[3]],
+            recapHint:
+              'Recap in 20s: Contemporaneous mission logs preserve date, authorship and operational uncertainty.',
+          },
+          {
+            id: 'apollo-cm-decision-context',
+            seriesId: s,
+            seasonId,
+            conceptId: 'concept-dated-decision-context',
+            label: 'Dated decision context',
+            introducedInEpisodeId: epIds[1],
+            introducedInBeatId: `${epIds[1]}-planbeat2`,
+            requiredByEpisodeIds: [epIds[3]],
+            recapHint:
+              'Recap in 25s: Decisions are evaluated against what flight controllers knew at that timestamp, not retrospective summaries.',
+          },
+        );
+      }
+      if (s === 'ct-series' && seasonIndex === 0) {
+        state.conceptMappings!.push({
+          id: 'ct-cm-window-sequence',
+          seriesId: s,
+          seasonId,
+          conceptId: 'concept-window-sequence',
+          label: 'Systematic window sequence',
+          introducedInEpisodeId: epIds[0],
+          introducedInBeatId: `${epIds[0]}-planbeat2`,
+          requiredByEpisodeIds: [epIds[1], epIds[2]],
+          recapHint:
+            'Recap in 20s: Review brain, subdural and bone windows systematically before forming an impression.',
+        });
+      }
     });
     const episodeIds = state.episodes
       .filter((episode) => episode.seriesId === s)

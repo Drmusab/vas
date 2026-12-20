@@ -12,15 +12,25 @@ import {
   transitionEpisode,
   unlockEpisode,
   previewChangeImpact,
+  previewReorderImpact,
+  inspectProposalFreshness,
   prepareSeriesHandoff,
   handoffIssues,
+  diffEpisodePlan,
+  isTechAiScopeSeries,
+  buildEp02CalculationOption,
   isStoredSeriesState,
 } from '../src/lib/series/domain.ts';
 import {
   assessEpisode,
+  assessSeasonEpisodes,
+  createSeasonValidationContext,
   validateContinuity,
   validateDependencyCandidate,
   inspectResearchReference,
+  classifySetupLink,
+  evaluateViewerEntry,
+  primaryEpisodeAction,
 } from '../src/lib/series/validators.ts';
 import {
   MockSeriesResearchAdapter,
@@ -378,4 +388,414 @@ test('adapter refresh is read-only and registry resolution reports actual metada
     if (assignment.skillId)
       assert.equal(catalog.resolve(assignment.skillId)?.id, assignment.skillId);
   assert.equal(catalog.resolve('invented-runtime'), undefined);
+});
+
+test('VSA season 1 graph has five active prerequisites and rejects cycles, self-links, and duplicate edges', () => {
+  const s = createSeriesFixtures();
+  const s1ActivePrereqs = s.dependencies
+    .filter(
+      (d) => d.seasonId === 'vsa-season1' && d.type === 'prerequisite' && d.status === 'approved',
+    )
+    .map((d) => `${d.fromEpisodeId}->${d.toEpisodeId}`);
+  assert.deepEqual(s1ActivePrereqs, [
+    'vsa-s1-e01->vsa-s1-e03',
+    'vsa-s1-e02->vsa-s1-e05',
+    'vsa-s1-e03->vsa-s1-e04',
+    'vsa-s1-e04->vsa-s1-e06',
+    'vsa-s1-e05->vsa-s1-e06',
+  ]);
+  const proposedCycle = s.dependencies.find((d) => d.id === 'vsa-invalid-candidate')!;
+  assert.equal(proposedCycle.status, 'proposed');
+  assert.equal(proposedCycle.fromEpisodeId, 'vsa-s1-e06');
+  assert.equal(proposedCycle.toEpisodeId, 'vsa-s1-e01');
+  assert.ok(validateDependencyCandidate(s, proposedCycle).some((e) => e.includes('cycle')));
+
+  // Self-link rejected
+  const selfLink = {
+    ...s.dependencies[0],
+    id: 'self-link',
+    fromEpisodeId: 'vsa-s1-e01',
+    toEpisodeId: 'vsa-s1-e01',
+    status: 'proposed' as const,
+  };
+  assert.ok(validateDependencyCandidate(s, selfLink).some((e) => /itself|same/i.test(e)));
+
+  // Duplicate active edge rejected
+  const duplicate = {
+    ...s.dependencies[0],
+    id: 'dup-edge',
+    fromEpisodeId: 'vsa-s1-e01',
+    toEpisodeId: 'vsa-s1-e03',
+    type: 'prerequisite' as const,
+    status: 'proposed' as const,
+  };
+  assert.ok(
+    validateDependencyCandidate(s, duplicate).some((e) => /already exists|duplicate/i.test(e)),
+  );
+});
+
+test('Viewer Entry handles EP05 first-visit vs in-order, locked EP06 custom subset, and empty series unknown mapping', () => {
+  const s = createSeriesFixtures();
+  const r = research();
+
+  const ep05First = evaluateViewerEntry(s, 'vsa-s1-e05', 'first-visit', [], r);
+  assert.equal(ep05First.mappingKnown, true);
+  assert.ok(
+    ep05First.missingConcepts.some(
+      (c) => c.label === 'Net time saved' && c.introducedInEpisodeId === 'vsa-s1-e02',
+    ),
+  );
+  assert.ok(
+    ep05First.upstreamIssues.some(
+      (issue) => issue.episodeId === 'vsa-s1-e02' && issue.code === 'research-stale',
+    ),
+  );
+
+  const ep05InOrder = evaluateViewerEntry(s, 'vsa-s1-e05', 'in-order', [], r);
+  assert.equal(ep05InOrder.mappingKnown, true);
+  assert.equal(ep05InOrder.missingConcepts.length, 0);
+  // Upstream evidence hold from EP02 remains visible even when watching in order
+  assert.ok(
+    ep05InOrder.upstreamIssues.some(
+      (issue) => issue.episodeId === 'vsa-s1-e02' && issue.code === 'research-stale',
+    ),
+  );
+
+  const ep06Custom = evaluateViewerEntry(s, 'vsa-s1-e06', 'custom', ['vsa-s1-e04'], r);
+  assert.deepEqual(
+    ep06Custom.missingConcepts.map((c) => c.label),
+    ['Break-even'],
+  );
+  assert.equal(ep06Custom.missingConcepts[0].introducedInEpisodeId, 'vsa-s1-e05');
+  assert.equal(s.episodes.find((e) => e.id === 'vsa-s1-e06')?.status, 'locked');
+
+  // Empty/new series without explicit concept mappings reports unknown rather than complete
+  const emptySeries = structuredClone(s);
+  emptySeries.conceptMappings = [];
+  const unknownEntry = evaluateViewerEntry(emptySeries, 'vsa-s1-e05', 'first-visit', [], r);
+  assert.equal(unknownEntry.mappingKnown, false);
+});
+
+test('EP02 calculation option preserves evidence hold, exposes direct/downstream impact, detects research-refresh staleness, and updates handoff on apply', () => {
+  let s = createSeriesFixtures();
+  const r = research();
+  const ep02 = s.episodes.find((e) => e.id === 'vsa-s1-e02')!;
+  const altPatch = buildEp02CalculationOption();
+  const diffs = diffEpisodePlan(ep02, altPatch);
+  assert.ok(diffs.length >= 4);
+  assert.ok(String(altPatch.viewerPromise).includes('10'));
+  assert.ok(String(altPatch.viewerPromise).includes('4'));
+  assert.ok(String(altPatch.viewerPromise).includes('6'));
+  // Required claims are preserved and evidence hold is NOT lifted
+  assert.equal('requiredClaimIds' in altPatch, false);
+  const ep02Assessment = assessEpisode(s, 'vsa-s1-e02', r);
+  assert.equal(ep02Assessment.evidenceReady, false);
+  assert.equal(primaryEpisodeAction(s, ep02, ep02Assessment).kind, 'inspect-reference');
+
+  // Impact preview distinguishes EP05 (direct) and EP06 (downstream + protected locked)
+  const impact = previewChangeImpact(s, 'episode', 'vsa-s1-e02', r);
+  const ep05Detail = impact.episodeDetails?.find((d) => d.episodeId === 'vsa-s1-e05');
+  const ep06Detail = impact.episodeDetails?.find((d) => d.episodeId === 'vsa-s1-e06');
+  assert.equal(ep05Detail?.relation, 'direct');
+  assert.equal(ep06Detail?.relation, 'downstream');
+  assert.equal(ep06Detail?.protectedLocked, true);
+  assert.ok(impact.lockedEpisodeIds.includes('vsa-s1-e06'));
+
+  // Rejecting / cancelling leaves canonical state untouched
+  const beforeReject = JSON.stringify(s.episodes);
+  const pCancel = makeProposal(
+    s,
+    'episode',
+    'vsa-s1-e02',
+    altPatch,
+    'Compare EP02 option',
+    'local-editor',
+    r,
+  );
+  const sWithCancel = rejectProposal(add(structuredClone(s), pCancel), pCancel.id);
+  assert.equal(JSON.stringify(sWithCancel.episodes), beforeReject);
+
+  // Research refresh after proposal creation triggers stale-review block
+  const pResearch = makeProposal(
+    s,
+    'episode',
+    'vsa-s1-e02',
+    altPatch,
+    'EP02 calculation option',
+    'local-editor',
+    r,
+  );
+  s = add(s, pResearch);
+  assert.equal(inspectProposalFreshness(s, pResearch, r).stale, false);
+  const refreshedResearch = structuredClone(r);
+  refreshedResearch.sources.find((src) => src.id === 'vsa-s2')!.currentSnapshotId = 'vsa-s2-v3';
+  const staleCheck = inspectProposalFreshness(s, pResearch, refreshedResearch);
+  assert.equal(staleCheck.stale, true);
+  assert.ok(staleCheck.reasons.some((reason) => /research|evidence|source/i.test(reason)));
+  assert.throws(() => approveProposal(s, pResearch.id, refreshedResearch), /stale/i);
+
+  // Applying a coherent approved edit updates the episode and blocks duplicate apply
+  const sApply = applyProposal(approveProposal(s, pResearch.id, r), pResearch.id, r);
+  assert.ok(sApply.episodes.find((e) => e.id === 'vsa-s1-e02')!.viewerPromise.includes('6 min'));
+  assert.throws(() => applyProposal(sApply, pResearch.id, r), /approved/i);
+
+  // Applying an edit on eligible EP01 updates prepared handoff brief
+  const pEp01 = makeProposal(
+    sApply,
+    'episode',
+    'vsa-s1-e01',
+    { viewerPromise: 'Updated EP01 promise explaining bounded delegation handoffs.' },
+    'Refine EP01 promise',
+    'local-editor',
+    r,
+  );
+  const sEp01 = applyProposal(
+    approveProposal(add(structuredClone(sApply), pEp01), pEp01.id, r),
+    pEp01.id,
+    r,
+  );
+  const brief = prepareSeriesHandoff(sEp01, 'vsa-s1-e01', r);
+  assert.equal(brief.viewerPromise, 'Updated EP01 promise explaining bounded delegation handoffs.');
+  assert.equal(brief.applied, false);
+});
+
+test('Bible impact counts 6 + 3 = 9 episodes including 1 locked, cites forbidden passages, and distinguishes linked-draft payoffs', () => {
+  const s = createSeriesFixtures();
+  const r = research();
+
+  // Cross-season canon impact: 6 S1 + 3 S2 = 9, including 1 locked episode
+  const canonImpact = previewChangeImpact(s, 'canon', 'vsa-definition', r);
+  assert.equal(canonImpact.episodeIds.length, 9);
+  assert.deepEqual(canonImpact.lockedEpisodeIds, ['vsa-s1-e06']);
+  const s1Count = canonImpact.episodeDetails!.filter((d) => d.seasonId === 'vsa-season1').length;
+  const s2Count = canonImpact.episodeDetails!.filter((d) => d.seasonId === 'vsa-season2').length;
+  assert.equal(s1Count, 6);
+  assert.equal(s2Count, 3);
+
+  // Passage-backed forbidden-framing warning & terminology-overlap review suggestion
+  const sWarn = structuredClone(s);
+  sWarn.episodes[0].viewerPromise =
+    'This workflow promises guaranteed productivity for every creator.';
+  const warnIssues = validateContinuity(sWarn, r);
+  const forbidden = warnIssues.find((i) => i.code === 'forbidden-framing');
+  assert.ok(forbidden);
+  assert.equal(forbidden!.matchedField, 'Viewer promise');
+  assert.ok(forbidden!.matchedExcerpt?.toLowerCase().includes('guaranteed productivity'));
+  assert.ok(forbidden!.whyItMatters && forbidden!.evidenceLocation);
+
+  sWarn.canon.push({
+    ...sWarn.canon[0],
+    id: 'vsa-overlap-test',
+    title: sWarn.canon[0].title,
+    definition: 'Alternate working wording for bounded delegation scope.',
+    approval: 'approved',
+  });
+  const overlap = validateContinuity(sWarn, r).find((i) => i.code === 'terminology-overlap');
+  assert.ok(overlap);
+  assert.equal(overlap!.severity, 'warning');
+  assert.ok(/review suggestion/i.test(overlap!.explanation));
+
+  // Setup/payoff 4-state classification: open -> linked-draft -> approved-resolution
+  const failureLink = s.setups.find((link) => link.id === 'vsa-s1-thread3-link')!;
+  assert.equal(classifySetupLink(s, failureLink), 'open-question');
+
+  const draftBeatId = 'ep04-draft-resolution';
+  s.arcBeats.push({
+    id: draftBeatId,
+    seriesId: 'vsa',
+    threadId: failureLink.threadId,
+    episodeId: 'vsa-s1-e04',
+    title: 'Draft checkpoint answer',
+    type: 'resolution',
+    description: 'Draft review-checkpoint beat addressing failure risk.',
+    researchReferenceIds: [],
+    approval: 'draft',
+    revision: 1,
+  });
+  failureLink.payoffBeatId = draftBeatId;
+  failureLink.status = 'open';
+  failureLink.reviewStatus = 'pending';
+  assert.equal(classifySetupLink(s, failureLink), 'linked-draft');
+  assert.ok(validateContinuity(s, r, 'vsa-season1').some((i) => i.code === 'payoff-draft'));
+
+  // Approving beat alone is not enough until link review is also approved
+  s.arcBeats.find((b) => b.id === draftBeatId)!.approval = 'approved';
+  assert.equal(classifySetupLink(s, failureLink), 'linked-draft');
+
+  // Approving both beat and link promotes to approved-resolution
+  failureLink.status = 'resolved';
+  failureLink.reviewStatus = 'approved';
+  assert.equal(classifySetupLink(s, failureLink), 'approved-resolution');
+
+  // Applying a reviewed setup proposal on an open setup (null -> beatId) remains valid stored state
+  const sSetup = createSeriesFixtures();
+  sSetup.arcBeats.push({
+    id: 'ep04-draft-stored',
+    seriesId: 'vsa',
+    threadId: 'vsa-s1-thread3',
+    episodeId: 'vsa-s1-e04',
+    title: 'Draft resolution stored',
+    type: 'resolution',
+    description: 'Draft answer stored cleanly.',
+    researchReferenceIds: [],
+    approval: 'draft',
+    revision: 1,
+  });
+  const pSetup = makeProposal(
+    sSetup,
+    'setup',
+    'vsa-s1-thread3-link',
+    { payoffBeatId: 'ep04-draft-stored', status: 'open', reviewStatus: 'pending' },
+    'Link draft resolution',
+    'local-editor',
+    r,
+  );
+  const sSetupApplied = applyProposal(
+    approveProposal(add(sSetup, pSetup), pSetup.id, r),
+    pSetup.id,
+    r,
+  );
+  assert.equal(isStoredSeriesState(sSetupApplied), true);
+
+  // Skill tech/AI scope guard
+  assert.equal(isTechAiScopeSeries(s.series.find((item) => item.id === 'vsa')), true);
+  assert.equal(isTechAiScopeSeries(s.series.find((item) => item.id === 'apollo')), false);
+  assert.equal(isTechAiScopeSeries(createSeriesFixtures('medical-media').series[0]), false);
+});
+
+test('handoff detects beat content edits keeping the same ID and flags legacy packets missing provenance', () => {
+  const s = createSeriesFixtures();
+  const r = research();
+  const h = prepareSeriesHandoff(s, 'vsa-s1-e01', r);
+  assert.deepEqual(handoffIssues(s, h, r), []);
+  assert.ok(h.beatProvenance && h.beatProvenance.length > 0);
+  assert.ok(h.researchProvenance && h.researchProvenance.length > 0);
+
+  // Edit beat content while preserving exact ID
+  const ep1Beat = s.arcBeats.find((b) => b.episodeId === 'vsa-s1-e01')!;
+  ep1Beat.title = 'Edited beat wording with unchanged ID';
+  const editIssues = handoffIssues(s, h, r);
+  assert.ok(editIssues.some((msg) => /beat content changed|beat/i.test(msg)));
+
+  // Legacy packet without beatProvenance / researchProvenance requires re-review
+  const legacyPacket = { ...h };
+  delete legacyPacket.beatProvenance;
+  delete legacyPacket.researchProvenance;
+  const legacyIssues = handoffIssues(createSeriesFixtures(), legacyPacket, r);
+  assert.ok(legacyIssues.some((msg) => /provenance|re-review/i.test(msg)));
+
+  // Reorder preview surfaces chronology issues non-destructively
+  const s1Ids = s.episodes.filter((e) => e.seasonId === 'vsa-season1').map((e) => e.id);
+  const reorderCheck = previewReorderImpact(s, 'vsa-season1', [...s1Ids].reverse(), r);
+  assert.ok(reorderCheck.movedEpisodeIds.length > 0);
+  assert.ok(reorderCheck.newlyBrokenPrerequisites.some((i) => i.code === 'prerequisite-order'));
+});
+
+test('legacy v3.1 storage without new optional fields passes validation and converging 30/100-episode DAG matches uncached assessment', () => {
+  const legacy = structuredClone(createSeriesFixtures());
+  delete legacy.conceptMappings;
+  for (const ep of legacy.episodes) delete ep.viewerSuccessCriterion;
+  assert.equal(isStoredSeriesState(legacy), true);
+
+  function buildConvergingSeason(count: number) {
+    const base = createSeriesFixtures();
+    const r = research();
+    const templateEp = base.episodes.find((e) => e.id === 'vsa-s1-e01')!;
+    const seasonId = `perf-s-${count}`;
+    base.seasons = [
+      {
+        id: seasonId,
+        seriesId: 'vsa',
+        number: 9,
+        title: `Perf Season ${count}`,
+        arc: 'Deterministic converging DAG',
+        goal: 'Benchmark continuity and readiness',
+        revision: 1,
+      },
+    ];
+    base.episodes = [];
+    base.dependencies = [];
+    base.arcBeats = [];
+    base.setups = [];
+    base.threads = [base.threads[0]];
+    base.threads[0].seasonId = seasonId;
+    for (let i = 1; i <= count; i++) {
+      const epId = `perf-${count}-e${String(i).padStart(3, '0')}`;
+      base.episodes.push({
+        ...structuredClone(templateEp),
+        id: epId,
+        seasonId,
+        order: i,
+        title: `Episode ${i}`,
+        status: i === count ? 'locked' : 'ready-for-script',
+        researchReferenceIds: ['vsa-s1-e01-research'],
+        canonEntryIds: ['vsa-definition'],
+        narrativeThreadIds: [base.threads[0].id],
+      });
+    }
+    // Two parallel tracks converging every 10 episodes (deterministic converging DAG)
+    for (let i = 1; i <= count; i++) {
+      const cur = base.episodes[i - 1].id;
+      if (i > 2 && i % 10 !== 0) {
+        base.dependencies.push({
+          id: `dep-track-${count}-${i}`,
+          seriesId: 'vsa',
+          seasonId,
+          fromEpisodeId: base.episodes[i - 3].id,
+          toEpisodeId: cur,
+          type: 'prerequisite',
+          description: 'Track continuation',
+          status: 'approved',
+          revision: 1,
+        });
+      }
+      if (i % 10 === 0) {
+        base.dependencies.push(
+          {
+            id: `dep-hub-a-${count}-${i}`,
+            seriesId: 'vsa',
+            seasonId,
+            fromEpisodeId: base.episodes[i - 3].id,
+            toEpisodeId: cur,
+            type: 'prerequisite',
+            description: 'Converge track A',
+            status: 'approved',
+            revision: 1,
+          },
+          {
+            id: `dep-hub-b-${count}-${i}`,
+            seriesId: 'vsa',
+            seasonId,
+            fromEpisodeId: base.episodes[i - 2].id,
+            toEpisodeId: cur,
+            type: 'prerequisite',
+            description: 'Converge track B',
+            status: 'approved',
+            revision: 1,
+          },
+        );
+      }
+    }
+    return { state: base, seasonId, r };
+  }
+
+  // 30-episode exact equivalence between memoized season context and per-episode assessEpisode
+  const perf30 = buildConvergingSeason(30);
+  const batch30 = assessSeasonEpisodes(perf30.state, perf30.r, perf30.seasonId);
+  const ctx30 = createSeasonValidationContext(perf30.state, perf30.r, perf30.seasonId);
+  assert.ok(ctx30.issues.length >= 0);
+  for (const ep of perf30.state.episodes) {
+    assert.deepEqual(batch30.get(ep.id), assessEpisode(perf30.state, ep.id, perf30.r));
+  }
+
+  // 100-episode converging DAG completes cleanly and matches independent assessment on root/hub/leaf
+  const perf100 = buildConvergingSeason(100);
+  const start = performance.now();
+  const batch100 = assessSeasonEpisodes(perf100.state, perf100.r, perf100.seasonId);
+  const elapsedMs = performance.now() - start;
+  assert.equal(batch100.size, 100);
+  assert.ok(elapsedMs < 500, `Expected 100-episode season validation < 500ms, got ${elapsedMs}ms`);
+  for (const sampleId of ['perf-100-e001', 'perf-100-e050', 'perf-100-e100']) {
+    assert.deepEqual(batch100.get(sampleId), assessEpisode(perf100.state, sampleId, perf100.r));
+  }
 });

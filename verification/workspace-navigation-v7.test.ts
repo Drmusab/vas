@@ -376,6 +376,14 @@ test('Legacy Series Studio URLs redirect once with full query and hash preservat
         legacySeriesDestination({ pathname: `${oldPath}/`, search: '?new=1', hash: '#draft' }),
         `${view.href}?new=1#draft`,
       );
+      assert.equal(
+        legacySeriesDestination({
+          pathname: oldPath,
+          search: '?new&tag=alpha&tag=beta&label=hello%20world',
+          hash: '#section-2',
+        }),
+        `${view.href}?new&tag=alpha&tag=beta&label=hello%20world#section-2`,
+      );
     }
   }
   for (const unknown of [

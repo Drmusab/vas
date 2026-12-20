@@ -79,6 +79,8 @@ const paths = [
   '/channels/competitors',
   '/channels/operations',
   '/strategy',
+  '/strategy/doctrine-positioning',
+  '/strategy/growth-monetization',
   '/settings',
 ];
 

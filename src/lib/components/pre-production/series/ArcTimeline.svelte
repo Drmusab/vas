@@ -2,12 +2,15 @@
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import type { SeriesStore } from '$lib/series/series.state.svelte';
+  import { classifySetupLink } from '$lib/series/validators';
   import type {
     ArcBeat,
     ArcBeatType,
     EpisodeLinkType,
     NarrativeThread,
     SeriesEntityKind,
+    SetupLinkClassification,
+    SetupPayoffLink,
   } from '$lib/series/models';
   let { store }: { store: SeriesStore } = $props();
   const beatTypes: ArcBeatType[] = [
@@ -48,7 +51,13 @@
     category = $state('all'),
     statusFilter = $state('all'),
     dependencyFilter = $state('all'),
-    severity = $state('all');
+    severity = $state('all'),
+    matrixLayout = $state<'matrix' | 'list'>('matrix'),
+    matrixZoom = $state<'standard' | 'compact'>('standard'),
+    focusSelectedThread = $state(false),
+    activeRow = $state(0),
+    activeCol = $state(0),
+    draftAnswerEpisodeByLink = $state<Record<string, string>>({});
   let newThread = $state(false),
     threadEditing = $state(false),
     threadTitle = $state(''),
@@ -83,6 +92,39 @@
         (category === 'all' || item.category === category) &&
         (statusFilter === 'all' || item.status === statusFilter),
     ),
+  );
+  let visibleThreads = $derived(
+    focusSelectedThread && thread
+      ? filteredThreads.filter((item) => item.id === thread.id)
+      : filteredThreads,
+  );
+  let classifiedSetups = $derived(
+    store.setups.map((link) => ({
+      link,
+      classification: classifySetupLink(store.data, link),
+    })),
+  );
+  let setupCounts = $derived({
+    approved: classifiedSetups.filter((s) => s.classification === 'approved-resolution').length,
+    linkedDraft: classifiedSetups.filter((s) => s.classification === 'linked-draft').length,
+    openQuestion: classifiedSetups.filter((s) => s.classification === 'open-question').length,
+    brokenReference: classifiedSetups.filter((s) => s.classification === 'broken-reference').length,
+  });
+  let selectedThreadSetups = $derived(
+    thread ? classifiedSetups.filter((item) => item.link.threadId === thread.id) : [],
+  );
+  let selectedThreadIssues = $derived(
+    thread ? store.issues.filter((issue) => issue.threadIds.includes(thread.id)) : [],
+  );
+  let selectedBeatIssues = $derived(
+    beat
+      ? store.issues.filter(
+          (issue) =>
+            issue.episodeIds.includes(beat.episodeId) ||
+            issue.threadIds.includes(beat.threadId) ||
+            issue.researchReferenceIds.some((id) => beat.researchReferenceIds.includes(id)),
+        )
+      : [],
   );
   let categories = $derived([...new Set(store.threads.map((item) => item.category))]);
   let dependencies = $derived(
@@ -164,8 +206,83 @@
       setupRationale = '';
       impactTarget = '';
       claimToLink = '';
+      focusSelectedThread = false;
+      activeRow = 0;
+      activeCol = 0;
+      draftAnswerEpisodeByLink = {};
     }
   });
+  function classificationLabel(kind: SetupLinkClassification): string {
+    if (kind === 'approved-resolution') return 'Approved resolution';
+    if (kind === 'linked-draft') return 'Linked draft (unresolved)';
+    if (kind === 'broken-reference') return 'Broken reference';
+    return 'Open question';
+  }
+  function defaultDraftAnswerEpisodeId(link: SetupPayoffLink): string {
+    const existing = draftAnswerEpisodeByLink[link.id];
+    if (existing && store.episodes.some((ep) => ep.id === existing && ep.status !== 'locked')) {
+      return existing;
+    }
+    const setupBeat = store.arcBeats.find((item) => item.id === link.setupBeatId);
+    const setupOrder = store.episodes.find((ep) => ep.id === setupBeat?.episodeId)?.order ?? 0;
+    const nextUnlocked =
+      store.episodes.find((ep) => ep.order > setupOrder && ep.status !== 'locked') ??
+      store.episodes.find((ep) => ep.status !== 'locked');
+    return nextUnlocked?.id ?? '';
+  }
+  function proposeCandidateAnswer(link: SetupPayoffLink) {
+    const targetEpisodeId = defaultDraftAnswerEpisodeId(link);
+    const targetEp = store.episodes.find((ep) => ep.id === targetEpisodeId);
+    const linkThread = store.threads.find((t) => t.id === link.threadId);
+    if (!targetEp || !linkThread) return;
+    const isFailureRisk = linkThread.title.toLowerCase().includes('failure');
+    const title = isFailureRisk
+      ? `Draft answer: ${targetEp.title} checkpoint`
+      : `Draft resolution for ${linkThread.title}`;
+    const description = isFailureRisk
+      ? `Candidate review-checkpoint answer in EP${String(targetEp.order).padStart(2, '0')} addressing the open failure/risk setup; remains a linked draft until both beat approval and setup/payoff review pass.`
+      : `Candidate resolution beat in EP${String(targetEp.order).padStart(2, '0')} answering "${link.promise}". Requires beat approval and setup/payoff review before closing the open question.`;
+    const proposalId = store.proposeDraftSetupAnswer(link.id, targetEpisodeId, title, description);
+    if (proposalId) store.openProposal(proposalId);
+  }
+  function handleMatrixKeydown(
+    event: KeyboardEvent,
+    rowIndex: number,
+    colIndex: number,
+    rowThread: NarrativeThread,
+    colEpisodeId: string,
+    cellBeats: ArcBeat[],
+  ) {
+    const maxRow = Math.max(visibleThreads.length - 1, 0);
+    const maxCol = Math.max(store.episodes.length - 1, 0);
+    let nextRow = rowIndex;
+    let nextCol = colIndex;
+    if (event.key === 'ArrowRight') nextCol = Math.min(colIndex + 1, maxCol);
+    else if (event.key === 'ArrowLeft') nextCol = Math.max(colIndex - 1, 0);
+    else if (event.key === 'ArrowDown') nextRow = Math.min(rowIndex + 1, maxRow);
+    else if (event.key === 'ArrowUp') nextRow = Math.max(rowIndex - 1, 0);
+    else if (event.key === 'Home') nextCol = 0;
+    else if (event.key === 'End') nextCol = maxCol;
+    else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (cellBeats[0]) chooseBeat(cellBeats[0]);
+      else {
+        const ep = store.episodes[colIndex];
+        if (ep && ep.status !== 'locked') beginBeat(rowThread.id, colEpisodeId);
+      }
+      return;
+    } else return;
+    event.preventDefault();
+    activeRow = nextRow;
+    activeCol = nextCol;
+    const nextThread = visibleThreads[nextRow];
+    const nextEpisode = store.episodes[nextCol];
+    if (nextThread) store.selectThread(nextThread.id);
+    if (nextEpisode) store.selectEpisode(nextEpisode.id);
+    void tick().then(() => {
+      document.querySelector<HTMLElement>(`[data-arc-cell="${nextRow}-${nextCol}"]`)?.focus();
+    });
+  }
   function chooseThread(item: NarrativeThread) {
     store.selectThread(item.id);
     threadEditing = false;
@@ -302,12 +419,21 @@
       reviewRationale: setupRationale.trim(),
     };
     if (setupId) {
+      const targetPayoff = store.arcBeats.find((b) => b.id === payoffBeatId);
+      const canResolve = Boolean(payoffBeatId && targetPayoff?.approval === 'approved');
       const id = store.proposeEdit(
         'setup',
         setupId,
-        { ...fields, status: payoffBeatId ? 'resolved' : 'open', reviewStatus: 'approved' },
+        {
+          ...fields,
+          status: canResolve ? 'resolved' : 'open',
+          reviewStatus: canResolve ? 'approved' : 'pending',
+        },
         'Review setup/payoff change',
-        setupRationale.trim() || 'Editor-proposed narrative relationship',
+        setupRationale.trim() ||
+          (payoffBeatId && !canResolve
+            ? 'Payoff beat is still draft; link remains pending until beat approval.'
+            : 'Editor-proposed narrative relationship'),
       );
       if (id) store.openProposal(id);
     } else store.addSetup(fields);
@@ -349,18 +475,12 @@
   <div class="arc-health" aria-label="Derived arc indicators">
     <span><strong>{store.threads.length}</strong> threads</span><span
       ><strong>{store.arcBeats.length}</strong> narrative beats</span
-    ><span
-      ><strong
-        >{store.setups.filter(
-          (item) => item.status === 'resolved' && item.reviewStatus === 'approved',
-        ).length}</strong
-      > reviewed payoffs</span
-    ><span
-      ><strong
-        >{store.setups.filter((item) => !item.payoffBeatId || item.status === 'open')
-          .length}</strong
-      > unresolved setups</span
-    ><span
+    ><span><strong>{setupCounts.approved}</strong> approved resolutions</span><span
+      ><strong>{setupCounts.linkedDraft}</strong> linked drafts</span
+    ><span><strong>{setupCounts.openQuestion}</strong> open questions</span
+    >{#if setupCounts.brokenReference > 0}<span class="broken-count"
+        ><strong>{setupCounts.brokenReference}</strong> broken references</span
+      >{/if}<span
       ><strong>{store.issues.filter((item) => item.severity === 'blocking').length}</strong> blocking
       continuity issues</span
     ><span
@@ -447,82 +567,243 @@
           >
         </div>
       </header>
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the wide narrative matrix.) -->
-      <div
-        class="arc-matrix-scroll"
-        role="region"
-        tabindex="0"
-        aria-label="Scrollable season arc matrix"
-      >
-        <div
-          class="arc-matrix"
-          style:grid-template-columns={`215px repeat(${Math.max(store.episodes.length, 1)}, minmax(170px,1fr))`}
-          style:min-width={`${215 + Math.max(store.episodes.length, 1) * 180}px`}
-        >
-          <div class="matrix-corner">
-            Narrative thread<small>{filteredThreads.length} matching threads</small>
+      <div class="matrix-toolbar" aria-label="Arc timeline display and focus controls">
+        <div class="matrix-view-toggle" role="group" aria-label="Matrix layout mode">
+          <button
+            type="button"
+            class:active={matrixLayout === 'matrix'}
+            aria-pressed={matrixLayout === 'matrix'}
+            onclick={() => (matrixLayout = 'matrix')}>Matrix grid</button
+          ><button
+            type="button"
+            class:active={matrixLayout === 'list'}
+            aria-pressed={matrixLayout === 'list'}
+            onclick={() => (matrixLayout = 'list')}>Textual list</button
+          >
+        </div>
+        {#if matrixLayout === 'matrix'}
+          <div class="matrix-view-toggle" role="group" aria-label="Matrix zoom">
+            <button
+              type="button"
+              class:active={matrixZoom === 'standard'}
+              aria-pressed={matrixZoom === 'standard'}
+              onclick={() => (matrixZoom = 'standard')}>Standard</button
+            ><button
+              type="button"
+              class:active={matrixZoom === 'compact'}
+              aria-pressed={matrixZoom === 'compact'}
+              onclick={() => (matrixZoom = 'compact')}>Compact</button
+            >
           </div>
-          {#each store.episodes as episode (episode.id)}<button
-              class="matrix-episode"
-              class:selected={store.selectedEpisodeId === episode.id}
-              class:related={relatedEpisodeIds.has(episode.id)}
-              onclick={() => store.selectEpisode(episode.id)}
-              ><span>EP{String(episode.order).padStart(2, '0')}</span><strong
-                >{episode.title}</strong
-              ><small>{episode.status}</small></button
-            >{:else}<div class="matrix-no-episodes">
-              Add an episode in Series Builder to plan its narrative beats.
-            </div>{/each}
-          {#each filteredThreads as item (item.id)}{@const threadBeats = store.arcBeats.filter(
-              (candidate) => candidate.threadId === item.id,
-            )}<button
-              class="matrix-thread"
-              class:selected={thread?.id === item.id}
-              style:--thread-color={item.color}
-              onclick={() => chooseThread(item)}
-              ><span>{item.category}</span><strong>{item.title}</strong><small
-                >{new Set(threadBeats.map((candidate) => candidate.episodeId)).size}/{store.episodes
-                  .length} episode columns touched · {item.status}</small
-              ></button
-            >{#each store.episodes as episode (episode.id)}<div
-                class="matrix-beat-cell"
-                class:episode-selected={store.selectedEpisodeId === episode.id}
-                class:related={relatedEpisodeIds.has(episode.id)}
-              >
-                {#each threadBeats.filter((candidate) => candidate.episodeId === episode.id) as itemBeat (itemBeat.id)}<button
-                    class="arc-beat"
-                    class:selected={beat?.id === itemBeat.id}
-                    class:setup-beat={itemBeat.type === 'setup'}
-                    class:payoff-beat={['payoff', 'resolution'].includes(itemBeat.type)}
-                    aria-pressed={beat?.id === itemBeat.id}
-                    onclick={() => chooseBeat(itemBeat)}
-                    ><span>{itemBeat.type}</span><strong>{itemBeat.title}</strong><small
-                      >{itemBeat.researchReferenceIds.length} research links · {itemBeat.approval}</small
-                    ></button
-                  >{:else}<span class="empty-beat-label">No narrative beat</span>{/each}<button
-                  class="add-cell-beat"
-                  disabled={episode.status === 'locked'}
-                  aria-label={`Add beat to ${item.title} in ${episode.title}`}
-                  title={episode.status === 'locked'
-                    ? 'Unlock the episode before adding content'
-                    : 'Add a draft beat'}
-                  onclick={() => beginBeat(item.id, episode.id)}
-                  ><Icon name="plus" size={12} />{episode.status === 'locked'
-                    ? 'Episode locked'
-                    : 'Add beat'}</button
-                >
-              </div>{:else}<div class="matrix-no-episodes">
-                No episode columns.
-              </div>{/each}{:else}<div class="ss-empty matrix-empty">
-              No threads match these filters.
-            </div>{/each}
+        {/if}
+        <label class="focus-thread-toggle">
+          <input type="checkbox" bind:checked={focusSelectedThread} disabled={!thread} />Focus
+          selected thread
+        </label>
+        <div class="matrix-active-focus" aria-live="polite">
+          <span>Active:</span>
+          <strong>{thread ? thread.title : 'No thread'}</strong>
+          <span>·</span>
+          <span
+            >{store.selectedEpisodeId ? episodeLabel(store.selectedEpisodeId) : 'No episode'}</span
+          >
+          {#if beat}<span>· Beat: <em>{beat.title}</em></span>{/if}
         </div>
       </div>
-      <p class="ss-muted matrix-help">
-        Highlighted episode columns share a filtered relationship with the selected episode. Column
-        coverage is a count of distinct episodes containing this thread, not a narrative-quality
-        score.
-      </p>
+      {#if matrixLayout === 'matrix'}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the wide narrative matrix.) -->
+        <div
+          class="arc-matrix-scroll"
+          class:compact-zoom={matrixZoom === 'compact'}
+          role="region"
+          tabindex="0"
+          aria-label="Scrollable season arc matrix"
+        >
+          <div
+            class="arc-matrix"
+            role="grid"
+            aria-label="Narrative threads by episode"
+            style:grid-template-columns={matrixZoom === 'compact'
+              ? `185px repeat(${Math.max(store.episodes.length, 1)}, minmax(136px,1fr))`
+              : `215px repeat(${Math.max(store.episodes.length, 1)}, minmax(170px,1fr))`}
+            style:min-width={`${(matrixZoom === 'compact' ? 185 : 215) + Math.max(store.episodes.length, 1) * (matrixZoom === 'compact' ? 142 : 180)}px`}
+          >
+            <div class="matrix-corner" role="columnheader">
+              Narrative thread<small>{visibleThreads.length} shown of {store.threads.length}</small>
+            </div>
+            {#each store.episodes as episode, colIndex (episode.id)}<button
+                class="matrix-episode"
+                class:selected={store.selectedEpisodeId === episode.id}
+                class:related={relatedEpisodeIds.has(episode.id)}
+                class:locked-ep={episode.status === 'locked'}
+                onclick={() => {
+                  activeCol = colIndex;
+                  store.selectEpisode(episode.id);
+                }}
+                ><span>EP{String(episode.order).padStart(2, '0')}</span><strong
+                  >{episode.title}</strong
+                ><small>{episode.status === 'locked' ? 'Protected · locked' : episode.status}</small
+                ></button
+              >{:else}<div class="matrix-no-episodes">
+                Add an episode in Series Builder to plan its narrative beats.
+              </div>{/each}
+            {#each visibleThreads as item, rowIndex (item.id)}{@const threadBeats =
+                store.arcBeats.filter(
+                  (candidate) => candidate.threadId === item.id,
+                )}{@const threadLinks = classifiedSetups.filter(
+                (s) => s.link.threadId === item.id,
+              )}<button
+                class="matrix-thread"
+                class:selected={thread?.id === item.id}
+                style:--thread-color={item.color}
+                onclick={() => {
+                  activeRow = rowIndex;
+                  chooseThread(item);
+                }}
+                ><span>{item.category}</span><strong>{item.title}</strong><small
+                  >{new Set(threadBeats.map((candidate) => candidate.episodeId)).size}/{store
+                    .episodes.length} episodes · {item.status}</small
+                >{#if threadLinks.some((s) => s.classification === 'open-question')}<span
+                    class="thread-setup-pill open">Open question</span
+                  >{:else if threadLinks.some((s) => s.classification === 'linked-draft')}<span
+                    class="thread-setup-pill draft">Linked draft</span
+                  >{:else if threadLinks.some((s) => s.classification === 'broken-reference')}<span
+                    class="thread-setup-pill broken">Broken ref</span
+                  >{/if}</button
+              >{#each store.episodes as episode, colIndex (episode.id)}{@const cellBeats =
+                  threadBeats.filter((candidate) => candidate.episodeId === episode.id)}
+                <div
+                  class="matrix-beat-cell"
+                  class:episode-selected={store.selectedEpisodeId === episode.id}
+                  class:related={relatedEpisodeIds.has(episode.id)}
+                  class:active-cell={activeRow === rowIndex && activeCol === colIndex}
+                  role="gridcell"
+                  tabindex={activeRow === rowIndex && activeCol === colIndex ? 0 : -1}
+                  data-arc-cell={`${rowIndex}-${colIndex}`}
+                  aria-label={`${item.title}, ${episodeLabel(episode.id)}, ${cellBeats.length} beats`}
+                  onfocus={() => {
+                    activeRow = rowIndex;
+                    activeCol = colIndex;
+                  }}
+                  onkeydown={(event) =>
+                    handleMatrixKeydown(event, rowIndex, colIndex, item, episode.id, cellBeats)}
+                >
+                  {#each cellBeats as itemBeat (itemBeat.id)}<button
+                      class="arc-beat"
+                      class:selected={beat?.id === itemBeat.id}
+                      class:setup-beat={itemBeat.type === 'setup'}
+                      class:payoff-beat={['payoff', 'resolution'].includes(itemBeat.type)}
+                      aria-pressed={beat?.id === itemBeat.id}
+                      onclick={() => {
+                        activeRow = rowIndex;
+                        activeCol = colIndex;
+                        chooseBeat(itemBeat);
+                      }}
+                      ><span>{itemBeat.type}</span><strong>{itemBeat.title}</strong><small
+                        >{itemBeat.researchReferenceIds.length} research links · {itemBeat.approval}</small
+                      ></button
+                    >{:else}<span class="empty-beat-label">No narrative beat</span>{/each}<button
+                    class="add-cell-beat"
+                    disabled={episode.status === 'locked'}
+                    aria-label={`Add beat to ${item.title} in ${episode.title}`}
+                    title={episode.status === 'locked'
+                      ? 'Unlock the episode before adding content'
+                      : 'Add a draft beat'}
+                    onclick={() => beginBeat(item.id, episode.id)}
+                    ><Icon name="plus" size={12} />{episode.status === 'locked'
+                      ? 'Episode locked'
+                      : 'Add beat'}</button
+                  >
+                </div>{:else}<div class="matrix-no-episodes">
+                  No episode columns.
+                </div>{/each}{:else}<div class="ss-empty matrix-empty">
+                No threads match these filters.
+              </div>{/each}
+          </div>
+        </div>
+        <p class="ss-muted matrix-help">
+          Use arrow keys, Home/End, and Enter inside the matrix to navigate cells. Episode headers
+          and thread labels remain pinned while scrolling. Highlighted columns share a filtered
+          relationship with the selected episode.
+        </p>
+      {:else}
+        <div class="arc-textual-list" aria-label="Textual alternative to season arc matrix">
+          {#each visibleThreads as item (item.id)}{@const threadBeats = store.arcBeats
+              .filter((candidate) => candidate.threadId === item.id)
+              .sort(
+                (a, b) =>
+                  (store.episodes.find((ep) => ep.id === a.episodeId)?.order ?? 0) -
+                  (store.episodes.find((ep) => ep.id === b.episodeId)?.order ?? 0),
+              )}{@const threadLinks = classifiedSetups.filter((s) => s.link.threadId === item.id)}
+            <article class="textual-thread-card" style:--thread-color={item.color}>
+              <header>
+                <div>
+                  <span class="tag">{item.category} · {item.status}</span>
+                  <h4>{item.title}</h4>
+                  <p class="ss-muted">{item.description}</p>
+                </div>
+                <div class="ss-actions">
+                  <button type="button" class="button" onclick={() => chooseThread(item)}
+                    >Inspect thread</button
+                  ><button type="button" class="button" onclick={() => beginBeat(item.id)}
+                    >Add draft beat</button
+                  >
+                </div>
+              </header>
+              {#if threadLinks.length}
+                <div class="textual-setups">
+                  {#each threadLinks as entry (entry.link.id)}
+                    <div class="textual-setup-row">
+                      <span class={`setup-state-badge ${entry.classification}`}
+                        >{classificationLabel(entry.classification)}</span
+                      >
+                      <span>{entry.link.promise}</span>
+                      <small
+                        >Setup: {beatLabel(entry.link.setupBeatId)} → Payoff: {beatLabel(
+                          entry.link.payoffBeatId,
+                        )}</small
+                      >
+                      {#if entry.classification === 'open-question'}
+                        <button
+                          type="button"
+                          class="button"
+                          disabled={!defaultDraftAnswerEpisodeId(entry.link)}
+                          onclick={() => proposeCandidateAnswer(entry.link)}
+                          >Propose draft answer in {episodeLabel(
+                            defaultDraftAnswerEpisodeId(entry.link),
+                          )}</button
+                        >
+                      {/if}
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+              <ul class="textual-beats">
+                {#each threadBeats as itemBeat (itemBeat.id)}
+                  <li>
+                    <button
+                      type="button"
+                      class:selected={beat?.id === itemBeat.id}
+                      onclick={() => chooseBeat(itemBeat)}
+                    >
+                      <span class="tag">{itemBeat.type}</span>
+                      <strong>{episodeLabel(itemBeat.episodeId)}</strong>
+                      <span>{itemBeat.title}</span>
+                      <small
+                        >{itemBeat.approval} · {itemBeat.researchReferenceIds.length} refs</small
+                      >
+                    </button>
+                  </li>
+                {:else}
+                  <li class="ss-muted">No beats recorded for this thread yet.</li>
+                {/each}
+              </ul>
+            </article>
+          {:else}
+            <p class="ss-empty">No threads match these filters.</p>
+          {/each}
+        </div>
+      {/if}
     </section>
     <div class="ss-grid arc-inspector-grid">
       <section class="panel ss-panel">
@@ -546,11 +827,83 @@
           <div class="thread-beat-list">
             {#each store.arcBeats.filter((item) => item.threadId === thread.id) as item (item.id)}<button
                 onclick={() => chooseBeat(item)}
-                ><span class="tag">{item.type}</span><strong>{item.title}</strong><small
-                  >{episodeLabel(item.episodeId)}</small
-                ></button
+                ><span class="tag">{item.type} · {item.approval}</span><strong>{item.title}</strong
+                ><small>{episodeLabel(item.episodeId)}</small></button
               >{:else}<p class="ss-muted">No beats in this thread.</p>{/each}
-          </div>{:else}<p class="ss-empty">Select a thread in the matrix.</p>{/if}
+          </div>
+          {#if selectedThreadSetups.length}
+            <div class="thread-setup-section">
+              <h5>Questions &amp; payoffs in this thread</h5>
+              {#each selectedThreadSetups as entry (entry.link.id)}
+                <article class="inspector-setup-card">
+                  <div class="inspector-setup-head">
+                    <span class={`setup-state-badge ${entry.classification}`}
+                      >{classificationLabel(entry.classification)}</span
+                    >
+                    <small>{entry.link.reviewStatus}</small>
+                  </div>
+                  <p>{entry.link.promise}</p>
+                  <small
+                    >Setup: {beatLabel(entry.link.setupBeatId)} · Payoff: {beatLabel(
+                      entry.link.payoffBeatId,
+                    )}</small
+                  >
+                  {#if entry.classification === 'open-question'}
+                    <div class="draft-answer-controls">
+                      <label class="ss-field">
+                        Candidate payoff episode
+                        <select
+                          aria-label={`Candidate episode for ${entry.link.promise}`}
+                          value={defaultDraftAnswerEpisodeId(entry.link)}
+                          onchange={(event) =>
+                            (draftAnswerEpisodeByLink = {
+                              ...draftAnswerEpisodeByLink,
+                              [entry.link.id]: event.currentTarget.value,
+                            })}
+                        >
+                          {#each store.episodes.filter((ep) => ep.status !== 'locked') as ep (ep.id)}
+                            <option value={ep.id}>{episodeLabel(ep.id)}</option>
+                          {/each}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        class="button primary"
+                        disabled={!defaultDraftAnswerEpisodeId(entry.link)}
+                        onclick={() => proposeCandidateAnswer(entry.link)}
+                        >Propose draft answer (stays unresolved)</button
+                      >
+                    </div>
+                  {:else if entry.classification === 'linked-draft'}
+                    <p class="ss-muted">
+                      Candidate payoff beat is linked as a draft. Approve both the beat and the
+                      setup/payoff review to promote it to an approved resolution.
+                    </p>
+                  {/if}
+                </article>
+              {/each}
+            </div>
+          {/if}
+          {#if selectedThreadIssues.length}
+            <div class="inspector-issues">
+              <h5>Active chronology &amp; thread warnings</h5>
+              {#each selectedThreadIssues as issue (issue.id)}
+                <article class="ss-warning-card" class:blocking={issue.severity === 'blocking'}>
+                  <strong>{issue.title}</strong>
+                  <p>{issue.explanation}</p>
+                  {#if issue.whyItMatters}<p>
+                      <strong>Why it matters:</strong>
+                      {issue.whyItMatters}
+                    </p>{/if}
+                  {#if issue.evidenceLocation}<p>
+                      <strong>Evidence:</strong>
+                      {issue.evidenceLocation}
+                    </p>{/if}
+                  <p><strong>Next step:</strong> {issue.suggestedAction}</p>
+                </article>
+              {/each}
+            </div>
+          {/if}{:else}<p class="ss-empty">Select a thread in the matrix.</p>{/if}
       </section>
       <section class="panel ss-panel">
         <header class="ss-heading">
@@ -606,6 +959,21 @@
             >
           </form>
           <div class="ss-actions">
+            {#if beat.approval !== 'approved' && !beatLocked}
+              <button
+                class="button primary"
+                onclick={() => {
+                  const id = store.proposeEdit(
+                    'beat',
+                    beat.id,
+                    { approval: 'approved' },
+                    `Approve narrative beat ${beat.title}`,
+                    'Reviewed beat readiness; separate setup/payoff link review still governs thread resolution.',
+                  );
+                  if (id) store.openProposal(id);
+                }}>Propose beat approval</button
+              >
+            {/if}
             <button class="button" onclick={() => store.previewImpact('beat', beat.id)}
               >Preview beat impact</button
             ><button
@@ -615,7 +983,27 @@
                 store.navigate('episodes');
               }}>Inspect episode plan<Icon name="right" size={12} /></button
             >
-          </div>{:else}<p class="ss-empty">
+          </div>
+          {#if selectedBeatIssues.length}
+            <div class="inspector-issues">
+              <h5>Related continuity &amp; source warnings</h5>
+              {#each selectedBeatIssues.slice(0, 3) as issue (issue.id)}
+                <article class="ss-warning-card" class:blocking={issue.severity === 'blocking'}>
+                  <strong>{issue.title}</strong>
+                  <p>{issue.explanation}</p>
+                  {#if issue.whyItMatters}<p>
+                      <strong>Why it matters:</strong>
+                      {issue.whyItMatters}
+                    </p>{/if}
+                  {#if issue.evidenceLocation}<p>
+                      <strong>Evidence:</strong>
+                      {issue.evidenceLocation}
+                    </p>{/if}
+                  <p><strong>Next step:</strong> {issue.suggestedAction}</p>
+                </article>
+              {/each}
+            </div>
+          {/if}{:else}<p class="ss-empty">
             Select a beat in the matrix, or add a draft beat to an unlocked episode.
           </p>{/if}
       </section>
@@ -633,11 +1021,16 @@
           <button class="button" onclick={() => beginSetup()}>New relationship</button>
         </header>
         <div class="ss-list">
-          {#each store.setups as link (link.id)}<article class="setup-record">
+          {#each classifiedSetups as { link, classification } (link.id)}<article
+              class="setup-record"
+              class:setup-draft={classification === 'linked-draft'}
+              class:setup-broken={classification === 'broken-reference'}
+            >
               <header>
-                <span class="tag">{link.status}</span><span
-                  class="ss-status"
-                  class:warning={link.reviewStatus === 'pending'}>{link.reviewStatus}</span
+                <span class={`setup-state-badge ${classification}`}
+                  >{classificationLabel(classification)}</span
+                ><span class="ss-status" class:warning={link.reviewStatus === 'pending'}
+                  >link {link.reviewStatus}</span
                 >
               </header>
               <h4>{link.promise}</h4>
@@ -658,26 +1051,42 @@
               </p>
               <p>
                 <strong>Payoff:</strong>
-                {#if link.payoffBeatId}<button
+                {#if link.payoffBeatId}{@const payoffBeat = store.arcBeats.find(
+                    (candidate) => candidate.id === link.payoffBeatId,
+                  )}<button
                     class="text-button"
                     onclick={() => {
-                      const item = store.arcBeats.find(
-                        (candidate) => candidate.id === link.payoffBeatId,
-                      );
-                      if (item) {
-                        chooseBeat(item);
+                      if (payoffBeat) {
+                        chooseBeat(payoffBeat);
                         view = 'Season Matrix';
                       }
                     }}>{beatLabel(link.payoffBeatId)}</button
-                  >{:else}<span class="unresolved-payoff">Unresolved · no payoff beat assigned</span
+                  >{#if payoffBeat && payoffBeat.approval !== 'approved'}<span class="tag"
+                      >beat {payoffBeat.approval}</span
+                    >{/if}{:else}<span class="unresolved-payoff"
+                    >Unresolved · no payoff beat assigned</span
                   >{/if}
               </p>
               <small
-                >Thread: {store.threads.find((item) => item.id === link.threadId)?.title} · {link.id}</small
-              >{#if link.nonlinearReviewed}<p class="nonlinear-note">
+                >Thread: {store.threads.find((item) => item.id === link.threadId)?.title} ·
+                <span class="ss-id">{link.id}</span></small
+              >{#if classification === 'linked-draft'}<p class="draft-resolution-note">
+                  Candidate payoff linked as a draft. Thread remains unresolved until both the
+                  payoff beat is approved and this relationship review is approved.
+                </p>{/if}{#if link.nonlinearReviewed}<p class="nonlinear-note">
                   Reviewed nonlinear exception: {link.reviewRationale}
                 </p>{/if}
               <div class="ss-actions">
+                {#if classification === 'open-question'}
+                  <button
+                    class="button primary"
+                    disabled={!defaultDraftAnswerEpisodeId(link)}
+                    onclick={() => proposeCandidateAnswer(link)}
+                    >Propose draft answer in {episodeLabel(
+                      defaultDraftAnswerEpisodeId(link),
+                    )}</button
+                  >
+                {/if}
                 <button class="button" onclick={() => beginSetup(link.id)}
                   >Propose relationship edit</button
                 ><button class="button" onclick={() => store.previewImpact('setup', link.id)}
@@ -780,9 +1189,21 @@
               ><code>{issue.code}</code>
             </header>
             <h4>{issue.title}</h4>
-            <p>{issue.explanation}</p>
+            <p><strong>What changed / observed:</strong> {issue.explanation}</p>
+            {#if issue.whyItMatters}<p>
+                <strong>Why it matters:</strong>
+                {issue.whyItMatters}
+              </p>{/if}
+            {#if issue.evidenceLocation}<p>
+                <strong>Where evidence lives:</strong>
+                {issue.evidenceLocation}
+              </p>{/if}
+            {#if issue.matchedExcerpt}<p class="matched-excerpt">
+                <strong>Matched passage ({issue.matchedField ?? 'text'}):</strong>
+                "{issue.matchedExcerpt}"
+              </p>{/if}
             <p class="suggested-action">
-              <strong>Suggested review:</strong>
+              <strong>Next review step:</strong>
               {issue.suggestedAction}
             </p>
             <div class="ss-actions">
@@ -1047,11 +1468,69 @@
     max-width: 190px;
     font-size: 10px;
   }
-  .arc-matrix-scroll {
-    overflow-x: auto;
+  .broken-count strong {
+    color: #e28d9a;
+  }
+  .matrix-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 14px;
+    padding: 9px 11px;
     border: 1px solid var(--border);
     border-radius: 6px;
-    margin-top: 16px;
+    background: #0d1d26;
+  }
+  .matrix-view-toggle {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .matrix-view-toggle > button {
+    font-size: 10px;
+    padding: 5px 10px;
+    background: #0f222b;
+    color: #8eaab6;
+  }
+  .matrix-view-toggle > button.active {
+    background: #173a37;
+    color: #b7ebe0;
+  }
+  .focus-thread-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    color: #a4c0cc;
+  }
+  .focus-thread-toggle input {
+    accent-color: var(--teal);
+  }
+  .matrix-active-focus {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 10px;
+    color: #93b0bc;
+  }
+  .matrix-active-focus strong {
+    color: #b9dcd4;
+    font-weight: 550;
+  }
+  .matrix-active-focus em {
+    font-style: normal;
+    color: #cbe2ea;
+  }
+  .arc-matrix-scroll {
+    overflow: auto;
+    max-height: 520px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-top: 12px;
   }
   .arc-matrix-scroll:focus-visible {
     outline: 2px solid var(--teal);
@@ -1063,26 +1542,38 @@
     background: var(--border);
   }
   .matrix-corner {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 4;
     background: #132b32;
-    padding: 15px;
+    padding: 13px;
     color: #abc5ce;
     font-size: 12px;
     display: grid;
     align-content: center;
-    gap: 8px;
+    gap: 6px;
+    box-shadow: 1px 1px 0 var(--border);
   }
   .matrix-corner small {
     font-size: 9px;
     color: var(--muted);
   }
   .matrix-episode {
-    padding: 13px 12px;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding: 11px 10px;
     background: #10232c;
     color: #b9d0d9;
     text-align: left;
     display: grid;
-    gap: 9px;
+    gap: 6px;
     border-top: 2px solid transparent;
+    box-shadow: 0 1px 0 var(--border);
+  }
+  .matrix-episode.locked-ep {
+    border-top-color: #a995d2;
   }
   .matrix-episode > span {
     font-size: 10px;
@@ -1090,7 +1581,7 @@
   }
   .matrix-episode strong {
     font-size: 12px;
-    line-height: 1.7;
+    line-height: 1.5;
     font-weight: 500;
   }
   .matrix-episode small {
@@ -1105,17 +1596,205 @@
     box-shadow: inset 0 -2px 0 #9b8d59;
   }
   .matrix-thread {
+    position: sticky;
+    left: 0;
+    z-index: 2;
     display: grid;
-    gap: 9px;
+    gap: 7px;
     align-content: start;
     text-align: left;
     background: #122630;
-    padding: 15px 12px;
+    padding: 12px 11px;
     border-left: 3px solid var(--thread-color);
     color: #b7cdd6;
+    box-shadow: 1px 0 0 var(--border);
   }
   .matrix-thread.selected {
     background: #1c3c3b;
+  }
+  .thread-setup-pill,
+  .setup-state-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid #355462;
+    background: #162e39;
+    color: #b3ced9;
+  }
+  .thread-setup-pill.open,
+  .setup-state-badge.open-question {
+    border-color: #7c6d3f;
+    background: #2b2618;
+    color: #e4ce87;
+  }
+  .thread-setup-pill.draft,
+  .setup-state-badge.linked-draft {
+    border-color: #5b6a8a;
+    background: #1c2538;
+    color: #b7ccf2;
+  }
+  .setup-state-badge.approved-resolution {
+    border-color: #36786b;
+    background: #13312c;
+    color: #8ce2ce;
+  }
+  .thread-setup-pill.broken,
+  .setup-state-badge.broken-reference {
+    border-color: #8f4c58;
+    background: #331c23;
+    color: #f0a7b3;
+  }
+  .matrix-beat-cell.active-cell {
+    outline: 2px solid var(--teal);
+    outline-offset: -2px;
+  }
+  .compact-zoom .matrix-beat-cell {
+    min-height: 92px;
+    padding: 6px;
+  }
+  .compact-zoom .arc-beat {
+    padding: 7px;
+    gap: 4px;
+  }
+  .arc-textual-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .textual-thread-card {
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--thread-color);
+    border-radius: 6px;
+    background: #0e2029;
+    padding: 14px;
+  }
+  .textual-thread-card > header {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .textual-thread-card h4 {
+    font-size: 14px;
+    margin: 6px 0 4px;
+  }
+  .textual-setups {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .textual-setup-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    font-size: 11px;
+    color: #b4ccd7;
+  }
+  .textual-setup-row small {
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .textual-beats {
+    list-style: none;
+    padding: 0;
+    margin: 10px 0 0;
+    display: grid;
+    gap: 6px;
+  }
+  .textual-beats button {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    align-items: center;
+    text-align: left;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: #122833;
+    color: #bdd4de;
+    font-size: 11px;
+  }
+  .textual-beats button.selected {
+    border-color: var(--teal);
+    background: #173a35;
+  }
+  .textual-beats small {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--muted);
+  }
+  .thread-setup-section,
+  .inspector-issues {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    gap: 10px;
+  }
+  .thread-setup-section h5,
+  .inspector-issues h5 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #8cb0bd;
+    margin: 0;
+  }
+  .inspector-setup-card {
+    padding: 11px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0e222b;
+    display: grid;
+    gap: 7px;
+  }
+  .inspector-setup-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .inspector-setup-card p {
+    font-size: 11px;
+    color: #b8cfd9;
+    margin: 0;
+    line-height: 1.6;
+  }
+  .inspector-setup-card small {
+    font-size: 9px;
+    color: var(--muted);
+  }
+  .draft-answer-controls {
+    display: grid;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .setup-record.setup-draft {
+    border-color: #4f648a;
+  }
+  .setup-record.setup-broken {
+    border-color: #8f4c58;
+  }
+  .draft-resolution-note {
+    border-left: 2px solid #728cc0;
+    padding-left: 9px;
+    color: #b7ccf2;
+    font-size: 10px;
+  }
+  .matched-excerpt {
+    font-size: 11px;
+    color: #d7c7a0;
+    background: #1a242b;
+    border-left: 2px solid #b59a5a;
+    padding: 6px 9px;
+    border-radius: 3px;
   }
   .matrix-thread > span {
     font-size: 9px;

@@ -1,0 +1,139 @@
+{
+  "checkedAt": "2026-12-19T19:06:42.389Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "December statement",
+      "passed": true
+    },
+    {
+      "name": "Fits 1920",
+      "passed": true
+    },
+    {
+      "name": "Fits 1672",
+      "passed": true
+    },
+    {
+      "name": "Fits 1440",
+      "passed": true
+    },
+    {
+      "name": "Fits 1280",
+      "passed": true
+    },
+    {
+      "name": "Fits 960",
+      "passed": true
+    },
+    {
+      "name": "Revenue shocks reconcile",
+      "passed": true
+    },
+    {
+      "name": "Custom sensitivity",
+      "passed": true
+    },
+    {
+      "name": "Compact review",
+      "passed": true
+    },
+    {
+      "name": "Compact inspector opens proposal editor",
+      "passed": true
+    },
+    {
+      "name": "Modeled costs only",
+      "passed": true
+    },
+    {
+      "name": "Pack net bridge",
+      "passed": true
+    },
+    {
+      "name": "Audience value",
+      "passed": true
+    },
+    {
+      "name": "Scenario provenance",
+      "passed": true
+    },
+    {
+      "name": "Invalid coverage retained for repair",
+      "passed": true
+    },
+    {
+      "name": "Recalculated",
+      "passed": true
+    },
+    {
+      "name": "Original preserved",
+      "passed": true
+    },
+    {
+      "name": "Commitment and capacity",
+      "passed": true
+    },
+    {
+      "name": "Human decision required",
+      "passed": true
+    },
+    {
+      "name": "Idempotent request",
+      "passed": true
+    },
+    {
+      "name": "Changed inputs require review",
+      "passed": true
+    },
+    {
+      "name": "Commercial review blocked",
+      "passed": true
+    },
+    {
+      "name": "Planning request only",
+      "passed": true
+    },
+    {
+      "name": "Review history",
+      "passed": true
+    },
+    {
+      "name": "Cloned revision",
+      "passed": true
+    },
+    {
+      "name": "Candidate editor remains open",
+      "passed": true
+    },
+    {
+      "name": "New model excluded by default",
+      "passed": true
+    },
+    {
+      "name": "Find scoped draft",
+      "passed": true
+    },
+    {
+      "name": "Catalog passes selected model to editor",
+      "passed": true
+    },
+    {
+      "name": "Channel isolation",
+      "passed": true
+    },
+    {
+      "name": "Empty workspace",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

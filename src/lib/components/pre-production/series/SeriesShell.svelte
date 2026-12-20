@@ -10,10 +10,9 @@
   import { productionSession } from '$lib/integration/session';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import SeriesCouncil from './SeriesCouncil.svelte';
-  import SeriesReviewDialog from './SeriesReviewDialog.svelte';
+  import SeriesChangePreviewDialog from './SeriesChangePreviewDialog.svelte';
   import SeriesResearchDialog from './SeriesResearchDialog.svelte';
   import SeriesHandoffDialog from './SeriesHandoffDialog.svelte';
-  import SeriesImpactDialog from './SeriesImpactDialog.svelte';
   let {
     store,
     children,
@@ -34,32 +33,66 @@
   let reference = $derived(store.references.find((r) => r.id === store.selectedReferenceId));
   let handoff = $derived(store.handoffs.find((h) => h.id === store.selectedHandoffId));
   let impact = $derived(store.impacts.find((i) => i.id === store.selectedImpactId));
+  let previewOpen = $derived(Boolean(store.draftPreview || proposal || impact));
   function applyRouteContext(search: string) {
     if (!search || search === spaces.appliedQuery) return;
     const params = new URLSearchParams(search);
-    const workspace = params.get('workspace');
+    const workspace = params.get('workspace')?.trim();
     if (workspace && isSeriesWorkspaceId(workspace) && workspace !== store.data.workspace.id) {
       spaces.open(workspace);
       return;
     }
     spaces.appliedQuery = search;
+    const warnings: string[] = [];
     if (workspace && !isSeriesWorkspaceId(workspace)) {
-      return;
+      warnings.push(
+        `Requested workspace "${workspace}" is unavailable; showing ${store.data.workspace.name}.`,
+      );
     }
-    const series = params.get('series');
-    const season = params.get('season');
-    const episode = params.get('episode');
-    if (series && store.data.series.some((item) => item.id === series)) {
-      store.selectSeries(series);
+    const series = params.get('series')?.trim();
+    const season = params.get('season')?.trim();
+    const episode = params.get('episode')?.trim();
+    const canon = params.get('canon')?.trim();
+    const thread = params.get('thread')?.trim();
+    if (series) {
+      if (store.data.series.some((item) => item.id === series)) {
+        store.selectSeries(series);
+      } else {
+        warnings.push(
+          `Requested series "${series}" is unavailable in ${store.data.workspace.name}.`,
+        );
+      }
     }
-    if (season && store.seasons.some((item) => item.id === season)) {
-      store.selectSeason(season);
+    if (season) {
+      if (store.seasons.some((item) => item.id === season)) {
+        store.selectSeason(season);
+      } else {
+        warnings.push(`Requested season "${season}" is unavailable in ${store.series.title}.`);
+      }
     }
-    if (
-      episode &&
-      store.data.episodes.some((item) => item.id === episode && item.seriesId === store.seriesId)
-    ) {
-      store.selectEpisode(episode);
+    if (episode) {
+      if (
+        store.data.episodes.some((item) => item.id === episode && item.seriesId === store.seriesId)
+      ) {
+        store.selectEpisode(episode);
+      } else {
+        const msg = `Requested episode "${episode}" is unavailable in ${store.series.title} (${store.data.workspace.name}). Choose an available episode rather than assuming the first episode matches.`;
+        warnings.push(msg);
+        store.clearInvalidEpisode(episode, warnings.join(' '));
+        return;
+      }
+    }
+    if (canon) {
+      if (store.entries.some((item) => item.id === canon)) store.selectCanon(canon);
+      else
+        warnings.push(`Requested Bible entry "${canon}" is unavailable in ${store.series.title}.`);
+    }
+    if (thread) {
+      if (store.threads.some((item) => item.id === thread)) store.selectThread(thread);
+      else warnings.push(`Requested narrative thread "${thread}" is unavailable in this season.`);
+    }
+    if (warnings.length) {
+      store.deepLinkNotice = warnings.join(' ');
     }
   }
   function switchWorkspace(next: 'vas-workspace' | 'medical-media') {
@@ -73,7 +106,7 @@
     store.hydrate();
     applyRouteContext(page.url.search);
     hydrated = true;
-    councilOpen = window.matchMedia('(min-width:1600px)').matches;
+    councilOpen = false;
   });
   $effect(() => {
     if (hydrated) applyRouteContext(page.url.search);
@@ -127,8 +160,7 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape' && !proposal && !reference && !handoff && !impact && councilOpen)
-      closeCouncil();
+    if (e.key === 'Escape' && !previewOpen && !reference && !handoff && councilOpen) closeCouncil();
   }}
 />
 <div class="series-studio" data-hydrated={hydrated} class:compact={store.density === 'compact'}>
@@ -202,6 +234,25 @@
     <span class="tag">LOCAL PROTOTYPE</span>Illustrative editorial records. Research references are
     read-only; agent reviews use local rules.
   </p>
+  {#if store.deepLinkNotice}
+    <div class="ss-banner warn" role="status" aria-live="polite">
+      <span><strong>Unavailable deep link:</strong> {store.deepLinkNotice}</span>
+      <button class="button" onclick={() => (store.deepLinkNotice = '')}>Dismiss</button>
+    </div>
+  {/if}
+  {#if store.returnToDraft}
+    <div class="ss-banner" role="region" aria-label="Return to change draft">
+      <span>
+        Inspecting affected item from <strong>{store.returnToDraft.label}</strong>
+      </span>
+      <div class="ss-actions">
+        <button class="button primary" onclick={() => store.restoreReturnToDraft()}>
+          <Icon name="left" size={13} />Return to change preview
+        </button>
+        <button class="button" onclick={() => (store.returnToDraft = null)}>Dismiss</button>
+      </div>
+    </div>
+  {/if}
   <div class="studio-layout" class:with-council={councilOpen}>
     <main class="studio-main" aria-label={current.label}>{@render children()}</main>
     {#if councilOpen}<div class="series-council-wrap">
@@ -225,10 +276,16 @@
       >
     </div>{/if}
 </div>
-{#if proposal}{#key proposal.id}<SeriesReviewDialog
+{#if store.draftPreview || proposal || impact}{#key store.draftPreview?.targetId ?? proposal?.id ?? impact?.id}<SeriesChangePreviewDialog
       {store}
+      draft={store.draftPreview}
       {proposal}
-      onclose={() => (store.selectedProposalId = '')}
+      impactOnly={impact}
+      onclose={() => {
+        store.draftPreview = null;
+        store.selectedProposalId = '';
+        store.selectedImpactId = '';
+      }}
     />{/key}{:else if reference}{#key reference.id}<SeriesResearchDialog
       {store}
       {reference}
@@ -237,10 +294,6 @@
       {store}
       {handoff}
       onclose={() => (store.selectedHandoffId = '')}
-    />{/key}{:else if impact}{#key impact.id}<SeriesImpactDialog
-      {store}
-      {impact}
-      onclose={() => (store.selectedImpactId = '')}
     />{/key}{/if}
 
 <style>

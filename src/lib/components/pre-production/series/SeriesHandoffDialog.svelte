@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { handoffIssues } from '$lib/series/domain';
   import type { SeriesProductionHandoff } from '$lib/series/models';
@@ -10,8 +10,19 @@
     onclose,
   }: { store: SeriesStore; handoff: SeriesProductionHandoff; onclose: () => void } = $props();
   let dialog: HTMLDialogElement;
+  let previousFocus: HTMLElement | null = null;
   let issues = $derived(handoffIssues(store.data, handoff, store.research));
-  onMount(() => dialog.showModal());
+  function closeModal() {
+    onclose();
+    previousFocus?.focus({ preventScroll: true });
+  }
+  onMount(() => {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+  });
+  onDestroy(() => {
+    if (dialog?.open) dialog.close();
+  });
   function download() {
     const u = URL.createObjectURL(
       new Blob([JSON.stringify(handoff, null, 2)], { type: 'application/json' }),
@@ -24,28 +35,43 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="ss-dialog" {onclose} aria-labelledby="series-handoff-title">
+<dialog
+  bind:this={dialog}
+  class="ss-dialog"
+  oncancel={(e) => {
+    e.preventDefault();
+    closeModal();
+  }}
+  aria-labelledby="series-handoff-title"
+>
   <header>
     <span class="eyebrow">PRODUCTION HANDOFF · LOCAL PREVIEW</span><button
       class="icon-button"
       aria-label="Close Series handoff"
-      onclick={onclose}><Icon name="x" size={18} /></button
+      onclick={closeModal}><Icon name="x" size={18} /></button
     >
   </header>
   <h2 id="series-handoff-title">Episode → {handoff.destination}</h2>
   <span class="ss-status {handoff.status}">{handoff.status}</span>
   <p>{handoff.requestedAction}</p>
-  <h3>Objective & viewer promise</h3>
-  <p>{handoff.objective}</p>
-  <p>{handoff.viewerPromise}</p>
+  <h3>Objective &amp; viewer promise</h3>
+  <p dir="auto">{handoff.objective}</p>
+  <p dir="auto">{handoff.viewerPromise}</p>
+  {#if handoff.viewerSuccessCriterion}
+    <h3>Viewer success criterion</h3>
+    <p dir="auto">{handoff.viewerSuccessCriterion}</p>
+  {/if}
   <h3>Outline</h3>
   <ol>
-    {#each handoff.outline as item, index (index)}<li>{item}</li>{/each}
+    {#each handoff.outline as item, index (index)}<li dir="auto">{item}</li>{/each}
   </ol>
-  <h3>Preserved context</h3>
+  <h3>Preserved context &amp; provenance</h3>
   <p>
-    {handoff.canonRevisions.length} approved canon references · {handoff.researchReferenceIds
-      .length} research references · {handoff.narrativeBeats.length} required beats
+    Episode r{handoff.episodeRevision} · {handoff.canonRevisions.length} approved canon revisions · {handoff
+      .researchReferenceIds.length} research references · {handoff.narrativeBeats.length} required beats
+    ({handoff.beatProvenance
+      ? `${handoff.beatProvenance.length} signed`
+      : 'legacy packet · missing beat provenance'})
   </p>
   <ul>
     {#each handoff.researchReferenceIds as value (value)}<li>

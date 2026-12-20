@@ -92,7 +92,9 @@
       </div>
 
       <!-- 8.4 Atlas Contextual Filters -->
-      <div class="grid grid-cols-2 gap-1.5 border-t border-slate-800 pt-2 text-[11px] sm:grid-cols-4">
+      <div
+        class="grid grid-cols-2 gap-1.5 border-t border-slate-800 pt-2 text-[11px] sm:grid-cols-4"
+      >
         <select
           aria-label="Filter atlas by communication purpose"
           class="chn-select"
@@ -332,7 +334,10 @@
               <tr>
                 <td class="whitespace-nowrap">
                   <div class="font-semibold text-slate-100">{variant.id}</div>
-                  <div class="max-w-[180px] truncate text-[10px] text-slate-400" dir={variant.textDirection}>
+                  <div
+                    class="max-w-[180px] truncate text-[10px] text-slate-400"
+                    dir={variant.textDirection}
+                  >
                     {variant.title}
                   </div>
                 </td>
@@ -423,7 +428,9 @@
         </div>
 
         <div class="chn-card flex flex-col gap-1">
-          <strong class="text-[11px] text-slate-200">2. Select Target Destination + Format Slots</strong>
+          <strong class="text-[11px] text-slate-200"
+            >2. Select Target Destination + Format Slots</strong
+          >
           <div class="flex flex-wrap gap-1.5">
             {#each store.dataset.v29Distribution.matrixSlots as slot (slot.slotId)}
               <label class="chn-badge cursor-pointer">
@@ -493,13 +500,18 @@
           <div class="chn-card flex flex-col gap-1.5 text-xs">
             <div class="flex items-center justify-between text-[11px] text-slate-400">
               <span>Format: <strong class="text-slate-200">{fmt?.displayName}</strong></span>
-              <span>Aspect: <code>{fmt?.aspectRatio}</code> · Locale: <code>{store.v29SelectedBinding.locale}</code></span>
+              <span
+                >Aspect: <code>{fmt?.aspectRatio}</code> · Locale:
+                <code>{store.v29SelectedBinding.locale}</code></span
+              >
             </div>
             <div
               class="rounded border border-dashed border-slate-700 bg-slate-950/70 p-3"
               dir={store.v29SelectedBindingVariant.textDirection}
             >
-              <div class="font-semibold text-slate-100">{store.v29SelectedBindingVariant.title}</div>
+              <div class="font-semibold text-slate-100">
+                {store.v29SelectedBindingVariant.title}
+              </div>
               <p class="mt-1 text-[11px] text-slate-300">
                 {store.v29SelectedBindingVariant.variantStatement}
               </p>
@@ -511,7 +523,10 @@
         {/if}
       </section>
 
-      <section class="chn-panel flex flex-col gap-2" aria-label="Channel Substitution and Redundancy">
+      <section
+        class="chn-panel flex flex-col gap-2"
+        aria-label="Channel Substitution and Redundancy"
+      >
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-semibold text-slate-100">
             Channel Substitution &amp; Overlap Diagnostics
@@ -556,8 +571,8 @@
         {/if}
 
         <div class="border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
-          Overlap Findings: {store.v29RedundancyFindings.length} (multi-locale and multi-destination
-          pairs preserved as complementary; zero auto-deletion).
+          Overlap Findings: {store.v29RedundancyFindings.length} (multi-locale and multi-destination pairs
+          preserved as complementary; zero auto-deletion).
         </div>
       </section>
     </div>

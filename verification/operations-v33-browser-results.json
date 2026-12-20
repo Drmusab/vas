@@ -1,0 +1,127 @@
+{
+  "checkedAt": "2026-12-18T13:42:46.810Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "1920 × 1080 · all twelve panels with local scrolling",
+      "passed": true
+    },
+    {
+      "name": "1440 × 900 · all twelve panels with local scrolling",
+      "passed": true
+    },
+    {
+      "name": "1280 × 800 · all twelve panels with local scrolling",
+      "passed": true
+    },
+    {
+      "name": "Narrow evidence drawer is modal",
+      "passed": true
+    },
+    {
+      "name": "960 × 640 · all twelve panels with local scrolling",
+      "passed": true
+    },
+    {
+      "name": "Escape closes the evidence drawer",
+      "passed": true
+    },
+    {
+      "name": "Empty search is recoverable",
+      "passed": true
+    },
+    {
+      "name": "Queue drill-down and competing hypotheses",
+      "passed": true
+    },
+    {
+      "name": "Timeline evidence opens locally",
+      "passed": true
+    },
+    {
+      "name": "Independent work remains visible",
+      "passed": true
+    },
+    {
+      "name": "Owner review for manual fallback",
+      "passed": true
+    },
+    {
+      "name": "Permission details for selected capability",
+      "passed": true
+    },
+    {
+      "name": "Approval is mandatory",
+      "passed": true
+    },
+    {
+      "name": "Scoped read permit has no release authority",
+      "passed": true
+    },
+    {
+      "name": "Lost response blocks retry",
+      "passed": true
+    },
+    {
+      "name": "No-effect receipt permits isolated retry",
+      "passed": true
+    },
+    {
+      "name": "Closure blocked before observation window",
+      "passed": true
+    },
+    {
+      "name": "Separate verification enables closure",
+      "passed": true
+    },
+    {
+      "name": "Proposed regression preview only",
+      "passed": true
+    },
+    {
+      "name": "Reopening retains former verification",
+      "passed": true
+    },
+    {
+      "name": "Matching Facebook receipt forbids resubmission",
+      "passed": true
+    },
+    {
+      "name": "Reviewed duplicate retains identity",
+      "passed": true
+    },
+    {
+      "name": "Signal ownership restored",
+      "passed": true
+    },
+    {
+      "name": "Unknown and unrecoverable windows remain visible",
+      "passed": true
+    },
+    {
+      "name": "Residual gap assigned without inventing observations",
+      "passed": true
+    },
+    {
+      "name": "Medical workspace isolates similar cases",
+      "passed": true
+    },
+    {
+      "name": "Unknown reliability for empty workspace",
+      "passed": true
+    },
+    {
+      "name": "Explicit demo reset returns initial case",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

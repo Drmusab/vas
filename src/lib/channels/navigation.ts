@@ -59,7 +59,7 @@ export const channelsPages: readonly ChannelsNavPage[] = [
     href: '/channels/publishing',
     subtitle: 'Human-governed release engineering',
     description:
-      'Immutable finalized release packages, deterministic Release Fingerprints, 15 non-compensatory preflight gates, Calendar reference binding, Manual Publishing Passport, and 5-dimension Publication Registry.',
+      'Review release fingerprints, preflight evidence, simulated delivery, manual handoffs, publication proof and correction proposals.',
   },
   {
     id: 'audience',
@@ -87,7 +87,7 @@ export const channelsPages: readonly ChannelsNavPage[] = [
     searchLabel: 'Channels Reliability and Reconciliation Operations',
     icon: 'shield',
     href: '/channels/operations',
-    subtitle: 'Channel reliability & reconciliation workbench',
+    subtitle: 'Channel reliability, incident recovery and creative continuity',
     description:
       '15-category operational incident queue, unknown-outcome safe retry guard, Reconciliation Workbench, partial multi-platform recovery, three-way Native vs. VAS Drift, and Runs/Evolution Lab bridges.',
   },

@@ -1,15 +1,59 @@
 # Frontend build ledger
 
+## Monetization & Economics V5
+
+[Ownership audit, implementation and verification](monetization-v5.md) · Strategy → Growth & Monetization → Monetization & Economics
+
+The December sample separates modeled revenue, specified expenses and unpaid time. Approval records cover investigation or local planning only. ME-08 integrations remain deferred.
+
+## Growth Playbooks V5
+
+[Intervention composer, file tree and validation](growth-playbooks-v5.md) · Strategy → Growth & Monetization → Growth Playbooks
+
+Two fictional pilots support versioned review, scoped requests, simulated owner responses and outcome review. All changes stay in the local Strategy session.
+
+## Growth Opportunities V5
+
+[Implementation, file tree and verification](growth-opportunities-v5.md) · Strategy → Growth & Monetization → Growth Opportunities
+
+GO-01 through GO-05 cover scoped Analyze references, growth theses, protected capacity, human review, simulated handoff and reassessment. The workbench uses the existing Strategy route and decision history.
+
+## Strategy V5
+
+[Implementation report and file tree](strategy-v5.md) · `/strategy/doctrine-positioning` and `/strategy/growth-monetization`
+
+The Strategy workspace stores drafts and approved versions by workspace and channel. Growth includes seven assessments, a decision queue, human-reviewed playbooks, simulated handoffs and deterministic economics. Approval pins the original reasoning and inputs. Changed assumptions trigger reassessment.
+
+## Operations V33
+
+[Implementation, file tree and checks](operations-v33.md) · `/channels/operations`
+
+Nine local modes cover incident review, capability health, impact, continuity, reconciliation, recovery, reliability and postmortems. A synthetic Shorts retry requires scoped approval and a no-effect receipt. A separate Facebook case finds an existing publication. Operations records local proposals and leaves delivery decisions with Publishing.
+
+## Competitors V32
+
+[Implementation and checks](competitors-v32.md) · `/channels/competitors`
+
+The existing Channels destination now includes a watchlist, qualitative atlas, frozen benchmark cohorts, pattern and change evidence, sample coverage, original adaptation drafts and reviewed handoff previews. Source permissions apply to subjects and baseline references. The demo uses fictional data and makes no remote calls.
+
+## Audience V31
+
+The [community workbench](audience-v31.md) replaces the Audience view in place. It shares the Publishing rehearsal history and Connected Channels restrictions, separates response review from authorization, and tracks feedback acceptance and resolution independently. Native Signals keeps the V27 metric inspector. The local demo has no platform delivery path.
+
+## Publishing V30 · 2026-12-17
+
+The [Publishing workbench](publishing-v30.md) at `/channels/publishing` consumes reviewed Distribution intents. It adds frozen revisions, dispatch checks, manual passports, simulated delivery and scoped publication proof. The seven-package rehearsal has separate occurrence IDs. V27 fixtures remain accessible in the same route. All operations and audit history are local to the current session.
+
 ## DST-V29 · 2026-12-14
 
 Channels — Distribution V29 (`DST-V29`) upgrades **Workspace → Channels → Distribution** (`/channels/distribution`) in place inside the canonical 7-destination `Channels` expandable Sidebar group (zero duplicate global top navigation tabs) into the frontend-only Narrative Distribution Engineering, Semantic Coverage & Multi-Platform Deployment Intelligence workbench consuming `Connected Channels V28` and `Channels V27` contracts by reference. See [the Distribution V29 report](distribution-v29.md).
 
-| Change                                                                                                                                                                     | Paths relative to the repository root                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Added strict Distribution V29 contracts, 45+ pure coverage/integrity/wave-cycle/journey/scenario/intent engines & DST-024 reference dataset                                | `src/lib/channels/{distribution-v29-domain,distribution-v29-engine,distribution-v29-fixtures,domain,engine,fixtures}.ts`                                                                                                                                                                                                                          |
-| Extended Channels reactive workspace store with 8-mode V29 workbench state, draft-bounded Undo/Redo (preserving frozen intents) & Scenarios A–G                            | `src/lib/channels/{workspace.svelte.ts,workspace.css}`                                                                                                                                                                                                                                                                                            |
-| Built responsive 3-rail + Contextual Bottom Dock Distribution V29 workbench (`atlas`, `matrix`, `waves`, `coverage`, `journey`, `scenarios`, `lifecycle`, `handoff`)       | `src/lib/components/channels/distribution/{DistributionLeftPortfolioAndFamily,DistributionAtlasAndMatrixModes,DistributionWavesCoverageAndJourneyModes,DistributionScenariosLifecycleAndHandoffModes,DistributionRightInspector,DistributionContextualBottomDock}.svelte`, `src/lib/components/channels/{DistributionView,ChannelsShell}.svelte` |
-| Verification and documentation                                                                                                                                             | `package.json`, `verification/distribution-v29.test.ts`, `verification/distribution-v29-browser-smoke.mjs`, `verification/distribution-v29-browser-results.json`, `verification/screenshots/distribution-v29/`, `docs/distribution-v29.md`, `README.md`, `verification/README.md`                                                                |
+| Change                                                                                                                                                               | Paths relative to the repository root                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Added strict Distribution V29 contracts, 45+ pure coverage/integrity/wave-cycle/journey/scenario/intent engines & DST-024 reference dataset                          | `src/lib/channels/{distribution-v29-domain,distribution-v29-engine,distribution-v29-fixtures,domain,engine,fixtures}.ts`                                                                                                                                                                                                                         |
+| Extended Channels reactive workspace store with 8-mode V29 workbench state, draft-bounded Undo/Redo (preserving frozen intents) & Scenarios A–G                      | `src/lib/channels/{workspace.svelte.ts,workspace.css}`                                                                                                                                                                                                                                                                                           |
+| Built responsive 3-rail + Contextual Bottom Dock Distribution V29 workbench (`atlas`, `matrix`, `waves`, `coverage`, `journey`, `scenarios`, `lifecycle`, `handoff`) | `src/lib/components/channels/distribution/{DistributionLeftPortfolioAndFamily,DistributionAtlasAndMatrixModes,DistributionWavesCoverageAndJourneyModes,DistributionScenariosLifecycleAndHandoffModes,DistributionRightInspector,DistributionContextualBottomDock}.svelte`, `src/lib/components/channels/{DistributionView,ChannelsShell}.svelte` |
+| Verification and documentation                                                                                                                                       | `package.json`, `verification/distribution-v29.test.ts`, `verification/distribution-v29-browser-smoke.mjs`, `verification/distribution-v29-browser-results.json`, `verification/screenshots/distribution-v29/`, `docs/distribution-v29.md`, `README.md`, `verification/README.md`                                                                |
 
 ### Verification record · 14 December 2026 (DST-V29)
 

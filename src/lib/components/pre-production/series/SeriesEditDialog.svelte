@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import type { SeriesEntityKind, SeriesPatch } from '$lib/series/models';
   import type { SeriesStore } from '$lib/series/series.state.svelte';
@@ -23,7 +23,13 @@
   let values = $state<Record<string, string>>({});
   let baseRevision = 0;
   let error = $state('');
+  let previousFocus: HTMLElement | null = null;
+  function closeModal() {
+    onclose();
+    previousFocus?.focus({ preventScroll: true });
+  }
   onMount(() => {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const entity = entityFor(store.data, kind, targetId);
     baseRevision = entity?.revision ?? 0;
     values = Object.fromEntries(
@@ -33,6 +39,9 @@
       }),
     );
     dialog.showModal();
+  });
+  onDestroy(() => {
+    if (dialog?.open) dialog.close();
   });
   function submit() {
     const entity = entityFor(store.data, kind, targetId);
@@ -61,12 +70,20 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="ss-dialog" {onclose} aria-labelledby="series-edit-title">
+<dialog
+  bind:this={dialog}
+  class="ss-dialog"
+  oncancel={(e) => {
+    e.preventDefault();
+    closeModal();
+  }}
+  aria-labelledby="series-edit-title"
+>
   <header>
     <span class="eyebrow">EDITORIAL DRAFT · REVIEW BEFORE APPLYING</span><button
       class="icon-button"
       aria-label="Close Series editor"
-      onclick={onclose}><Icon name="x" size={17} /></button
+      onclick={closeModal}><Icon name="x" size={17} /></button
     >
   </header>
   <h2 id="series-edit-title">{title}</h2>
@@ -86,7 +103,7 @@
           >{/if}</label
       >{/each}{#if error}<p role="alert" class="ss-flag">{error}</p>{/if}
     <footer>
-      <button type="button" class="button" onclick={onclose}>Discard draft</button><button
+      <button type="button" class="button" onclick={closeModal}>Discard draft</button><button
         class="button primary"
         type="submit">Review proposed changes</button
       >

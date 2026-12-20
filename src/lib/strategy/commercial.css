@@ -1,0 +1,350 @@
+.me-active .st-mast {
+  min-height: 52px;
+  padding: 6px 12px;
+}
+.me-active .st-settings:not([open]) {
+  float: right;
+  margin: 6px 0 6px 8px;
+  padding: 2px 8px;
+}
+.me-work {
+  clear: both;
+  font-variant-numeric: tabular-nums;
+}
+.me-work,
+.me-main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.me-active .st-panel-body,
+.me-active .st-panel,
+.me-active .me-main > * {
+  min-width: 0;
+}
+.me-lab,
+.me-risk,
+.me-path,
+.me-mix,
+.me-key {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.me-lab {
+  grid-template-columns: minmax(0, 2fr) minmax(230px, 1fr);
+}
+.me-lab tr:nth-child(2) {
+  --line: #a78bfa;
+}
+.me-lab tr:nth-child(3) {
+  --line: #2dd4bf;
+}
+.me-lab td {
+  padding: 3px 6px;
+}
+.me-bar {
+  position: relative;
+  min-width: 110px;
+  padding: 3px;
+}
+.me-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #12688140, var(--line, #38bdf8));
+  opacity: 0.55;
+}
+.me-bar b {
+  position: relative;
+  text-shadow: 1px 1px 3px #000;
+}
+.me-path {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+}
+.me-active .me-path button {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 5px 6px;
+  gap: 3px;
+  height: auto;
+  align-content: start;
+  position: relative;
+}
+.me-active .me-path small {
+  grid-column: 1/-1;
+}
+.me-path button:nth-child(3):after {
+  display: none;
+}
+.me-active .me-cards b {
+  font-size: 12px;
+}
+.me-active .me-cards button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.me-active .me-metrics button {
+  white-space: normal;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.me-active .me-cards button:nth-child(2) svg,
+.me-active .me-cards button:nth-child(5) svg {
+  color: #c4b5fd;
+}
+.me-active .me-cards button:nth-child(3) svg {
+  color: #fbbf24;
+}
+.me-active .me-cards button:nth-child(6) svg {
+  color: #38bdf8;
+}
+.me-active .me-metrics button:last-child strong {
+  color: #5eead4;
+}
+.me-active .me-main td.st-bad,
+.me-active .me-metrics button.loss strong {
+  color: #fda4af;
+}
+
+.me-path button:not(:last-child)::after {
+  content: '›';
+  font-size: 17px;
+  color: #5eead4;
+  position: absolute;
+  right: -7px;
+  top: 40%;
+}
+.me-risk {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+.me-mix {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.me-ring {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.me-ring b {
+  display: grid;
+  place-content: center;
+  background: #0d2231;
+  width: 67px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.me-key {
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  font-size: 12px;
+  margin: 3px 0;
+  gap: 5px;
+}
+.me-key i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.me-active .st-panel-actions {
+  flex-wrap: wrap;
+}
+.me-active .me-controls select {
+  max-width: 240px;
+}
+.me-active .me-grid aside {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.me-active .me-grid aside select {
+  width: 100%;
+}
+.me-active .me-table :is(td, th) {
+  padding: 4px 5px;
+}
+.me-active .me-table td small {
+  display: block;
+}
+.me-active .me-box small {
+  display: block;
+}
+.me-active .me-box b,
+.me-active .me-title strong {
+  color: #eefbff;
+}
+.me-active .me-line .st-warn {
+  color: #fbbf24;
+}
+.me-active .me-main .me-table {
+  font-size: 12px;
+}
+.me-active .me-line:last-child {
+  border-bottom: 0;
+}
+
+.me-work,
+.me-grid,
+.me-top,
+.me-main,
+.me-metrics,
+.me-cards,
+.me-pair {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+.me-grid {
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 1fr);
+  align-items: start;
+}
+.me-grid.wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.me-top {
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+}
+.me-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.me-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.me-cards {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.me-controls {
+  padding: 4px 0;
+}
+.me-active .st-panel {
+  background: linear-gradient(118deg, #0f2734, #0a1925 90%);
+  border-color: #205160;
+  padding: 0 9px 8px;
+}
+.me-active .st-panel > header {
+  min-height: 33px;
+  margin-bottom: 6px;
+}
+.me-active .st-panel-body {
+  gap: 5px;
+}
+.me-active .me-line,
+.me-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 4px 0;
+  border-bottom: 1px solid #243f4f;
+}
+.me-active .me-line > :last-child {
+  text-align: right;
+}
+.me-active :is(.me-metrics, .me-cards) button,
+.me-box,
+.me-title {
+  border-radius: 7px;
+  background: linear-gradient(122deg, #123141, #0c202d);
+  border: 1px solid #275565;
+  padding: 7px;
+}
+.me-active :is(.me-metrics, .me-cards) button:is(:hover, [aria-pressed='true']),
+.me-title {
+  border-color: #2dd4bf;
+  background: linear-gradient(122deg, #0f4949, #0e2630);
+}
+.me-active .me-cards button {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  gap: 4px;
+  padding: 7px 4px;
+}
+.me-cards strong {
+  font-size: 1.12em;
+  margin-top: auto;
+}
+.me-metrics strong {
+  display: block;
+  font-size: 1.4em;
+}
+.me-active .me-toggle {
+  display: none;
+}
+.me-active .me-toggle.show {
+  display: inline-flex;
+}
+.me-box p {
+  margin-block: 3px;
+  color: #c1d4df;
+}
+.me-table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.me-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+.me-table :is(th, td) {
+  padding: 5px 7px;
+  white-space: nowrap;
+  border-bottom: 1px solid #274454;
+}
+.me-table :is(th, td):first-child {
+  text-align: left;
+}
+.me-table th {
+  background: #113042;
+}
+.me-active button:focus-visible {
+  outline: 2px solid #71ecdf;
+}
+@container (max-width:1400px) {
+  .me-mix {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .me-ring {
+    display: none;
+  }
+}
+@container (max-width:1250px) {
+  .me-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .me-grid > aside {
+    display: none;
+  }
+  .me-active .me-toggle {
+    display: inline-flex;
+  }
+  .me-active .st-settings:not([open]) {
+    float: none;
+  }
+}
+@container (max-width:940px) {
+  .me-lab,
+  .me-top,
+  .me-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:630px) {
+  .me-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .me-metrics {
+    grid-template-columns: 1fr;
+  }
+}

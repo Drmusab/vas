@@ -5,10 +5,38 @@
   import OpportunityFrontierAndPortfolio from './opportunities/OpportunityFrontierAndPortfolio.svelte';
   import OpportunityWorkbenchToolbar from './opportunities/OpportunityWorkbenchToolbar.svelte';
 
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
+  import { growthReferences, opportunityPin } from '$lib/analyze/growth-opportunities';
+  let query = $derived(browser ? page.url.searchParams : null);
+  let linked = $derived(
+    growthReferences({
+      workspaceId: query?.get('workspace') ?? '',
+      channelRef: query?.get('channel') ?? '',
+    }).find((o) => opportunityPin(o) === query?.get('growth')),
+  );
   let { store }: { store: AnalyzeWorkspaceStore } = $props();
 </script>
 
 <div class="space-y-3" aria-label="Opportunities V16 Creative Investment and Validation Workbench">
+  {#if query?.has('growth')}
+    <section class="an-card space-y-2 p-4" aria-label="Referenced V16 opportunity">
+      {#if linked}
+        <small
+          >Read-only Strategy sample · {linked.workspaceId} · {linked.channelRef} · separate from the
+          portfolio below</small
+        >
+        <h2>{opportunityPin(linked)} · {linked.title}</h2>
+        <p>{linked.description}</p>
+        <p>
+          {linked.evidenceStatus} · {linked.supportingEvidenceRefs
+            .map((r) => r.entityId)
+            .join(', ') || 'No supporting finding'} · {linked.limitations.join(' ')}
+        </p>
+      {:else}No matching sample in this scope.{/if}
+      <a href="/strategy/growth-monetization" class="text-teal-300">Return to Strategy →</a>
+    </section>
+  {/if}
   {#if store.workspaceV16Opportunities.length === 0}
     <section
       class="an-card space-y-2 p-5 text-center text-xs"

@@ -14,37 +14,16 @@ import type {
 // ---------------------------------------------------------------------------
 
 export type DistributionWorkbenchMode =
-  | 'atlas'
-  | 'matrix'
-  | 'waves'
-  | 'coverage'
-  | 'journey'
-  | 'scenarios'
-  | 'lifecycle'
-  | 'handoff';
+  'atlas' | 'matrix' | 'waves' | 'coverage' | 'journey' | 'scenarios' | 'lifecycle' | 'handoff';
 
 export type DistributionBottomDockTab =
-  | 'closed'
-  | 'integrity'
-  | 'scenarios'
-  | 'debt'
-  | 'impact'
-  | 'handoff';
+  'closed' | 'integrity' | 'scenarios' | 'debt' | 'impact' | 'handoff';
 
 export type DistributionPlanStatus =
-  | 'draft'
-  | 'under-review'
-  | 'approved'
-  | 'superseded'
-  | 'archived';
+  'draft' | 'under-review' | 'approved' | 'superseded' | 'archived';
 
 export type CommunicationPurpose =
-  | 'discover'
-  | 'understand'
-  | 'discuss'
-  | 'deepen'
-  | 'apply'
-  | 'return';
+  'discover' | 'understand' | 'discuss' | 'deepen' | 'apply' | 'return';
 
 export const ALL_COMMUNICATION_PURPOSES: readonly CommunicationPurpose[] = [
   'discover',
@@ -250,13 +229,7 @@ export interface DistributionObligation {
   readonly id: string;
   readonly planRevisionRef: string;
   readonly kind:
-    | 'concept'
-    | 'objective'
-    | 'deliverable'
-    | 'caveat'
-    | 'locale'
-    | 'accessibility'
-    | 'review';
+    'concept' | 'objective' | 'deliverable' | 'caveat' | 'locale' | 'accessibility' | 'review';
   readonly requirementRef: string;
   readonly label: string;
   readonly canonicalOwnerModule: string;
@@ -416,9 +389,7 @@ export interface MessageIntegrityAssessment {
   readonly sourceEvidenceRefs: readonly string[];
   readonly reviewEvidenceRefs: readonly string[];
   readonly assessmentMethod:
-    | 'structural-validation'
-    | 'human-review-reference'
-    | 'simulated-semantic-review';
+    'structural-validation' | 'human-review-reference' | 'simulated-semantic-review';
   readonly approvedSourceStatement: string;
   readonly reviewedVariantStatement: string;
   readonly explanation: string;
@@ -435,11 +406,7 @@ export interface PreparationWorkItem {
   readonly taskRef: string;
   readonly label: string;
   readonly kind:
-    | 'shared-production'
-    | 'destination-adaptation'
-    | 'localization'
-    | 'review'
-    | 'manual-delivery';
+    'shared-production' | 'destination-adaptation' | 'localization' | 'review' | 'manual-delivery';
   readonly ownerModuleRef: string;
   readonly estimatedRemainingHours: number | null; // null = unknown (never treated as 0!)
   readonly prerequisiteWorkItemRefs: readonly string[];
@@ -453,12 +420,7 @@ export interface DistributionScenario {
   readonly id: string;
   readonly basePlanRevisionRef: string;
   readonly templateKind:
-    | 'lean'
-    | 'balanced'
-    | 'extended'
-    | 'custom'
-    | 'manual-first'
-    | 'anchor-only';
+    'lean' | 'balanced' | 'extended' | 'custom' | 'manual-first' | 'anchor-only';
   name: string;
   selectedBindingRevisionRefs: readonly string[];
   readonly requiredWorkItemRefs: readonly string[];
@@ -535,9 +497,7 @@ export interface VariantRedundancyFinding {
   readonly sameDestination: boolean;
   readonly samePurpose: boolean;
   readonly sameLocale: boolean;
-  readonly classification:
-    | 'possible-redundant-overlap'
-    | 'justified-complementary-difference';
+  readonly classification: 'possible-redundant-overlap' | 'justified-complementary-difference';
   readonly explanation: string;
 }
 
@@ -559,9 +519,7 @@ export interface NegativeDistributionRecord {
   readonly workspaceId: string;
   readonly title: string;
   readonly priorDecisionKind:
-    | 'rejected-variant'
-    | 'excluded-destination-pattern'
-    | 'unsuccessful-campaign-approach';
+    'rejected-variant' | 'excluded-destination-pattern' | 'unsuccessful-campaign-approach';
   readonly sourceFindingOrLearningRef: string;
   readonly owningEvidenceModule: 'Analyze → Learning' | 'Analyze → Experiments' | 'Channels';
   readonly summary: string;
@@ -650,11 +608,7 @@ export interface DistributionImpactItem {
   readonly label: string;
   readonly ownerModuleRef: string;
   readonly impact:
-    | 'affected'
-    | 'potentially-affected'
-    | 'unaffected'
-    | 'unknown'
-    | 'revalidation-required';
+    'affected' | 'potentially-affected' | 'unaffected' | 'unknown' | 'revalidation-required';
   readonly reasonCodes: readonly string[];
   readonly evidenceRefs: readonly string[];
 }

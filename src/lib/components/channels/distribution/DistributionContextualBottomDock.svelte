@@ -61,7 +61,10 @@
         </p>
       </div>
 
-      <div class="chn-card md:col-span-4" dir={store.v29SelectedBindingVariant?.textDirection ?? 'ltr'}>
+      <div
+        class="chn-card md:col-span-4"
+        dir={store.v29SelectedBindingVariant?.textDirection ?? 'ltr'}
+      >
         <div class="flex items-center justify-between">
           <strong class="text-sky-300">
             Reviewed Variant ({store.v29SelectedBindingVariant?.id ?? '—'})
@@ -147,11 +150,16 @@
       </div>
     </div>
   {:else if store.v29BottomDockTab === 'impact'}
+    {@const workspaceImpactCount = store.dataset.v29Distribution.impactReports.filter(
+      (r) => r.workspaceId === store.activeWorkspaceId,
+    ).length}
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
       <span class="text-slate-300">
-        Release Blast Radius (ST-024: Pinned v7 vs Upstream v8): {store.releaseBlastRadius.length}
+        Release Blast Radius ({store.v29PlanStory?.id ?? 'ST-024'}: Pinned {store.v29PlanStory
+          ?.revisionId ?? 'v7'} vs Upstream {store.v29PlanStory?.latestAvailableRevisionId ??
+          'v8'}): {store.releaseBlastRadius.length}
         tracked downstream records · V29 Impact Reports:
-        {store.dataset.v29Distribution.impactReports.length}
+        {workspaceImpactCount}
       </span>
       <button
         type="button"
@@ -164,8 +172,8 @@
   {:else if store.v29BottomDockTab === 'handoff'}
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
       <span class="text-slate-300">
-        Plan Validation Findings: {store.v29PlanValidation?.findings.length ?? 0} · Handed-Off
-        Immutable Intents: {store.v29WorkspaceIntents.length}
+        Plan Validation Findings: {store.v29PlanValidation?.findings.length ?? 0} · Handed-Off Immutable
+        Intents: {store.v29WorkspaceIntents.length}
       </span>
       <button
         type="button"

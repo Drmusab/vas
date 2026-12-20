@@ -51,13 +51,19 @@ import {
   createChannelsFixtureDataset,
 } from '../src/lib/channels/fixtures.ts';
 
-function buildPlanResolutions(ds: ReturnType<typeof createChannelsFixtureDataset>, planId = 'DST-024') {
+function buildPlanResolutions(
+  ds: ReturnType<typeof createChannelsFixtureDataset>,
+  planId = 'DST-024',
+) {
   const v29 = ds.v29Distribution;
   const plan = v29.plans.find((p) => p.id === planId)!;
   const bindings = v29.bindings.filter((b) => b.planId === plan.id);
   const resolutions = new Map<string, ReturnType<typeof resolveBindingEligibility>>();
   const eligMap = new Map<string, ReturnType<typeof resolveBindingEligibility>['eligibility']>();
-  const integMap = new Map<string, ReturnType<typeof resolveBindingEligibility>['integrityOutcome']>();
+  const integMap = new Map<
+    string,
+    ReturnType<typeof resolveBindingEligibility>['integrityOutcome']
+  >();
   const prepMap = new Map<string, ReturnType<typeof resolveBindingEligibility>['preparation']>();
 
   for (const b of bindings) {
@@ -114,7 +120,10 @@ test('V29.1 Campaign Portfolio, Asset-vs-Binding Deduplication & 6 Communication
     variants: v29.contentFamilyVariants,
   });
   for (const code of ['MV-024', 'SC-024-A', 'CC-024', 'TH-024', 'NL-024', 'LP-024', 'AR-024']) {
-    assert.ok(family.some((v) => v.id === code), `Expected content family derivative ${code}`);
+    assert.ok(
+      family.some((v) => v.id === code),
+      `Expected content family derivative ${code}`,
+    );
   }
 
   const stale = detectStaleVariantReferences({
@@ -275,7 +284,8 @@ test('V29.3 Capability-Aware Routing, Duplicate Binding Guard, Batch Preview & S
     variantRevisionRefs: ['MV-024@r3', 'SC-024-A@r2'],
     targetSlots: v29.matrixSlots.filter(
       (s) =>
-        s.slotId === 'CHN-YT-SHORTS::FMT-YT-SHORT' || s.slotId === 'CHN-MED-ARCHIVE::FMT-MED-ARTICLE',
+        s.slotId === 'CHN-YT-SHORTS::FMT-YT-SHORT' ||
+        s.slotId === 'CHN-MED-ARCHIVE::FMT-MED-ARTICLE',
     ),
     locale: 'en-US',
     occurrenceRef: 'OCC-BATCH-TEST',
@@ -295,16 +305,16 @@ test('V29.3 Capability-Aware Routing, Duplicate Binding Guard, Batch Preview & S
     bindings,
     variants: v29.contentFamilyVariants,
   });
-  assert.ok(
-    redundancy.some((r) => r.classification === 'justified-complementary-difference'),
-  );
+  assert.ok(redundancy.some((r) => r.classification === 'justified-complementary-difference'));
 
   // Scenario D: Direct route capability loss surfaces Manual Passport & compatible format substitutions
   const db005 = bindings.find((b) => b.revisionId === 'DB-005@r2')!;
   const subs = resolveChannelSubstitutions({
     workspaceId: 'ws-ai-learning-demo',
     unavailableBinding: db005,
-    variant: v29.contentFamilyVariants.find((v) => v.revisionId === db005.contentVariantRevisionRef),
+    variant: v29.contentFamilyVariants.find(
+      (v) => v.revisionId === db005.contentVariantRevisionRef,
+    ),
     slots: v29.matrixSlots,
     formatProfiles: ds.formatProfiles,
     v28Destinations: ds.v28Connected.destinations,
@@ -370,9 +380,7 @@ test('V29.4 Narrative Coverage Formula, Empty Denominator Guard & Scenario B Non
     assessments: v29.integrityAssessments,
   });
   assert.equal(integrity.outcome, 'block');
-  assert.ok(
-    integrity.blockingReasons.some((r) => r.includes('OMITTED_MANDATORY_CAVEATS')),
-  );
+  assert.ok(integrity.blockingReasons.some((r) => r.includes('OMITTED_MANDATORY_CAVEATS')));
 
   const caveatGaps = detectMissingCaveatReviews({
     plan,
@@ -822,10 +830,7 @@ test('V29.8 Content Validity, Scenarios A & C Immutable Intent Handoff, Duplicat
       .filter((i) => i.entityKind === 'historical-publication')
       .every((i) => i.impact === 'unaffected'),
   );
-  assert.equal(
-    impact.items.find((i) => i.affectedEntityRef === intent001!.id)?.impact,
-    'affected',
-  );
+  assert.equal(impact.items.find((i) => i.affectedEntityRef === intent001!.id)?.impact, 'affected');
   assert.deepEqual(intent001!.sourceRevisionRefs, ['ST-024@v7']);
 
   // Plan validation, Debt & 6-layer Atlas projection smoke checks
@@ -885,5 +890,8 @@ test('V29.8 Content Validity, Scenarios A & C Immutable Intent Handoff, Duplicat
   });
   assert.ok(atlas.nodes.some((n) => n.layerIndex === 0));
   assert.ok(atlas.nodes.some((n) => n.layerIndex === 5));
-  assert.equal(createDistributionPlanDraft({ basePlan: plan, clockIso: CHANNELS_EVALUATION_CLOCK }).revision, 3);
+  assert.equal(
+    createDistributionPlanDraft({ basePlan: plan, clockIso: CHANNELS_EVALUATION_CLOCK }).revision,
+    3,
+  );
 });

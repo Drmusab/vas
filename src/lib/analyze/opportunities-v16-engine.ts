@@ -1,3 +1,13 @@
+import {
+  addMoney,
+  subtractMoney,
+  calculateBreakEvenViews,
+  fromMajor,
+  major,
+  money,
+  multiply,
+  percent,
+} from '../shared/economics/money.ts';
 // Pure TypeScript Analytical Engines for VAS Analyze — Opportunities V16 (Section 31).
 // Owns all deterministic math, action-specific Hard Gates, Economics & Break-Even calculations,
 // Transparent Priority MCDA, Pareto Dominance, Value of Information, Validation Readiness,
@@ -536,6 +546,7 @@ export function validateEconomicsInput(input: EconomicsScenarioInput): {
 }
 
 export function calculateBreakEven(input: {
+  currency?: string;
   estimatedEconomicCost: number;
   revenuePerThousandViews: number;
   baselineViews: number;
@@ -546,9 +557,15 @@ export function calculateBreakEven(input: {
   if (input.revenuePerThousandViews <= 0) {
     return { breakEvenAdditionalViews: null, breakEvenLiftPct: null };
   }
-  const breakEvenAdditionalViews = Number(
-    ((input.estimatedEconomicCost / input.revenuePerThousandViews) * 1000).toFixed(2),
+  const breakEvenAdditionalViews = calculateBreakEvenViews(
+    fromMajor(input.estimatedEconomicCost, input.currency),
+    money(0, input.currency),
+    fromMajor(input.revenuePerThousandViews, input.currency),
+    true,
+    true,
   );
+  if (breakEvenAdditionalViews === null)
+    return { breakEvenAdditionalViews: null, breakEvenLiftPct: null };
   const breakEvenLiftPct =
     input.baselineViews > 0
       ? Number(((breakEvenAdditionalViews / input.baselineViews) * 100).toFixed(2))
@@ -568,25 +585,44 @@ export function calculateEconomicsScenario(
   const additionalViews = Number(
     ((input.baselineViews * input.hypotheticalLiftPct) / 100).toFixed(2),
   );
-  const additionalRevenue = Number(
-    ((additionalViews / 1000) * input.revenuePerThousandViews).toFixed(2),
+  const currency = input.currency;
+  const rpm = fromMajor(input.revenuePerThousandViews, currency);
+  const earned = multiply(rpm, Math.round(additionalViews * 100), 100000);
+  const labor = multiply(
+    fromMajor(input.timeValuePerHour, currency),
+    Math.round(input.productionHours * 10000),
+    10000,
   );
-  const timeCost = Number((input.productionHours * input.timeValuePerHour).toFixed(2));
-  const cashExpenses = Number(input.additionalCashExpenses.toFixed(2));
-  const estimatedEconomicCost = Number((timeCost + cashExpenses).toFixed(2));
-  const incrementalNetValue = Number((additionalRevenue - estimatedEconomicCost).toFixed(2));
-
-  const roiPct =
-    estimatedEconomicCost > 0
-      ? Number(((incrementalNetValue / estimatedEconomicCost) * 100).toFixed(2))
-      : null;
+  const expenses = fromMajor(input.additionalCashExpenses, currency);
+  const costs = addMoney(labor, expenses);
+  const net = subtractMoney(earned, costs);
+  const additionalRevenue = major(earned),
+    timeCost = major(labor),
+    cashExpenses = major(expenses),
+    estimatedEconomicCost = major(costs),
+    incrementalNetValue = major(net);
+  if (
+    additionalRevenue === null ||
+    timeCost === null ||
+    cashExpenses === null ||
+    estimatedEconomicCost === null ||
+    incrementalNetValue === null ||
+    !costs ||
+    !net
+  )
+    return {
+      status: 'invalid-input',
+      reasons: ['Unsupported currency, precision or unsafe monetary value.'],
+    };
+  const roiPct = estimatedEconomicCost > 0 ? percent(net, costs) : null;
 
   const netValuePerHour =
     input.productionHours > 0
-      ? Number((incrementalNetValue / input.productionHours).toFixed(2))
+      ? major(multiply(net, 10000, Math.round(input.productionHours * 10000)))
       : null;
 
   const be = calculateBreakEven({
+    currency,
     estimatedEconomicCost,
     revenuePerThousandViews: input.revenuePerThousandViews,
     baselineViews: input.baselineViews,

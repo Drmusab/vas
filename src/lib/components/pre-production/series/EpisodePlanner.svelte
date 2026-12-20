@@ -2,6 +2,8 @@
   import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/state';
   import { buildEpisodeScriptHref, resolveEpisodeProjectContext } from '$lib/series/context';
+  import { primaryEpisodeAction } from '$lib/series/validators';
+  import EpisodePlanOptionsPanel from './EpisodePlanOptionsPanel.svelte';
   import type { SeriesStore } from '$lib/series/series.state.svelte';
   import type {
     EpisodePlan,
@@ -47,12 +49,15 @@
   });
   let search = $state('');
   let editing = $state(false);
+  let compareOptionsOpen = $state(false);
+  let briefPreviewOpen = $state(false);
   let form = $state({
     title: '',
     centralQuestion: '',
     viewerPromise: '',
     objective: '',
     takeaway: '',
+    viewerSuccessCriterion: '',
     narrativeFunction: '',
     audienceLevel: '',
     format: '',
@@ -79,7 +84,9 @@
     dependencyDescription = $state(''),
     dependencyFilter = $state('all');
   let releaseDrafts = $state<Record<string, string>>({});
-  let episode = $derived(store.selectedEpisode ?? store.episodes[0]);
+  let episode = $derived(
+    store.selectedEpisode ?? (store.invalidEpisodeRequested ? undefined : store.episodes[0]),
+  );
   let episodeProjectContext = $derived(
     episode ? resolveEpisodeProjectContext(store.data, episode.id) : undefined,
   );
@@ -94,6 +101,27 @@
     ),
   );
   let assessment = $derived(episode ? store.assessment(episode.id) : undefined);
+  let staleEpisodeProposal = $derived.by(() => {
+    if (!episode) return undefined;
+    return store.proposals.find(
+      (p) =>
+        p.targetKind === 'episode' &&
+        p.targetId === episode.id &&
+        (p.status === 'pending' || p.status === 'approved') &&
+        store.proposalFreshness(p.id)?.stale,
+    );
+  });
+  let mainAction = $derived(
+    episode && assessment
+      ? primaryEpisodeAction(store.data, episode, assessment, staleEpisodeProposal?.id)
+      : undefined,
+  );
+  let topBlockingIssue = $derived(
+    assessment?.issues.find((item) => item.severity === 'blocking') ?? assessment?.issues[0],
+  );
+  let episodeArcBeats = $derived(
+    episode ? store.arcBeats.filter((b) => b.episodeId === episode.id) : [],
+  );
   let episodeCanon = $derived(store.data.canon.filter((item) => item.seriesId === store.seriesId));
   let references = $derived(
     store.data.researchReferences.filter((item) => item.seriesId === store.seriesId),
@@ -120,6 +148,7 @@
     if (context !== next) {
       context = next;
       editing = false;
+      compareOptionsOpen = false;
       unlockRationale = '';
       dependencyFrom = episode?.id ?? '';
       dependencyTo = '';
@@ -140,6 +169,7 @@
       viewerPromise: item.viewerPromise,
       objective: item.objective,
       takeaway: item.takeaway,
+      viewerSuccessCriterion: item.viewerSuccessCriterion ?? '',
       narrativeFunction: item.narrativeFunction,
       audienceLevel: item.audienceLevel,
       format: item.format,
@@ -225,6 +255,25 @@
   function label(id: string) {
     const item = store.episodes.find((candidate) => candidate.id === id);
     return item ? `EP${String(item.order).padStart(2, '0')} · ${item.title}` : id;
+  }
+  function runPrimaryAction() {
+    if (!episode || !mainAction) return;
+    if (mainAction.kind === 'review-stale-proposal' && mainAction.targetId) {
+      store.openProposal(mainAction.targetId);
+    } else if (mainAction.kind === 'inspect-reference' && mainAction.targetId) {
+      store.inspectReference(mainAction.targetId);
+    } else if (mainAction.kind === 'inspect-canon' && mainAction.targetId) {
+      store.selectCanon(mainAction.targetId);
+      store.navigate('bible');
+    } else if (mainAction.kind === 'unlock') {
+      document.querySelector<HTMLInputElement>('[aria-label="Episode unlock rationale"]')?.focus();
+    } else if (mainAction.kind === 'complete-fields' || mainAction.kind === 'propose-edit') {
+      beginEdit();
+    } else if (mainAction.kind === 'review-handoff') {
+      store.prepareHandoff(episode.id);
+    } else if (mainAction.kind === 'advance-workflow') {
+      advance(episode);
+    }
   }
 </script>
 
@@ -319,25 +368,232 @@
         {#if episode}<header class="ss-heading">
             <div>
               <span class="eyebrow"
-                >EP{String(episode.order).padStart(2, '0')} · {episode.id} · REVISION {episode.revision}</span
+                >EP{String(episode.order).padStart(2, '0')} ·
+                <code class="ss-id">{episode.id}</code>
+                · REVISION {episode.revision}</span
               >
-              <h3>{episode.title}</h3>
+              <h3 dir="auto">{episode.title}</h3>
             </div>
-            <span class="ss-status" class:approved={episode.status === 'locked'}
-              >{episode.status}</span
-            >
+            <div class="ss-actions">
+              {#if episode.status === 'locked'}
+                <span class="ss-protected">Protected · locked</span>
+              {/if}
+              <span
+                class="ss-status"
+                class:approved={episode.status === 'ready-for-script'}
+                class:locked={episode.status === 'locked'}>{episode.status}</span
+              >
+            </div>
           </header>
-          <div class="ss-actions">
-            <button class="button" disabled={episode.status === 'locked'} onclick={beginEdit}
-              ><Icon name="file" size={13} />Propose plan edit</button
-            ><button class="button primary" onclick={() => store.prepareHandoff(episode.id)}
-              ><Icon name="send" size={13} />Preview Script handoff</button
-            >{#if episodeScriptHref}<a class="button" href={episodeScriptHref}
-                ><Icon name="external" size={13} />Open Script</a
-              >{/if}<button class="button" onclick={() => store.checkContinuity()}
-              >Recompute readiness</button
+
+          <!-- Unified Decision Header: Question + Promise + Top Blocker + State-Driven Primary Action -->
+          <section class="decision-hero" aria-label="Episode decision summary">
+            <div class="decision-promise-grid">
+              <div>
+                <span class="eyebrow">CENTRAL QUESTION</span>
+                <p dir="auto">{episode.centralQuestion || 'Not yet defined'}</p>
+              </div>
+              <div>
+                <span class="eyebrow">VIEWER PROMISE</span>
+                <p dir="auto">{episode.viewerPromise || 'Not yet defined'}</p>
+              </div>
+            </div>
+
+            {#if assessment && (topBlockingIssue || assessment.blockers.length)}
+              <div
+                class="ss-warning-card"
+                class:blocking={topBlockingIssue?.severity === 'blocking' ||
+                  !assessment.scriptEligible}
+                class:protected={episode.status === 'locked'}
+                aria-label="Most consequential blocker"
+              >
+                <div class="blocker-head">
+                  <strong>
+                    Most consequential blocker:
+                    {topBlockingIssue?.title ?? assessment.blockers[0]}
+                  </strong>
+                  {#if assessment.blockers.length > 1}
+                    <span class="tag">+{assessment.blockers.length - 1} other gate(s)</span>
+                  {/if}
+                </div>
+                <dl class="ss-warning-grid">
+                  <div>
+                    <dt>What changed / blocked</dt>
+                    <dd dir="auto">
+                      {topBlockingIssue?.explanation ?? assessment.blockers[0]}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Why it matters</dt>
+                    <dd>
+                      {topBlockingIssue?.whyItMatters ??
+                        'Script handoff stays blocked until all required gates pass.'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Evidence / record</dt>
+                    <dd>
+                      {topBlockingIssue?.evidenceLocation ?? `${episode.id} · r${episode.revision}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>What you can do next</dt>
+                    <dd>
+                      {topBlockingIssue?.suggestedAction ??
+                        mainAction?.reason ??
+                        'Review the open criteria.'}
+                    </dd>
+                  </div>
+                </dl>
+                {#if assessment.blockers.length > 1}
+                  <details>
+                    <summary>Show all {assessment.blockers.length} blockers</summary>
+                    <ul class="other-blockers-list">
+                      {#each assessment.blockers as blocker, idx (idx)}
+                        <li>{blocker}</li>
+                      {/each}
+                    </ul>
+                  </details>
+                {/if}
+              </div>
+            {:else if assessment?.scriptEligible}
+              <div class="decision-ready-strip">
+                <Icon name="checks" size={14} />
+                <span>
+                  All 10 planning fields, evidence reviews, canon checks, prerequisites and
+                  editorial approvals passed.
+                </span>
+              </div>
+            {/if}
+
+            <div class="ss-actions decision-actions">
+              {#if mainAction}
+                <button class="button primary" onclick={runPrimaryAction}>
+                  <Icon name="arrow" size={13} />{mainAction.label}
+                </button>
+              {/if}
+              <button
+                class="button"
+                aria-pressed={compareOptionsOpen}
+                onclick={() => (compareOptionsOpen = !compareOptionsOpen)}
+              >
+                <Icon name="layers" size={13} />{compareOptionsOpen
+                  ? 'Hide plan options'
+                  : 'Compare plan options'}
+              </button>
+              <button
+                class="button"
+                aria-pressed={briefPreviewOpen}
+                onclick={() => (briefPreviewOpen = !briefPreviewOpen)}
+              >
+                <Icon name="file" size={13} />{briefPreviewOpen
+                  ? 'Hide writer brief'
+                  : 'Writer brief preview'}
+              </button>
+              <button class="button" disabled={episode.status === 'locked'} onclick={beginEdit}
+                ><Icon name="file" size={13} />Propose plan edit</button
+              >
+              <button class="button" onclick={() => store.prepareHandoff(episode.id)}
+                ><Icon name="send" size={13} />Preview Script handoff</button
+              >
+              {#if episodeScriptHref}
+                <a class="button" href={episodeScriptHref}
+                  ><Icon name="external" size={13} />Open Script</a
+                >
+              {:else}
+                <span
+                  class="script-unavailable-note"
+                  title="No same-workspace Script project is associated with this series"
+                >
+                  Open Script unavailable (no linked project in {store.data.workspace.name})
+                </span>
+              {/if}
+              <button class="button" onclick={() => store.checkContinuity()}
+                >Recompute readiness</button
+              >
+            </div>
+          </section>
+
+          {#if compareOptionsOpen}
+            <EpisodePlanOptionsPanel
+              {store}
+              {episode}
+              onclose={() => (compareOptionsOpen = false)}
+            />
+          {/if}
+
+          {#if briefPreviewOpen}
+            <section
+              class="panel ss-panel writer-brief-preview"
+              aria-label="Read-only writer brief preview"
             >
-          </div>
+              <header class="ss-heading">
+                <div>
+                  <span class="eyebrow">READ-ONLY WRITER BRIEF · APPROVED CANONICAL STATE ONLY</span
+                  >
+                  <h4>
+                    EP{String(episode.order).padStart(2, '0')} · {episode.title} (r{episode.revision})
+                  </h4>
+                </div>
+                <span class="ss-status {assessment?.scriptEligible ? 'approved' : 'warning'}">
+                  {assessment?.scriptEligible ? 'Eligible for handoff' : 'Blocked — preview only'}
+                </span>
+              </header>
+              {#if assessment && !assessment.scriptEligible}
+                <div class="ss-flag">
+                  <strong>Unresolved items before Script handoff:</strong>
+                  <ul>
+                    {#each assessment.blockers as b, i (i)}
+                      <li>{b}</li>
+                    {/each}
+                  </ul>
+                </div>
+              {/if}
+              <div class="brief-grid">
+                <div>
+                  <h5>Approved question &amp; promise</h5>
+                  <p dir="auto"><strong>Question:</strong> {episode.centralQuestion || '—'}</p>
+                  <p dir="auto"><strong>Promise:</strong> {episode.viewerPromise || '—'}</p>
+                  <p dir="auto"><strong>Objective:</strong> {episode.objective || '—'}</p>
+                  <p dir="auto"><strong>Takeaway:</strong> {episode.takeaway || '—'}</p>
+                  {#if episode.viewerSuccessCriterion}
+                    <p dir="auto">
+                      <strong>Viewer success criterion:</strong>
+                      {episode.viewerSuccessCriterion}
+                    </p>
+                  {/if}
+                </div>
+                <div>
+                  <h5>Traceable canon, evidence &amp; arc beats</h5>
+                  <p>
+                    <strong>Required claims:</strong>
+                    {episode.requiredClaimIds.join(', ') || 'None'}
+                  </p>
+                  <p>
+                    <strong>Research snapshots:</strong>
+                    {#each episode.researchReferenceIds as refId (refId)}
+                      {@const ref = references.find((r) => r.id === refId)}
+                      {@const insp = ref ? store.researchAdapter.inspect(ref) : undefined}
+                      <span class="brief-chip" class:stale={insp?.stale}>
+                        <code class="ss-id">{ref?.sourceSnapshotId ?? refId}</code>
+                        ({insp?.stale ? 'stale' : (ref?.reviewState ?? 'missing')})
+                      </span>{' '}
+                    {:else}
+                      None
+                    {/each}
+                  </p>
+                  <p>
+                    <strong>Arc beats ({episodeArcBeats.length}):</strong>
+                    {episodeArcBeats.map((b) => `${b.type}: ${b.title}`).join(' · ') || 'None'}
+                  </p>
+                </div>
+              </div>
+              <p class="ss-muted">
+                Speculative plan options never appear in this brief until approved and applied.
+                Opening Script never writes generated prose or approves a handoff.
+              </p>
+            </section>
+          {/if}
           {#if episode.status === 'locked'}<form
               class="unlock-form"
               onsubmit={(event) => {
@@ -382,10 +638,11 @@
                   /></label
                 ><label class="ss-field"
                   >Audience knowledge level<input bind:value={form.audienceLevel} /></label
-                >{#each [['centralQuestion', 'Central question'], ['viewerPromise', 'Viewer promise'], ['objective', 'Episode objective'], ['takeaway', 'Key takeaway'], ['narrativeFunction', 'Narrative function'], ['opening', 'Opening premise'], ['resolution', 'Intended resolution'], ['nextConnection', 'Connection to next episode']] as [field, title] (field)}<label
+                >{#each [['centralQuestion', 'Central question'], ['viewerPromise', 'Viewer promise'], ['objective', 'Episode objective'], ['takeaway', 'Key takeaway'], ['viewerSuccessCriterion', 'Viewer success criterion'], ['narrativeFunction', 'Narrative function'], ['opening', 'Opening premise'], ['resolution', 'Intended resolution'], ['nextConnection', 'Connection to next episode']] as [field, title] (field)}<label
                     class="ss-field"
                     >{title}<textarea
                       rows="2"
+                      dir="auto"
                       value={form[field as keyof typeof form]}
                       oninput={(event) => (form = { ...form, [field]: event.currentTarget.value })}
                     ></textarea></label
@@ -469,9 +726,15 @@
                 <p>{episode.viewerPromise || 'Not defined'}</p>
               </section>
               <section>
-                <h4>Objective & takeaway</h4>
-                <p>{episode.objective || 'Not defined'}</p>
-                <p>{episode.takeaway || 'No takeaway recorded'}</p>
+                <h4>Objective, takeaway &amp; viewer success criterion</h4>
+                <p dir="auto">{episode.objective || 'Not defined'}</p>
+                <p dir="auto">{episode.takeaway || 'No takeaway recorded'}</p>
+                {#if episode.viewerSuccessCriterion}
+                  <p dir="auto">
+                    <strong>Success criterion:</strong>
+                    {episode.viewerSuccessCriterion}
+                  </p>
+                {/if}
               </section>
               <section>
                 <h4>Narrative function</h4>
@@ -536,23 +799,32 @@
             </p>
           </section>
           {#if assessment}<section class="readiness-details">
-              <h4>Readiness · explicit criteria</h4>
+              <h4>Readiness · 8 independent criteria</h4>
               <div class="readiness-grid">
                 <span
-                  >Planning<strong
+                  >Form completeness<strong
                     >{assessment.planning.complete}/{assessment.planning.total} fields</strong
                   ></span
                 ><span
-                  >Evidence<strong>{assessment.evidenceReady ? 'Ready' : 'Review required'}</strong
-                  ></span
-                ><span
-                  >Dependencies<strong>{assessment.dependenciesReady ? 'Valid' : 'Blocked'}</strong
+                  >Evidence review<strong
+                    >{assessment.evidenceReady
+                      ? 'Ready'
+                      : `Review required (${episode.evidenceReview})`}</strong
                   ></span
                 ><span
                   >Canon<strong>{assessment.canonReady ? 'Ready' : 'Review required'}</strong></span
                 ><span
+                  >Prerequisites<strong>{assessment.dependenciesReady ? 'Valid' : 'Blocked'}</strong
+                  ></span
+                ><span
                   >Editorial approval<strong
-                    >{assessment.editorialReady ? 'Approved' : 'Pending'}</strong
+                    >{assessment.editorialReady
+                      ? 'Approved'
+                      : `Pending (${episode.editorialApproval})`}</strong
+                  ></span
+                ><span>Workflow status<strong>{episode.status}</strong></span><span
+                  >Lock state<strong
+                    >{episode.status === 'locked' ? 'Locked (protected)' : 'Unlocked'}</strong
                   ></span
                 ><span
                   >Script handoff<strong
@@ -560,6 +832,11 @@
                   ></span
                 >
               </div>
+              <p class="ss-muted">
+                A fully completed form ({assessment.planning.complete}/{assessment.planning.total})
+                can still be blocked by evidence, canon, prerequisites, workflow stage or lock
+                state.
+              </p>
               {#if assessment.planning.missing.length}<p class="ss-muted">
                   Missing planning fields: {assessment.planning.missing.join(', ')}.
                 </p>{/if}{#each assessment.blockers as blocker, index (index)}<p class="ss-flag">
@@ -589,7 +866,26 @@
                 >{/each}
             </div>
           </section>
-        {:else}<div class="ss-empty">Select an episode to plan its structure.</div>{/if}
+        {:else}<div class="ss-empty">
+            {#if store.invalidEpisodeRequested}
+              <strong>Requested episode unavailable</strong>
+              <p>
+                Episode <code class="ss-id">{store.invalidEpisodeRequested}</code> was not found in
+                {store.series.title} ({store.data.workspace.name}). Choose an available episode from
+                the list rather than assuming the first episode matches.
+              </p>
+              {#if store.episodes[0]}
+                <button
+                  class="button primary"
+                  onclick={() => store.selectEpisode(store.episodes[0].id)}
+                >
+                  Open {label(store.episodes[0].id)}
+                </button>
+              {/if}
+            {:else}
+              Select an episode to plan its structure.
+            {/if}
+          </div>{/if}
       </section>
     </div>
   {:else if view === 'Planning Board'}<div class="ss-table-scroll planning-board-scroll">
@@ -961,8 +1257,92 @@
     line-height: 1.5;
     margin-top: 8px;
   }
-  .episode-plan-detail > .ss-actions {
-    margin: 15px 0;
+  .decision-hero {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 8px;
+    border: 1px solid #2b4752;
+    background: #0c1b24;
+    margin: 12px 0 16px;
+  }
+  .decision-promise-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .decision-promise-grid p {
+    font-size: 12px;
+    color: #d1e3ea;
+    line-height: 1.65;
+    margin-top: 4px;
+  }
+  .blocker-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .other-blockers-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 11px;
+  }
+  .decision-ready-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 6px;
+    border: 1px solid #35675a;
+    background: #142f2a;
+    color: #a9dfcf;
+    font-size: 11px;
+  }
+  .script-unavailable-note {
+    font-size: 10px;
+    color: var(--muted);
+    padding: 5px 8px;
+    border-radius: 5px;
+    border: 1px dashed var(--border);
+  }
+  .writer-brief-preview {
+    margin: 12px 0 16px;
+    border-color: #365f5b;
+    background: #0d1d26;
+  }
+  .brief-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 10px 0;
+    font-size: 11px;
+  }
+  .brief-grid h5 {
+    font-size: 11px;
+    color: #93c8be;
+    margin: 0 0 6px;
+  }
+  .brief-grid p {
+    margin: 4px 0;
+    color: #bfd4dc;
+    line-height: 1.6;
+  }
+  .brief-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #142832;
+    border: 1px solid var(--border);
+    font-size: 10px;
+  }
+  .brief-chip.stale {
+    border-color: #6b5834;
+    background: #2f281b;
+    color: #e2bd73;
   }
   .episode-planner :global(.ss-actions .button) {
     white-space: normal;
@@ -1113,7 +1493,7 @@
   }
   .readiness-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 9px;
     margin: 13px 0;
   }
@@ -1356,7 +1736,9 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .plan-fields,
-    .episode-editorial-fields {
+    .episode-editorial-fields,
+    .decision-promise-grid,
+    .brief-grid {
       grid-template-columns: 1fr;
     }
     .dependency-layout {

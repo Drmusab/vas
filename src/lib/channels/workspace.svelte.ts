@@ -175,6 +175,10 @@ function cloneDrafts(snap: EditableDraftSnapshot): EditableDraftSnapshot {
 }
 
 export class ChannelsWorkspaceController {
+  operations = $state<Record<string, import('./operations/domain').Desk>>({});
+  competition = $state<Record<string, import('./competitors/domain').Desk>>({});
+  community = $state<import('./audience/domain').Community | null>(null);
+  publishingItems = $state<import('./publishing/repository').Release[]>([]);
   dataset = $state<ChannelsFixtureDataset>(createChannelsFixtureDataset());
 
   activeWorkspaceId = $state<string>('ws-ai-learning-demo');
@@ -746,18 +750,20 @@ export class ChannelsWorkspaceController {
     const igFollowers = this.workspaceMetrics.find((m) => m.id === 'MSNAP-IG-FOLLOWERS');
 
     return {
+      erReach,
+      erFollowers,
       reachRate: calculateNativeEngagementRate({
-        interactions: 240,
-        denominator: 8000,
+        interactions: erReach?.numerator ?? null,
+        denominator: erReach?.denominator ?? null,
         denominatorKind: 'reach',
       }),
       followersRate: calculateNativeEngagementRate({
-        interactions: 240,
-        denominator: 20_000,
+        interactions: erFollowers?.numerator ?? null,
+        denominator: erFollowers?.denominator ?? null,
         denominatorKind: 'followers',
       }),
       zeroDenomRate: calculateNativeEngagementRate({
-        interactions: 240,
+        interactions: erReach?.numerator ?? null,
         denominator: 0,
         denominatorKind: 'reach',
       }),
@@ -874,6 +880,10 @@ export class ChannelsWorkspaceController {
   }
 
   resetDataset() {
+    this.publishingItems = [];
+    this.operations = {};
+    this.competition = {};
+    this.community = null;
     this.dataset = createChannelsFixtureDataset();
     this.activeWorkspaceId = 'ws-ai-learning-demo';
     this.selectedChannelId = 'CHN-YT-MAIN';
@@ -915,8 +925,20 @@ export class ChannelsWorkspaceController {
     this.redoStack = [];
     this.statusBanner = {
       tone: 'info',
-      message: 'Reset Channels V27, Connected Channels V28 & Distribution V29 deterministic baseline.',
+      message:
+        'Reset Channels V27, Connected Channels V28 & Distribution V29 deterministic baseline.',
     };
+  }
+
+  dropLegacyInteractionHistory(workspace: string, id: string) {
+    const clean = (snapshot: EditableDraftSnapshot) => ({
+      ...snapshot,
+      audienceInteractions: snapshot.audienceInteractions.filter(
+        (x) => x.id !== id || x.workspaceId !== workspace,
+      ),
+    });
+    this.undoStack = this.undoStack.map(clean);
+    this.redoStack = this.redoStack.map(clean);
   }
 
   setWorkspace(workspaceId: string) {
@@ -3116,9 +3138,7 @@ export class ChannelsWorkspaceController {
           intentId: payload.id,
           events: this.dataset.v29Distribution.intentEvents,
         }),
-        events: this.dataset.v29Distribution.intentEvents.filter(
-          (e) => e.intentRef === payload.id,
-        ),
+        events: this.dataset.v29Distribution.intentEvents.filter((e) => e.intentRef === payload.id),
       })),
   );
 
@@ -3171,8 +3191,8 @@ export class ChannelsWorkspaceController {
 
   fixV29JourneyMechanism(edgeId: string, mechanism: JourneyEdge['mechanism']) {
     this.captureDraftHistory();
-    this.dataset.v29Distribution.journeyEdges = this.dataset.v29Distribution.journeyEdges.map((j) =>
-      j.id === edgeId ? { ...j, mechanism } : j,
+    this.dataset.v29Distribution.journeyEdges = this.dataset.v29Distribution.journeyEdges.map(
+      (j) => (j.id === edgeId ? { ...j, mechanism } : j),
     );
     this.statusBanner = {
       tone: 'ok',
@@ -3390,7 +3410,11 @@ export class ChannelsWorkspaceController {
       validityDecision: this.v29ValidityDecision,
     });
 
-    if (decision.outcome === 'intent-blocked' || !variant || binding.intendedDeliveryMode === 'undecided') {
+    if (
+      decision.outcome === 'intent-blocked' ||
+      !variant ||
+      binding.intendedDeliveryMode === 'undecided'
+    ) {
       this.v29Mode = 'handoff';
       this.statusBanner = {
         tone: 'block',
@@ -3450,7 +3474,8 @@ export class ChannelsWorkspaceController {
       intentRef: payload.id,
       kind: 'handed-off' as const,
       evidenceRefs: [this.v29SelectedPlan.revisionId, binding.revisionId],
-      reason: 'Handed off to Channels → Publishing for ReleasePackage preflight (grantsPublishingAuthority: false).',
+      reason:
+        'Handed off to Channels → Publishing for ReleasePackage preflight (grantsPublishingAuthority: false).',
       occurredAt: this.dataset.evaluationClockIso,
     };
 
@@ -3488,10 +3513,7 @@ export class ChannelsWorkspaceController {
         'Simulated Publishing intake acknowledgement recorded (acknowledgement != external publication success).',
       occurredAt: this.dataset.evaluationClockIso,
     };
-    this.dataset.v29Distribution.intentEvents = [
-      ...this.dataset.v29Distribution.intentEvents,
-      evt,
-    ];
+    this.dataset.v29Distribution.intentEvents = [...this.dataset.v29Distribution.intentEvents, evt];
     this.statusBanner = {
       tone: 'ok',
       message: `Recorded simulated Publishing acknowledgement on ${intent.id} while keeping payload frozen and immutable.`,
@@ -3502,13 +3524,13 @@ export class ChannelsWorkspaceController {
   runV29ScenarioB_MeaningDistortionGuard() {
     this.selectV29Binding('DB-003@r1');
     this.v29BottomDockTab = 'integrity';
-    this.prepareAndHandoffV29DistributionIntent('DB-003@r1');
     this.stageCrossModuleHandoffPreview(
       'Script',
       'SC-024-RISK@r1',
       'Scenario B Correction Request: Restore Bounded-Retrieval Caveat on SC-024-RISK',
       'Short-form variant claimed "AI agents remember everything" and omitted CAV-BOUNDED-RETRIEVAL. Distribution blocked handoff without silently rewriting Script.',
     );
+    this.prepareAndHandoffV29DistributionIntent('DB-003@r1');
   }
 
   // Scenario C & G — Source Correction v7 -> v8 + Selective Invalidation & Localization Drift
@@ -3603,7 +3625,8 @@ export class ChannelsWorkspaceController {
       currentlySatisfiedInFixture: false,
       futureConditionalAcceptable: true,
       evidenceRefs: [],
-      notes: 'Scenario E test edge creating combined wave-binding cycle DB-001@r2 -> DB-002@r2 -> DB-001@r2.',
+      notes:
+        'Scenario E test edge creating combined wave-binding cycle DB-001@r2 -> DB-002@r2 -> DB-001@r2.',
     };
     this.dataset.v29Distribution.dependencies = [
       ...this.dataset.v29Distribution.dependencies,

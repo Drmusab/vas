@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-23T16:33:18.199Z",
+  "checkedAt": "2026-12-20T13:37:07.463Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -16,6 +16,58 @@
     },
     {
       "name": "Arc Timeline renders shared context",
+      "passed": true
+    },
+    {
+      "name": "Builder fits 1600x1000 without overflow and shows single season promise",
+      "passed": true
+    },
+    {
+      "name": "Builder EP05 First visit surfaces Net time saved recap and EP02 stale evidence",
+      "passed": true
+    },
+    {
+      "name": "Builder EP05 In order removes recap while preserving EP02 stale evidence warning",
+      "passed": true
+    },
+    {
+      "name": "Locked EP06 custom subset with EP04 only leaves Break-even missing and stays locked",
+      "passed": true
+    },
+    {
+      "name": "Keyboard reorder opens preview banner before mutating episode order",
+      "passed": true
+    },
+    {
+      "name": "Cancelling reorder preserves original EP01 order",
+      "passed": true
+    },
+    {
+      "name": "Bible VSA definition shows 9 linked episodes across S1+S2 including 1 locked",
+      "passed": true
+    },
+    {
+      "name": "EP02 Decision Header surfaces stale vsa-s2-v1 evidence blocker",
+      "passed": true
+    },
+    {
+      "name": "Shared Change Preview shows EP05 direct and EP06 indirect protected impact",
+      "passed": true
+    },
+    {
+      "name": "Cancelling draft preview leaves EP02 canonical promise unchanged",
+      "passed": true
+    },
+    {
+      "name": "Applying EP02 proposal updates inline read-only Writer Brief while keeping evidence hold",
+      "passed": true
+    },
+    {
+      "name": "Unavailable episode deep link explains missing ID instead of silently showing EP01",
+      "passed": true
+    },
+    {
+      "name": "Legacy /pre-production/series-studio URL redirects once preserving repeated params and hash",
       "passed": true
     },
     {
@@ -60,6 +112,18 @@
     },
     {
       "name": "New canon entry remains an explicit editorial draft",
+      "passed": true
+    },
+    {
+      "name": "Arc Timeline supports keyboard arrow navigation across matrix cells",
+      "passed": true
+    },
+    {
+      "name": "Arc Timeline provides a readable textual list alternative",
+      "passed": true
+    },
+    {
+      "name": "Proposed draft answer for Failure & Risk stays classified as linked draft (unresolved)",
       "passed": true
     },
     {
@@ -115,11 +179,15 @@
       "passed": true
     },
     {
+      "name": "Apollo reports Open Script unavailable rather than linking a foreign project",
+      "passed": true
+    },
+    {
       "name": "Secondary context persists across primary views",
       "passed": true
     },
     {
-      "name": "Council exposes real registry metadata and mock disclosure",
+      "name": "Council exposes real registry metadata, mock disclosure, and disables tech/AI skill on Apollo",
       "passed": true
     },
     {
@@ -128,6 +196,26 @@
     },
     {
       "name": "Council close returns keyboard focus to its opener",
+      "passed": true
+    },
+    {
+      "name": "Empty series reports concept prerequisites as unknown rather than verified standalone",
+      "passed": true
+    },
+    {
+      "name": "Medical-media workspace is isolated from VSA and Apollo",
+      "passed": true
+    },
+    {
+      "name": "Invalid saved Series data falls back cleanly and preserves raw storage without overwriting",
+      "passed": true
+    },
+    {
+      "name": "builder fits a 1366x768 viewport without page overflow",
+      "passed": true
+    },
+    {
+      "name": "episodes fits a 1366x768 viewport without page overflow",
       "passed": true
     },
     {

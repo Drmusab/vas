@@ -93,10 +93,7 @@ export function resolveVariantPreparation(input: {
       reasonCodes: ['CONTENT_VARIANT_MISSING'],
     };
   }
-  if (
-    variant.derivativeClass === 'missing-derivative' ||
-    variant.preparationState === 'missing'
-  ) {
+  if (variant.derivativeClass === 'missing-derivative' || variant.preparationState === 'missing') {
     return {
       state: 'missing',
       isApprovedDeliverable: false,
@@ -122,7 +119,7 @@ export function resolveVariantPreparation(input: {
   }
 
   const linkedAssets = variant.assetRevisionRefs.map((ref) =>
-    assets.find((a) => a.revisionId === ref || a.id === ref),
+    assets.find((a) => `${a.id}@${a.revisionId}` === ref || a.revisionId === ref || a.id === ref),
   );
   if (linkedAssets.some((a) => a?.withdrawn)) {
     return {
@@ -181,7 +178,9 @@ export function validateSourceRevisionRefs(input: {
         summary: `Referenced source ${ref} is missing or not approved for distribution in workspace ${input.workspaceId}.`,
         evidenceRefs: [ref],
         affectedEntities: [ref],
-        recommendedRemediation: ['Approve the story revision in Story Intelligence / Script first.'],
+        recommendedRemediation: [
+          'Approve the story revision in Story Intelligence / Script first.',
+        ],
         limitations: ['Distribution never authors or approves upstream stories.'],
       };
     }
@@ -246,15 +245,10 @@ export function detectStaleVariantReferences(input: {
     );
     if (!story) continue;
     const latestRef = `${story.id}@${story.latestAvailableRevisionId}`;
-    const planSourceMatch = input.plan.sourceRevisionRefs.find((r) =>
-      r.startsWith(`${story.id}@`),
-    );
+    const planSourceMatch = input.plan.sourceRevisionRefs.find((r) => r.startsWith(`${story.id}@`));
     const referenceTarget = planSourceMatch ?? latestRef;
 
-    if (
-      variant.sourceRevisionRef !== latestRef ||
-      variant.sourceRevisionRef !== referenceTarget
-    ) {
+    if (variant.sourceRevisionRef !== latestRef || variant.sourceRevisionRef !== referenceTarget) {
       results.push({
         bindingRevisionRef: b.revisionId,
         variantRevisionRef: variant.revisionId,
@@ -328,7 +322,10 @@ export function validateIntegrityEvidence(input: {
     const story = input.stories.find((s) => s.id === storyId);
     const currentLatest = story ? `${story.id}@${story.latestAvailableRevisionId}` : storyRef;
     for (const m of matching) {
-      if (!m.sourceRevisionRefs.includes(storyRef) || !m.sourceRevisionRefs.includes(currentLatest)) {
+      if (
+        !m.sourceRevisionRefs.includes(storyRef) ||
+        !m.sourceRevisionRefs.includes(currentLatest)
+      ) {
         warnings.push(`STALE_INTEGRITY_EVIDENCE:${m.id}`);
       }
     }
@@ -348,8 +345,11 @@ export function validateIntegrityEvidence(input: {
 
   const outcome: ValidationOutcome =
     blocking.length > 0
-      ? blocking.some((b) => b.includes('UNKNOWN') || b.includes('NO_MESSAGE_INTEGRITY') || b.includes('UNREVIEWED'))
-        && !blocking.some((b) => b.includes('BLOCK') || b.includes('OMITTED') || b.includes('FAILED'))
+      ? blocking.some(
+          (b) =>
+            b.includes('UNKNOWN') || b.includes('NO_MESSAGE_INTEGRITY') || b.includes('UNREVIEWED'),
+        ) &&
+        !blocking.some((b) => b.includes('BLOCK') || b.includes('OMITTED') || b.includes('FAILED'))
         ? 'unknown'
         : 'block'
       : warnings.length > 0
@@ -492,7 +492,9 @@ export function resolveBindingEligibility(input: {
       routingClassification: 'blocked',
       preparation: 'missing',
       integrityOutcome: 'unknown',
-      reasonCodes: [!dest ? 'UNKNOWN_DESTINATION_IDENTITY' : 'WORKSPACE_CHANNEL_BINDING_INACTIVE_OR_MISSING'],
+      reasonCodes: [
+        !dest ? 'UNKNOWN_DESTINATION_IDENTITY' : 'WORKSPACE_CHANNEL_BINDING_INACTIVE_OR_MISSING',
+      ],
       resolvedDeliveryOptions: [],
       evidenceRefs: [],
     };
@@ -526,10 +528,16 @@ export function resolveBindingEligibility(input: {
       ? input.binding.assetRevisionRefs
       : (input.variant?.assetRevisionRefs ?? []);
   const variantRightsRecords = (input.variant?.rightsEvidenceRefs ?? [])
-    .map((id) => input.rightsRecords.find((r) => r.workspaceId === input.workspaceId && r.id === id))
+    .map((id) =>
+      input.rightsRecords.find((r) => r.workspaceId === input.workspaceId && r.id === id),
+    )
     .filter((r): r is RightsEvidenceRecordRef => r !== undefined);
 
-  if (assetRefsToCheck.length === 0 && variantRightsRecords.length === 0 && prep.state === 'available') {
+  if (
+    assetRefsToCheck.length === 0 &&
+    variantRightsRecords.length === 0 &&
+    prep.state === 'available'
+  ) {
     rightsUnknown = true;
     reasons.push('MISSING_ASSET_RIGHTS_REFERENCE');
   }
@@ -659,7 +667,12 @@ export function resolveBindingEligibility(input: {
 
   // Evaluate hard blocks first (rights, integrity, incompatible format category, superseded variant)
   const formatMismatch = Boolean(input.variant && fmt.category !== input.variant.formatCategory);
-  if (rightsBlocked || integrity.outcome === 'block' || formatMismatch || prep.state === 'superseded') {
+  if (
+    rightsBlocked ||
+    integrity.outcome === 'block' ||
+    formatMismatch ||
+    prep.state === 'superseded'
+  ) {
     return {
       eligibility: 'blocked',
       routingClassification: 'blocked',
@@ -727,7 +740,8 @@ export function resolveBindingEligibility(input: {
   )!;
 
   if (chosenDelivery.outcome === 'blocked') {
-    const manualFallbackOk = manualElig.outcome === 'eligible' || manualElig.outcome === 'conditional';
+    const manualFallbackOk =
+      manualElig.outcome === 'eligible' || manualElig.outcome === 'conditional';
     return {
       eligibility: 'blocked',
       routingClassification: manualFallbackOk ? 'manual-route-candidate' : 'blocked',
@@ -793,7 +807,9 @@ export function validateDestinationBinding(input: {
 }): V29Decision<'binding-valid' | 'binding-duplicate-blocked' | 'binding-incomplete'> {
   const dup = detectDuplicateBindings({
     candidate: input.binding,
-    existingBindings: input.existingBindings.filter((b) => b.revisionId !== input.binding.revisionId),
+    existingBindings: input.existingBindings.filter(
+      (b) => b.revisionId !== input.binding.revisionId,
+    ),
   });
   if (dup.isDuplicate) {
     return {
@@ -1107,9 +1123,7 @@ export function resolveChannelSubstitutions(input: {
 // 4. Distribution Waves & Combined Prerequisite Cycle Detection (Section 11)
 // ---------------------------------------------------------------------------
 
-export function validateDependencyEndpoints(
-  dep: DistributionDependency,
-): {
+export function validateDependencyEndpoints(dep: DistributionDependency): {
   readonly valid: boolean;
   readonly isSelfDependency: boolean;
   readonly hasNegativeDelay: boolean;
@@ -1123,10 +1137,7 @@ export function validateDependencyEndpoints(
   const hasNeg = dep.minimumDelaySeconds !== null && dep.minimumDelaySeconds < 0;
   if (hasNeg) codes.push('NEGATIVE_MINIMUM_DELAY_INVALID');
 
-  if (
-    dep.condition === 'wave-prerequisite' &&
-    dep.prerequisite.kind !== 'wave'
-  ) {
+  if (dep.condition === 'wave-prerequisite' && dep.prerequisite.kind !== 'wave') {
     codes.push('WAVE_PREREQUISITE_CONDITION_REQUIRES_WAVE_TARGET');
   }
   if (
@@ -1414,7 +1425,11 @@ export function calculateNarrativeCoverage(input: {
   );
 
   const assessments: NarrativeCoverageAssessment[] = planObligations.map((ob) => {
-    if (!ob.mandatory && ob.kind === 'accessibility' && ob.destinationScopeRef === 'NOT_APPLICABLE') {
+    if (
+      !ob.mandatory &&
+      ob.kind === 'accessibility' &&
+      ob.destinationScopeRef === 'NOT_APPLICABLE'
+    ) {
       return {
         id: `COV-${ob.id}-${input.scope}-${input.basis}`,
         planRevisionRef: input.plan.revisionId,
@@ -1487,7 +1502,10 @@ export function calculateNarrativeCoverage(input: {
       } else if (ob.kind === 'caveat') {
         if (variant.coveredCaveatRefs.includes(ob.requirementRef)) {
           fullSupporters.push(b);
-        } else if (!variant.omittedMandatoryCaveatRefs.includes(ob.requirementRef) && b.obligationRefs.includes(ob.id)) {
+        } else if (
+          !variant.omittedMandatoryCaveatRefs.includes(ob.requirementRef) &&
+          b.obligationRefs.includes(ob.id)
+        ) {
           partialSupporters.push(b);
         }
       } else if (ob.kind === 'objective') {
@@ -1497,7 +1515,11 @@ export function calculateNarrativeCoverage(input: {
       } else if (ob.kind === 'locale') {
         if (b.locale.toLowerCase() === ob.requirementRef.toLowerCase()) {
           // Check stale localization
-          if (input.plan.sourceRevisionRefs.every((sr) => variant.sourceRevisionRef === sr || !sr.startsWith(`${variant.storyRef}@`))) {
+          if (
+            input.plan.sourceRevisionRefs.every(
+              (sr) => variant.sourceRevisionRef === sr || !sr.startsWith(`${variant.storyRef}@`),
+            )
+          ) {
             fullSupporters.push(b);
           } else {
             partialSupporters.push(b);
@@ -1644,7 +1666,8 @@ export function deriveDistributionDebt(input: {
       affectedRef: stale.bindingRevisionRef,
       summary: `${stale.isLocalizationDrift ? 'Localization drift' : 'Stale source pin'}: ${stale.variantRevisionRef} (${stale.locale}) references ${stale.variantSourceRevisionRef} while latest is ${stale.latestStoryRevisionRef}.`,
       ownerModuleRef: 'Script',
-      remediation: 'Request updated source-aligned derivative revision from Script / Story Intelligence.',
+      remediation:
+        'Request updated source-aligned derivative revision from Script / Story Intelligence.',
     });
   }
 
@@ -1676,7 +1699,11 @@ export function deriveDistributionDebt(input: {
   }
 
   for (const b of input.bindings) {
-    if (b.planId === input.plan.id && b.assignmentState === 'assigned' && b.reviewState !== 'approved') {
+    if (
+      b.planId === input.plan.id &&
+      b.assignmentState === 'assigned' &&
+      b.reviewState !== 'approved'
+    ) {
       items.push({
         id: `DEBT-REV-${b.revisionId}`,
         planRevisionRef: input.plan.revisionId,
@@ -1716,7 +1743,8 @@ export function deriveDistributionDebt(input: {
       affectedRef: input.scenarioEvaluation.scenarioRef,
       summary: `Preparation effort exceeds available budget by ${Math.abs(input.scenarioEvaluation.remainingBudgetHours).toFixed(1)} h (planning obligation, not financial debt).`,
       ownerModuleRef: 'Strategy',
-      remediation: 'Adopt Lean/Balanced scenario or request expanded capacity from Production Plan / Strategy.',
+      remediation:
+        'Adopt Lean/Balanced scenario or request expanded capacity from Production Plan / Strategy.',
     });
   }
 
@@ -1823,11 +1851,10 @@ export function validateJourneyEdge(input: {
       tgtBinding.locale.split('-')[0].toLowerCase();
     const pubNow = Boolean(
       tgtBinding.readOnlyPublicationRecordRef &&
-        input.publications.some(
-          (p) =>
-            p.id === tgtBinding.readOnlyPublicationRecordRef &&
-            p.publicationOutcome === 'published',
-        ),
+      input.publications.some(
+        (p) =>
+          p.id === tgtBinding.readOnlyPublicationRecordRef && p.publicationOutcome === 'published',
+      ),
     );
 
     if (mechCheck.outcome === 'block') {
@@ -1863,7 +1890,9 @@ export function validateJourneyEdge(input: {
     return {
       outcome: mechCheck.outcome,
       reasonCodes:
-        mechCheck.outcome === 'pass' ? ['VERIFIED_PUBLICATION_TARGET_VALID'] : mechCheck.reasonCodes,
+        mechCheck.outcome === 'pass'
+          ? ['VERIFIED_PUBLICATION_TARGET_VALID']
+          : mechCheck.reasonCodes,
       targetAvailableNow: true,
     };
   }
@@ -2132,12 +2161,16 @@ export function evaluateScenarioFeasibility(input: {
     feasibility = 'blocked';
   } else if (
     effort.unknownEstimateCount > 0 ||
-    activeScenarioBindings.some((b) => (input.bindingEligibilities.get(b.revisionId) ?? 'unknown') === 'unknown')
+    activeScenarioBindings.some(
+      (b) => (input.bindingEligibilities.get(b.revisionId) ?? 'unknown') === 'unknown',
+    )
   ) {
     feasibility = 'unknown';
     reasonCodes.push('UNRESOLVED_WORK_ESTIMATE_OR_UNKNOWN_CAPABILITY');
   } else if (
-    activeScenarioBindings.some((b) => input.bindingEligibilities.get(b.revisionId) === 'conditional')
+    activeScenarioBindings.some(
+      (b) => input.bindingEligibilities.get(b.revisionId) === 'conditional',
+    )
   ) {
     feasibility = 'conditional';
     reasonCodes.push('FEASIBLE_WITH_CONDITIONAL_OR_MANUAL_ROUTES');
@@ -2161,8 +2194,7 @@ export function evaluateScenarioFeasibility(input: {
     remainingBudgetHours,
     mandatoryObligationCount: mandatoryObligations.length,
     fullyCoveredObligationCount: plannedCov.assessments.filter(
-      (a) =>
-        mandatoryObligations.some((m) => m.id === a.obligationRef) && a.state === 'covered',
+      (a) => mandatoryObligations.some((m) => m.id === a.obligationRef) && a.state === 'covered',
     ).length,
     reviewedCoveragePct: reviewedCov.summary.percentage,
     missingObligationRefs: missingMandatoryObligations,
@@ -2397,7 +2429,9 @@ export function resolveContentValidity(input: {
   passport: ContentValidityPassport | undefined;
   rightsRecords: readonly RightsEvidenceRecordRef[];
   clockIso: string;
-}): V29Decision<'validity-current' | 'validity-conditional' | 'validity-blocked' | 'validity-unknown'> {
+}): V29Decision<
+  'validity-current' | 'validity-conditional' | 'validity-blocked' | 'validity-unknown'
+> {
   const { passport, clockIso } = input;
   if (!passport || passport.classification === 'unknown-validity') {
     return {
@@ -2421,7 +2455,9 @@ export function resolveContentValidity(input: {
       summary: `Content ${passport.sourceRevisionRef} is ${passport.classification}${passport.successorOrCorrectionRef ? ` (see ${passport.successorOrCorrectionRef})` : ''}.`,
       evidenceRefs: passport.reviewEvidenceRefs,
       affectedEntities: [passport.planRevisionRef],
-      recommendedRemediation: ['Use approved successor revision or clear restricted territory rights.'],
+      recommendedRemediation: [
+        'Use approved successor revision or clear restricted territory rights.',
+      ],
       limitations: [],
     };
   }
@@ -2445,7 +2481,8 @@ export function resolveContentValidity(input: {
     return {
       outcome: 'validity-blocked',
       reasonCodes: ['UNDERLYING_RIGHTS_EXPIRED_DESPITE_VALIDITY_CLASS'],
-      summary: 'Evergreen or active classification never overrides missing or expired Media Library rights.',
+      summary:
+        'Evergreen or active classification never overrides missing or expired Media Library rights.',
       evidenceRefs: passport.rightsEvidenceRefs,
       affectedEntities: [passport.planRevisionRef],
       recommendedRemediation: ['Renew rights clearance in Media Library.'],
@@ -2454,7 +2491,8 @@ export function resolveContentValidity(input: {
   }
 
   return {
-    outcome: passport.territoryRestrictions.length > 0 ? 'validity-conditional' : 'validity-current',
+    outcome:
+      passport.territoryRestrictions.length > 0 ? 'validity-conditional' : 'validity-current',
     reasonCodes: [
       passport.classification === 'evergreen'
         ? 'EVERGREEN_VALIDATED_SUBJECT_TO_REVALIDATION_RULES'
@@ -2498,7 +2536,9 @@ export function validateRedistributionEligibility(input: {
       summary: `Repeat distribution must declare a distinct occurrenceRef (cannot silently reuse ${input.proposedOccurrenceRef}).`,
       evidenceRefs: [],
       affectedEntities: [input.proposedOccurrenceRef],
-      recommendedRemediation: ['Assign a new occurrenceRef (e.g., OCC-WAVE06-REDISCOVERY-02) and fresh review.'],
+      recommendedRemediation: [
+        'Assign a new occurrenceRef (e.g., OCC-WAVE06-REDISCOVERY-02) and fresh review.',
+      ],
       limitations: ['Prior action authorizations are single-occurrence and non-reusable.'],
     };
   }
@@ -2541,7 +2581,8 @@ export function derivePortfolioSummary(input: {
   readonly requiredReviewCount: number;
 } {
   const wsPlans = input.plans.filter(
-    (p) => p.workspaceId === input.workspaceId && p.status !== 'superseded' && p.status !== 'archived',
+    (p) =>
+      p.workspaceId === input.workspaceId && p.status !== 'superseded' && p.status !== 'archived',
   );
   const wsPlanIds = new Set(wsPlans.map((p) => p.id));
   const assigned = input.bindings.filter(
@@ -2925,7 +2966,9 @@ export function validateDistributionIntent(input: {
       recommendedRemediation: [
         'Resolve mandatory integrity, rights, deliverable approval, review state, or dependency blockers before preparing intent.',
       ],
-      limitations: ['Distribution never overrides mandatory safety, integrity, or rights failures.'],
+      limitations: [
+        'Distribution never overrides mandatory safety, integrity, or rights failures.',
+      ],
     };
   }
 
@@ -3105,7 +3148,9 @@ export function buildNarrativeDistributionAtlas(input: {
       kind: 'story-source',
       label: story ? `${story.id} · ${story.title}` : srcRef,
       subtitle: `Pinned ${rev ?? 'v?'} · ${story?.canonicalOwnerModule ?? 'Story Intelligence'}`,
-      statusBadge: isStale ? `Upstream ${story?.latestAvailableRevisionId} avail` : 'Approved Source',
+      statusBadge: isStale
+        ? `Upstream ${story?.latestAvailableRevisionId} avail`
+        : 'Approved Source',
       statusTone: isStale ? 'warn' : 'pass',
       linkedBindingId: null,
       linkedVariantId: null,
@@ -3161,7 +3206,9 @@ export function buildNarrativeDistributionAtlas(input: {
         fromNodeId: storyNodeId,
         toNodeId: varNodeId,
         relationship: v.languageTag.toLowerCase().startsWith('en') ? 'derived-from' : 'localizes',
-        label: v.languageTag.toLowerCase().startsWith('en') ? 'derived-from' : `localizes (${v.languageTag})`,
+        label: v.languageTag.toLowerCase().startsWith('en')
+          ? 'derived-from'
+          : `localizes (${v.languageTag})`,
         mandatory: true,
         status: 'active',
       });
@@ -3294,11 +3341,7 @@ export function buildNarrativeDistributionAtlas(input: {
         subtitle: `${intent.readiness}`,
         statusBadge: String(lifecycle),
         statusTone:
-          lifecycle === 'invalidated'
-            ? 'block'
-            : lifecycle === 'acknowledged'
-              ? 'pass'
-              : 'info',
+          lifecycle === 'invalidated' ? 'block' : lifecycle === 'acknowledged' ? 'pass' : 'info',
         linkedBindingId: b.revisionId,
         linkedVariantId: b.contentVariantRevisionRef,
         linkedDestinationId: b.destinationChannelRef,

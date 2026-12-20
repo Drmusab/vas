@@ -1,5 +1,37 @@
 # VAS verification
 
+## Monetization & Economics V5
+
+Run `node --test verification/monetization-v5.test.ts` for the money, coverage, allocation and review rules. After `npm run build`, set `$env:VAS_BROWSER_MODE='preview'` and run `npm run test:monetization-v5:browser`. See the [isolated browser results](monetization-v5-browser-results.json) and [pilot walkthrough](../docs/monetization-v5.md).
+
+## Growth Playbooks V5
+
+Run `node --test verification/growth-playbooks-v5.test.ts` for intervention and approval rules. After `npm run build`, set `$env:VAS_BROWSER_MODE='preview'` and run `npm run test:growth-playbooks-v5:browser`. The [isolated browser report](growth-playbooks-v5-browser-results.json) covers both [pilot workflows](../docs/growth-playbooks-v5.md).
+
+## Growth Opportunities V5
+
+Run `node --test verification/growth-opportunities-v5.test.ts` for capacity, scope, proposal and handoff invariants. After `npm run build`, set `$env:VAS_BROWSER_MODE='preview'` and run `npm run test:growth-opportunities-v5:browser`. See the [browser results](growth-opportunities-v5-browser-results.json) and [walkthrough](../docs/growth-opportunities-v5.md). The suite uses an isolated local browser profile.
+
+## Strategy V5
+
+Run `node --test verification/strategy-v5.test.ts` for the domain checks. After `npm run build`, run `$env:VAS_BROWSER_MODE='preview'` and `npm run test:strategy-v5:browser` in PowerShell. The isolated browser writes `strategy-v5-browser-results.json` and local captures under `screenshots/strategy-v5-decisions/`. See the [implementation report](../docs/strategy-v5.md) for the complete walkthrough.
+
+## Workspace / Channels → Operations V33
+
+Run `node --test verification/operations-v33.test.ts` for state transitions, receipt matching, data gaps, authorization, workspace isolation and closure checks. Run `npm run test:operations-v33:browser` for the four-size Chrome walkthrough. It writes `operations-v33-browser-results.json` and local screenshots under `screenshots/operations-v33-recovery/`. The [implementation report](../docs/operations-v33.md) describes the scenarios and limits.
+
+## Workspace / Channels → Competitors V32
+
+Run `node --test verification/competitors-v32.test.ts` for deterministic cohort, policy, evidence and proposal checks. Run `npm run test:competitors-v32:browser` for the isolated localhost walkthrough, including the blocked and approved paths. The [report](../docs/competitors-v32.md) explains the fixture IDs, expected results and simulation limits.
+
+## Workspace / Channels → Audience V31
+
+Run `node --test verification/audience-v31.test.ts` for registry, response, moderation, feedback and retention rules. Run `npm run test:audience-v31:browser` for the localhost workflow at four viewport sizes. The suite writes `audience-v31-browser-results.json` and local screenshots under `screenshots/audience-v31-community/`. See the [implementation report](../docs/audience-v31.md) for the fixture assumptions.
+
+## Workspace / Channels → Publishing V30
+
+Run `node --test verification/publishing-v30.test.ts` for the release lifecycle and failure cases. Run `npm run test:publishing-v30:browser` for the isolated browser walkthrough, including a Distribution handoff, four viewport sizes, manual confirmation, reconciliation and correction review. Results are in `publishing-v30-browser-results.json`. The [implementation report](../docs/publishing-v30.md) describes the fixture boundaries.
+
 ## Workspace / Channels → Distribution V29
 
 `npm test` includes Distribution V29 (`DST-V29`) campaign portfolio & asset-vs-binding deduplication (`4` distinct assets across `9` assigned bindings, all 6 `CommunicationPurpose` values, zero credentials), source lineage & candidate-vs-approved derivative guards (`NL-024` `in-preparation`, `FM-024-GAP` `missing`, withdrawn Library asset block, and Scenario G Arabic `ar-IQ` Localization Drift when English source advances to `v8`), Connected Channels V28 capability consumption (`DB-001` direct eligible, `DB-004` manual route candidate, cross-workspace denial, duplicate occurrence guard vs intentional repeat occurrence, non-skipping Batch Assignment preview, complementary overlap preservation, and Scenario D substitution preview), defined-denominator Narrative Coverage (`0`-denominator `Not applicable` guard, `partial` excluded from numerator, `Failure Modes` uncovered in `reviewed-eligible` vs covered in `planned`), Scenario B non-compensatory Message Integrity block (`SC-024-RISK` omitting `CAV-BOUNDED-RETRIEVAL`), 6-wave relative sequencing & Scenario E combined wave+binding cycle detection (plus self-dependency and negative delay guards), Audience Journey CTA Bridge Validator (`JRN-003` non-clickable IG caption URL block vs valid complementary journey loop), Scenario F shared preparation economics (`2.0h` vertical clip counted once = `3.5h`, completed = `0.0h`, `null` unknown preserved, negative estimate rejected), Content Validity & repeat occurrence revalidation, and Scenarios A & C 15-gate frozen `DistributionIntentPayload` (`grantsPublishingAuthority: false`), duplicate handoff prevention, and selective `v7 → v8` revision impact in [distribution-v29.test.ts](distribution-v29.test.ts) (500 total). After `npm run build`, set `$env:VAS_BROWSER_MODE='preview'` in PowerShell and run `npm run test:distribution-v29:browser` for isolated headless Chrome checks on loopback ports 5234 and 9281 across `1920×1080`, `1440×900`, `1280×800`, and `960×640` viewports. [Distribution V29 report](../docs/distribution-v29.md) · [Browser results](distribution-v29-browser-results.json) · [Captures](screenshots/distribution-v29/).

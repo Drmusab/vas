@@ -1,0 +1,143 @@
+{
+  "checkedAt": "2026-12-19T19:06:42.544Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Legacy URL opens canonical doctrine",
+      "passed": true
+    },
+    {
+      "name": "doctrine fits 1920",
+      "passed": true
+    },
+    {
+      "name": "doctrine fits 1440",
+      "passed": true
+    },
+    {
+      "name": "doctrine fits 1280",
+      "passed": true
+    },
+    {
+      "name": "doctrine fits 960",
+      "passed": true
+    },
+    {
+      "name": "Context drawer accessible",
+      "passed": true
+    },
+    {
+      "name": "Draft survives undo and redo",
+      "passed": true
+    },
+    {
+      "name": "Search narrows the queue to one objective",
+      "passed": true
+    },
+    {
+      "name": "Priority filter narrows the queue",
+      "passed": true
+    },
+    {
+      "name": "command fits 1920",
+      "passed": true
+    },
+    {
+      "name": "command fits 1440",
+      "passed": true
+    },
+    {
+      "name": "command fits 1280",
+      "passed": true
+    },
+    {
+      "name": "command fits 960",
+      "passed": true
+    },
+    {
+      "name": "Audience context remains pending",
+      "passed": true
+    },
+    {
+      "name": "Seven internal assessment views",
+      "passed": true
+    },
+    {
+      "name": "Tags Inspector validates duplicates",
+      "passed": true
+    },
+    {
+      "name": "Returning audience stays unknown",
+      "passed": true
+    },
+    {
+      "name": "Rejection logged",
+      "passed": true
+    },
+    {
+      "name": "Editorial conflict blocks approval",
+      "passed": true
+    },
+    {
+      "name": "Failed optional simulation stays visible",
+      "passed": true
+    },
+    {
+      "name": "Playbook fits minimum window",
+      "passed": true
+    },
+    {
+      "name": "Decision pinned",
+      "passed": true
+    },
+    {
+      "name": "Unknown permission blocks handoff",
+      "passed": true
+    },
+    {
+      "name": "Series brief prepared",
+      "passed": true
+    },
+    {
+      "name": "Reviewed outcome used",
+      "passed": true
+    },
+    {
+      "name": "Negative economic scenario",
+      "passed": true
+    },
+    {
+      "name": "Missing RPM stays unknown",
+      "passed": true
+    },
+    {
+      "name": "Economics fits minimum window",
+      "passed": true
+    },
+    {
+      "name": "Doctrine approved",
+      "passed": true
+    },
+    {
+      "name": "Doctrine revision requires renewed review",
+      "passed": true
+    },
+    {
+      "name": "Channel isolation",
+      "passed": true
+    },
+    {
+      "name": "Empty scope safe",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

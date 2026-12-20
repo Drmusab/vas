@@ -87,7 +87,9 @@
 
   {#if store.v29WorkspacePlans.length === 0}
     <!-- Honest Empty Portfolio State -->
-    <section class="chn-panel flex flex-wrap items-center justify-between gap-2 border-amber-500/40">
+    <section
+      class="chn-panel flex flex-wrap items-center justify-between gap-2 border-amber-500/40"
+    >
       <div>
         <span class="chn-badge chn-badge-warn">Empty Distribution Portfolio</span>
         <p class="mt-1 text-xs text-slate-300">

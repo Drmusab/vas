@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import type { ResearchReference } from '$lib/series/models';
   import type { SeriesStore } from '$lib/series/series.state.svelte';
@@ -9,19 +9,38 @@
     onclose,
   }: { store: SeriesStore; reference: ResearchReference; onclose: () => void } = $props();
   let dialog: HTMLDialogElement;
+  let previousFocus: HTMLElement | null = null;
   let inspected = $derived.by(() => {
     void store.research;
     return store.researchAdapter.inspect($state.snapshot(reference));
   });
-  onMount(() => dialog.showModal());
+  function closeModal() {
+    onclose();
+    previousFocus?.focus({ preventScroll: true });
+  }
+  onMount(() => {
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+  });
+  onDestroy(() => {
+    if (dialog?.open) dialog.close();
+  });
 </script>
 
-<dialog bind:this={dialog} class="ss-dialog" {onclose} aria-labelledby="series-research-title">
+<dialog
+  bind:this={dialog}
+  class="ss-dialog"
+  oncancel={(e) => {
+    e.preventDefault();
+    closeModal();
+  }}
+  aria-labelledby="series-research-title"
+>
   <header>
     <span class="eyebrow">RESEARCH LAB · READ-ONLY REFERENCE</span><button
       class="icon-button"
       aria-label="Close research reference"
-      onclick={onclose}><Icon name="x" size={18} /></button
+      onclick={closeModal}><Icon name="x" size={18} /></button
     >
   </header>
   <h2 id="series-research-title">{inspected.source?.title ?? 'Missing research source'}</h2>

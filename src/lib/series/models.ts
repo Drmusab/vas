@@ -140,6 +140,7 @@ export interface EpisodePlan {
   viewerPromise: string;
   objective: string;
   takeaway: string;
+  viewerSuccessCriterion?: string;
   narrativeFunction: string;
   audienceLevel: string;
   format: string;
@@ -255,6 +256,60 @@ export interface ContinuityIssue {
   canonEntryIds: string[];
   researchReferenceIds: string[];
   suggestedAction: string;
+  whyItMatters?: string;
+  evidenceLocation?: string;
+  matchedField?: string;
+  matchedExcerpt?: string;
+}
+export type SetupLinkClassification =
+  'open-question' | 'broken-reference' | 'linked-draft' | 'approved-resolution';
+export interface EpisodeConceptMapping {
+  id: string;
+  seriesId: string;
+  seasonId: string;
+  conceptId: string;
+  label: string;
+  introducedInEpisodeId: string;
+  introducedInBeatId?: string;
+  requiredByEpisodeIds: string[];
+  recapHint: string;
+}
+export interface ViewerEntryConceptItem {
+  conceptId: string;
+  label: string;
+  introducedInEpisodeId: string;
+  introducedInEpisodeTitle: string;
+  introducedInEpisodeOrder: number;
+  introducedInBeatId?: string;
+  recapHint: string;
+}
+export interface ViewerEntryUpstreamIssue {
+  episodeId: string;
+  episodeTitle: string;
+  episodeOrder: number;
+  code: string;
+  title: string;
+  explanation: string;
+  researchReferenceIds: string[];
+}
+export interface ViewerEntryResult {
+  episodeId: string;
+  mode: 'first-visit' | 'in-order' | 'custom';
+  watchedEpisodeIds: string[];
+  mappingKnown: boolean;
+  missingConcepts: ViewerEntryConceptItem[];
+  coveredConcepts: Omit<ViewerEntryConceptItem, 'recapHint'>[];
+  upstreamIssues: ViewerEntryUpstreamIssue[];
+}
+export interface ReorderPreview {
+  seasonId: string;
+  nextEpisodeIds: string[];
+  movedEpisodeIds: string[];
+  newlyBrokenPrerequisites: ContinuityIssue[];
+  displacedPayoffs: ContinuityIssue[];
+  protectedEpisodeIds: string[];
+  valid: boolean;
+  error?: string;
 }
 export interface ReadinessAssessment {
   episodeId: string;
@@ -302,12 +357,38 @@ export type SeriesEntity =
   | ArcBeat
   | EpisodeDependency
   | SetupPayoffLink;
+export interface ImpactEpisodeDetail {
+  episodeId: string;
+  seasonId: string;
+  relation: 'target' | 'direct' | 'downstream';
+  protectedLocked: boolean;
+  reasonPath: string;
+  viaIds: string[];
+}
+export interface ResearchVersionSnapshot {
+  referenceId: string;
+  sourceId: string;
+  sourceSnapshotId: string;
+  currentSourceSnapshotId: string | null;
+  claimId?: string;
+  claimRevision?: number;
+  currentClaimRevision: number | null;
+  findingId?: string;
+  findingRevision?: number;
+  currentFindingRevision: number | null;
+  reviewState: 'pending' | 'reviewed';
+  issueCount: number;
+}
 export interface ChangeImpact {
   id: string;
   seriesId: string;
   targetKind: SeriesEntityKind;
   targetId: string;
   episodeIds: string[];
+  directEpisodeIds?: string[];
+  downstreamEpisodeIds?: string[];
+  episodeDetails?: ImpactEpisodeDetail[];
+  researchVersions?: ResearchVersionSnapshot[];
   threadIds: string[];
   canonEntryIds: string[];
   researchReferenceIds: string[];
@@ -315,6 +396,26 @@ export interface ChangeImpact {
   actions: string[];
   approvalState: 'pending' | 'approved' | 'rejected';
   simulated: true;
+}
+export interface ProposalFreshnessDiff {
+  stale: boolean;
+  targetRevisionChanged: boolean;
+  currentBaseRevision: number | null;
+  addedEpisodeIds: string[];
+  removedEpisodeIds: string[];
+  addedLockedEpisodeIds: string[];
+  removedLockedEpisodeIds: string[];
+  changedResearchVersions: {
+    referenceId: string;
+    sourceId: string;
+    beforeSnapshot: string;
+    afterSnapshot: string | null;
+    beforeClaimRev: number | null;
+    afterClaimRev: number | null;
+    beforeIssues: number;
+    afterIssues: number;
+  }[];
+  reasons: string[];
 }
 export interface ChangeProposal {
   id: string;
@@ -408,6 +509,18 @@ export interface SeriesAgentRun {
   at: string;
   simulated: true;
 }
+export interface HandoffBeatProvenance {
+  id: string;
+  revision: number;
+  signature: string;
+}
+export interface HandoffResearchProvenance {
+  id: string;
+  sourceSnapshotId: string;
+  claimRevision?: number;
+  findingRevision?: number;
+  reviewState: 'pending' | 'reviewed';
+}
 export interface SeriesProductionHandoff {
   schemaVersion?: 1;
   workspaceId?: string;
@@ -419,11 +532,14 @@ export interface SeriesProductionHandoff {
   destination: 'Script' | 'Storyboard' | 'Shot List' | 'Production Plan';
   objective: string;
   viewerPromise: string;
+  viewerSuccessCriterion?: string;
   outline: string[];
   canonRevisions: { id: string; revision: number }[];
   researchReferenceIds: string[];
+  researchProvenance?: HandoffResearchProvenance[];
   requiredClaimIds: string[];
   narrativeBeats: string[];
+  beatProvenance?: HandoffBeatProvenance[];
   openIssues: string[];
   requestedAction: string;
   status: 'pending' | 'approved' | 'rejected';
@@ -459,6 +575,7 @@ export interface SeriesState {
   agentRuns: SeriesAgentRun[];
   events: SeriesEvent[];
   handoffs: SeriesProductionHandoff[];
+  conceptMappings?: EpisodeConceptMapping[];
 }
 export interface SeriesResearchAdapter {
   load(): ResearchState;

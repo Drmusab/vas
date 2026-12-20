@@ -195,7 +195,10 @@
 
     <!-- 3. Intent Handoff Readiness -->
     {#if store.v29SelectedBindingIntentCheck}
-      <section class="chn-card flex flex-col gap-1.5 text-[11px]" aria-label="Intent Handoff Readiness">
+      <section
+        class="chn-card flex flex-col gap-1.5 text-[11px]"
+        aria-label="Intent Handoff Readiness"
+      >
         <div class="flex items-center justify-between gap-1">
           <strong class="text-xs text-slate-100">3. Publishing Handoff Gate</strong>
           <span
@@ -220,7 +223,10 @@
     {/if}
 
     <!-- 4. AI Distribution Advisor & Canonical Skills Map Snapshot (Sections 24 & 25) -->
-    <section class="chn-card flex flex-col gap-1.5 text-[11px]" aria-label="AI Distribution Advisor">
+    <section
+      class="chn-card flex flex-col gap-1.5 text-[11px]"
+      aria-label="AI Distribution Advisor"
+    >
       <div class="flex items-center justify-between gap-1">
         <strong class="text-xs text-slate-100">4. AI Distribution Advisor</strong>
         <span class="chn-badge chn-badge-ai">Proposal Only</span>

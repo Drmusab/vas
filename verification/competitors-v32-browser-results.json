@@ -1,0 +1,167 @@
+{
+  "checkedAt": "2026-12-18T01:30:06.678Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Fictional sample with public counts",
+      "passed": true
+    },
+    {
+      "name": "1920 fits page",
+      "passed": true
+    },
+    {
+      "name": "1440 fits page",
+      "passed": true
+    },
+    {
+      "name": "1280 fits page",
+      "passed": true
+    },
+    {
+      "name": "960 fits page",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens registry dossier",
+      "passed": true
+    },
+    {
+      "name": "Duplicate offers existing identity",
+      "passed": true
+    },
+    {
+      "name": "Watchlist narrowed",
+      "passed": true
+    },
+    {
+      "name": "All advisor reasoning accessible",
+      "passed": true
+    },
+    {
+      "name": "Atlas history",
+      "passed": true
+    },
+    {
+      "name": "Frozen cohort",
+      "passed": true
+    },
+    {
+      "name": "Age mismatch blocked",
+      "passed": true
+    },
+    {
+      "name": "Policy denial",
+      "passed": true
+    },
+    {
+      "name": "Counterexample inspection",
+      "passed": true
+    },
+    {
+      "name": "Redo adaptation",
+      "passed": true
+    },
+    {
+      "name": "Restricted reference prevents routing",
+      "passed": true
+    },
+    {
+      "name": "Experiment proposal staged once",
+      "passed": true
+    },
+    {
+      "name": "Receipt local",
+      "passed": true
+    },
+    {
+      "name": "Packaging comparison",
+      "passed": true
+    },
+    {
+      "name": "Unknown supply stays unknown",
+      "passed": true
+    },
+    {
+      "name": "Recalculated gap carries shareable sample",
+      "passed": true
+    },
+    {
+      "name": "V27 private metric guard",
+      "passed": true
+    },
+    {
+      "name": "Isolated medical fixtures",
+      "passed": true
+    },
+    {
+      "name": "Empty scope",
+      "passed": true
+    },
+    {
+      "name": "Scoped packet preserved",
+      "passed": true
+    },
+    {
+      "name": "Registry usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Landscape usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Benchmarks usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Outliers usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Patterns usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Changes usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Whitespace usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Creative Transfer usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Evidence & Handoffs usable at 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Profile revision saved",
+      "passed": true
+    },
+    {
+      "name": "Tracking paused",
+      "passed": true
+    },
+    {
+      "name": "History retained on archive",
+      "passed": true
+    },
+    {
+      "name": "Reproducible reset",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

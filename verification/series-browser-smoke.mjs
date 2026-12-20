@@ -176,11 +176,161 @@ try {
     await navigate('/series-studio/' + path);
     await check(`${title} renders shared context`, () =>
       evaluate(
-        `document.querySelector('h1')?.textContent===${JSON.stringify(title)}&&document.body.innerText.includes('VSA — Intelligent Delegation Systems')`,
+        `document.querySelector('h1')?.textContent===${JSON.stringify(title)}&&document.body.innerText.includes('VSA — Intelligent Delegation Systems')&&document.documentElement.scrollWidth<=innerWidth`,
       ),
     );
     await screenshot(path + '-desktop');
   }
+  await command('Emulation.setDeviceMetricsOverride', {
+    width: 1600,
+    height: 1000,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await navigate('/series-studio/builder');
+  await check('Builder fits 1600x1000 without overflow and shows single season promise', () =>
+    evaluate(
+      `document.documentElement.scrollWidth<=innerWidth&&document.querySelectorAll('.promise-strip').length===1`,
+    ),
+  );
+  // Builder: EP05 Viewer Entry (First visit -> In order) & upstream stale evidence
+  await evaluate(`document.querySelectorAll('.episode-open')[4].click()`);
+  await delay(180);
+  await check(
+    'Builder EP05 First visit surfaces Net time saved recap and EP02 stale evidence',
+    () =>
+      evaluate(
+        `(()=>{const t=document.querySelector('[aria-label="Viewer entry simulation"]')?.innerText||'';return t.includes('Net time saved')&&t.includes('EP02')&&t.includes('stale')||t.includes('newer source');})()`,
+      ),
+  );
+  await click('In order');
+  await check(
+    'Builder EP05 In order removes recap while preserving EP02 stale evidence warning',
+    () =>
+      evaluate(
+        `(()=>{const t=document.querySelector('[aria-label="Viewer entry simulation"]')?.innerText||'';return t.includes('redundant recap suggestions were removed')&&t.includes('Upstream issues remain active')&&t.includes('vsa-s2-v1');})()`,
+      ),
+  );
+  // Builder: Locked EP06 Custom subset (EP04 only -> Break-even missing, stays locked)
+  await evaluate(`document.querySelectorAll('.episode-open')[5].click()`);
+  await delay(180);
+  await click('Custom subset');
+  await evaluate(
+    `(()=>{const cb=[...document.querySelectorAll('.custom-watched-list label')].find(l=>l.textContent.includes('EP04'))?.querySelector('input');if(!cb)throw Error('Missing EP04 custom checkbox');cb.click();})()`,
+  );
+  await delay(180);
+  await check(
+    'Locked EP06 custom subset with EP04 only leaves Break-even missing and stays locked',
+    () =>
+      evaluate(
+        `(()=>{const m=document.querySelector('.concept-group.missing')?.innerText||'';const insp=document.querySelector('[aria-label="Selected episode inspector and Viewer entry"]')?.innerText||'';return m.includes('Break-even')&&!m.includes('Review checkpoint')&&insp.toLowerCase().includes('locked');})()`,
+      ),
+  );
+  // Builder: Keyboard reorder preview + Cancel leaves order intact
+  await evaluate(
+    `(()=>{const btn=document.querySelectorAll('.episode-open')[1];btn.focus();btn.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',altKey:true,bubbles:true}));})()`,
+  );
+  await delay(180);
+  await check('Keyboard reorder opens preview banner before mutating episode order', () =>
+    evaluate(
+      `document.body.innerText.includes('Confirm order')&&document.body.innerText.includes('Cancel reorder')`,
+    ),
+  );
+  await click('Cancel reorder');
+  await check('Cancelling reorder preserves original EP01 order', () =>
+    evaluate(
+      `document.querySelectorAll('.episode-open h3')[0]?.textContent?.includes('Foundations of VSA')`,
+    ),
+  );
+
+  // Bible: Cross-season impact 6 + 3 = 9 with 1 protected locked episode
+  await navigate('/series-studio/bible');
+  await evaluate(
+    `(()=>{const b=[...document.querySelectorAll('[aria-label="Canon entry inspector"] button')].find(e=>e.textContent.trim().startsWith('Impact'));if(!b)throw Error('Missing Bible Impact tab');b.click();})()`,
+  );
+  await delay(180);
+  await check('Bible VSA definition shows 9 linked episodes across S1+S2 including 1 locked', () =>
+    evaluate(
+      `(()=>{const t=document.querySelector('[aria-label="Canon entry inspector"]')?.innerText||'';return t.includes('9')&&t.includes('1')&&t.toLowerCase().includes('locked');})()`,
+    ),
+  );
+
+  // Episode Planner: EP02 Plan Options compare, Preview impact (EP05 direct, EP06 indirect locked), Cancel, then Apply & verify Writer Brief
+  await navigate('/series-studio/episodes');
+  await evaluate(`document.querySelectorAll('.episode-selector button')[1].click()`);
+  await delay(180);
+  await check('EP02 Decision Header surfaces stale vsa-s2-v1 evidence blocker', () =>
+    evaluate(
+      `(()=>{const t=document.querySelector('.episode-plan-detail')?.innerText||'';return t.includes('Productivity Evidence')&&t.includes('vsa-s2-v1');})()`,
+    ),
+  );
+  await click('Compare plan options');
+  await click('Load calculation alternative into editor');
+  await click('Preview impact & diff');
+  await check('Shared Change Preview shows EP05 direct and EP06 indirect protected impact', () =>
+    evaluate(
+      `(()=>{const t=document.querySelector('dialog[open]')?.innerText||'';return t.includes('Automation Costs')&&t.includes('Human–AI Operating Model')&&t.includes('10 minutes saved minus 4 minutes');})()`,
+    ),
+  );
+  await click('Cancel preview');
+  await check('Cancelling draft preview leaves EP02 canonical promise unchanged', () =>
+    evaluate(
+      `!document.querySelector('.decision-hero')?.innerText.includes('10 minutes saved minus 4 minutes')`,
+    ),
+  );
+  await click('Submit alternative as coherent proposal');
+  await click('Approve proposal');
+  await click('Apply approved change');
+  await ariaClick('Close Series proposal');
+  await click('Writer brief preview');
+  await check(
+    'Applying EP02 proposal updates inline read-only Writer Brief while keeping evidence hold',
+    () =>
+      evaluate(
+        `(()=>{const t=document.querySelector('.episode-plan-detail')?.innerText||'';const b=document.querySelector('.writer-brief-preview')?.innerText||'';return b.includes('10 minutes saved minus 4 minutes')&&b.includes('READ-ONLY WRITER BRIEF')&&t.includes('vsa-s2-v1');})()`,
+      ),
+  );
+
+  // Unavailable deep link does not silently display EP01
+  await command('Page.navigate', {
+    url: `http://127.0.0.1:${port}/series-studio/episodes?episode=does-not-exist`,
+  });
+  await waitFor(
+    () =>
+      evaluate(
+        `document.readyState==='complete'&&document.querySelector('.series-studio[data-hydrated="true"]')&&document.body.innerText.includes('does-not-exist')`,
+      ),
+    'unavailable deep link message',
+  );
+  await delay(250);
+  await check(
+    'Unavailable episode deep link explains missing ID instead of silently showing EP01',
+    () =>
+      evaluate(
+        `document.body.innerText.includes('does-not-exist')&&!document.querySelector('.decision-hero')?.innerText.includes('Foundations of VSA')`,
+      ),
+  );
+
+  // Legacy redirect preserves repeated params and hash
+  await command('Page.navigate', {
+    url: `http://127.0.0.1:${port}/pre-production/series-studio/episodes?workspace=vas-workspace&series=vsa&episode=vsa-s1-e01&tag=a&tag=b#plan`,
+  });
+  await waitFor(
+    () =>
+      evaluate(
+        `location.pathname==='/series-studio/episodes'&&location.search.includes('tag=a&tag=b')&&location.hash==='#plan'&&document.querySelector('.series-studio[data-hydrated="true"]')`,
+      ),
+    'legacy series redirect with query and hash',
+  );
+  await delay(250);
+  await check(
+    'Legacy /pre-production/series-studio URL redirects once preserving repeated params and hash',
+    () =>
+      evaluate(
+        `location.pathname==='/series-studio/episodes'&&location.search.includes('tag=a&tag=b')&&location.hash==='#plan'`,
+      ),
+  );
+
   await navigate('/series-studio/builder');
   await navigate('/series-studio/episodes');
   await click('Preview Script handoff');
@@ -266,6 +416,31 @@ try {
     ),
   );
   await navigate('/series-studio/arc-timeline');
+  // Arc Timeline: keyboard navigation, textual list alternative, and Failure & Risk draft resolution staying unresolved
+  await evaluate(
+    `(()=>{const c=document.querySelector('[data-arc-cell="0-0"]');if(!c)throw Error('Missing arc cell 0-0');c.focus();c.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));})()`,
+  );
+  await delay(180);
+  await check('Arc Timeline supports keyboard arrow navigation across matrix cells', () =>
+    evaluate(`document.activeElement?.getAttribute('data-arc-cell')==='0-1'`),
+  );
+  await click('Textual list');
+  await check('Arc Timeline provides a readable textual list alternative', () =>
+    evaluate(`!!document.querySelector('[aria-label="Textual alternative to season arc matrix"]')`),
+  );
+  await click('Matrix grid');
+  await evaluate(
+    `(()=>{const btn=[...document.querySelectorAll('.matrix-thread')].find(b=>b.textContent.includes('Failure & Risk'));if(!btn)throw Error('Missing Failure & Risk thread');btn.click();})()`,
+  );
+  await delay(180);
+  await click('Propose draft answer (stays unresolved)');
+  await click('Approve proposal');
+  await click('Apply approved change');
+  await ariaClick('Close Series proposal');
+  await check(
+    'Proposed draft answer for Failure & Risk stays classified as linked draft (unresolved)',
+    () => evaluate(`document.body.innerText.includes('Linked draft (unresolved)')`),
+  );
   await click('Add thread');
   await field('Thread title', 'Local QA narrative thread');
   await field('Editorial purpose', 'Track a bounded narrative question.');
@@ -326,15 +501,21 @@ try {
   await check('Secondary historical domain renders', () =>
     evaluate(`document.body.innerText.includes('Apollo — Decisions Under Uncertainty')`),
   );
+  await navigate('/series-studio/episodes');
+  await check('Apollo reports Open Script unavailable rather than linking a foreign project', () =>
+    evaluate(`document.body.innerText.includes('Open Script unavailable')`),
+  );
   await navigate('/series-studio/builder');
   await check('Secondary context persists across primary views', () =>
     evaluate(`document.querySelector('[aria-label="Active series"]').value==='apollo'`),
   );
   await click('Series Council');
-  await check('Council exposes real registry metadata and mock disclosure', () =>
-    evaluate(
-      `document.querySelector('[aria-label="AI Series Council"]')?.innerText.includes('skill scripts are not executed')`,
-    ),
+  await check(
+    'Council exposes real registry metadata, mock disclosure, and disables tech/AI skill on Apollo',
+    () =>
+      evaluate(
+        `(()=>{const t=document.querySelector('[aria-label="AI Series Council"]')?.innerText||'';return t.includes('skill scripts are not executed')&&t.includes('Disabled (non-tech/AI domain)');})()`,
+      ),
   );
   await click('Run local editorial review');
   await check('Local Council review creates recommendations', () =>
@@ -346,8 +527,64 @@ try {
   await check('Council close returns keyboard focus to its opener', () =>
     evaluate(`document.activeElement?.textContent.trim()==='Series Council'`),
   );
+  // New empty series with no evidence yet -> Viewer Entry reports unknown
+  await click('New series');
+  await field('Name for new series', 'Empty QA Series');
+  await click('Create draft series');
+  await navigate('/series-studio/episodes');
+  await click('New episode');
+  await field('New episode title', 'Episode One Unmapped');
+  await click('Create draft episode');
+  await navigate('/series-studio/builder');
+  await check(
+    'Empty series reports concept prerequisites as unknown rather than verified standalone',
+    () => evaluate(`document.body.innerText.includes('Concept prerequisites unknown')`),
+  );
+  // Medical-media workspace isolation
+  await command('Page.navigate', {
+    url: `http://127.0.0.1:${port}/series-studio/builder?workspace=medical-media`,
+  });
+  await waitFor(
+    () =>
+      evaluate(
+        `document.readyState==='complete'&&document.querySelector('.series-studio[data-hydrated="true"]')&&document.body.innerText.includes('CT Interpretation')`,
+      ),
+    'medical-media workspace loaded',
+  );
+  await delay(250);
+  await check('Medical-media workspace is isolated from VSA and Apollo', () =>
+    evaluate(
+      `document.body.innerText.includes('CT Interpretation')&&!document.body.innerText.includes('VSA — Intelligent Delegation Systems')`,
+    ),
+  );
+  // Invalid localStorage preservation check
+  await navigate('/series-studio/builder?workspace=vas-workspace');
+  await evaluate(`localStorage.setItem('vas-series-studio-v3.1','{"broken":true}')`);
+  await navigate('/series-studio/builder?workspace=vas-workspace');
+  await check(
+    'Invalid saved Series data falls back cleanly and preserves raw storage without overwriting',
+    () =>
+      evaluate(
+        `document.body.innerText.includes('could not be validated')&&localStorage.getItem('vas-series-studio-v3.1')==='{"broken":true}'`,
+      ),
+  );
+  await evaluate(`localStorage.removeItem('vas-series-studio-v3.1')`);
+  await navigate('/series-studio/builder?workspace=vas-workspace');
   await select('Active series', 'vsa');
   await select('Active season', 'vsa-season1');
+  // 1366x768 check
+  await command('Emulation.setDeviceMetricsOverride', {
+    width: 1366,
+    height: 768,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  for (const path of ['builder', 'episodes']) {
+    await navigate('/series-studio/' + path);
+    await check(`${path} fits a 1366x768 viewport without page overflow`, () =>
+      evaluate(`document.documentElement.scrollWidth<=innerWidth`),
+    );
+  }
   await command('Emulation.setDeviceMetricsOverride', {
     width: 960,
     height: 640,
@@ -382,7 +619,7 @@ try {
       },
       null,
       2,
-    ),
+    ) + '\n',
   );
   if (ws?.readyState === 1) {
     await command('Browser.close').catch(() => {});

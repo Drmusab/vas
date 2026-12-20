@@ -1,8 +1,43 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
+  import { isTechAiScopeSeries } from '$lib/series/domain';
   import type { SeriesStore } from '$lib/series/series.state.svelte';
   import type { ContinuityIssue } from '$lib/series/models';
   let { store, onclose }: { store: SeriesStore; onclose?: () => void } = $props();
+  const contextualSkillRoles = [
+    {
+      id: 'story-series-builder-skill',
+      contribution: "Compare the season promise with each episode's distinct contribution.",
+      techOnly: false,
+    },
+    {
+      id: 'series-universe-skill',
+      contribution: 'Identify shared vocabulary and context a newcomer may lack.',
+      techOnly: false,
+    },
+    {
+      id: 'canon-keeper-skill',
+      contribution: 'Trace a wording change to its prior version, rule and affected episodes.',
+      techOnly: false,
+    },
+    {
+      id: 'long-form-episode-architect-skill',
+      contribution: 'Suggest a text outline only where its declared technology or AI scope fits.',
+      techOnly: true,
+    },
+    {
+      id: 'research-to-script-skill',
+      contribution:
+        'Prepare a traceable brief and list evidence gaps, with no claim of verification.',
+      techOnly: false,
+    },
+    {
+      id: 'series-arc-orchestrator-skill',
+      contribution: 'Identify open setups and candidate returns across episodes.',
+      techOnly: false,
+    },
+  ] as const;
+  let techScopeFits = $derived(isTechAiScopeSeries(store.series));
   let section = $state('Agents');
   let selectedAgentId = $state('');
   let approvalFilter = $state('all');
@@ -130,32 +165,63 @@
           <h4>Registry capability references</h4>
           {#each assignments as assignment (assignment.id)}{@const skill = assignment.skillId
               ? store.skillCatalog.resolve(assignment.skillId)
-              : undefined}
+              : undefined}{@const scopeMismatch =
+              assignment.skillId === 'long-form-episode-architect-skill' && !techScopeFits}
             <details class="skill-assignment">
               <summary>{skill?.name ?? assignment.requestedSkillId}</summary>
               <p>{assignment.capability}</p>
               <small class="identifier">Requested ID: {assignment.requestedSkillId}</small><small
                 class="identifier"
-                >Resolved ID: {skill?.id ?? 'Unavailable in supplied registry'}</small
+                >Catalog availability: {skill
+                  ? `Resolved (${skill.id})`
+                  : 'Unavailable in supplied registry'}</small
               >
+              <small class="identifier">
+                Local deterministic preview:
+                {#if !skill}
+                  Unavailable (unmatched token — never guessed)
+                {:else if scopeMismatch}
+                  Disabled — outside declared technology/AI scope for {store.series.domain}
+                {:else}
+                  Available via local rules (no model or script execution)
+                {/if}
+              </small>
+              <small class="identifier">
+                Runtime execution: Unavailable ({skill?.manifest.executableStatus ??
+                  'not connected'})
+              </small>
               <p>Context: {assignment.views.map(label).join(' · ')}</p>
               <p>{assignment.mappingBasis}</p>
+              {#if scopeMismatch}
+                <p class="warning-copy">
+                  This skill's declared scope covers technology, AI, software, and engineering
+                  episodes; outline suggestions are disabled for {store.series.category} ({store
+                    .series.domain}).
+                </p>
+              {/if}
               {#if skill}<p>
                   Registry status: {skill.registryStatus} · lifecycle: {skill.lifecycleStage}
                 </p>
-                <p>
-                  Execution: {skill.manifest.executableStatus} · runtime: {skill.manifest.runtime ??
-                    'not supplied'}
-                </p>
-                <p>
-                  Capabilities: {skill.manifest.requiredCapabilities?.join(', ') || 'not supplied'}
-                </p>
-                <p>Dependencies: {skill.manifest.dependencies?.join(', ') || 'not supplied'}</p>
                 <p>{skill.manifest.auditStatus}</p>{:else}<p class="warning-copy">
                   This capability mapping cannot be resolved. No replacement ID or executable status
                   is invented.
                 </p>{/if}
             </details>{:else}<p>No capability assignments recorded for this role.</p>{/each}
+          <h4>Contextual VAS Skills Map guidance (6 roles)</h4>
+          <ul class="contextual-skill-list">
+            {#each contextualSkillRoles as role (role.id)}
+              {@const resolved = store.skillCatalog.resolve(role.id)}
+              {@const disabledScope = role.techOnly && !techScopeFits}
+              <li>
+                <strong class="ss-id">{role.id}</strong>
+                <span>{role.contribution}</span>
+                <small>
+                  Catalog: {resolved ? resolved.registryStatus : 'missing'} · Local preview:
+                  {disabledScope ? 'Disabled (non-tech/AI domain)' : 'Rule-based only'} · Runtime: Unavailable
+                </small>
+              </li>
+            {/each}
+          </ul>
           <h4>Last local evaluation</h4>
           {#if lastRun}<p>{lastRun.summary}</p>
             <small class="identifier">{lastRun.id} · {lastRun.at}</small>{:else}<p>
@@ -180,8 +246,13 @@
             <span class="tag">LOCAL DEMO</span><span class="tag">{recommendation.status}</span>
           </div>
           <h4>{recommendation.title}</h4>
-          <p>{recommendation.explanation}</p>
-          <small class="identifier">{recommendation.id}</small><small class="identifier"
+          <p><strong>Reason:</strong> {recommendation.explanation}</p>
+          <p class="small-copy">
+            <strong>Uncertainty:</strong> Deterministic rule signal only — not factual verification, editorial
+            judgment, or a confidence score.
+          </p>
+          <small class="identifier">Supporting record: {recommendation.id}</small><small
+            class="identifier"
             >Role: {agents.find((item) => item.id === recommendation.agentId)?.name ??
               recommendation.agentId}</small
           >{#if recommendation.episodeIds.length}<h4>Affected episodes</h4>
@@ -566,6 +637,27 @@
   }
   .skill-assignment .warning-copy {
     color: #d2bd83;
+  }
+  .contextual-skill-list {
+    list-style: none;
+    padding: 0;
+    margin: 6px 0 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .contextual-skill-list li {
+    padding: 7px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #0d1d26;
+    display: grid;
+    gap: 3px;
+    font-size: 10px;
+    color: #b7ccd4;
+  }
+  .contextual-skill-list small {
+    font-size: 9px;
+    color: var(--muted);
   }
   .small-copy {
     font-size: 10px !important;

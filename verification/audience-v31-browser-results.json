@@ -1,0 +1,119 @@
+{
+  "checkedAt": "2026-12-17T21:47:16.732Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against development server",
+  "checks": [
+    {
+      "name": "Published Short pinned",
+      "passed": true
+    },
+    {
+      "name": "1920 layout",
+      "passed": true
+    },
+    {
+      "name": "1440 layout",
+      "passed": true
+    },
+    {
+      "name": "1280 layout",
+      "passed": true
+    },
+    {
+      "name": "960 layout",
+      "passed": true
+    },
+    {
+      "name": "Keyboard focus reaches mode selector",
+      "passed": true
+    },
+    {
+      "name": "Keyboard opens published source context",
+      "passed": true
+    },
+    {
+      "name": "Empty queue",
+      "passed": true
+    },
+    {
+      "name": "Manual receipt eligible",
+      "passed": true
+    },
+    {
+      "name": "New reply stales review",
+      "passed": true
+    },
+    {
+      "name": "Unknown prevents retry",
+      "passed": true
+    },
+    {
+      "name": "Route cannot bypass lock",
+      "passed": true
+    },
+    {
+      "name": "Negative reconciliation retained",
+      "passed": true
+    },
+    {
+      "name": "Simulated receipt",
+      "passed": true
+    },
+    {
+      "name": "Explicit time out of bounds",
+      "passed": true
+    },
+    {
+      "name": "Acceptance pending",
+      "passed": true
+    },
+    {
+      "name": "Unsent follow-up",
+      "passed": true
+    },
+    {
+      "name": "Concealed private detail",
+      "passed": true
+    },
+    {
+      "name": "Redacted routing",
+      "passed": true
+    },
+    {
+      "name": "Withdrawal",
+      "passed": true
+    },
+    {
+      "name": "Broad rule protection",
+      "passed": true
+    },
+    {
+      "name": "Failed refresh",
+      "passed": true
+    },
+    {
+      "name": "Workspace isolation",
+      "passed": true
+    },
+    {
+      "name": "No demo rates in empty workspace",
+      "passed": true
+    },
+    {
+      "name": "Local state survives navigation",
+      "passed": true
+    },
+    {
+      "name": "Metric comparability preserved",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

@@ -1,0 +1,366 @@
+.go-active .st-mast {
+  min-height: 54px;
+  padding: 6px 10px;
+}
+.go-active .st-toolbar {
+  margin: 4px 0;
+}
+.go-active .st-settings:not([open]) {
+  float: right;
+  margin-left: 8px;
+  padding: 1px 7px;
+}
+.go-active .st-tabs {
+  margin: 4px 0;
+}
+.go-active .st-tabs button {
+  padding: 4px;
+}
+.go-work,
+.go-main,
+.go-layout,
+.go-primary,
+.go-middle,
+.go-fields,
+.go-stack,
+.go-numbers,
+.go-dock {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.go-work {
+  clear: both;
+  margin: 6px 0;
+}
+.go-active .st-panel,
+.go-notice,
+.go-dock > div,
+.go-numbers > div {
+  border: 1px solid #26505d;
+  border-radius: 8px;
+  background: linear-gradient(114deg, #102634, #0c1a26 75%);
+}
+.go-active .st-panel {
+  padding: 0 9px 8px;
+}
+.go-active .st-panel > header {
+  min-height: 31px;
+  margin-bottom: 5px;
+  border-color: #28505f;
+  padding: 4px 0;
+  flex-wrap: wrap;
+}
+.go-active .st-panel-body,
+.go-active .st-row {
+  gap: 5px;
+}
+.go-active .st-panel-title {
+  font-size: 1.18em;
+}
+.go-active :where(button, select, input) {
+  padding: 3px 6px;
+  min-height: 24px;
+}
+.go-notice {
+  padding: 4px 9px;
+  color: #bed5df;
+}
+.go-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(257px, 24%);
+}
+.go-layout.go-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+.go-primary {
+  grid-template-columns: 1.12fr 1fr;
+}
+.go-middle {
+  grid-template-columns: 1.17fr 1fr 1fr;
+}
+.go-numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.go-numbers > div,
+.go-dock > div {
+  background: linear-gradient(115deg, #123039, #10212d);
+  padding: 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.go-numbers strong {
+  font-size: 1.48em;
+}
+.go-work .go-filters input {
+  flex: 1;
+  margin: 0;
+  min-width: 70px;
+}
+.go-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.go-table {
+  width: 100%;
+  min-width: 383px;
+  border-collapse: collapse;
+}
+.go-table td,
+.go-table th {
+  text-align: left;
+  border-bottom: 1px solid #223c4b;
+  padding: 3px;
+}
+.go-table th {
+  font-size: 0.94em;
+  color: #b9cfda;
+  font-weight: 500;
+}
+.go-table td:nth-child(2) {
+  width: 58px;
+}
+.go-table td:nth-child(3) {
+  width: 23%;
+}
+.go-table input {
+  margin: 0;
+  min-width: 47px;
+}
+.go-active .go-pick {
+  background: transparent;
+  border: 0;
+  color: #ebf5fb;
+  text-align: left;
+  padding: 0;
+  justify-content: flex-start;
+  font-weight: 600;
+}
+.go-pick small {
+  font-weight: 400;
+}
+.go-pick svg {
+  flex-shrink: 0;
+}
+.go-current {
+  background: #0e373d;
+  box-shadow: inset 2px 0 var(--st-accent);
+}
+.go-bar {
+  display: grid;
+  grid-template-columns: 1fr 36px;
+  text-align: right;
+  align-items: center;
+  gap: 3px;
+}
+.go-bar > span {
+  height: 8px;
+  background: #204451;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.go-bar i {
+  height: 100%;
+  display: block;
+  background: linear-gradient(90deg, #0d9488, #39ead7);
+  border-radius: 4px;
+}
+.go-active .go-card {
+  width: 100%;
+  display: grid;
+  justify-content: stretch;
+  text-align: left;
+  gap: 3px;
+  padding: 7px;
+  background: #0c202d;
+}
+.go-active .go-card[aria-pressed='true'] {
+  border-color: #39bcb1;
+  background: linear-gradient(110deg, #10403e, #0f2832);
+}
+.go-stack {
+  max-height: 220px;
+  overflow: auto;
+  scrollbar-width: thin;
+  align-content: start;
+}
+.go-rung {
+  display: grid;
+  grid-template-columns: 65px 1fr;
+  align-items: center;
+  gap: 7px;
+  min-height: 41px;
+  border-bottom: 1px solid var(--st-edge);
+}
+.go-rung button {
+  margin-bottom: 3px;
+}
+.go-fields {
+  grid-template-columns: 1.4fr 1fr;
+}
+.go-section {
+  border-bottom: 1px solid #24414f;
+  padding: 1px 0 6px;
+}
+.go-section > * + *,
+.go-inspector .st-row {
+  margin-top: 4px;
+}
+.go-section button + button {
+  margin-left: 4px;
+}
+.go-section p {
+  color: #d5e4ea;
+}
+.go-dock {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.go-dock > div {
+  display: block;
+}
+.go-inspector .st-panel {
+  height: 100%;
+}
+.go-main {
+  align-content: start;
+}
+.go-matrix {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 3px;
+  border-collapse: separate;
+  min-width: 370px;
+}
+.go-matrix th {
+  font-size: 0.92em;
+  font-weight: 500;
+  color: #d0e2ee;
+  text-align: center;
+  line-height: 1.2;
+}
+.go-matrix th:first-child {
+  width: 30%;
+  text-align: left;
+}
+.go-matrix button {
+  width: 100%;
+  background: #142b38;
+  border: 1px solid #22404f;
+  border-radius: 4px;
+  color: #809baa;
+  min-height: 25px;
+}
+.go-matrix button[data-state='Candidate'] {
+  background: #15b8aa;
+  color: #07242b;
+}
+.go-matrix button[data-state='Incomplete evidence'] {
+  background: #0e676a;
+  color: #e8ffff;
+}
+.go-matrix button[data-state='No allocation'] {
+  border: 1px dashed #ffc867;
+  color: #ffdb97;
+}
+.go-matrix button[data-state='Needs review'],
+.go-matrix button[data-state='No eligible request'] {
+  border-color: #fc8880;
+  color: #fc8880;
+}
+.go-matrix button[data-state='Approved'] {
+  background: #6eebc7;
+  color: #00272b;
+}
+.go-matrix button:hover {
+  border-color: #fff;
+}
+.go-key {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.92em;
+}
+.go-key span:before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 4px;
+  background: #15b8aa;
+  border-radius: 3px;
+  width: 13px;
+  height: 9px;
+}
+.go-key span:nth-child(2):before {
+  background: #0e676a;
+}
+.go-key span:nth-child(3):before {
+  background: transparent;
+  border: 1px dashed #ffc867;
+}
+.go-key span:last-child:before {
+  background: #6eebc7;
+}
+.go-active .go-warning {
+  border-color: #765b33;
+  color: #ffdc8b;
+  background: #242622;
+}
+.go-work .go-table .st-warn,
+.go-work .go-card .st-warn {
+  background: #362f1e;
+  border-color: #846638;
+  color: #ffdb97;
+}
+.go-active .go-inspector .st-panel-body {
+  gap: 8px;
+}
+.go-active .go-inspector .go-section {
+  padding-bottom: 8px;
+}
+.go-active .go-compact {
+  display: none;
+}
+.strat dialog.go-drawer {
+  max-width: 420px;
+  margin-right: 15px;
+  max-height: 94vh;
+}
+.go-active :focus-visible {
+  outline: 2px solid #76e2f5;
+  outline-offset: -2px;
+}
+@container (max-width:1140px) {
+  .go-inspector {
+    display: none;
+  }
+  .go-active .go-compact {
+    display: inline-flex;
+  }
+  .go-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .go-dock {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width:915px) {
+  .go-primary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .go-middle {
+    grid-template-columns: 1fr 1fr;
+  }
+  .go-middle > section:first-child {
+    grid-column: span 2;
+  }
+  .go-active .st-settings:not([open]) {
+    float: none;
+    margin: 3px 0;
+  }
+  .go-active .st-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

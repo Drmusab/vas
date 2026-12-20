@@ -256,6 +256,7 @@ try {
 
   // 4. Publishing: Immutability Guard, Non-Compensatory Rights Block, Direct Steps 14-17 & Manual Passport
   await navigate('/channels/publishing');
+  await clickButtonContaining('V27 fixtures');
   await clickButtonContaining('Test Direct Edit on Locked Release');
   await check(
     'Publishing: Direct mutation of immutable authorized release REL-ST024-YT-r1 is deterministically blocked',
@@ -303,6 +304,7 @@ try {
     mobile: false,
   });
   await navigate('/channels/audience');
+  await clickButtonContaining('Native Signals');
   await check(
     '1280x800 Audience: Separates IG 3.0% (240/8,000 Reach) vs 1.2% (240/20,000 Followers) and preserves null missing metric',
     () =>
@@ -318,6 +320,7 @@ try {
   );
 
   await navigate('/channels/competitors');
+  await clickButtonContaining('Evidence & Handoffs');
   await clickButtonContaining('Test Private CTR Claim (Must Block)');
   await check(
     '1280x800 Competitors: Deterministically blocks fabricated private competitor CTR claim',
@@ -336,6 +339,7 @@ try {
     mobile: false,
   });
   await navigate('/channels/operations');
+  await clickButtonContaining('Reconciliation');
   await clickButtonContaining('Attempt Blind Retry (Must Block)');
   await check(
     '960x640 Operations: Separate unknown-outcome scenario blocks blind retry and renders Three-Way Drift with zero horizontal overflow',

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { browser } from '$app/environment';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { productionSession } from '$lib/integration/session';
   import Icon from '$lib/components/Icon.svelte';
   import {
@@ -51,6 +51,7 @@
   onMount(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('vas-sidebar-branches-v1') ?? 'null');
+      if (!saved && page.url.pathname.startsWith('/strategy/')) expanded = { strategy: true };
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
         expanded = Object.fromEntries(
           Object.entries(saved).filter(
@@ -88,6 +89,13 @@
       }
     };
     openAncestors(navigation);
+    if (page.url.pathname.startsWith('/strategy/')) {
+      void tick().then(() => {
+        document
+          .querySelector('#navigation-strategy [aria-current="page"]')
+          ?.scrollIntoView({ block: 'nearest' });
+      });
+    }
   });
   $effect(() => {
     if (hydrated) {
@@ -149,7 +157,9 @@
                               ? 'AI System · Control Plane'
                               : channelsContext
                                 ? 'Channels · Distribution OS'
-                                : 'Personal workspace'}</small
+                                : page.url.pathname.startsWith('/strategy/')
+                                  ? 'Strategy · Decisions'
+                                  : 'Personal workspace'}</small
         ></span
       ><Icon name="down" size={14} />{:else}<Icon name="brain" size={22} />{/if}
   </div>

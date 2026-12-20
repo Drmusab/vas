@@ -771,6 +771,7 @@ export type CompetitorTaxonomyTag =
   | 'emerging-competitor';
 
 export interface CompetitorProfile {
+  readonly tracking?: import('./competitors/domain.ts').Tracking;
   readonly id: string;
   readonly workspaceId: string;
   readonly displayName: string;
@@ -968,9 +969,15 @@ export interface CrossModuleHandoffPreview {
   readonly workspaceId: string;
   readonly sourceModule: 'Channels';
   readonly destinationModule:
+    | 'Channels → Connected Channels'
+    | 'Channels → Distribution'
+    | 'AI System → Skills & Tools'
+    | 'AI System → Agents'
     | 'Analyze'
     | 'Analyze → Audience'
     | 'Analyze → Opportunities'
+    | 'Analyze → Experiments'
+    | 'Analyze → Learning'
     | 'Research Lab'
     | 'Idea Lab'
     | 'Series Studio'

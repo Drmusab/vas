@@ -250,7 +250,7 @@ try {
       ),
     'Coverage mode',
   );
-  await clickButtonContaining('Request Prep (Studio Hub)');
+  await clickButtonContaining('Request Prep (Story Intelligence)');
   await waitFor(
     () => evaluate(`document.body.innerText.includes('Staged Preparation Request Proposal')`),
     'Preparation request staged',
@@ -312,10 +312,7 @@ try {
   await clickButtonContaining('Approve DST-024@v2 for Intent Prep');
   await clickToolbarMode('Handoff');
   await waitFor(
-    () =>
-      evaluate(
-        `document.body.innerText.includes('15-Gate Deployment Handoff to Publishing')`,
-      ),
+    () => evaluate(`document.body.innerText.includes('15-Gate Deployment Handoff to Publishing')`),
     'Handoff mode',
   );
   await clickButtonContaining('Scenario B: Test Distorted Variant Block (DB-003)');
@@ -400,10 +397,11 @@ try {
       wsSelect.dispatchEvent(new Event('change', { bubbles: true }));
     }
   })()`);
+  await clickToolbarMode('Atlas');
   await waitFor(
     () =>
       evaluate(
-        `document.body.innerText.includes('DST-MED-09@v1') && !document.body.innerText.includes('AI Memory Explained')`,
+        `document.body.innerText.includes('ST-MED-09') && document.body.innerText.includes('DB-MED-01') && !document.body.innerText.includes('AI Memory Explained')`,
       ),
     'Switched to isolated Medical Media workspace',
   );
@@ -413,11 +411,13 @@ try {
   );
   await screenshot('04-distribution-v29-compact-960x640');
 
-  await check('Zero console/page runtime errors across Distribution V29 session', () =>
-    errors.length === 0,
+  await check(
+    'Zero console/page runtime errors across Distribution V29 session',
+    () => errors.length === 0,
   );
-  await check('Zero off-origin external network requests across Distribution V29 session', () =>
-    offOrigin.length === 0,
+  await check(
+    'Zero off-origin external network requests across Distribution V29 session',
+    () => offOrigin.length === 0,
   );
 
   await writeFile(

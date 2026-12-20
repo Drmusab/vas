@@ -1,14 +1,21 @@
 import { createSeriesFixtures } from './fixtures';
 import { MockSeriesResearchAdapter, RegistrySeriesSkillCatalog } from './services';
-import { validateContinuity, assessEpisode, validateDependencyCandidate } from './validators';
+import {
+  assessEpisode,
+  createSeasonValidationContext,
+  evaluateViewerEntry,
+  validateDependencyCandidate,
+} from './validators';
 import {
   entityFor,
   makeProposal,
   approveProposal,
   rejectProposal,
   applyProposal,
+  inspectProposalFreshness,
   restoreAsProposal,
   reorderEpisodes,
+  previewReorderImpact,
   transitionEpisode,
   unlockEpisode,
   previewChangeImpact,
@@ -19,6 +26,7 @@ import {
 import type {
   ArcBeat,
   CanonEntry,
+  ChangeImpact,
   EpisodeLinkType,
   EpisodeWorkflowStatus,
   ResearchReference,
@@ -28,6 +36,28 @@ import type {
   SeriesView,
   SetupPayoffLink,
 } from './models';
+
+export interface DraftChangePreview {
+  kind: SeriesEntityKind;
+  targetId: string;
+  baseRevision: number;
+  changes: SeriesPatch;
+  summary: string;
+  rationale: string;
+  actor: string;
+  impact: ChangeImpact;
+  originView: SeriesView;
+}
+
+export interface ReturnToDraftState {
+  label: string;
+  view: SeriesView;
+  seriesId: string;
+  seasonId: string;
+  proposalId?: string;
+  impactId?: string;
+  hasDraftPreview?: boolean;
+}
 
 export const SERIES_CONTEXT = Symbol('vas-series-context');
 const storageKey = 'vas-series-studio-v3.1';
@@ -47,16 +77,29 @@ export class SeriesStore {
   selectedReferenceId = $state('');
   selectedHandoffId = $state('');
   selectedImpactId = $state('');
+  draftPreview = $state<DraftChangePreview | null>(null);
+  returnToDraft = $state<ReturnToDraftState | null>(null);
+  deepLinkNotice = $state('');
+  invalidEpisodeRequested = $state('');
+  viewerEntryMode = $state<'first-visit' | 'in-order' | 'custom'>('first-visit');
+  viewerEntryCustomIds = $state<string[]>([]);
+  recapDrafts = $state<Record<string, string>>({});
+  reorderDraftIds = $state<string[] | null>(null);
   density = $state<'comfortable' | 'compact'>('comfortable');
   view = $state<SeriesView>('builder');
   notice = $state('');
   storageAvailable = $state(true);
   private savingEnabled = true;
+  private validationEpoch = $state(0);
   readonly researchAdapter: MockSeriesResearchAdapter;
   readonly skillCatalog = new RegistrySeriesSkillCatalog();
   research = $state.raw<ReturnType<MockSeriesResearchAdapter['load']>>() as ReturnType<
     MockSeriesResearchAdapter['load']
   >;
+  private readonly validationContext = $derived.by(() => {
+    void this.validationEpoch;
+    return createSeasonValidationContext(this.data, this.research, this.seasonId);
+  });
   onNavigate: (view: SeriesView) => void = () => {};
   constructor(workspace: 'vas-workspace' | 'medical-media' = 'vas-workspace') {
     this.workspaceId = workspace;
@@ -140,7 +183,27 @@ export class SeriesStore {
     return this.data.setups.filter((x) => x.seasonId === this.seasonId);
   }
   get issues() {
-    return validateContinuity(this.data, this.research, this.seasonId);
+    return this.validationContext.issues;
+  }
+  get reorderPreview() {
+    if (!this.reorderDraftIds) return null;
+    return previewReorderImpact(this.data, this.seasonId, this.reorderDraftIds, this.research);
+  }
+  viewerEntryFor(episodeId: string) {
+    return evaluateViewerEntry(
+      this.data,
+      episodeId,
+      this.viewerEntryMode,
+      this.viewerEntryCustomIds,
+      this.research,
+      this.validationContext,
+    );
+  }
+  proposalFreshness(proposalId: string) {
+    const p = this.proposals.find((x) => x.id === proposalId);
+    if (!p) return null;
+    void this.validationEpoch;
+    return inspectProposalFreshness(this.data, p, this.research);
   }
   get proposals() {
     return this.data.proposals.filter((x) => x.seriesId === this.seriesId);
@@ -195,12 +258,23 @@ export class SeriesStore {
   private perform(action: () => SeriesState, message: string) {
     try {
       this.data = action();
+      this.validationEpoch++;
       this.notify(message);
       return true;
     } catch (e) {
       this.notify(e instanceof Error ? e.message : 'The change could not be applied.');
       return false;
     }
+  }
+  private clearTransientDrafts() {
+    this.draftPreview = null;
+    this.returnToDraft = null;
+    this.reorderDraftIds = null;
+    this.viewerEntryMode = 'first-visit';
+    this.viewerEntryCustomIds = [];
+    this.recapDrafts = {};
+    this.deepLinkNotice = '';
+    this.invalidEpisodeRequested = '';
   }
   selectSeries(value: string) {
     if (!this.data.series.some((x) => x.id === value)) return;
@@ -211,6 +285,8 @@ export class SeriesStore {
     this.selectedReferenceId = '';
     this.selectedHandoffId = '';
     this.selectedImpactId = '';
+    this.clearTransientDrafts();
+    this.validationEpoch++;
   }
   selectSeason(value: string) {
     if (!this.seasons.some((x) => x.id === value)) return;
@@ -221,13 +297,27 @@ export class SeriesStore {
     this.selectedProposalId = '';
     this.selectedImpactId = '';
     this.selectedHandoffId = '';
+    this.draftPreview = null;
+    this.reorderDraftIds = null;
+    this.viewerEntryCustomIds = [];
+    this.recapDrafts = {};
+    this.invalidEpisodeRequested = '';
+    this.validationEpoch++;
   }
   selectEpisode(value: string) {
     const e = this.data.episodes.find((x) => x.id === value && x.seriesId === this.seriesId);
     if (e) {
       if (e.seasonId !== this.seasonId) this.selectSeason(e.seasonId);
       this.selectedEpisodeId = value;
+      this.invalidEpisodeRequested = '';
+      this.deepLinkNotice = '';
+      this.viewerEntryCustomIds = [];
     }
+  }
+  clearInvalidEpisode(requestedId: string, reason: string) {
+    this.selectedEpisodeId = '';
+    this.invalidEpisodeRequested = requestedId;
+    this.deepLinkNotice = reason;
   }
   selectCanon(value: string) {
     if (this.entries.some((x) => x.id === value)) this.selectedCanonId = value;
@@ -244,6 +334,10 @@ export class SeriesStore {
     }
   }
   assessment(value: string) {
+    const ep = this.data.episodes.find((x) => x.id === value);
+    if (ep && ep.seasonId === this.seasonId) {
+      return this.validationContext.assess(value);
+    }
     return assessEpisode(this.data, value, this.research);
   }
   inspectReference(value: string) {
@@ -255,12 +349,118 @@ export class SeriesStore {
   refreshResearch() {
     this.researchAdapter.refresh();
     this.research = this.researchAdapter.load();
+    this.validationEpoch++;
     this.notify(
       'Read-only Research references refreshed. Review flags derive from current versions; editorial content is preserved.',
     );
   }
   openProposal(value: string) {
-    if (this.proposals.some((x) => x.id === value)) this.selectedProposalId = value;
+    if (this.proposals.some((x) => x.id === value)) {
+      this.draftPreview = null;
+      this.selectedImpactId = '';
+      this.selectedProposalId = value;
+    }
+  }
+  stageDraftPreview(
+    kind: SeriesEntityKind,
+    targetId: string,
+    patch: SeriesPatch,
+    summary: string,
+    rationale = 'Editor-proposed local change',
+    actor = 'local-editor',
+  ) {
+    try {
+      const entity = entityFor(this.data, kind, targetId);
+      if (!entity || ('seriesId' in entity ? entity.seriesId : entity.id) !== this.seriesId)
+        throw new Error('Choose a record in the active series.');
+      const candidate = makeProposal(
+        $state.snapshot(this.data),
+        kind,
+        targetId,
+        patch,
+        summary,
+        actor,
+        this.research,
+      );
+      this.draftPreview = {
+        kind,
+        targetId,
+        baseRevision: candidate.baseRevision,
+        changes: candidate.changes,
+        summary: candidate.summary,
+        rationale,
+        actor,
+        impact: candidate.impact,
+        originView: this.view,
+      };
+      this.selectedProposalId = '';
+      this.selectedImpactId = '';
+      return true;
+    } catch (e) {
+      this.notify(e instanceof Error ? e.message : 'Change preview unavailable.');
+      return false;
+    }
+  }
+  cancelDraftPreview() {
+    this.draftPreview = null;
+    if (this.returnToDraft?.hasDraftPreview) this.returnToDraft = null;
+  }
+  submitDraftPreview() {
+    if (!this.draftPreview) return null;
+    const { kind, targetId, changes, summary, rationale, actor } = this.draftPreview;
+    const proposalId = this.proposeEdit(kind, targetId, changes, summary, rationale, actor);
+    if (proposalId) {
+      this.draftPreview = null;
+      if (this.returnToDraft?.hasDraftPreview) {
+        this.returnToDraft = {
+          ...this.returnToDraft,
+          hasDraftPreview: false,
+          proposalId,
+        };
+      }
+    }
+    return proposalId;
+  }
+  jumpFromPreview(
+    target: { kind: 'episode' | 'canon' | 'thread'; id: string },
+    contextLabel: string,
+  ) {
+    this.returnToDraft = {
+      label: contextLabel,
+      view: this.view,
+      seriesId: this.seriesId,
+      seasonId: this.seasonId,
+      proposalId: this.selectedProposalId || undefined,
+      impactId: this.selectedImpactId || undefined,
+      hasDraftPreview: Boolean(this.draftPreview),
+    };
+    this.selectedProposalId = '';
+    this.selectedImpactId = '';
+    if (target.kind === 'episode') {
+      this.selectEpisode(target.id);
+      this.navigate('episodes');
+    } else if (target.kind === 'canon') {
+      this.selectCanon(target.id);
+      this.navigate('bible');
+    } else {
+      this.selectThread(target.id);
+      this.navigate('arc-timeline');
+    }
+  }
+  restoreReturnToDraft() {
+    const saved = this.returnToDraft;
+    if (!saved) return;
+    if (saved.seriesId !== this.seriesId) this.selectSeries(saved.seriesId);
+    if (saved.seasonId !== this.seasonId && this.seasons.some((s) => s.id === saved.seasonId)) {
+      this.selectSeason(saved.seasonId);
+    }
+    this.navigate(saved.view);
+    if (saved.proposalId && this.proposals.some((p) => p.id === saved.proposalId)) {
+      this.selectedProposalId = saved.proposalId;
+    } else if (saved.impactId && this.impacts.some((i) => i.id === saved.impactId)) {
+      this.selectedImpactId = saved.impactId;
+    }
+    this.returnToDraft = null;
   }
   proposeEdit(
     kind: SeriesEntityKind,
@@ -268,50 +468,75 @@ export class SeriesStore {
     patch: SeriesPatch,
     summary: string,
     rationale = 'Editor-proposed local change',
+    actor = 'local-editor',
   ) {
     try {
       const entity = entityFor(this.data, kind, targetId);
       if (!entity || ('seriesId' in entity ? entity.seriesId : entity.id) !== this.seriesId)
         throw new Error('Choose a record in the active series.');
       const proposal = {
-        ...makeProposal($state.snapshot(this.data), kind, targetId, patch, summary),
+        ...makeProposal(
+          $state.snapshot(this.data),
+          kind,
+          targetId,
+          patch,
+          summary,
+          actor,
+          this.research,
+        ),
         rationale,
       };
       this.data.proposals = [...this.data.proposals, proposal];
       this.data.impacts = [...this.data.impacts, proposal.impact];
       this.event('proposed', targetId, summary);
       this.selectedProposalId = proposal.id;
+      this.validationEpoch++;
       return proposal.id;
     } catch (e) {
       this.notify(e instanceof Error ? e.message : 'Proposal unavailable.');
       return null;
     }
   }
+  reproposeFresh(proposalId: string) {
+    const old = this.proposals.find((p) => p.id === proposalId);
+    if (!old) return null;
+    return this.proposeEdit(
+      old.targetKind,
+      old.targetId,
+      old.changes,
+      old.summary,
+      `${old.rationale} (Fresh review against current state and Research versions)`,
+      old.actor,
+    );
+  }
   reviewProposal(value: string, decision: 'approved' | 'rejected') {
     if (!this.proposals.some((x) => x.id === value)) return;
     return this.perform(
       () =>
         decision === 'approved'
-          ? approveProposal($state.snapshot(this.data), value)
+          ? approveProposal($state.snapshot(this.data), value, this.research)
           : rejectProposal($state.snapshot(this.data), value),
       `Proposal ${decision}. Apply is a separate explicit action.`,
     );
   }
   applyProposal(value: string) {
     if (!this.proposals.some((x) => x.id === value)) return;
-    return this.perform(
-      () => applyProposal($state.snapshot(this.data), value),
+    const ok = this.perform(
+      () => applyProposal($state.snapshot(this.data), value, this.research),
       'Reviewed change applied as a new revision; dependent content is flagged for review.',
     );
+    if (ok && this.returnToDraft?.proposalId === value) this.returnToDraft = null;
+    return ok;
   }
   restoreRevision(value: string) {
     if (!this.revisions.some((x) => x.id === value)) return;
     try {
-      const p = restoreAsProposal($state.snapshot(this.data), value);
+      const p = restoreAsProposal($state.snapshot(this.data), value, this.research);
       this.data.proposals = [...this.data.proposals, p];
       this.data.impacts = [...this.data.impacts, p.impact];
       this.selectedProposalId = p.id;
       this.event('proposed', p.targetId, 'Restore historical content as a new revision');
+      this.validationEpoch++;
     } catch (e) {
       this.notify(e instanceof Error ? e.message : 'Restore unavailable.');
     }
@@ -319,9 +544,89 @@ export class SeriesStore {
   previewImpact(kind: SeriesEntityKind, value: string) {
     const entity = entityFor(this.data, kind, value);
     if (!entity || ('seriesId' in entity ? entity.seriesId : entity.id) !== this.seriesId) return;
-    const impact = previewChangeImpact(this.data, kind, value);
+    const impact = previewChangeImpact(this.data, kind, value, this.research);
     this.data.impacts = [...this.data.impacts, impact];
+    this.selectedProposalId = '';
+    this.draftPreview = null;
     this.selectedImpactId = impact.id;
+  }
+  stageReorder(nextIds: string[]) {
+    const currentIds = this.episodes.map((x) => x.id);
+    if (JSON.stringify(nextIds) === JSON.stringify(currentIds)) {
+      this.reorderDraftIds = null;
+      return;
+    }
+    this.reorderDraftIds = [...nextIds];
+  }
+  stageMoveEpisode(value: string, delta: number) {
+    const ids = [...(this.reorderDraftIds ?? this.episodes.map((x) => x.id))];
+    const from = ids.indexOf(value),
+      to = from + delta;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to], ids[from]];
+    this.stageReorder(ids);
+  }
+  cancelReorder() {
+    this.reorderDraftIds = null;
+  }
+  confirmReorder() {
+    if (!this.reorderDraftIds) return false;
+    const nextIds = [...this.reorderDraftIds];
+    const ok = this.perform(
+      () => reorderEpisodes($state.snapshot(this.data), this.seasonId, nextIds),
+      'Episode order updated with stable IDs. Dependency and payoff order were rechecked.',
+    );
+    if (ok) this.reorderDraftIds = null;
+    return ok;
+  }
+  proposeDraftSetupAnswer(
+    setupLinkId: string,
+    targetEpisodeId: string,
+    beatTitle: string,
+    beatDescription: string,
+  ) {
+    const link = this.setups.find((s) => s.id === setupLinkId);
+    const ep = this.episodes.find((e) => e.id === targetEpisodeId);
+    if (!link || !ep) {
+      this.notify('Choose an active open setup and destination episode in this season.');
+      return null;
+    }
+    if (ep.status === 'locked') {
+      this.notify('Unlock the destination episode before proposing a candidate payoff beat.');
+      return null;
+    }
+    const existingBeat = this.arcBeats.find(
+      (b) =>
+        b.threadId === link.threadId &&
+        b.episodeId === targetEpisodeId &&
+        ['payoff', 'resolution'].includes(b.type) &&
+        b.title.trim().toLowerCase() === beatTitle.trim().toLowerCase(),
+    );
+    const beatId =
+      existingBeat?.id ??
+      this.addArcBeat({
+        threadId: link.threadId,
+        episodeId: targetEpisodeId,
+        title: beatTitle,
+        type: 'resolution',
+        description: beatDescription,
+        researchReferenceIds: [],
+      });
+    if (!beatId) return null;
+    this.selectBeat(beatId);
+    return this.proposeEdit(
+      'setup',
+      link.id,
+      {
+        payoffBeatId: beatId,
+        status: 'open',
+        reviewStatus: 'pending',
+        reviewRationale:
+          'Candidate resolution beat linked as a draft; thread stays unresolved until beat approval and link review are complete.',
+      },
+      `Link draft resolution beat to ${link.promise}`,
+      'Proposed candidate answer remains a draft until both the beat approval and setup/payoff review are approved.',
+    );
   }
   checkContinuity() {
     this.event(
@@ -485,6 +790,7 @@ export class SeriesStore {
         viewerPromise: '',
         objective: '',
         takeaway: '',
+        viewerSuccessCriterion: '',
         narrativeFunction: '',
         audienceLevel: this.promise.audienceLevel,
         format: this.series.format,
@@ -832,7 +1138,10 @@ export class SeriesStore {
       const v = JSON.parse(raw);
       if (!isStoredSeriesState(v.data) || v.data.workspace.id !== this.workspaceId)
         throw new Error('Invalid saved Series data');
+      v.data.conceptMappings ??= [];
+      for (const ep of v.data.episodes) ep.viewerSuccessCriterion ??= '';
       this.data = v.data;
+      this.validationEpoch++;
       if (this.data.series.some((x) => x.id === v.seriesId)) this.selectSeries(v.seriesId);
       if (this.seasons.some((x) => x.id === v.seasonId)) this.selectSeason(v.seasonId);
       this.selectEpisode(v.episodeId);

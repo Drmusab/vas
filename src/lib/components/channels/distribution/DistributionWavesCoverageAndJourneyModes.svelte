@@ -8,7 +8,10 @@
 {#if mode === 'waves'}
   <!-- Section 11: Distribution Waves, Combined Cycle Detection & Calendar Boundary -->
   <div class="flex flex-col gap-3">
-    <section class="chn-panel flex flex-col gap-2.5" aria-label="Distribution Waves and Dependencies">
+    <section
+      class="chn-panel flex flex-col gap-2.5"
+      aria-label="Distribution Waves and Dependencies"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">
@@ -109,7 +112,10 @@
               <tr>
                 <td class="font-mono text-slate-200">{dep.id}</td>
                 <td><code>{dep.dependent.kind}:{dep.dependent.ref}</code></td>
-                <td><code class="text-teal-300">{dep.prerequisite.kind}:{dep.prerequisite.ref}</code></td>
+                <td
+                  ><code class="text-teal-300">{dep.prerequisite.kind}:{dep.prerequisite.ref}</code
+                  ></td
+                >
                 <td>
                   <div>{dep.condition}</div>
                   {#if dep.minimumDelaySeconds !== null}
@@ -125,7 +131,9 @@
                 </td>
                 <td class="text-[11px] text-slate-300">
                   <div>
-                    Satisfied Now: <strong>{dep.currentlySatisfiedInFixture ? 'Yes' : 'No (Pending)'}</strong>
+                    Satisfied Now: <strong
+                      >{dep.currentlySatisfiedInFixture ? 'Yes' : 'No (Pending)'}</strong
+                    >
                     · Conditional Planning OK:
                     <strong>{dep.futureConditionalAcceptable ? 'Yes' : 'No'}</strong>
                   </div>
@@ -194,12 +202,16 @@
                 {@const ob = store.v29PlanObligations.find((o) => o.id === item.obligationRef)}
                 <tr>
                   <td>
-                    <div class="font-semibold text-slate-100">{ob?.label ?? item.obligationRef}</div>
+                    <div class="font-semibold text-slate-100">
+                      {ob?.label ?? item.obligationRef}
+                    </div>
                     <div class="text-[10px] text-slate-400">{ob?.description}</div>
                   </td>
                   <td>
                     <span class="chn-badge">{ob?.kind}</span>
-                    <div class="mt-0.5 text-[10px] text-slate-400">{item.recommendedOwnerModule}</div>
+                    <div class="mt-0.5 text-[10px] text-slate-400">
+                      {item.recommendedOwnerModule}
+                    </div>
                   </td>
                   <td>{ob?.mandatory ? 'Mandatory' : 'Optional'}</td>
                   <td>
@@ -248,8 +260,8 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="text-sm font-semibold text-slate-100">
-            Audience Journey Architecture &amp; CTA Bridge Validator ({store.v29ValidatedJourneyEdges
-              .length} Intended Invitations)
+            Audience Journey Architecture &amp; CTA Bridge Validator ({store
+              .v29ValidatedJourneyEdges.length} Intended Invitations)
           </h2>
           <p class="text-xs text-slate-400">
             Planned invitation paths between complementary content experiences. Never claims

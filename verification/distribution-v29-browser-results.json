@@ -1,0 +1,38 @@
+{
+  "module": "VAS — Channels / Distribution V29",
+  "mode": "preview",
+  "timestamp": "2026-12-15T01:03:45.652Z",
+  "passed": 7,
+  "checks": [
+    {
+      "name": "1920x1080 Narrative Distribution Atlas: 3-rail layout + Contextual Dock inside 7-item Channels Sidebar with 8 modes, derived counts, RTL Arabic family ref, and zero mockup anti-patterns",
+      "passed": true
+    },
+    {
+      "name": "1920x1080 Matrix, Coverage & Journey: Destination+format matrix, batch assignment, Scenario D substitution, missing-concept prep request, and JRN-003 CTA fix verified",
+      "passed": true
+    },
+    {
+      "name": "1440x900 Waves, Scenarios & Handoff: Scenario E cycle guard, Scenario F shared effort, Scenario B distortion block, Scenario A immutable intent, duplicate guard, and Publishing ack verified",
+      "passed": true
+    },
+    {
+      "name": "1280x800 Lifecycle (Scenarios C & G): Source v7 -> v8 selective impact flags Arabic Localization Drift, invalidates v7 intent lifecycle without mutating payload, and preserves historical pubs",
+      "passed": true
+    },
+    {
+      "name": "960x640 Compact & Workspace Isolation: Responsive drawer and isolated ws-medical-media campaign render with zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Zero console/page runtime errors across Distribution V29 session",
+      "passed": true
+    },
+    {
+      "name": "Zero off-origin external network requests across Distribution V29 session",
+      "passed": true
+    }
+  ],
+  "errors": [],
+  "offOrigin": []
+}

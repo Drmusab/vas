@@ -60,17 +60,24 @@
 
     <!-- 6.2 Derived Portfolio Counts (Distinct Assets vs Variants vs Bindings!) -->
     <div class="grid grid-cols-3 gap-1 text-center text-[10px]">
-      <div class="chn-card px-1.5 py-1" title="Distinct canonical Library asset revisions referenced">
+      <div
+        class="chn-card px-1.5 py-1"
+        title="Distinct canonical Library asset revisions referenced"
+      >
         <div class="text-slate-400">Assets</div>
         <strong class="text-xs text-sky-300">{store.v29PortfolioSummary.distinctAssetCount}</strong>
       </div>
       <div class="chn-card px-1.5 py-1" title="Assigned destination bindings">
         <div class="text-slate-400">Bindings</div>
-        <strong class="text-xs text-teal-300">{store.v29PortfolioSummary.assignedBindingCount}</strong>
+        <strong class="text-xs text-teal-300"
+          >{store.v29PortfolioSummary.assignedBindingCount}</strong
+        >
       </div>
       <div class="chn-card px-1.5 py-1" title="Approved & eligible for Distribution Intent">
         <div class="text-slate-400">Intent-Elig</div>
-        <strong class="text-xs text-emerald-300">{store.v29PortfolioSummary.eligibleForIntentCount}</strong>
+        <strong class="text-xs text-emerald-300"
+          >{store.v29PortfolioSummary.eligibleForIntentCount}</strong
+        >
       </div>
       <div class="chn-card px-1.5 py-1">
         <div class="text-slate-400">Manual</div>
@@ -78,11 +85,14 @@
       </div>
       <div class="chn-card px-1.5 py-1">
         <div class="text-slate-400">Blocked</div>
-        <strong class="text-xs text-red-300">{store.v29PortfolioSummary.blockedBindingCount}</strong>
+        <strong class="text-xs text-red-300">{store.v29PortfolioSummary.blockedBindingCount}</strong
+        >
       </div>
       <div class="chn-card px-1.5 py-1">
         <div class="text-slate-400">Missing</div>
-        <strong class="text-xs text-amber-300">{store.v29PortfolioSummary.missingDeliverableCount}</strong>
+        <strong class="text-xs text-amber-300"
+          >{store.v29PortfolioSummary.missingDeliverableCount}</strong
+        >
       </div>
     </div>
   </div>
@@ -111,8 +121,8 @@
         </div>
         {#if store.v29PlanStory.latestAvailableRevisionId !== store.v29PlanStory.revisionId}
           <div class="mt-1 rounded bg-amber-950/50 px-1.5 py-1 text-[10px] text-amber-200">
-            Upstream revision <code>{store.v29PlanStory.latestAvailableRevisionId}</code> available
-            — pinned bindings require revalidation.
+            Upstream revision <code>{store.v29PlanStory.latestAvailableRevisionId}</code> available —
+            pinned bindings require revalidation.
           </div>
         {/if}
       </div>

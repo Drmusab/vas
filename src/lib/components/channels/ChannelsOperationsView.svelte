@@ -1,310 +1,268 @@
 <script lang="ts">
-  import type { ReconciliationProposal } from '$lib/channels/domain';
+  import { onMount } from 'svelte';
+  import {
+    Layers,
+    Search,
+    Activity,
+    TriangleAlert,
+    Layers3,
+    RadioTower,
+    HelpCircle,
+    ShieldCheck,
+    CalendarClock,
+    RotateCcw,
+    Clock3,
+    ChevronRight,
+    FlaskConical,
+  } from 'lucide-svelte';
+  import { modal } from '$lib/components/shared/modal';
   import { channelsWorkspace } from '$lib/channels/workspace.svelte';
-
-  const store = channelsWorkspace();
-
-  let recAction = $state<ReconciliationProposal['proposedAction']>('request-user-evidence');
-  let recNotes = $state('');
-
-  let unknownPub = $derived(
-    store.workspacePublications.find((p) => p.id === 'PUB-ST022-FB-UNKNOWN') ??
-      store.workspacePublications.find((p) => p.publicationOutcome === 'outcome-unknown'),
-  );
+  import { createChannelsFixtureDataset } from '$lib/channels/fixtures';
+  import { initialize, importEscalations } from '$lib/channels/operations/fixtures';
+  import {
+    cases,
+    categories,
+    modes,
+    phases,
+    open,
+    filters,
+    severities,
+    sev,
+    stamp,
+    message,
+    type Mode,
+  } from '$lib/channels/operations/domain';
+  import { model, focus } from '$lib/channels/operations/selectors';
+  import { channels, channelName } from '$lib/channels/operations/impact';
+  import { advance } from '$lib/channels/operations/actions';
+  import Incidents from './operations/Incidents.svelte';
+  import Dependencies from './operations/Dependencies.svelte';
+  import Recovery from './operations/Recovery.svelte';
+  import Evidence from './operations/Evidence.svelte';
+  import Reliability from './operations/Reliability.svelte';
+  import Postmortem from './operations/Postmortem.svelte';
+  import '$lib/channels/operations/workspace.css';
+  const store = channelsWorkspace(),
+    ws = store.activeWorkspaceId,
+    d = store.dataset;
+  let s = $derived(store.operations[ws]),
+    q = $derived({ s, d }),
+    m = $derived(s ? model(q) : null),
+    x = $derived(m?.x),
+    a = $derived(x ? focus(q, x) : null);
+  let width = $state(0),
+    drawer = $state(false);
+  let compact = $derived(width > 0 && width < 1000);
+  let reset = $state(false),
+    error = $state(false);
+  const icons = [TriangleAlert, Layers3, RadioTower, HelpCircle, ShieldCheck, CalendarClock];
+  function load(clear = false) {
+    try {
+      error = false;
+      if (clear) {
+        const base = createChannelsFixtureDataset();
+        d.incidents = [
+          ...d.incidents.filter((i) => i.workspaceId !== ws || i.id.startsWith('INC-PUB-')),
+          ...base.incidents.filter((i) => i.workspaceId === ws),
+        ];
+        d.handoffPreviews = d.handoffPreviews.filter(
+          (h) => h.workspaceId !== ws || !h.id.startsWith('HND-OPS-'),
+        );
+      }
+      if (!s || clear) store.operations[ws] = initialize(d, ws);
+      else importEscalations(q);
+    } catch {
+      error = true;
+    }
+  }
+  onMount(() => load());
+  $effect(() => {
+    if (!compact || s?.mode !== 'Command Center') drawer = false;
+  });
+  function jump(mode: Mode) {
+    s.filters.metric = '';
+    open(s, mode, x);
+  }
 </script>
 
-<div class="flex flex-col gap-3">
-  <!-- 21.1–21.3 Operational Incident Queue + 17. Unknown-Outcome Reconciliation Workbench -->
-  <div class="grid grid-cols-1 gap-3 xl:grid-cols-12">
-    <section
-      class="chn-panel flex flex-col gap-2 xl:col-span-7"
-      aria-label="Operational Incident Queue"
+<div class="ops33" bind:clientWidth={width} data-ready={!!m}>
+  <header class="op-row op-head">
+    <Layers />
+    <div>
+      <h1>Channels / Operations</h1>
+      <small>Channel reliability &amp; incident recovery</small>
+    </div>
+    <span class="op-chip purple"><FlaskConical />V33 · Simulation</span>
+    <select
+      aria-label="Channels workspace"
+      value={ws}
+      onchange={(e) => store.setWorkspace(e.currentTarget.value)}
+      >{#each d.workspaces as item}<option value={item.id}>{item.label}</option>{/each}</select
     >
-      <div class="flex items-center justify-between">
+    {#if s}
+      <label class="op-search"
+        ><Search /><input
+          type="search"
+          aria-label="Search incidents"
+          placeholder="Search incidents, runbooks, releases, channels…"
+          bind:value={s.filters.search}
+          oninput={() => (s.filters.metric = '')}
+        /></label
+      >
+      <button title="Advance simulation by 15 minutes" onclick={() => message(s, advance(q, 15))}
+        ><Clock3 />{stamp(s.now)} · +15m</button
+      >
+      <button aria-label="Reset Operations demo" onclick={() => (reset = true)}
+        ><RotateCcw /></button
+      >
+    {/if}
+  </header>
+  {#if error}<p role="alert">
+      Could not load the local fixtures. <button onclick={() => load()}>Retry loading</button>
+    </p>
+  {:else if s && m}
+    {@const small = s.mode === 'Command Center'}
+    <nav class="op-tabs" aria-label="Operations modes">
+      {#each modes as mode}<button aria-pressed={mode === s.mode} onclick={() => jump(mode)}
+          >{mode}</button
+        >{/each}
+    </nav>
+    <div class="op-row op-filters">
+      <select aria-label="Channel scope" bind:value={s.filters.channel}
+        ><option value="">All channels</option>{#each channels(q) as ch}<option value={ch.id}
+            >{channelName(q, ch.id)}</option
+          >{/each}</select
+      >
+      <select aria-label="Observation window" bind:value={s.filters.days}
+        >{#each [1, 7, 30, 90] as n}<option value={n}>Last {n} days</option>{/each}</select
+      >
+      <select aria-label="Category" bind:value={s.filters.category}
+        ><option value="">All incident types</option>{#each categories as c}<option>{c}</option
+          >{/each}</select
+      >
+      <select aria-label="Severity" bind:value={s.filters.severity}
+        ><option value="">All severities</option>{#each severities as c}<option value={c}
+            >{sev(c)}</option
+          >{/each}</select
+      >
+      <select aria-label="Lifecycle" bind:value={s.filters.phase}
+        ><option value="">All states</option>{#each phases as c}<option>{c}</option>{/each}</select
+      >
+      <button onclick={() => (s.filters = filters())}>Clear filters</button>
+      {#if !small || compact}<select
+          class="right"
+          aria-label="Active incident"
+          value={x?.id}
+          onchange={(e) =>
+            open(
+              s,
+              s.mode,
+              m?.list.find((z) => z.id === e.currentTarget.value),
+            )}
+          >{#each m.list as item}<option value={item.id}>{item.id} · {item.title}</option
+            >{/each}</select
+        >
+        {#if compact && small && x}<button onclick={() => (drawer = true)}
+            >Evidence &amp; reliability</button
+          >{/if}
+      {:else}<span class="right op-chip"
+          ><Activity /> {m.stats.active} active · {m.stats.critical} critical</span
+        >{/if}
+    </div>
+    {#if small}<section class="op-summary">
         <div>
-          <h2 class="text-sm font-semibold text-slate-100">
-            Channel Reliability & Operational Incident Queue ({store.workspaceIncidents.length})
-          </h2>
-          <p class="text-xs text-slate-400">
-            Manages business consequences of channel problems; low-level spans remain owned by AI
-            System → Runs & Observability.
-          </p>
+          <h2><Activity />Operational Summary</h2>
+          <small>{s.filters.days} days · {m.destinations.length} channels</small>
         </div>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        {#each store.workspaceIncidents as inc (inc.id)}
-          <div
-            class="chn-card flex flex-col gap-1.5 text-xs {store.selectedIncident?.id === inc.id
-              ? 'border-teal-400'
-              : ''}"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5">
-                <span
-                  class="chn-badge {inc.severity === 'critical'
-                    ? 'chn-badge-block'
-                    : inc.severity === 'high'
-                      ? 'chn-badge-warn'
-                      : 'chn-badge-conn'}"
-                >
-                  {inc.severity} · {inc.kind}
-                </span>
-                <strong class="text-slate-100">{inc.id}</strong>
-              </div>
-              <span class="chn-badge">{inc.status}</span>
-            </div>
-            <div class="font-medium text-slate-100">{inc.title}</div>
-            <p class="text-[11px] text-slate-300">{inc.businessImpact}</p>
-            <div class="text-[10px] text-slate-400">
-              Owner: {inc.responsibleOwner} · Next: {inc.recommendedNextStep}
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <button
-                type="button"
-                class="chn-btn text-[10px]"
-                onclick={() => (store.selectedIncidentId = inc.id)}
-              >
-                Inspect Reconciliation
-              </button>
-              {#if inc.runsObservabilityTraceRef}
-                <a href="/ai-system/runs-observability" class="chn-btn text-[10px]">
-                  Trace: {inc.runsObservabilityTraceRef}
-                </a>
-              {/if}
-              {#if inc.evolutionLabCaseProposalId}
-                <button
-                  type="button"
-                  class="chn-btn chn-btn-primary text-[10px]"
-                  onclick={() =>
-                    store.stageCrossModuleHandoffPreview(
-                      'AI System → Evolution Lab',
-                      inc.id,
-                      `Adapter Regression Case Proposal (${inc.evolutionLabCaseProposalId})`,
-                      `Proposes Evolution Lab evaluation case from ${inc.id} so publishing adapters never auto-retry on unknown outcome.`,
-                    )}
-                >
-                  Propose Evolution Lab Case ({inc.evolutionLabCaseProposalId})
-                </button>
-              {/if}
-            </div>
-          </div>
-        {/each}
-      </div>
-    </section>
-
-    <!-- 17.1–17.3 & 32.4 Separate Unknown-Outcome Safe Retry Guard & Reconciliation Workbench -->
-    <section
-      class="chn-panel flex flex-col gap-2.5 xl:col-span-5"
-      aria-label="Reconciliation Workbench"
-    >
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-100">Reconciliation & Unknown-Outcome Guard</h2>
-        <span class="chn-badge chn-badge-block">Auto-Retry Blocked</span>
-      </div>
-
-      {#if unknownPub}
-        <div class="chn-card flex flex-col gap-1.5 border-red-900/60 text-xs">
-          <div class="flex items-center justify-between">
-            <strong class="text-red-200"
-              >{unknownPub.id} ({unknownPub.releasePackageRevisionRef})</strong
-            >
-            <span class="chn-badge chn-badge-block">{unknownPub.publicationOutcome}</span>
-          </div>
-          <p class="text-[11px] text-slate-300">
-            Separate Scenario (Section 32.4): Release passed all mandatory gates and simulated
-            dispatch succeeded, but remote response was lost. External ID:
-            <code>{String(unknownPub.externalPublicationId)}</code>.
-          </p>
-          <div class="flex flex-wrap gap-1.5 pt-1">
-            <button
-              type="button"
-              class="chn-btn chn-btn-danger"
-              onclick={() => store.attemptRetryOnPublication(unknownPub!.id)}
-            >
-              Attempt Blind Retry (Must Block)
-            </button>
-            <button
-              type="button"
-              class="chn-btn chn-btn-warn"
-              onclick={() => store.confirmUnknownOutcomeAsFailedWithEvidence(unknownPub!.id)}
-            >
-              Confirm Failure w/ Authoritative Evidence
-            </button>
-          </div>
-        </div>
-      {/if}
-
-      {#if store.selectedIncident}
-        <div class="chn-card flex flex-col gap-2 text-xs">
-          <strong class="text-slate-200">
-            Draft Local Reconciliation Proposal ({store.selectedIncident.id})
-          </strong>
-          <select
-            aria-label="Reconciliation proposed action"
-            class="chn-select"
-            bind:value={recAction}
-          >
-            <option value="inspect-status">Inspect remote status via future adapter</option>
-            <option value="request-user-evidence">Request user-provided feed evidence</option>
-            <option value="match-publication">Match discovered external post</option>
-            <option value="confirm-failure">Confirm failure with authoritative evidence</option>
-            <option value="request-authorized-retry">Request new authorized retry</option>
-            <option value="accept-remote-observation">Accept remote observation into ledger</option>
-            <option value="escalate">Escalate unresolved mismatch</option>
-          </select>
-          <textarea
-            aria-label="Reconciliation proposal notes"
-            class="chn-textarea"
-            placeholder="Document reconciliation evidence (never executes live external API operations)..."
-            bind:value={recNotes}></textarea>
+        {#each m.kpis as k, i}{@const Icon = icons[i]}
           <button
-            type="button"
-            class="chn-btn chn-btn-primary self-start"
-            onclick={() =>
-              store.proposeReconciliationAction(store.selectedIncident!.id, recAction, recNotes)}
+            aria-label={'Inspect ' + k.name}
+            title={k.description}
+            onclick={() => {
+              open(s, k.mode);
+              s.filters.metric = k.name;
+              s.work = '';
+              s.cell = null;
+            }}
+            ><Icon /><span>{k.name}</span><b>{k.count ?? '—'}</b><small
+              >{k.count === null ? 'Unknown' : i === 5 ? '≤ 8 h' : 'In scope'}
+              <ChevronRight /></small
+            ></button
           >
-            Stage Non-Executing Reconciliation Proposal
-          </button>
-        </div>
-      {/if}
-    </section>
-  </div>
-
-  <!-- 17.4 Three-Way Native vs. VAS Drift Comparison + 18. Partial Multi-Platform Release Management -->
-  <div class="grid grid-cols-1 gap-3 xl:grid-cols-12">
-    <section class="chn-panel flex flex-col gap-2.5 xl:col-span-7" aria-label="Native vs VAS Drift">
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-100">
-          Three-Way Native vs. VAS Drift Comparison (Zero Auto-Overwrite)
+        {/each}
+      </section>{/if}
+    {#if m.metric}<div class="op-row op-box">
+        <b>{m.metric[0]}</b>
+        {m.metric[3]}
+        <details>
+          <summary>Underlying references</summary>{m.metric[2].join(' · ') || 'None in scope'}
+        </details>
+        <button onclick={() => (s.filters.metric = '')}>Remove focus</button>
+      </div>{/if}
+    {#if s.notice}<div class="op-box op-row" class:warn={s.blocked} role="status">
+        {s.notice}<button class="right" onclick={() => (s.notice = '')}>Dismiss</button>
+      </div>{/if}
+    {#if x && a}
+      {@const props = { q, s, m, x, a, small }}
+      {#key x.id}<div class="op-grid" class:op-board={small}>
+          {#if small || s.mode === 'Incident Focus'}<Incidents {...props} />{/if}
+          {#if small || ['Capability Health', 'Blast Radius', 'Creative Continuity'].includes(s.mode)}<Dependencies
+              {...props}
+            />{/if}
+          {#if small || s.mode === 'Recovery' || s.mode === 'Reconciliation'}<Recovery
+              {...props}
+            />{/if}
+          {#if compact && small}
+            {#if drawer}<dialog
+                class="op-drawer"
+                aria-label="Operational evidence"
+                use:modal
+                onclose={() => (drawer = false)}
+              >
+                <div class="op-row">
+                  <h2>{x.id} · Evidence &amp; reliability</h2>
+                  <button class="right" onclick={() => (drawer = false)}>Close drawer</button>
+                </div>
+                <Evidence {...props} /><Reliability {...props} />
+              </dialog>{/if}
+          {:else}
+            {#if small || s.mode === 'Incident Focus' || s.mode === 'Reconciliation'}<Evidence
+                {...props}
+              />{/if}
+            {#if small || s.mode === 'Reliability'}<Reliability {...props} />{/if}
+          {/if}
+          {#if s.mode === 'Postmortem'}<Postmortem {...props} />{/if}
+        </div>{/key}
+    {:else}<section class="op-card">
+        <h2>
+          {cases(q).length ? 'No incidents match this view' : 'No incidents in this workspace'}
         </h2>
-        <span class="chn-badge chn-badge-warn">Preserves External Edits</span>
-      </div>
-
-      {#each store.remoteDriftComparisons as entry (entry.record.id)}
-        <div class="chn-card flex flex-col gap-2 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <strong class="text-slate-100">
-              {entry.record.id} · {entry.record.publicationRecordRef} (Changed:
-              {entry.comparison.changedFromApproved.join(', ')})
-            </strong>
-            <span class="chn-badge chn-badge-warn">{entry.record.resolutionProposal}</span>
-          </div>
-          <div class="grid grid-cols-1 gap-2 md:grid-cols-3">
-            <div class="rounded bg-slate-900/75 p-2">
-              <div class="text-[10px] font-semibold text-teal-300 uppercase">
-                1. Originally Approved VAS
-              </div>
-              <div class="mt-1 font-medium text-slate-200">
-                {entry.record.originallyApproved.title}
-              </div>
-              <div class="mt-0.5 text-[10px] text-slate-400">
-                Thumb: {entry.record.originallyApproved.thumbnailRef}
-              </div>
-            </div>
-            <div class="rounded bg-slate-900/75 p-2">
-              <div class="text-[10px] font-semibold text-sky-300 uppercase">
-                2. Last Known Remote
-              </div>
-              <div class="mt-1 font-medium text-slate-200">
-                {entry.record.lastKnownRemote.title}
-              </div>
-              <div class="mt-0.5 text-[10px] text-slate-400">
-                Thumb: {entry.record.lastKnownRemote.thumbnailRef}
-              </div>
-            </div>
-            <div class="rounded border border-amber-500/40 bg-amber-950/20 p-2">
-              <div class="text-[10px] font-semibold text-amber-300 uppercase">
-                3. Current Observed Remote
-              </div>
-              <div class="mt-1 font-medium text-amber-100">
-                {entry.record.currentObservedRemote.title}
-              </div>
-              <div class="mt-0.5 text-[10px] text-amber-200/80">
-                Thumb: {entry.record.currentObservedRemote.thumbnailRef}
-              </div>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              class="chn-btn text-[10px]"
-              onclick={() =>
-                store.updateRemoteDriftProposal(entry.record.id, 'accept-remote-observation')}
-            >
-              Accept Observation into History
-            </button>
-            <button
-              type="button"
-              class="chn-btn text-[10px]"
-              onclick={() =>
-                store.updateRemoteDriftProposal(entry.record.id, 'investigate-difference')}
-            >
-              Mark Investigating
-            </button>
-            <button
-              type="button"
-              class="chn-btn text-[10px]"
-              onclick={() =>
-                store.updateRemoteDriftProposal(entry.record.id, 'prepare-authorized-modification')}
-            >
-              Prepare Authorized Modification Request
-            </button>
-          </div>
+        <p>
+          {cases(q).length
+            ? 'Clear the filters or choose a wider observation window.'
+            : 'No monitored operations are available. Reliability is unknown.'}
+        </p>
+        <button
+          onclick={() => {
+            s.filters = filters();
+            jump('Command Center');
+          }}>Return to Command Center</button
+        >
+      </section>{/if}
+    {#if reset}<dialog use:modal aria-label="Reset Operations" onclose={() => (reset = false)}>
+        <h2>Reset this workspace’s simulation?</h2>
+        <p>
+          Local case reviews, recovery evidence and Operations proposals will be reset. Publishing
+          records stay intact.
+        </p>
+        <div class="op-row">
+          <button onclick={() => (reset = false)}>Cancel</button><button
+            onclick={() => {
+              load(true);
+              reset = false;
+            }}>Reset simulation</button
+          >
         </div>
-      {/each}
-    </section>
-
-    <section
-      class="chn-panel flex flex-col gap-2 xl:col-span-5"
-      aria-label="Partial Multi-Platform Recovery"
-    >
-      <div class="flex items-center justify-between">
-        <h2 class="text-sm font-semibold text-slate-100">
-          Partial Multi-Platform Campaign Recovery
-        </h2>
-        <span class="chn-badge chn-badge-warn">
-          {store.partialReleaseOutcome?.campaignOverallVerdict}
-        </span>
-      </div>
-      <p class="text-xs text-slate-400">
-        One verified destination never marks the entire 7-destination campaign complete. Recover
-        blocked or unknown destinations individually without repeating succeeded publications.
-      </p>
-      {#if store.partialReleaseOutcome}
-        <div class="chn-card grid grid-cols-2 gap-2 text-xs">
-          <div>
-            Planned Destinations: <strong
-              >{store.partialReleaseOutcome.totalPlannedDestinations}</strong
-            >
-          </div>
-          <div>
-            Verified (Sim): <strong class="text-emerald-300"
-              >{store.partialReleaseOutcome.verifiedDestinations}</strong
-            >
-          </div>
-          <div>
-            Pending / Scheduled: <strong class="text-sky-300"
-              >{store.partialReleaseOutcome.pendingDestinations}</strong
-            >
-          </div>
-          <div>
-            Blocked Gates: <strong class="text-red-300"
-              >{store.partialReleaseOutcome.blockedDestinations}</strong
-            >
-          </div>
-          <div>
-            Unknown Outcomes: <strong class="text-amber-300"
-              >{store.partialReleaseOutcome.unknownOutcomes}</strong
-            >
-          </div>
-          <div>
-            Manual Passports: <strong class="text-teal-300"
-              >{store.partialReleaseOutcome.manualHandoffs}</strong
-            >
-          </div>
-        </div>
-      {/if}
-    </section>
-  </div>
+      </dialog>{/if}
+  {:else}<p role="status">Loading incident evidence…</p>{/if}
 </div>

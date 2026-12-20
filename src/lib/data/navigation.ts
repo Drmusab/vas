@@ -169,7 +169,10 @@ export const navigation: NavItem[] = [
       route(label, href, icon, searchLabel),
     ),
   ),
-  route('Strategy', '/strategy', 'target'),
+  group('strategy', 'Strategy', 'target', [
+    route('Doctrine & Positioning', '/strategy/doctrine-positioning', 'compass'),
+    route('Growth & Monetization', '/strategy/growth-monetization', 'chart'),
+  ]),
   route('Settings', '/settings', 'settings'),
 ];
 
@@ -192,6 +195,7 @@ export function resolveCanonicalPathname(pathname: string): string {
   if (normalized === '/pre-production/research/news-desk') {
     return '/pre-production/research/discovery';
   }
+  if (normalized === '/strategy') return '/strategy/doctrine-positioning';
   const story = storyPageForPath(normalized);
   if (story) return story.href;
   const series = seriesPageForPath(normalized);

@@ -1,0 +1,131 @@
+{
+  "checkedAt": "2026-12-17T21:45:23.595Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against development server",
+  "checks": [
+    {
+      "name": "Seven pinned rehearsal packages",
+      "passed": true
+    },
+    {
+      "name": "1920 fits viewport",
+      "passed": true
+    },
+    {
+      "name": "1440 fits viewport",
+      "passed": true
+    },
+    {
+      "name": "1280 fits viewport",
+      "passed": true
+    },
+    {
+      "name": "960 fits viewport",
+      "passed": true
+    },
+    {
+      "name": "Distribution handoff available in the same workspace",
+      "passed": true
+    },
+    {
+      "name": "Intake is held by Calendar and needs fresh approval",
+      "passed": true
+    },
+    {
+      "name": "List has seven rows",
+      "passed": true
+    },
+    {
+      "name": "Read-only timeline",
+      "passed": true
+    },
+    {
+      "name": "Search narrows the board",
+      "passed": true
+    },
+    {
+      "name": "Unknown outcome blocks fallback",
+      "passed": true
+    },
+    {
+      "name": "Missing caption prevents complete proof",
+      "passed": true
+    },
+    {
+      "name": "Visibility mismatch exposed",
+      "passed": true
+    },
+    {
+      "name": "Late completion preserved",
+      "passed": true
+    },
+    {
+      "name": "Keyboard dismisses dialog",
+      "passed": true
+    },
+    {
+      "name": "Draft from approved synthetic redistribution",
+      "passed": true
+    },
+    {
+      "name": "Downloaded manifest lists references and missing files only",
+      "passed": true
+    },
+    {
+      "name": "Manual attestation does not grant platform verification",
+      "passed": true
+    },
+    {
+      "name": "Synthetic observation enables Analyze reference",
+      "passed": true
+    },
+    {
+      "name": "Undo restores visibility",
+      "passed": true
+    },
+    {
+      "name": "Redo restores changed draft",
+      "passed": true
+    },
+    {
+      "name": "Lost response disables a second claim",
+      "passed": true
+    },
+    {
+      "name": "Missing fourth post holds the fifth",
+      "passed": true
+    },
+    {
+      "name": "Linked fourth post does not authorize the fifth",
+      "passed": true
+    },
+    {
+      "name": "Undo preserves reviewed corrections and mixed-language layout",
+      "passed": true
+    },
+    {
+      "name": "Material edit invalidates old authorization",
+      "passed": true
+    },
+    {
+      "name": "Old proof cannot verify the new draft",
+      "passed": true
+    },
+    {
+      "name": "Pinned release and proof recover after discarding the draft",
+      "passed": true
+    },
+    {
+      "name": "Workspace does not expose demo releases",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

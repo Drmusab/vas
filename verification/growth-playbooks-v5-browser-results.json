@@ -1,0 +1,127 @@
+{
+  "checkedAt": "2026-12-19T19:07:10.278Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Contextual composer",
+      "passed": true
+    },
+    {
+      "name": "Fits 1920",
+      "passed": true
+    },
+    {
+      "name": "Fits 1672",
+      "passed": true
+    },
+    {
+      "name": "Fits 1440",
+      "passed": true
+    },
+    {
+      "name": "Fits 1280",
+      "passed": true
+    },
+    {
+      "name": "Fits 960",
+      "passed": true
+    },
+    {
+      "name": "Narrow inspector",
+      "passed": true
+    },
+    {
+      "name": "Read-only dependency graph",
+      "passed": true
+    },
+    {
+      "name": "Conditional choices",
+      "passed": true
+    },
+    {
+      "name": "14h request against 12h blocked",
+      "passed": true
+    },
+    {
+      "name": "Draft undo restores original envelope",
+      "passed": true
+    },
+    {
+      "name": "New local context",
+      "passed": true
+    },
+    {
+      "name": "Missing baseline visible",
+      "passed": true
+    },
+    {
+      "name": "Duplicate blocked",
+      "passed": true
+    },
+    {
+      "name": "Approved revision",
+      "passed": true
+    },
+    {
+      "name": "Expired receipts block an approved revision",
+      "passed": true
+    },
+    {
+      "name": "Fresh scoped receipts restore eligibility",
+      "passed": true
+    },
+    {
+      "name": "Revision differences visible",
+      "passed": true
+    },
+    {
+      "name": "Execution separate from evaluation",
+      "passed": true
+    },
+    {
+      "name": "Inconclusive review",
+      "passed": true
+    },
+    {
+      "name": "Reviewed candidate",
+      "passed": true
+    },
+    {
+      "name": "Closure preserves Learning handoff",
+      "passed": true
+    },
+    {
+      "name": "Second pilot",
+      "passed": true
+    },
+    {
+      "name": "Packaging pilot approved",
+      "passed": true
+    },
+    {
+      "name": "Packaging brief",
+      "passed": true
+    },
+    {
+      "name": "Pending cancellation retained",
+      "passed": true
+    },
+    {
+      "name": "Confirmed cancellation",
+      "passed": true
+    },
+    {
+      "name": "Learning reference opens in Analyze",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

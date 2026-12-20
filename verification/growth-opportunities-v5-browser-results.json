@@ -1,0 +1,115 @@
+{
+  "checkedAt": "2026-12-19T19:07:02.135Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Scoped allocation simulation",
+      "passed": true
+    },
+    {
+      "name": "Fits 1920 × 1080",
+      "passed": true
+    },
+    {
+      "name": "Fits 1440 × 900",
+      "passed": true
+    },
+    {
+      "name": "Fits 1280 × 800",
+      "passed": true
+    },
+    {
+      "name": "Fits 960 × 640",
+      "passed": true
+    },
+    {
+      "name": "Keyboard accessible inspector drawer",
+      "passed": true
+    },
+    {
+      "name": "Analyze opens the selected scoped V16 revision",
+      "passed": true
+    },
+    {
+      "name": "Strategy retains the selected opportunity after source inspection",
+      "passed": true
+    },
+    {
+      "name": "Concentration view distinguishes lever and audience totals",
+      "passed": true
+    },
+    {
+      "name": "Inspect coverage links",
+      "passed": true
+    },
+    {
+      "name": "Publishing volume and evergreen alternatives compared",
+      "passed": true
+    },
+    {
+      "name": "New thesis revision",
+      "passed": true
+    },
+    {
+      "name": "Protected reserve refuses an additional eight hours",
+      "passed": true
+    },
+    {
+      "name": "Undo restores protected reserve",
+      "passed": true
+    },
+    {
+      "name": "Redo restores blocked draft",
+      "passed": true
+    },
+    {
+      "name": "Child allocation is nested",
+      "passed": true
+    },
+    {
+      "name": "Human review required",
+      "passed": true
+    },
+    {
+      "name": "Return creates no approval",
+      "passed": true
+    },
+    {
+      "name": "Packet is pinned to the pilot",
+      "passed": true
+    },
+    {
+      "name": "Packet reaches Growth Playbooks",
+      "passed": true
+    },
+    {
+      "name": "Playbook editor consumes the approved brief",
+      "passed": true
+    },
+    {
+      "name": "Duplicate submissions disabled",
+      "passed": true
+    },
+    {
+      "name": "Contradictory outcome requests reassessment",
+      "passed": true
+    },
+    {
+      "name": "Reassessment banner",
+      "passed": true
+    },
+    {
+      "name": "No capacity transferred across scopes",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

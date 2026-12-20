@@ -101,12 +101,7 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         derivativeClass: 'approved-deliverable',
         preparationState: 'available',
         claimRefs: ['CLM-MEM-01', 'CLM-MEM-02'],
-        conceptRefs: [
-          'external-memory',
-          'retrieval-mechanisms',
-          'context-limits',
-          'persistence',
-        ],
+        conceptRefs: ['external-memory', 'retrieval-mechanisms', 'context-limits', 'persistence'],
         coveredCaveatRefs: ['CAV-BOUNDED-RETRIEVAL'],
         omittedMandatoryCaveatRefs: [],
         sourceTimeRange: '00:00–14:20',
@@ -187,8 +182,7 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         rightsEvidenceRefs: ['RIGHTS-ST024-CORE-CLEARED'],
         approvedSourceStatement:
           'AI agents can retrieve previously stored information through external memory systems, subject to architecture and retrieval configuration.',
-        variantStatement:
-          'AI agents remember everything and never forget what you tell them.',
+        variantStatement: 'AI agents remember everything and never forget what you tell them.',
         isMasterStoryDeliverable: false,
         isSimulated: true,
       },
@@ -918,7 +912,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         objectiveRefs: ['OBJ-EDU-AWARENESS-S02'],
         sourceRefs: ['ST-024@v7'],
         weight: 1,
-        description: 'Optional Arabic localized short-form discovery adaptation with terminology review.',
+        description:
+          'Optional Arabic localized short-form discovery adaptation with terminology review.',
       },
       {
         id: 'OBL-MED-PROTOCOL',
@@ -959,7 +954,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         title: 'W02 — Anchor Launch (Master Experience)',
         relativeOrder: 2,
         purpose: 'anchor-launch',
-        rationale: 'Primary 14:20 YouTube Master Video establishing canonical URL for downstream CTAs.',
+        rationale:
+          'Primary 14:20 YouTube Master Video establishing canonical URL for downstream CTAs.',
         calendarRequestRef: 'CAL-EVT-204',
       },
       {
@@ -970,7 +966,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         title: 'W03 — Amplification (Shorts, TikTok & Carousel)',
         relativeOrder: 3,
         purpose: 'amplification',
-        rationale: 'Complementary short-form and visual derivatives directing viewers to W02 anchor.',
+        rationale:
+          'Complementary short-form and visual derivatives directing viewers to W02 anchor.',
         calendarRequestRef: 'CAL-REQ-S02-W03',
       },
       {
@@ -992,7 +989,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         title: 'W05 — Deepening (Substack Failure Modes Essay)',
         relativeOrder: 5,
         purpose: 'deepening',
-        rationale: 'Expanded 2,400-word written breakdown addressing failure modes and anti-poisoning.',
+        rationale:
+          'Expanded 2,400-word written breakdown addressing failure modes and anti-poisoning.',
         calendarRequestRef: null,
       },
       {
@@ -1058,7 +1056,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         currentlySatisfiedInFixture: false,
         futureConditionalAcceptable: true,
         evidenceRefs: ['W02'],
-        notes: 'W04 technical thread and LinkedIn post follow W02 anchor launch (+4h relative offset).',
+        notes:
+          'W04 technical thread and LinkedIn post follow W02 anchor launch (+4h relative offset).',
       },
       {
         id: 'DEP-W05-ON-NL-PREP',
@@ -1071,7 +1070,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         currentlySatisfiedInFixture: false,
         futureConditionalAcceptable: false,
         evidenceRefs: [],
-        notes: 'Substack essay NL-024@r1 must finish Script editorial approval before intent preparation.',
+        notes:
+          'Substack essay NL-024@r1 must finish Script editorial approval before intent preparation.',
       },
     ],
 
@@ -1164,7 +1164,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
           'AI agents can retrieve previously stored information through external memory systems, subject to architecture, bounded context windows, and retrieval configuration.',
         reviewedVariantStatement:
           'External memory and governed revision pins let agents retrieve prior context within bounded retrieval budgets—distinct from model weight updates.',
-        explanation: 'Human editorial review confirmed full claim fidelity, caveat preservation, and synthetic-diagram disclosure.',
+        explanation:
+          'Human editorial review confirmed full claim fidelity, caveat preservation, and synthetic-diagram disclosure.',
         remediationOwnerModule: 'Studio Hub',
         isSimulated: true,
       },
@@ -1183,7 +1184,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
           'AI agents can retrieve previously stored information through external memory systems, subject to architecture and retrieval configuration.',
         reviewedVariantStatement:
           'A 1M-token prompt is still temporary working memory. Agents use external retrieval stores under bounded context budgets—not permanent weight updates.',
-        explanation: '54-second vertical cut explicitly preserves the bounded-context vs weight-update distinction.',
+        explanation:
+          '54-second vertical cut explicitly preserves the bounded-context vs weight-update distinction.',
         remediationOwnerModule: 'Media Intelligence',
         isSimulated: true,
       },
@@ -1222,7 +1224,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
           'Episodic, semantic, and procedural stores require explicit retrieval scoping and eviction rules.',
         reviewedVariantStatement:
           'Slide 1–6: Working prompt vs Episodic log vs Semantic index vs Governed revision pin (bounded by context budgets on Slide 5).',
-        explanation: 'Slide 5 explicitly states retrieval token bounds and non-autonomous promotion.',
+        explanation:
+          'Slide 5 explicitly states retrieval token bounds and non-autonomous promotion.',
         remediationOwnerModule: 'Creative Workflows',
         isSimulated: true,
       },
@@ -1279,7 +1282,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
           'Unreviewed autonomous memory writes risk circular echo contamination and stale policy replay.',
         reviewedVariantStatement:
           '[Draft in preparation] Deep-dive into 4 failure modes: circular memory echoes, stale revision replay, cross-workspace leakage, and silent truncation.',
-        explanation: 'Newsletter copy is still in preparation; final integrity sign-off pending completed draft.',
+        explanation:
+          'Newsletter copy is still in preparation; final integrity sign-off pending completed draft.',
         remediationOwnerModule: 'Script',
         isSimulated: true,
       },
@@ -1461,7 +1465,9 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         selectedBindingRevisionRefs: ['DB-001@r2', 'DB-002@r2', 'DB-004@r2', 'DB-006@r2'],
         requiredWorkItemRefs: [],
         preparationBudgetHours: 8.0,
-        assumptionRefs: ['Shared vertical clip SC-024-A counted once (3.5h + 1.0h thread = 4.5h); omits Failure Modes newsletter -> blocked on mandatory concept obligation.'],
+        assumptionRefs: [
+          'Shared vertical clip SC-024-A counted once (3.5h + 1.0h thread = 4.5h); omits Failure Modes newsletter -> blocked on mandatory concept obligation.',
+        ],
         createdAt: '2026-12-13T10:35:00Z',
       },
       {
@@ -1512,10 +1518,18 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         basePlanRevisionRef: 'DST-024@v2',
         templateKind: 'manual-first',
         name: 'Manual-First (Zero OAuth Dependency Fallback)',
-        selectedBindingRevisionRefs: ['DB-001@r2', 'DB-004@r2', 'DB-006@r2', 'DB-007@r2', 'DB-008@r1'],
+        selectedBindingRevisionRefs: [
+          'DB-001@r2',
+          'DB-004@r2',
+          'DB-006@r2',
+          'DB-007@r2',
+          'DB-008@r1',
+        ],
         requiredWorkItemRefs: [],
         preparationBudgetHours: 8.0,
-        assumptionRefs: ['Prioritizes Manual Publishing Passports + YouTube Anchor within 7.0h remaining effort.'],
+        assumptionRefs: [
+          'Prioritizes Manual Publishing Passports + YouTube Anchor within 7.0h remaining effort.',
+        ],
         createdAt: '2026-12-13T10:35:00Z',
       },
       {
@@ -1526,7 +1540,9 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         selectedBindingRevisionRefs: ['DB-001@r2'],
         requiredWorkItemRefs: [],
         preparationBudgetHours: 2.0,
-        assumptionRefs: ['0.5h remaining review only, but omits Failure Modes mandatory obligation -> blocked until Failure Modes covered or obligation descoped in Strategy.'],
+        assumptionRefs: [
+          '0.5h remaining review only, but omits Failure Modes mandatory obligation -> blocked until Failure Modes covered or obligation descoped in Strategy.',
+        ],
         createdAt: '2026-12-13T10:35:00Z',
       },
     ],
@@ -1571,7 +1587,9 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         territoryRestrictions: ['Institutional educational channels only'],
         successorOrCorrectionRef: null,
         applicableDestinationRefs: ['CHN-MED-YT'],
-        redistributionLimitations: ['Annual clinical guideline re-review mandatory before redistribution.'],
+        redistributionLimitations: [
+          'Annual clinical guideline re-review mandatory before redistribution.',
+        ],
         priorAnalyzeObservationRef: null,
       },
     ],
@@ -1603,11 +1621,19 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         name: 'Technical Tutorial (Anchor + Practitioner Apply)',
         category: 'Technical Tutorial',
         requiredPurposes: ['understand', 'apply', 'discuss'],
-        suggestedFormatCategories: ['long-form-video', 'thread', 'text-post', 'article-or-newsletter'],
+        suggestedFormatCategories: [
+          'long-form-video',
+          'thread',
+          'text-post',
+          'article-or-newsletter',
+        ],
         wavePatternCodes: ['W02', 'W04', 'W05'],
-        mandatoryDeliverableNotes: ['Prioritizes high-signal developer threads, checklists, and essays over teaser clips.'],
+        mandatoryDeliverableNotes: [
+          'Prioritizes high-signal developer threads, checklists, and essays over teaser clips.',
+        ],
         assumedPrepBudgetHours: 5.5,
-        description: 'Focused technical deployment pattern for developer and systems engineering audiences.',
+        description:
+          'Focused technical deployment pattern for developer and systems engineering audiences.',
       },
       {
         id: 'PBOOK-SERIES-EPISODE',
@@ -1616,9 +1642,12 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         requiredPurposes: ['discover', 'understand', 'return'],
         suggestedFormatCategories: ['long-form-video', 'short-form-video', 'image-or-carousel'],
         wavePatternCodes: ['W02', 'W03', 'W06'],
-        mandatoryDeliverableNotes: ['Includes explicit Return journey bridges to prior/next Series Studio episodes.'],
+        mandatoryDeliverableNotes: [
+          'Includes explicit Return journey bridges to prior/next Series Studio episodes.',
+        ],
         assumedPrepBudgetHours: 6.0,
-        description: 'Connects standalone episode insights back into multi-episode Series Studio arcs.',
+        description:
+          'Connects standalone episode insights back into multi-episode Series Studio arcs.',
       },
     ],
 
@@ -1654,15 +1683,16 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         id: 'DADV-01-COVERAGE-GAP',
         contextualRole: 'Distribution Architect',
         canonicalAgentRef: 'AGT-001 (Creative Production Coordinator)',
-        canonicalSkillRefs: [
-          'real-story-repurposing-factory-skill',
-          'content-calendar',
-        ],
+        canonicalSkillRefs: ['real-story-repurposing-factory-skill', 'content-calendar'],
         observation:
           'Three discovery bindings (DB-002, DB-003, DB-004) cover introductory External Memory, while Failure Modes (OBL-CON-FAILURE-MODES) has 0% reviewed-eligible coverage and DB-003 fails Message Integrity.',
         affectedPlanRef: 'DST-024@v2',
         affectedBindingRefs: ['DB-003@r1', 'DB-008@r1'],
-        supportingEvidenceRefs: ['OBL-CON-FAILURE-MODES', 'MINT-SC024RISK-BLOCK', 'SCEN-024-BALANCED'],
+        supportingEvidenceRefs: [
+          'OBL-CON-FAILURE-MODES',
+          'MINT-SC024RISK-BLOCK',
+          'SCEN-024-BALANCED',
+        ],
         explicitAssumptions: ['8.0h campaign preparation budget remains fixed under Strategy S02.'],
         proposedAction:
           'Exclude distorted teaser DB-003@r1 (or route correction to Script) and prioritize completing Substack Failure Modes essay NL-024@r1 / requesting FM-024-GAP clip from Studio Hub.',
@@ -1671,7 +1701,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         resourceImplications: '0.0h added beyond Balanced scenario (8.0h / 8.0h budget).',
         obligationImpact: 'Satisfies OBL-CON-FAILURE-MODES once NL-024@r1 is approved in Script.',
         alternatives: ['Request short clip FM-024-GAP from Studio Hub for Wave 04 Discussion.'],
-        limitations: 'Advisory planning proposal only; cannot rewrite Script text or approve bindings.',
+        limitations:
+          'Advisory planning proposal only; cannot rewrite Script text or approve bindings.',
         requiredReview: 'Human editorial sign-off in Script & Distribution.',
         destinationOwner: 'Script',
         authorityLabel: 'Proposal only — Subordinate to deterministic validation & human review',
@@ -1686,14 +1717,18 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         affectedPlanRef: 'DST-024@v2',
         affectedBindingRefs: ['DB-005@r2'],
         supportingEvidenceRefs: ['JRN-003', 'FMT-IG-CAROUSEL', 'REQ-INSTAGRAM-2026Q4'],
-        explicitAssumptions: ['Format profile linkPlacementRule reflects current fixture guidance.'],
+        explicitAssumptions: [
+          'Format profile linkPlacementRule reflects current fixture guidance.',
+        ],
         proposedAction:
           'Switch JRN-003 mechanism from clickable-post-link to profile-link + Slide 6 textual CTA.',
-        expectedPlanningBenefit: 'Resolves blocked CTA Bridge Validator finding without changing media assets.',
+        expectedPlanningBenefit:
+          'Resolves blocked CTA Bridge Validator finding without changing media assets.',
         resourceImplications: '~0.1h caption metadata edit.',
         obligationImpact: 'Preserves Understand -> Deepen audience journey continuity.',
         alternatives: ['Use textual-cta referencing Episode 04 title on YouTube.'],
-        limitations: 'Intended journey invitation only; does not track individual cross-platform viewers.',
+        limitations:
+          'Intended journey invitation only; does not track individual cross-platform viewers.',
         requiredReview: 'Human metadata review in Distribution.',
         destinationOwner: 'Channels → Distribution',
         authorityLabel: 'Proposal only — Subordinate to deterministic validation & human review',
@@ -1711,7 +1746,8 @@ export function createDistributionV29Dataset(): DistributionV29Dataset {
         explicitAssumptions: ['MENA Arabic audience expansion is optional in Wave 06.'],
         proposedAction:
           'Keep DB-009@r1 in Wave 06 Rediscovery and request bilingual terminology sign-off + hour estimate from Script before moving into active release intents.',
-        expectedPlanningBenefit: 'Prevents unknown localization effort from blocking Wave 02–04 core English rollout.',
+        expectedPlanningBenefit:
+          'Prevents unknown localization effort from blocking Wave 02–04 core English rollout.',
         resourceImplications: 'Requires explicit hour estimate in Script / Runway.',
         obligationImpact: 'Addresses optional OBL-LOC-AR without gating core English anchor.',
         alternatives: ['Defer DB-009@r1 to next campaign iteration.'],
