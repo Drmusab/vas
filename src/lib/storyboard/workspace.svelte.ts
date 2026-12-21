@@ -358,6 +358,10 @@ export class StoryboardWorkspace {
     this.message = 'Updated the read-only fixture comparison.';
   }
   capture(note: string, approved = false) {
+    if (this.readOnly) {
+      this.err = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       const next = clone(this.b);
       if (approved) receipt(next, undefined, 'Working board', 'Approved snapshot', note);

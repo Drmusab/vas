@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T22:28:03.670Z",
+  "checkedAt": "2026-12-21T23:03:38.083Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -575,6 +575,14 @@
       "passed": true
     },
     {
+      "name": "Workspace Calendar projects live scoped Runway task as read-only overlay with direct scoped Runway link",
+      "passed": true
+    },
+    {
+      "name": "Sibling workspace Calendar does not receive scoped Runway tasks from أطلس الحضارات",
+      "passed": true
+    },
+    {
       "name": "Scoped Readiness starts honestly empty with zero foreign receipts",
       "passed": true
     },
@@ -600,6 +608,22 @@
     },
     {
       "name": "Paused Slice 4 project locks Blueprint Undo/Redo and preserves compiled records",
+      "passed": true
+    },
+    {
+      "name": "Paused Slice 4 project enforces read-only guard on scoped Storyboard",
+      "passed": true
+    },
+    {
+      "name": "Paused Slice 4 project enforces read-only guard on scoped Shot List",
+      "passed": true
+    },
+    {
+      "name": "Paused Slice 4 project enforces read-only guard on scoped Runway",
+      "passed": true
+    },
+    {
+      "name": "Paused Slice 4 project enforces read-only guard on scoped Readiness",
       "passed": true
     },
     {

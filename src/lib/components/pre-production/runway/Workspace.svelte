@@ -32,6 +32,7 @@
   import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
   import { productionSpaces } from '$lib/integration/production-spaces.svelte';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { buildScopedRunwaySchedule } from '$lib/workspaces/runway-calendar';
   import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
@@ -48,6 +49,16 @@
   );
   $effect(() => {
     if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  $effect(() => {
+    if (!scopeCtx.scoped) return;
+    void w.revision;
+    const plan = w.base?.plan ?? w.p;
+    const result = w.base?.result ?? w.audit.result;
+    registry.syncScopedRunwaySchedule(
+      scopeCtx.project,
+      buildScopedRunwaySchedule(scopeCtx.project, plan, w.ctx, result),
+    );
   });
   showWorkspace(session.workspaceLabel, () =>
     scopeCtx.scoped ? scopeCtx.workspace.name : (w.ctx.contracts[0]?.workspace ?? 'Local schedule'),

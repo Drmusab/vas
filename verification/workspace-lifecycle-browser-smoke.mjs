@@ -1937,6 +1937,34 @@ await browserSuite(
       ),
     );
 
+    // Step 5b: Verify actual scoped Runway schedule projects read-only into Workspace Calendar & Global Calendar (zero duplication, zero foreign leakage)
+    await spaNavigate(
+      `/home?workspace=${encodeURIComponent(genericWsId)}&view=agenda`,
+      '.vp[data-hydrated="true"][data-portal-view="workspace-agenda"]',
+    );
+    await check(
+      'Workspace Calendar projects live scoped Runway task as read-only overlay with direct scoped Runway link',
+      () =>
+        evaluate(
+          `[...document.querySelectorAll('.vp-agenda-row[data-agenda-source="runway"]')].some((a) =>
+            a.innerText.includes('متطلب تصوير الجسر العباسي')
+            && a.getAttribute('href')?.includes('workspace=' + encodeURIComponent(${q(genericWsId)}))
+            && a.getAttribute('href')?.includes('project=' + encodeURIComponent(${q(slice4ProjId)}))
+          )`,
+        ),
+    );
+    await spaNavigate(
+      `/home?workspace=history-atlas&view=agenda`,
+      '.vp[data-hydrated="true"][data-portal-view="workspace-agenda"]',
+    );
+    await check(
+      'Sibling workspace Calendar does not receive scoped Runway tasks from أطلس الحضارات',
+      () =>
+        evaluate(
+          `!document.querySelector('.vp-main')?.innerText.includes('متطلب تصوير الجسر العباسي')`,
+        ),
+    );
+
     // Step 6: Scoped Readiness -> verify empty -> receive validated Runway baseline -> authorize GO
     await spaNavigate(
       `/pre-production/production-plan/readiness?${slice4Scope}`,
@@ -2038,6 +2066,33 @@ await browserSuite(
         && document.querySelector('.bp')?.innerText.includes('متطلب تصوير الجسر العباسي')`,
         ),
     );
+    for (const [label, path, sel] of [
+      [
+        'Storyboard',
+        '/pre-production/storyboard',
+        '.sb[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+      [
+        'Shot List',
+        '/pre-production/shot-list',
+        '.sl[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+      [
+        'Runway',
+        '/pre-production/production-plan/runway',
+        '.rw[data-ready="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+      [
+        'Readiness',
+        '/pre-production/production-plan/readiness',
+        '.readiness[data-ready="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+    ]) {
+      await spaNavigate(`${path}?${slice4Scope}`, sel);
+      await check(`Paused Slice 4 project enforces read-only guard on scoped ${label}`, () =>
+        evaluate(`Boolean(document.querySelector(${q(sel)}))`),
+      );
+    }
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {

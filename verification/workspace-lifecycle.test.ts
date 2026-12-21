@@ -30,8 +30,10 @@ import {
   parseProjectBundle,
 } from '../src/lib/workspaces/bundle.ts';
 import {
+  buildScopedRunwaySchedule,
   createSeededScopedRunwaySchedules,
   projectRunwayCalendarEntries,
+  upsertScopedRunwaySchedule,
 } from '../src/lib/workspaces/runway-calendar.ts';
 import { appendScopeQuery, navigationForScope } from '../src/lib/data/navigation.ts';
 import { newBlock, snapshot as makeScriptSnapshot, type Draft } from '../src/lib/script/models.ts';
@@ -3328,4 +3330,370 @@ test('24 · WPI-01 Slice 4: scoped Script -> Storyboard -> Shot List -> Blueprin
       queue.prepare([...rowsStep1, ...rowsOwnB], blockRow.ref, panelRowB.ref, 'Cross-project leak'),
     /Workspace or project mismatch/i,
   );
+});
+
+test('25 · WPI-01 Slice 4 closure: live scoped Runway -> Calendar projection and 6-stage Script -> Readiness revision invalidation', () => {
+  // 1. Setup newly created workspace & project with an approved scoped Runway schedule
+  let state = seedCatalog();
+  state = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'استوديو المعرفة البصرية',
+    niche: 'Visual essays and documentary craft',
+    tone: 'teal',
+  }).state;
+  const ws = state.workspaces.find((w) => w.name === 'استوديو المعرفة البصرية')!;
+  state = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'هندسة القباب العباسية',
+    brief: 'تتبع السلسلة الكاملة للتحقق من التقويم والإبطال.',
+  }).state;
+  const proj = state.projects.find(
+    (p) => p.workspaceId === ws.workspaceId && p.title === 'هندسة القباب العباسية',
+  )!;
+  const scope = { workspaceId: ws.workspaceId, projectId: proj.projectId };
+  const seed = { workspaceId: ws.workspaceId, projectId: proj.projectId, title: proj.title };
+
+  // Build Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Readiness chain
+  const draft: Draft = {
+    id: 'DRAFT-S4C',
+    number: 1,
+    label: 'Working draft',
+    parent: null,
+    title: proj.title,
+    project: proj.projectId,
+    workspace: ws.workspaceId,
+    documentId: JSON.stringify([ws.workspaceId, proj.projectId, 'script']),
+    revision: 1,
+    context: {
+      format: 'Documentary',
+      language: 'Arabic / English',
+      audience: 'General',
+      promise: proj.brief,
+      tone: 'Editorial',
+      targetSeconds: 420,
+      wpm: 145,
+      reading: 'Measured',
+    },
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Dome Geometry',
+        purpose: 'Explain ribbed dome arches',
+        status: 'Approved',
+        beats: [],
+        blocks: [
+          {
+            ...newBlock(
+              'SB-001',
+              'Narration',
+              'Ribbed brickwork redistributed vault loads evenly.',
+            ),
+            status: 'Approved',
+          },
+        ],
+      },
+    ],
+    proposals: [],
+    comments: [],
+    lexicon: [],
+    reviews: [],
+  };
+
+  const board = structuredClone(createSessionStoryboard(seed).board);
+  const panel = emptyPanel('P-001', 'SHOT-01');
+  panel.title = 'Ribbed Dome Cutaway';
+  panel.intent = 'Illustrate load transfer through brick ribs.';
+  panel.description = 'Cross-section diagram of the dome vault.';
+  board.sequences[0].panels.push(panel);
+
+  const shots = structuredClone(createSessionShotList(seed).plan);
+  const shot = createShot(
+    shots,
+    'S01',
+    '3D structural cutaway pass of dome ribs',
+    'Motion graphics',
+  );
+
+  const bpRepo = new BlueprintRepository(createSessionBlueprint(seed));
+  let wpId = '';
+  let delId = '';
+  let reqId = '';
+  bpRepo.commit('Author dome sequence blueprint', (p) => {
+    const wp = createBlueprintNode(p, 'Work package', 'Dome Cutaway Package');
+    wp.purpose = 'Coordinate dome graphic and edit.';
+    wp.scope = 'Deliver structural dome cutaway animation.';
+    wpId = wp.id;
+
+    const del = createBlueprintNode(p, 'Deliverable', 'Dome Cutaway Master');
+    del.purpose = 'Deliver graded 4K dome cutaway clip.';
+    del.format = '4K ProRes 422';
+    del.spec = '16:9 labeled structural motion cutaway.';
+    delId = del.id;
+
+    const req = createBlueprintNode(p, 'Requirement', 'Structural Rib Cutaway');
+    req.purpose = 'Match script narration on brick vault load transfer.';
+    addBlueprintOrigin(p, req, '', 'Initial editorial brief.');
+    reqId = req.id;
+
+    linkBlueprintNodes(p, 'Ownership', wp.id, del.id, 'Package owns dome master.');
+    linkBlueprintNodes(p, 'Assignment', req.id, wp.id, 'Assign cutaway to package.');
+    linkBlueprintNodes(p, 'Satisfaction', req.id, del.id, 'Master satisfies requirement.');
+    saveCriterion(p, {
+      id: 'AC-DOME-1',
+      deliverable: del.id,
+      description: 'Structural labels verified against architectural plate.',
+      required: true,
+      method: 'Manual review',
+      status: 'Passed',
+      evidence: 'Arch-Plate-02',
+      note: 'Verified locally.',
+    });
+  });
+
+  // Pin every upstream link through ReviewQueue using the canonical owner structures
+  // (Storyboard panel.anchors, Shot List shot.anchors, Blueprint plan.sources + req.origins)
+  const queue = new ReviewQueue();
+  const r1 = projectRows(scope, { draft, board });
+  const blkRef = r1.find((x) => x.ref.entityType === 'block' && x.ref.entityId === 'SB-001')!.ref;
+  const pnlRef = r1.find((x) => x.ref.entityType === 'panel' && x.ref.entityId === 'P-001')!.ref;
+  const h1 = queue.prepare(r1, blkRef, pnlRef, 'Pin SB-001 to P-001');
+  queue.decide(h1.id, 'Approve', 'Lead', r1, (m) => {
+    panel.anchors = [
+      {
+        id: 'AN-S4-1',
+        relation: 'Explains',
+        source: {
+          id: m.source.entityId,
+          revision: m.source.revisionId,
+          section: 'SEC-1',
+          text: draft.sections[0].blocks[0].text,
+          claims: [],
+          available: true,
+          change: 'Reviewed local handoff',
+        },
+      },
+    ];
+    return `${board.revision}@1`;
+  });
+  reviewStoryboardPanel(board, panel, 'Approved', 'Approved dome diagram.', [
+    {
+      id: 'SB-001',
+      revision: blkRef.revisionId,
+      section: 'SEC-1',
+      text: draft.sections[0].blocks[0].text,
+      claims: [],
+      available: true,
+      change: 'Reviewed local handoff',
+    },
+  ]);
+
+  const r2 = projectRows(scope, { draft, board, shots });
+  const approvedPnlRef = r2.find(
+    (x) => x.ref.entityType === 'panel' && x.ref.entityId === 'P-001',
+  )!.ref;
+  const shotRef = r2.find((x) => x.ref.entityType === 'shot' && x.ref.entityId === shot.id)!.ref;
+  const h2 = queue.prepare(r2, approvedPnlRef, shotRef, 'Pin P-001 to shot');
+  queue.decide(h2.id, 'Approve', 'Lead', r2, (m) => {
+    shot.anchors = [
+      {
+        kind: 'Storyboard',
+        id: m.source.entityId,
+        version: m.source.revisionId,
+        label: panel.title,
+      },
+    ];
+    return `${shots.revision}@1`;
+  });
+
+  const r3 = projectRows(scope, { draft, board, shots, blueprint: bpRepo.plan });
+  const shotOriginRef = r3.find(
+    (x) => x.ref.entityType === 'shot' && x.ref.entityId === shot.id,
+  )!.ref;
+  const reqRef = r3.find(
+    (x) => x.ref.entityType === 'requirement' && x.ref.entityId === reqId,
+  )!.ref;
+  const h3 = queue.prepare(r3, shotOriginRef, reqRef, 'Pin shot to Blueprint');
+  queue.decide(h3.id, 'Approve', 'Lead', r3, (m) => {
+    bpRepo.commit('Pin shot origin', (p) => {
+      const sourceId = `Shot List|${m.source.entityId}`;
+      p.sources = [
+        ...p.sources.filter((s) => s.id !== sourceId),
+        {
+          id: sourceId,
+          workspace: p.workspace,
+          project: p.project,
+          series: p.series,
+          episode: p.episode,
+          module: 'Shot List',
+          entity: m.source.entityId,
+          revision: m.source.revisionId,
+          label: shot.description,
+          role: 'Execution specification',
+        },
+      ];
+      const reqNode = p.nodes.find((n) => n.id === reqId && n.kind === 'Requirement');
+      if (reqNode && reqNode.kind === 'Requirement') {
+        addBlueprintOrigin(p, reqNode, sourceId, '');
+      }
+    });
+    return bpRepo.plan.revision;
+  });
+
+  bpRepo.commit('Review dome specs', (p) => {
+    reviewBlueprintNode(p, wpId, 'In review');
+    reviewBlueprintNode(p, delId, 'In review');
+    reviewBlueprintNode(p, reqId, 'In review');
+  });
+  bpRepo.commit('Approve dome specs', (p) => {
+    reviewBlueprintNode(p, wpId, 'Approved');
+    reviewBlueprintNode(p, delId, 'Approved');
+    reviewBlueprintNode(p, reqId, 'Approved');
+  });
+  const compiled = compileBlueprint(bpRepo.plan, wpId, true);
+
+  // Runway intake + capacity + baseline approval
+  const rwRepo = importedRunwayRepo([
+    intakeRunwayContract(JSON.parse(serializeBlueprint(compiled, 'Runway', 'JSON'))),
+  ]);
+  const cap = readCapacity(
+    {
+      schemaVersion: 1,
+      workspace: ws.workspaceId,
+      project: proj.projectId,
+      revision: 'cap-dome-1',
+      stale: false,
+      rows: [
+        {
+          id: 'Editorial',
+          title: 'Local editor',
+          capacity: 1,
+          calendar: 'Office',
+          capabilities: ['Editorial'],
+          bookings: [],
+        },
+      ],
+    },
+    rwRepo.ctx,
+  );
+  rwRepo.ctx = { ...rwRepo.ctx, resources: cap };
+  rwRepo.commit('Apply scoped editorial capacity', (p) => {
+    p.capacityPin = cap.revision;
+  });
+  const baseline = rwRepo.approve('Producer', true);
+
+  // 2. Verify live scoped Runway schedule projects cleanly into Calendar (preserving Runway as canonical owner)
+  let schedules = createSeededScopedRunwaySchedules();
+  const projectedSchedule = buildScopedRunwaySchedule(
+    scope,
+    baseline.plan,
+    rwRepo.ctx,
+    baseline.result,
+  );
+  schedules = upsertScopedRunwaySchedule(schedules, projectedSchedule, scope);
+
+  const wsEntries = projectRunwayCalendarEntries(state, schedules, ws.workspaceId);
+  assert.equal(wsEntries.length, 1);
+  assert.equal(wsEntries[0].source, 'runway');
+  assert.equal(wsEntries[0].readOnly, true);
+  assert.equal(wsEntries[0].title, 'Structural Rib Cutaway');
+  assert.equal(wsEntries[0].workspaceId, ws.workspaceId);
+  assert.equal(wsEntries[0].projectId, proj.projectId);
+  assert.equal(
+    wsEntries[0].runwayHref,
+    `/pre-production/production-plan/runway?workspace=${encodeURIComponent(ws.workspaceId)}&project=${encodeURIComponent(proj.projectId)}`,
+  );
+  // Zero leakage into other workspaces; legacy seeded vas-workspace overlay remains intact
+  assert.equal(projectRunwayCalendarEntries(state, schedules, 'history-atlas').length, 0);
+  const vasEntries = projectRunwayCalendarEntries(state, schedules, 'vas-workspace');
+  assert.ok(
+    vasEntries.length > 0 &&
+      vasEntries.every((e) => e.runwayHref === '/pre-production/production-plan/runway'),
+  );
+
+  // Completing the project removes its Runway projection from active Calendar automatically
+  const activeState = applyCommand(state, {
+    type: 'transitionProject',
+    ref: scope,
+    expected: proj.revision,
+    to: 'Active',
+  }).state;
+  const activeProj = findProject(activeState, scope)!;
+  const completedState = applyCommand(activeState, {
+    type: 'transitionProject',
+    ref: scope,
+    expected: activeProj.revision,
+    to: 'Completed',
+  }).state;
+  assert.equal(projectRunwayCalendarEntries(completedState, schedules, ws.workspaceId).length, 0);
+
+  // 3. Verify 6-stage revision-aware invalidation across Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Readiness
+  const gateRepo = importReadinessPackage(
+    JSON.parse(serializeBlueprint(compiled, 'Readiness', 'JSON')),
+    runwayManifest(baseline, 'Readiness'),
+    baseline.at,
+  );
+  const gateTarget = gateRepo.targets[0];
+  gateRepo.request(
+    gateTarget,
+    gateTarget.operations.map((o) => o.id),
+    'Authorize dome cutaway package.',
+    true,
+  );
+  gateRepo.sign(gateTarget, 'jo', true);
+  assert.equal(gateRepo.view(gateTarget).status, 'GO');
+
+  // Stage A: Script revision bump -> Storyboard pinned Script ref becomes Stale revision AND propagates all the way into Blueprint packageIssues!
+  draft.revision = 2;
+  draft.sections[0].blocks[0].text = 'Ribbed brickwork and twin rings redistributed vault loads.';
+  draft.sections[0].blocks[0].textRevision += 1;
+  const afterScriptEdit = projectRows(scope, { draft, board, shots, blueprint: bpRepo.plan });
+  const panelDescriptorA = afterScriptEdit.find(
+    (x) => x.ref.entityType === 'panel' && x.ref.entityId === 'P-001',
+  )!;
+  assert.equal(resolve(afterScriptEdit, panelDescriptorA.inputs[0]), 'Stale revision');
+  assert.ok(
+    packageIssues(bpRepo.plan, compiled, afterScriptEdit).some((msg) =>
+      msg.includes('Stale revision · Script SB-001'),
+    ),
+  );
+
+  // Stage B: Storyboard panel revision bump -> Shot List pinned Panel ref becomes Stale revision AND propagates into Blueprint packageIssues!
+  panel.revision = `${board.revision}-r2`;
+  const afterPanelEdit = projectRows(scope, { draft, board, shots, blueprint: bpRepo.plan });
+  const shotDescriptorB = afterPanelEdit.find(
+    (x) => x.ref.entityType === 'shot' && x.ref.entityId === shot.id,
+  )!;
+  assert.equal(resolve(afterPanelEdit, shotDescriptorB.inputs[0]), 'Stale revision');
+  assert.ok(
+    packageIssues(bpRepo.plan, compiled, afterPanelEdit).some((msg) =>
+      msg.includes('Stale revision · Storyboard P-001'),
+    ),
+  );
+
+  // Stage C: Shot List shot revision bump -> Blueprint pinned Shot ref becomes Stale revision AND packageIssues flags it!
+  shot.revision = `${shots.revision}-r2`;
+  const afterShotEdit = projectRows(scope, { draft, board, shots, blueprint: bpRepo.plan });
+  const reqDescriptorC = afterShotEdit.find(
+    (x) => x.ref.entityType === 'requirement' && x.ref.entityId === reqId,
+  )!;
+  assert.equal(resolve(afterShotEdit, reqDescriptorC.inputs[0]), 'Stale revision');
+  assert.ok(
+    packageIssues(bpRepo.plan, compiled, afterShotEdit).some((msg) =>
+      msg.includes(`Stale revision · Shot List ${shot.id}`),
+    ),
+  );
+
+  // Stage D: Runway baseline superseded -> Readiness gate invalidates cleanly to STALE
+  rwRepo.commit('Extend dome cutaway duration by 2h', (p) => {
+    p.tasks[0].minutes += 120;
+  });
+  const supersededBase = rwRepo.approve('Producer', true);
+  assert.notEqual(supersededBase.id, baseline.id);
+  const invalidatedByRunway = gateRepo.invalidatePackage(
+    baseline.id,
+    'Approved baseline or capacity validation changed.',
+  );
+  assert.equal(invalidatedByRunway, true);
+  assert.equal(gateRepo.view(gateTarget).status, 'STALE');
 });

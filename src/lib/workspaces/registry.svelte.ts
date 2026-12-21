@@ -35,6 +35,7 @@ import {
 import {
   createSeededScopedRunwaySchedules,
   projectRunwayCalendarEntries,
+  upsertScopedRunwaySchedule,
   type RunwayCalendarEntry,
   type ScopedRunwaySchedule,
 } from './runway-calendar';
@@ -52,6 +53,25 @@ export class WorkspaceRegistry {
 
   runwayCalendar(workspaceId?: string): RunwayCalendarEntry[] {
     return projectRunwayCalendarEntries(this.data, this.runwaySchedules, workspaceId);
+  }
+
+  syncScopedRunwaySchedule(scope: ProjectRef, schedule: ScopedRunwaySchedule | null): void {
+    const prev = this.runwaySchedules.find(
+      (item) => item.workspaceId === scope.workspaceId && item.projectId === scope.projectId,
+    );
+    const empty = !schedule || (!schedule.plan.tasks.length && !schedule.plan.milestones.length);
+    if (empty && !prev) return;
+    if (
+      !empty &&
+      prev &&
+      prev.revision === schedule.revision &&
+      prev.plan.tasks.length === schedule.plan.tasks.length &&
+      prev.plan.milestones.length === schedule.plan.milestones.length &&
+      prev.result.finish === schedule.result.finish
+    ) {
+      return;
+    }
+    this.runwaySchedules = upsertScopedRunwaySchedule(this.runwaySchedules, schedule, scope);
   }
 
   inboxFor(workspaceId: string): WorkspaceInboxItem[] {

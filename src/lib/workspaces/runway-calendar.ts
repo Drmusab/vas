@@ -17,6 +17,7 @@ export interface ScopedRunwaySchedule {
   readonly plan: Plan;
   readonly ctx: Context;
   readonly result: Result;
+  readonly scopedRoute?: boolean;
 }
 
 export interface RunwayCalendarEntry {
@@ -63,6 +64,45 @@ export function createSeededScopedRunwaySchedules(): ScopedRunwaySchedule[] {
 }
 
 /**
+ * Builds a read-only Calendar projection record from a canonical scoped Runway schedule.
+ * Runway remains the sole schedule owner; Calendar never mutates these records.
+ */
+export function buildScopedRunwaySchedule(
+  scope: { workspaceId: string; projectId: string },
+  plan: Plan,
+  ctx: Context,
+  result?: Result,
+): ScopedRunwaySchedule {
+  const evaluated = result ?? assessment(plan, ctx).result;
+  return {
+    workspaceId: scope.workspaceId,
+    projectId: scope.projectId,
+    revision: plan.revision,
+    plan,
+    ctx,
+    result: evaluated,
+    scopedRoute: true,
+  };
+}
+
+/**
+ * Replaces or removes the projected read-only Runway schedule for a single (workspaceId, projectId).
+ */
+export function upsertScopedRunwaySchedule(
+  schedules: readonly ScopedRunwaySchedule[],
+  next: ScopedRunwaySchedule | null,
+  scope: { workspaceId: string; projectId: string },
+): ScopedRunwaySchedule[] {
+  const rest = schedules.filter(
+    (item) => !(item.workspaceId === scope.workspaceId && item.projectId === scope.projectId),
+  );
+  if (!next || (!next.plan.tasks.length && !next.plan.milestones.length)) {
+    return rest;
+  }
+  return [...rest, next];
+}
+
+/**
  * Projects read-only Runway schedule items into Calendar strictly when (workspaceId, projectId)
  * matches an active (non-archived, non-completed, non-cancelled) project in the catalog.
  * Editing remains owned exclusively by Production Plan -> Runway.
@@ -87,6 +127,10 @@ export function projectRunwayCalendarEntries(
     });
     if (!project || project.archived) continue;
     if (project.status === 'Completed' || project.status === 'Cancelled') continue;
+
+    const runwayHref = schedule.scopedRoute
+      ? `/pre-production/production-plan/runway?workspace=${encodeURIComponent(workspace.workspaceId)}&project=${encodeURIComponent(project.projectId)}`
+      : '/pre-production/production-plan/runway';
 
     const itemById = new Map(schedule.ctx.items.map((item) => [item.id, item]));
     const taskById = new Map(schedule.plan.tasks.map((task) => [task.id, task]));
@@ -114,7 +158,7 @@ export function projectRunwayCalendarEntries(
         date: day,
         note: `${ms.protected ? 'Protected Runway gate' : 'Runway gate'} · ${gate?.late ? 'At risk' : 'On schedule'}`,
         revision: schedule.revision,
-        runwayHref: '/pre-production/production-plan/runway',
+        runwayHref,
       });
     }
 
@@ -142,7 +186,7 @@ export function projectRunwayCalendarEntries(
         date: day,
         note: `${task?.lane ?? 'Critical path'} · ${row.id} · Edit in Runway`,
         revision: schedule.revision,
-        runwayHref: '/pre-production/production-plan/runway',
+        runwayHref,
       });
     }
   }

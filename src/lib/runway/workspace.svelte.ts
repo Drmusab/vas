@@ -226,11 +226,19 @@ export class Workspace {
     this.sync();
   }
   switch(mode: Preset) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     this.close();
     this.repo.switch(mode);
     this.sync();
   }
   edit(label: string, fn: (p: Plan) => void, review = true) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     try {
       const p = clone(this.p);
       fn(p);
