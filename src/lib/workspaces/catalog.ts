@@ -192,6 +192,30 @@ export function projectKey(ref: ProjectRef): string {
   return JSON.stringify([ref.workspaceId, ref.projectId]);
 }
 
+export interface LatestLoader<K, T> {
+  load(key: K, run: () => Promise<T>, onApply: (key: K, value: T) => void): Promise<boolean>;
+  cancel(): void;
+}
+
+/**
+ * Drops stale async completions when a user switches workspaces or projects before a slow request finishes.
+ */
+export function createLatestLoader<K, T>(): LatestLoader<K, T> {
+  let sequence = 0;
+  return {
+    async load(key, run, onApply) {
+      const token = ++sequence;
+      const value = await run();
+      if (token !== sequence) return false;
+      onApply(key, value);
+      return true;
+    },
+    cancel() {
+      sequence += 1;
+    },
+  };
+}
+
 export function isCalendarDay(value: string): boolean {
   const trimmed = value.trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);

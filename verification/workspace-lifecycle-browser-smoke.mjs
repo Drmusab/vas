@@ -39,6 +39,15 @@ await browserSuite(
       throw new Error(`Timed out waiting for ${label}`);
     }
 
+    async function hardNavigate(path, waitSelector = '.vp[data-hydrated="true"]') {
+      const nav = command('Page.navigate', { url: 'http://127.0.0.1:5212' + path });
+      await delay(220);
+      await command('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+      await nav;
+      await waitForSelector(waitSelector, path);
+      await delay(300);
+    }
+
     async function key(k, code, keyCode) {
       const data = { key: k, code, windowsVirtualKeyCode: keyCode };
       await command('Input.dispatchKeyEvent', {
@@ -60,6 +69,14 @@ await browserSuite(
           && !document.querySelector('aside.sidebar')
           && !document.querySelector('header.topbar')
           && document.documentElement.scrollWidth<=innerWidth`,
+      ),
+    );
+    await check('AgendaList renders clean spacing around metadata separators', () =>
+      evaluate(
+        `(() => {
+          const texts = [...document.querySelectorAll('.vp-agenda-row small')].map((el) => el.textContent?.trim() ?? '');
+          return texts.length > 0 && texts.some((t) => t.includes('Review · Editorial')) && texts.every((t) => !/[A-Za-z]·|·[A-Za-z]/.test(t));
+        })()`,
       ),
     );
     await screenshot('home-1440');
@@ -354,11 +371,112 @@ await browserSuite(
       ),
     );
 
-    // Keyboard Escape closes dialog and restores focus
+    // Keyboard-only open (Enter) + Escape close restores focus to the opener button
     await key('Escape', 'Escape', 27);
     await check('Escape closes portal dialog cleanly', () =>
       evaluate(`!document.querySelector('dialog[open]')`),
     );
+
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('.vp-main button')].find((b) => b.textContent.replace(/\\s+/g, ' ').trim() === 'New project');
+        if (!btn) throw Error('Missing New project button');
+        btn.focus();
+      })()`,
+    );
+    await key('Enter', 'Enter', 13);
+    await check('Keyboard Enter opens New project dialog from focused button', () =>
+      evaluate(`!!document.querySelector('dialog[open]')`),
+    );
+    await key('Escape', 'Escape', 27);
+    await check('Escape closes dialog and restores focus to New project opener button', () =>
+      evaluate(
+        `!document.querySelector('dialog[open]')
+          && document.activeElement?.textContent?.replace(/\\s+/g, ' ').trim() === 'New project'`,
+      ),
+    );
+
+    // 7b. Medical Media two-episode journey: EP02 & EP01 get isolated project scripts + direct Open project script round-trip
+    await press('Medical Media', '.vp-rail');
+    await press('New project', '.vp-main');
+    await select('Link Series episode', 'ct-series|ct-series-season1|ct-series-s1-e02');
+    await input('Project title', 'CT EP02 Artifact Cut');
+    await input('Project brief', 'Isolated production project for Medical Media EP02.');
+    await press('Create draft project', 'dialog');
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'EP02 mediastinal window note for artifact separation.');
+    await press('Done', '.sc-workspace');
+    await check('Medical Media EP02 script saves unique draft text', () =>
+      shows('EP02 mediastinal window note for artifact separation.', '.sc-pages'),
+    );
+
+    await press('Back to project', '.vp-trail');
+    await press('Medical Media', '.vp-rail');
+    await press('New project', '.vp-main');
+    await select('Link Series episode', 'ct-series|ct-series-season1|ct-series-s1-e01');
+    await input('Project title', 'CT EP01 Windowing Cut');
+    await input('Project brief', 'Isolated production project for Medical Media EP01.');
+    await press('Create draft project', 'dialog');
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check('Medical Media EP01 starts with an empty isolated Script and disabled Undo', () =>
+      evaluate(
+        `!document.querySelector('.sc-pages').innerText.includes('EP02 mediastinal window note')
+          && document.querySelector('button[aria-label="Undo script edit"]').disabled === true`,
+      ),
+    );
+
+    // Jump straight to EP01 in EpisodePlanner via Script trail "Open episode", inspect EP01 & EP02 direct script links
+    await press('Open episode', '.vp-trail');
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check(
+      'EpisodePlanner shows Open project script for linked Medical Media EP01 without false unavailable text',
+      () =>
+        evaluate(
+          `document.querySelector('.episode-plan-detail h3')?.textContent.includes('Windowing Foundations')
+          && !![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.trim() === 'Open project script')
+          && !document.querySelector('.episode-plan-detail').innerText.includes('Open Script unavailable')`,
+        ),
+    );
+
+    // Switch to EP02 in EpisodePlanner and launch its isolated project script directly
+    await evaluate(`document.querySelectorAll('.episode-selector button')[1].click()`);
+    await delay(220);
+    await check('EpisodePlanner EP02 exposes its own Open project script link', () =>
+      evaluate(
+        `document.querySelector('.episode-plan-detail h3')?.textContent.includes('Artifact vs Pathology')
+          && !![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.trim() === 'Open project script')`,
+      ),
+    );
+    await press('Open project script', '.episode-plan-detail');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Returning to EP02 via Open project script restores exact EP02 text and Undo stack',
+      () =>
+        evaluate(
+          `document.querySelector('.sc-pages').innerText.includes('EP02 mediastinal window note for artifact separation.')
+          && document.querySelector('button[aria-label="Undo script edit"]').disabled === false`,
+        ),
+    );
+
+    // Pause EP02 project -> verify EpisodePlanner locks its script link honestly
+    await press('Back to project', '.vp-trail');
+    await press('Start project', '.vp-main');
+    await press('Pause project', '.vp-main');
+    await press('Open episode', '.vp-main');
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check(
+      'EpisodePlanner shows Project script locked (Paused) for paused linked project',
+      () =>
+        evaluate(
+          `document.querySelector('.episode-plan-detail').innerText.includes('Project script locked (Paused)')
+          && ![...document.querySelectorAll('.episode-plan-detail a')].some((a) => a.textContent.trim() === 'Open project script')`,
+        ),
+    );
+    await press('Open project', '.episode-plan-detail');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {
@@ -393,7 +511,7 @@ await browserSuite(
     });
 
     // Browser reload of session-only workspace URL returns cleanly with Workspace unavailable (no crash, no demo fallback)
-    await navigate(arabicWsUrl);
+    await hardNavigate(arabicWsUrl);
     await check(
       'Reloading a session-only workspace URL renders Workspace unavailable cleanly',
       () =>
@@ -404,17 +522,85 @@ await browserSuite(
     void firstProjectUrl;
 
     // Legacy /pre-production/script still works with Demo document selector
-    await command('Page.navigate', { url: 'http://127.0.0.1:5212/pre-production/script' });
-    await waitForSelector('.sc-workspace[data-hydrated="true"]');
+    await hardNavigate('/pre-production/script', '.sc-workspace[data-hydrated="true"]');
     await check('Legacy /pre-production/script retains Demo document selector', () =>
       evaluate(`!!document.querySelector('select[aria-label="Script project"]')`),
     );
 
     // Legacy /series-studio/builder still works
-    await command('Page.navigate', { url: 'http://127.0.0.1:5212/series-studio/builder' });
-    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await hardNavigate('/series-studio/builder', '.series-studio[data-hydrated="true"]');
     await check('Legacy /series-studio/builder renders cleanly', () =>
       shows('Series Builder', 'h1'),
+    );
+
+    // 9. Verify ProductionSession-scoped Channels store, Strategy integration, and workspaceLabel unmount cleanup
+    await hardNavigate('/channels/overview', '.chn-shell[data-hydrated="true"]');
+    await check('Channels renders inside ProductionSession and sets sidebar workspace label', () =>
+      evaluate(
+        `document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim().length > 0`,
+      ),
+    );
+    const channelsSidebarLabel = await evaluate(
+      `document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() ?? ''`,
+    );
+    await evaluate(
+      `document.querySelector('aside.sidebar a[href="/pre-production/ideas?view=board"]')?.click()`,
+    );
+    await delay(300);
+    await check('Leaving Channels clears stale sidebar workspace label cleanly', () =>
+      evaluate(
+        `location.pathname === '/pre-production/ideas'
+          && document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() !== ${q(channelsSidebarLabel)}`,
+      ),
+    );
+
+    await hardNavigate('/studio/execution-hub', '.st-workspace[data-hydrated="true"]');
+    const studioSidebarLabel = await evaluate(
+      `document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() ?? ''`,
+    );
+    await evaluate(
+      `document.querySelector('aside.sidebar a[href="/pre-production/ideas?view=board"]')?.click()`,
+    );
+    await delay(300);
+    await check('Leaving Studio clears stale sidebar workspace label cleanly', () =>
+      evaluate(
+        `location.pathname === '/pre-production/ideas'
+          && document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() !== ${q(studioSidebarLabel)}`,
+      ),
+    );
+
+    await hardNavigate('/analyze/overview', '.an-workspace[data-hydrated="true"]');
+    const analyzeSidebarLabel = await evaluate(
+      `document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() ?? ''`,
+    );
+    await evaluate(
+      `document.querySelector('aside.sidebar a[href="/pre-production/ideas?view=board"]')?.click()`,
+    );
+    await delay(300);
+    await check('Leaving Analyze clears stale sidebar workspace label cleanly', () =>
+      evaluate(
+        `location.pathname === '/pre-production/ideas'
+          && document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() !== ${q(analyzeSidebarLabel)}`,
+      ),
+    );
+
+    await hardNavigate('/strategy/doctrine-positioning', '.strat[data-ready="true"]');
+    await check('Strategy reads ProductionSession-scoped channelsWorkspace cleanly on mount', () =>
+      evaluate(
+        `!document.querySelector('.strat [role="alert"]')
+          && document.querySelector('.strat')?.innerText.includes('Doctrine & Positioning')`,
+      ),
+    );
+
+    await hardNavigate('/settings', '.placeholder-page');
+    await check(
+      'Settings placeholder links Back to Home with no stale hardcoded demo subtitle',
+      () =>
+        evaluate(
+          `document.querySelector('.placeholder-page h1')?.textContent?.trim() === 'Settings'
+          && !document.querySelector('.placeholder-page').innerText.includes('CT Interpretation Ep. 2')
+          && document.querySelector('.placeholder-page a.button.primary')?.getAttribute('href') === '/home'`,
+        ),
     );
   },
 );

@@ -129,10 +129,15 @@
   });
 
   onMount(() => {
-    const opener = document.activeElement as HTMLElement | null;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     el.showModal();
     return () => {
-      opener?.focus({ preventScroll: true });
+      if (el?.open) {
+        el.close();
+      }
+      if (opener?.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
   });
 

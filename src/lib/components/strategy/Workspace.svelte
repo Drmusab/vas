@@ -22,7 +22,7 @@
   function start() {
     try {
       error = '';
-      source = channelsWorkspace();
+      source = channelsWorkspace(session);
       store.select(source.dataset, store.ws, store.channel);
     } catch {
       error = 'The channel fixtures could not be read.';

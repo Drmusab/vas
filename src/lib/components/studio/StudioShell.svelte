@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import '$lib/studio/workspace.css';
+  import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { productionSession } from '$lib/integration/session';
   import { studioPages } from '$lib/studio/navigation';
   import { StudioWorkspaceStore } from '$lib/studio/workspace.svelte';
@@ -41,9 +42,7 @@
     return () => window.removeEventListener('resize', syncCompactViewport);
   });
 
-  $effect(() => {
-    session.workspaceLabel.set(store.activeWorkspace.name);
-  });
+  showWorkspace(session.workspaceLabel, () => store.activeWorkspace.name);
 </script>
 
 <svelte:window

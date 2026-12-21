@@ -29,6 +29,7 @@
   import {
     calendarAgenda,
     canEdit,
+    createLatestLoader,
     episodeLinkHealth,
     findProject,
     findWorkspace,
@@ -70,7 +71,7 @@
   let calendarFilterWorkspaceId = $state('');
   let expandedStoryId = $state('');
 
-  let episodeLoadId = 0;
+  const episodeLoader = createLatestLoader<string, EpisodeOption[] | null>();
   let loadedEpisodesFor = $state('');
   let loadedEpisodes = $state.raw<EpisodeOption[] | null>(null);
 
@@ -213,18 +214,19 @@
   $effect(() => {
     const wsId = activeWorkspace?.workspaceId ?? '';
     if (!hydrated || !wsId) {
-      episodeLoadId += 1;
+      episodeLoader.cancel();
       loadedEpisodesFor = '';
       loadedEpisodes = null;
       return;
     }
-    const requestId = ++episodeLoadId;
-    void Promise.resolve().then(() => {
-      const items = loadWorkspaceEpisodes(session, wsId);
-      if (requestId !== episodeLoadId) return;
-      loadedEpisodesFor = wsId;
-      loadedEpisodes = items;
-    });
+    void episodeLoader.load(
+      wsId,
+      () => Promise.resolve().then(() => loadWorkspaceEpisodes(session, wsId)),
+      (resolvedWs, items) => {
+        loadedEpisodesFor = resolvedWs;
+        loadedEpisodes = items;
+      },
+    );
   });
 
   function nonArchivedCount(workspaceId: string): number {
@@ -438,6 +440,7 @@
 
   function openNewProjectDialog(workspace: Workspace) {
     actionError = '';
+    episodeLoader.cancel();
     const items = loadWorkspaceEpisodes(session, workspace.workspaceId);
     loadedEpisodesFor = workspace.workspaceId;
     loadedEpisodes = items;
@@ -652,6 +655,15 @@
       {/if}
 
       <span class="vp-spacer"></span>
+      {#if location.kind === 'script' && location.project.origin && isSeriesWorkspaceId(location.workspace.workspaceId)}
+        <a
+          class="vp-trail-item"
+          href={episodeHref(location.workspace.workspaceId, location.project.origin)}
+        >
+          <Layers size={14} />
+          <span>Open episode</span>
+        </a>
+      {/if}
       <span class="vp-session-pill" title="New workspaces and projects stay in session memory only">
         Session only · reload resets new work
       </span>
@@ -1323,8 +1335,9 @@
                     <span class="vp-grow">
                       <strong dir="auto">{item.project.title}</strong>
                       <small dir="auto">
-                        {item.workspace.name}{#if item.project.origin}
-                          · Episode {item.project.origin.episodeId} reserved{/if}
+                        {item.project.origin
+                          ? `${item.workspace.name} · Episode ${item.project.origin.episodeId} reserved`
+                          : item.workspace.name}
                       </small>
                     </span>
                     <span class={`vp-badge ${statusClass(item.project.status)}`}>

@@ -36,8 +36,3 @@ export const creativeWorkflowPages: readonly CreativeWorkflowPage[] = [
       'Simulated run history, deterministic event playback, failure diagnosis, artifact results, cancellation states, and replay.',
   },
 ] as const;
-
-export function creativeWorkflowPageForPath(pathname: string): CreativeWorkflowPage | undefined {
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return creativeWorkflowPages.find((page) => page.href === normalized);
-}

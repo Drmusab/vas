@@ -4,6 +4,7 @@ import {
   applyCommand,
   calendarAgenda,
   canEdit,
+  createLatestLoader,
   episodeLinkHealth,
   episodeProject,
   findProject,
@@ -660,4 +661,142 @@ test('7 · sample news stories stay explicitly labelled and drafts require a val
   const proj = findProject(created.state, created.createdProject!)!;
   assert.equal(proj.status, 'Draft');
   assert.equal(proj.sourceNewsId, sampleStories[0].id);
+});
+
+test('8 · slow async workspace response arriving after a switch is discarded cleanly', async () => {
+  const loader = createLatestLoader<string, EpisodeOption[]>();
+  const applied: { workspaceId: string; count: number }[] = [];
+  let resolveSlowVas!: (value: EpisodeOption[]) => void;
+  let resolveFastMed!: (value: EpisodeOption[]) => void;
+
+  const vasPending = loader.load(
+    'vas-workspace',
+    () =>
+      new Promise<EpisodeOption[]>((resolve) => {
+        resolveSlowVas = resolve;
+      }),
+    (workspaceId, items) => applied.push({ workspaceId, count: items.length }),
+  );
+
+  // User switches to medical-media before vas-workspace finishes loading
+  const medPending = loader.load(
+    'medical-media',
+    () =>
+      new Promise<EpisodeOption[]>((resolve) => {
+        resolveFastMed = resolve;
+      }),
+    (workspaceId, items) => applied.push({ workspaceId, count: items.length }),
+  );
+
+  const medEpisodes = episodesFor('medical-media');
+  const vasEpisodes = episodesFor('vas-workspace');
+
+  resolveFastMed(medEpisodes);
+  assert.equal(await medPending, true);
+  assert.deepEqual(applied, [{ workspaceId: 'medical-media', count: medEpisodes.length }]);
+
+  // Delayed vas-workspace response arrives late and MUST be ignored
+  resolveSlowVas(vasEpisodes);
+  assert.equal(await vasPending, false);
+  assert.deepEqual(applied, [{ workspaceId: 'medical-media', count: medEpisodes.length }]);
+
+  // Cancelling an in-flight request also discards its late resolution
+  let resolveCancelled!: (value: EpisodeOption[]) => void;
+  const cancelledPending = loader.load(
+    'vas-workspace',
+    () =>
+      new Promise<EpisodeOption[]>((resolve) => {
+        resolveCancelled = resolve;
+      }),
+    (workspaceId, items) => applied.push({ workspaceId, count: items.length }),
+  );
+  loader.cancel();
+  resolveCancelled(vasEpisodes);
+  assert.equal(await cancelledPending, false);
+  assert.equal(applied.length, 1);
+});
+
+test('9 · two episodes in the same Medical Media season bind to distinct isolated projects and script routes', () => {
+  let state = seedCatalog();
+  const medEpisodes = episodesFor('medical-media');
+  const ep1 = medEpisodes.find((ep) => ep.episodeId === 'ct-series-s1-e01')!;
+  const ep2 = medEpisodes.find((ep) => ep.episodeId === 'ct-series-s1-e02')!;
+
+  const p1Res = applyCommand(
+    state,
+    {
+      type: 'createProject',
+      workspaceId: 'medical-media',
+      title: 'CT EP01 — Windowing Cut',
+      brief: 'First episode standalone script scope',
+      origin: {
+        seriesId: ep1.seriesId,
+        seasonId: ep1.seasonId,
+        episodeId: ep1.episodeId,
+      },
+    },
+    medEpisodes,
+  );
+  state = p1Res.state;
+
+  const p2Res = applyCommand(
+    state,
+    {
+      type: 'createProject',
+      workspaceId: 'medical-media',
+      title: 'CT EP02 — Artifact vs Pathology Cut',
+      brief: 'Second episode standalone script scope',
+      origin: {
+        seriesId: ep2.seriesId,
+        seasonId: ep2.seasonId,
+        episodeId: ep2.episodeId,
+      },
+    },
+    medEpisodes,
+  );
+  state = p2Res.state;
+
+  const p1 = findProject(state, p1Res.createdProject!)!;
+  const p2 = findProject(state, p2Res.createdProject!)!;
+
+  assert.notEqual(projectKey(p1), projectKey(p2));
+  assert.notEqual(portalHref(p1, 'script'), portalHref(p2, 'script'));
+  assert.equal(
+    episodeProject(state, 'medical-media', { seriesId: ep1.seriesId, episodeId: ep1.episodeId })
+      ?.projectId,
+    p1.projectId,
+  );
+  assert.equal(
+    episodeProject(state, 'medical-media', { seriesId: ep2.seriesId, episodeId: ep2.episodeId })
+      ?.projectId,
+    p2.projectId,
+  );
+
+  // Pausing EP02 locks only EP02's script route while leaving EP01 editable
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref: p2Res.createdProject!,
+    expected: p2.revision,
+    to: 'Active',
+  }).state;
+  const p2Active = findProject(state, p2Res.createdProject!)!;
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref: p2Res.createdProject!,
+    expected: p2Active.revision,
+    to: 'Paused',
+  }).state;
+
+  assert.equal(canEdit(state, p1Res.createdProject!), true);
+  assert.equal(canEdit(state, p2Res.createdProject!), false);
+  assert.equal(
+    resolvePortalLocation(state, `?workspace=medical-media&project=${p1.projectId}&view=script`)
+      .kind,
+    'script',
+  );
+  assert.equal(
+    resolvePortalLocation(state, `?workspace=medical-media&project=${p2.projectId}&view=script`)
+      .kind,
+    'invalid',
+  );
 });

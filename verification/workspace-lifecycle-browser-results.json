@@ -1,9 +1,13 @@
 {
-  "checkedAt": "2026-12-21T00:01:03.233Z",
+  "checkedAt": "2026-12-21T01:09:20.987Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
       "name": "Root / redirects to /home with Workspaces first and no duplicate navbars",
+      "passed": true
+    },
+    {
+      "name": "AgendaList renders clean spacing around metadata separators",
       "passed": true
     },
     {
@@ -139,6 +143,38 @@
       "passed": true
     },
     {
+      "name": "Keyboard Enter opens New project dialog from focused button",
+      "passed": true
+    },
+    {
+      "name": "Escape closes dialog and restores focus to New project opener button",
+      "passed": true
+    },
+    {
+      "name": "Medical Media EP02 script saves unique draft text",
+      "passed": true
+    },
+    {
+      "name": "Medical Media EP01 starts with an empty isolated Script and disabled Undo",
+      "passed": true
+    },
+    {
+      "name": "EpisodePlanner shows Open project script for linked Medical Media EP01 without false unavailable text",
+      "passed": true
+    },
+    {
+      "name": "EpisodePlanner EP02 exposes its own Open project script link",
+      "passed": true
+    },
+    {
+      "name": "Returning to EP02 via Open project script restores exact EP02 text and Undo stack",
+      "passed": true
+    },
+    {
+      "name": "EpisodePlanner shows Project script locked (Paused) for paused linked project",
+      "passed": true
+    },
+    {
       "name": "960x640 Home portal has zero horizontal overflow",
       "passed": true
     },
@@ -156,6 +192,30 @@
     },
     {
       "name": "Legacy /series-studio/builder renders cleanly",
+      "passed": true
+    },
+    {
+      "name": "Channels renders inside ProductionSession and sets sidebar workspace label",
+      "passed": true
+    },
+    {
+      "name": "Leaving Channels clears stale sidebar workspace label cleanly",
+      "passed": true
+    },
+    {
+      "name": "Leaving Studio clears stale sidebar workspace label cleanly",
+      "passed": true
+    },
+    {
+      "name": "Leaving Analyze clears stale sidebar workspace label cleanly",
+      "passed": true
+    },
+    {
+      "name": "Strategy reads ProductionSession-scoped channelsWorkspace cleanly on mount",
+      "passed": true
+    },
+    {
+      "name": "Settings placeholder links Back to Home with no stale hardcoded demo subtitle",
       "passed": true
     },
     {

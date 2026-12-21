@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { PanelRight } from 'lucide-svelte';
   import '$lib/analyze/workspace.css';
+  import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { productionSession } from '$lib/integration/session';
   import { analyzePages, type AnalyzeViewId } from '$lib/analyze/navigation';
   import { AnalyzeWorkspaceStore } from '$lib/analyze/workspace.svelte';
@@ -37,9 +38,7 @@
     return () => window.removeEventListener('resize', syncViewport);
   });
 
-  $effect(() => {
-    session.workspaceLabel.set(store.activeWorkspace.name);
-  });
+  showWorkspace(session.workspaceLabel, () => store.activeWorkspace.name);
 
   $effect(() => {
     const viewSpecificTabs = [

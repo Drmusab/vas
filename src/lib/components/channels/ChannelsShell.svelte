@@ -11,6 +11,7 @@
   import DistributionView from './DistributionView.svelte';
   import PublishingView from './PublishingView.svelte';
   import PublishingV27View from './PublishingV27View.svelte';
+  import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { productionSession } from '$lib/integration/session';
   import ChannelsAudienceView from './ChannelsAudienceView.svelte';
   import CompetitorsView from './CompetitorsView.svelte';
@@ -21,9 +22,7 @@
   let hydrated = $state(false);
   let legacyPublishing = $state(false);
   const session = productionSession();
-  $effect(() => {
-    session.workspaceLabel.set(store.activeWorkspace.label);
-  });
+  showWorkspace(session.workspaceLabel, () => store.activeWorkspace.label);
 
   onMount(() => {
     let wasCompact = window.innerWidth <= 1320;

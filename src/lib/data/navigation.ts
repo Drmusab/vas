@@ -20,14 +20,6 @@ export interface NavItem {
   searchLabel?: string;
 }
 
-export interface NavigationContext {
-  workspaceId: string;
-  projectId?: string;
-  seriesId?: string | null;
-  seasonId?: string | null;
-  episodeId?: string | null;
-}
-
 export interface BreadcrumbSegment {
   label: string;
   href?: string;

@@ -12,6 +12,13 @@
     showWorkspace?: boolean;
     emptyText?: string;
   } = $props();
+
+  function agendaMeta(entry: AgendaEntry): string {
+    const parts: string[] = [entry.milestone.kind];
+    if (entry.milestone.note) parts.push(entry.milestone.note);
+    if (showWorkspace) parts.push(entry.workspaceName);
+    return parts.join(' · ');
+  }
 </script>
 
 {#if entries.length}
@@ -28,11 +35,7 @@
         </time>
         <span class="vp-grow">
           <strong dir="auto">{entry.projectTitle}</strong>
-          <small dir="auto">
-            {entry.milestone.kind}{#if entry.milestone.note}
-              · {entry.milestone.note}{/if}{#if showWorkspace}
-              · {entry.workspaceName}{/if}
-          </small>
+          <small dir="auto">{agendaMeta(entry)}</small>
         </span>
         {#if entry.projectStatus === 'Paused'}
           <span class="vp-badge paused">Paused</span>

@@ -3,6 +3,7 @@
 // Undo/Redo is strictly bounded to uncommitted drafts and never rewrites frozen release revisions,
 // historical authorization bindings, publication receipts, recorded attempts, or canonical source revisions.
 
+import { productionSession, type ProductionSession } from '../integration/session';
 import {
   ALL_CHANNEL_OPERATIONS,
   type AudienceInteractionRef,
@@ -3652,11 +3653,8 @@ export class ChannelsWorkspaceController {
   }
 }
 
-let singletonController: ChannelsWorkspaceController | null = null;
-
-export function channelsWorkspace(): ChannelsWorkspaceController {
-  if (!singletonController) {
-    singletonController = new ChannelsWorkspaceController();
-  }
-  return singletonController;
+export function channelsWorkspace(
+  session: ProductionSession = productionSession(),
+): ChannelsWorkspaceController {
+  return session.owner(ChannelsWorkspaceController);
 }

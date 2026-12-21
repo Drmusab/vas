@@ -2,7 +2,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/state';
   import { productionSession } from '$lib/integration/session';
-  import { episodeProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { canEdit, episodeProject, findWorkspace } from '$lib/workspaces/catalog';
   import { portalHref } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import { buildEpisodeScriptHref, resolveEpisodeProjectContext } from '$lib/series/context';
@@ -110,6 +110,11 @@
   let linkedProjectHref = $derived(
     linkedProject && !linkedProject.archived && !linkedWorkspace?.archived
       ? portalHref(linkedProject)
+      : undefined,
+  );
+  let linkedProjectScriptHref = $derived(
+    linkedProject && canEdit(registry.data, linkedProject)
+      ? portalHref(linkedProject, 'script')
       : undefined,
   );
   let visible = $derived(
@@ -519,16 +524,34 @@
                 <a class="button" href={linkedProjectHref}
                   ><Icon name="folder" size={13} />Open project</a
                 >
+                {#if linkedProjectScriptHref}
+                  <a
+                    class="button"
+                    href={linkedProjectScriptHref}
+                    title={`Open isolated Script editor for ${linkedProject.title}`}
+                    ><Icon name="file" size={13} />Open project script</a
+                  >
+                {:else}
+                  <span
+                    class="script-unavailable-note"
+                    title={`Resume, reopen, or restore ${linkedProject.title} to edit its Script`}
+                  >
+                    Project script locked ({linkedProject.status})
+                  </span>
+                {/if}
               {:else if linkedProject}
                 <a class="button" href={portalHref(undefined, 'archive')}
                   ><Icon name="folder" size={13} />Linked project archived</a
                 >
               {/if}
               {#if episodeScriptHref}
-                <a class="button" href={episodeScriptHref}
+                <a
+                  class="button"
+                  href={episodeScriptHref}
+                  title={`Open shared demo Script fixture (${episodeProjectContext?.projectId ?? 'demo'})`}
                   ><Icon name="external" size={13} />Open Script</a
                 >
-              {:else}
+              {:else if !linkedProject}
                 <span
                   class="script-unavailable-note"
                   title="No same-workspace Script project is associated with this series"
