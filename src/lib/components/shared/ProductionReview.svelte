@@ -4,10 +4,21 @@
   import { Connections } from '$lib/integration/owners.svelte';
   import { impact, resolve } from '$lib/integration/review';
   import { ownerUrl } from '$lib/integration/links';
-  import { identity, type HandoffManifest, type Kind } from '$lib/types/production';
-  let { kind }: { kind: Kind } = $props();
-  const session = productionSession(),
-    c = new Connections(session);
+  import {
+    identity,
+    type HandoffManifest,
+    type Kind,
+    type ProjectRef,
+  } from '$lib/types/production';
+  import type { ScriptWorkspace } from '$lib/script/workspace.svelte';
+  let {
+    kind,
+    scope: scopeProp,
+    script: scriptProp,
+  }: { kind: Kind; scope?: ProjectRef; script?: ScriptWorkspace } = $props();
+  const session = productionSession();
+  let c = $derived(new Connections(session, { scope: scopeProp, script: scriptProp }));
+  let readOnlyTarget = $derived(Boolean(scriptProp?.readOnly));
   let section = $state(false),
     pick = $state(''),
     reviewer = $state(''),
@@ -112,7 +123,12 @@
         <span>{r.module} · {r.entityId} @ {r.revisionId}</span><strong>{resolve(rows, r)}</strong
         >{#if ownerUrl(r)}<a href={ownerUrl(r)}>Inspect owner</a>{/if}
       </div>{:else}<p>No linked production references for this record.</p>{/each}
-    {#if options.length}<label
+    {#if readOnlyTarget}
+      <p role="status">
+        Project Script is locked in read-only mode. Existing references and freshness remain
+        inspectable; new reference handoffs are disabled.
+      </p>
+    {:else if options.length}<label
         >Source record <select
           aria-label="Production source"
           value={source ? identity(source.ref) : ''}

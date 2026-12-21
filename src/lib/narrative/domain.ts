@@ -1,6 +1,7 @@
 import { previewOrigin } from '../types/production.ts';
 import { resolveAnchor, sourceEditions } from './catalog.ts';
 import { frameworks, roles, linkTypes } from './models.ts';
+import type { ResearchState } from '../research/models.ts';
 import type {
   NarrativeData,
   Beat,
@@ -515,4 +516,119 @@ export function makeHandoff(d: NarrativeData, destination: Handoff['destination'
     sourceAnchors: clone(d.anchors.filter((a) => d.beats.some((b) => b.anchorIds.includes(a.id)))),
     warnings: validate(d),
   };
+}
+
+export interface StaleNarrativeAnchor {
+  anchorId: string;
+  targetId: string;
+  type: 'research_source' | 'claim';
+  beatIds: string[];
+  kind: 'stale' | 'missing' | 'unverified';
+  pinnedRevision: number;
+  currentRevision: number | null;
+  message: string;
+}
+
+/**
+ * Pure deterministic freshness audit comparing Narrative Research anchors against the live canonical ResearchState.
+ * Detects stale source snapshots, bumped claim revisions, missing records, and unverified claims.
+ */
+export function detectStaleNarrativeAnchors(
+  data: NarrativeData,
+  research: ResearchState | undefined,
+): StaleNarrativeAnchor[] {
+  const results: StaleNarrativeAnchor[] = [];
+  for (const anchor of data.anchors) {
+    if (anchor.type !== 'research_source' && anchor.type !== 'claim') continue;
+    const beatIds = data.beats.filter((b) => b.anchorIds.includes(anchor.id)).map((b) => b.id);
+    if (!beatIds.length) continue;
+    if (
+      !research ||
+      research.workspace.id !== data.workspaceId ||
+      anchor.workspaceId !== data.workspaceId ||
+      anchor.projectId !== data.projectId
+    ) {
+      results.push({
+        anchorId: anchor.id,
+        targetId: anchor.targetId,
+        type: anchor.type,
+        beatIds,
+        kind: 'missing',
+        pinnedRevision: anchor.sourceRevision,
+        currentRevision: null,
+        message: `Research ${anchor.type === 'claim' ? 'claim' : 'source'} "${anchor.targetId}" could not be verified in ${data.workspaceId} / ${data.projectId}.`,
+      });
+      continue;
+    }
+    if (anchor.type === 'claim') {
+      const claim = research.claims.find(
+        (c) => c.id === anchor.targetId && c.projectId === data.projectId,
+      );
+      if (!claim) {
+        results.push({
+          anchorId: anchor.id,
+          targetId: anchor.targetId,
+          type: 'claim',
+          beatIds,
+          kind: 'missing',
+          pinnedRevision: anchor.sourceRevision,
+          currentRevision: null,
+          message: `Linked Research claim "${anchor.targetId}" is missing from this project.`,
+        });
+      } else if (claim.revision !== anchor.sourceRevision) {
+        results.push({
+          anchorId: anchor.id,
+          targetId: anchor.targetId,
+          type: 'claim',
+          beatIds,
+          kind: 'stale',
+          pinnedRevision: anchor.sourceRevision,
+          currentRevision: claim.revision,
+          message: `Stale revision: claim "${claim.id}" was pinned at r${anchor.sourceRevision}, but canonical Research is now r${claim.revision}. Review before handoff.`,
+        });
+      } else if (claim.status !== 'supported') {
+        results.push({
+          anchorId: anchor.id,
+          targetId: anchor.targetId,
+          type: 'claim',
+          beatIds,
+          kind: 'unverified',
+          pinnedRevision: anchor.sourceRevision,
+          currentRevision: claim.revision,
+          message: `Claim "${claim.id}" is currently "${claim.status}" rather than supported.`,
+        });
+      }
+    } else {
+      const source = research.sources.find(
+        (s) => s.id === anchor.targetId && s.projectId === data.projectId,
+      );
+      const currentSnapshot = source
+        ? research.snapshots.find((snap) => snap.id === source.currentSnapshotId)
+        : undefined;
+      if (!source || !currentSnapshot) {
+        results.push({
+          anchorId: anchor.id,
+          targetId: anchor.targetId,
+          type: 'research_source',
+          beatIds,
+          kind: 'missing',
+          pinnedRevision: anchor.sourceRevision,
+          currentRevision: null,
+          message: `Linked Research source "${anchor.targetId}" is missing from this project.`,
+        });
+      } else if (currentSnapshot.version !== anchor.sourceRevision) {
+        results.push({
+          anchorId: anchor.id,
+          targetId: anchor.targetId,
+          type: 'research_source',
+          beatIds,
+          kind: 'stale',
+          pinnedRevision: anchor.sourceRevision,
+          currentRevision: currentSnapshot.version,
+          message: `Stale revision: source "${source.title}" was pinned at v${anchor.sourceRevision}, but canonical Research is now v${currentSnapshot.version} (${currentSnapshot.id}).`,
+        });
+      }
+    }
+  }
+  return results;
 }

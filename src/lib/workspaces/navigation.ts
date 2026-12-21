@@ -248,6 +248,16 @@ export function evaluateScopedModuleAccess(
     if (parsed.status === 'valid') return { kind: 'pass' };
   }
 
+  // Preserve legacy standalone Story Intelligence fixture deep-links (e.g. ?project=valley#review, ?project=ct).
+  if (
+    canonicalPath.startsWith('/pre-production/story/') &&
+    !hasWorkspaceParam &&
+    !params.has('revision') &&
+    ['valley', 'ct', 'vsa', 'ct-long', 'vsa-workshop'].includes(params.get('project')?.trim() ?? '')
+  ) {
+    return { kind: 'pass' };
+  }
+
   for (const key of ['workspace', 'project', 'revision'] as const) {
     if (params.getAll(key).length > 1) {
       return {
@@ -391,6 +401,35 @@ export function evaluateScopedModuleAccess(
       };
     }
     return { kind: 'pass' };
+  }
+
+  // Transcript & Story Intelligence (all 6 canonical views) natively support active scoped portal projects (Slice 3).
+  if (
+    canonicalPath === '/pre-production/transcript' ||
+    canonicalPath.startsWith('/pre-production/story/')
+  ) {
+    if (projectId) {
+      const storyProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+      if (!storyProject) {
+        return {
+          kind: 'invalid',
+          title: 'Project unavailable',
+          reason: `Project "${projectId}" does not belong to workspace "${workspace.name}" in this session.`,
+          backHref: portalHref(workspace),
+          backLabel: `Back to ${workspace.name}`,
+        };
+      }
+      if (storyProject.archived) {
+        return {
+          kind: 'invalid',
+          title: 'Project archived',
+          reason: `Project "${storyProject.title}" is archived. Restore it from Archive before opening Story Intelligence or Transcript.`,
+          backHref: portalHref(undefined, 'archive'),
+          backLabel: 'Open Archive',
+        };
+      }
+      return { kind: 'pass' };
+    }
   }
 
   const activeView = params.get('view') ?? 'board';

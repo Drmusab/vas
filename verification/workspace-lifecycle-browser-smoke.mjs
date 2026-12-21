@@ -1295,6 +1295,274 @@ await browserSuite(
         ),
     );
 
+    // 7d. WPI-01 Slice 3 — Evidence to Script (Transcript + all 6 Story Intelligence views + Research -> Story -> Script + Isolation + Stale Revision)
+    await spaNavigate(`/home?workspace=${encodeURIComponent(genericWsId)}`);
+    await press('New project', '.vp-main');
+    await input('Project title', 'قنوات دجلة — تحليل تاريخي');
+    await input('Project brief', 'تتبع خرائط القنوات الشرقية في بغداد عام 1854.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const slice3ProjAId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+
+    // Create control Project B inside the same newly created workspace for cross-project isolation checks
+    await spaNavigate(`/home?workspace=${encodeURIComponent(genericWsId)}`);
+    await press('New project', '.vp-main');
+    await input('Project title', 'أسواق الكرخ القديمة');
+    await input('Project brief', 'مشروع منفصل تماماً للتحقق من العزل.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const slice3ProjBId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+
+    // Verify Transcript + all 5 secondary Story Intelligence views render honest empty states for Project A with zero foreign demo fixtures
+    const slice3ScopeA = `workspace=${encodeURIComponent(genericWsId)}&project=${encodeURIComponent(slice3ProjAId)}`;
+    await spaNavigate(
+      `/pre-production/transcript?${slice3ScopeA}`,
+      '.transcript-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Transcript starts honestly empty for a newly created project with zero CT/VSA leakage',
+      () =>
+        evaluate(
+          `document.querySelector('.tx-empty-project')?.innerText.includes('has no recorded audio')
+          && !document.body.innerText.includes('CT Interpretation Ep. 2')
+          && !document.body.innerText.includes('Delegation by Design')`,
+        ),
+    );
+    await input('Transcript speaker', 'الراوي');
+    await input('Transcript segment text', 'توضح خريطة عام 1854 مسار القنوات الشرقية في بغداد.');
+    await press('Add timed segment', '.tx-empty-project');
+    await check('Adding a manual timed segment persists inside Project A Transcript', () =>
+      shows('توضح خريطة عام 1854 مسار القنوات الشرقية في بغداد.', '.transcript-workspace'),
+    );
+
+    for (const [viewPath, kind, emptyMarker] of [
+      ['/pre-production/story/key-moments', 'key-moments', 'No key moments recorded'],
+      ['/pre-production/story/scenes-topics', 'scenes-topics', 'No scene or topic markers'],
+      ['/pre-production/story/teaching-flow', 'teaching-flow', 'No teaching units configured'],
+      ['/pre-production/story/story-diagnostics', 'story-diagnostics', 'No diagnostic findings'],
+      [
+        '/pre-production/story/compare-versions',
+        'compare-versions',
+        'Not enough project revisions',
+      ],
+    ]) {
+      await spaNavigate(`${viewPath}?${slice3ScopeA}`, `[data-scoped-story="${kind}"]`);
+      await check(
+        `Scoped ${kind} renders honest empty project state with zero foreign demo leakage`,
+        () =>
+          evaluate(
+            `document.querySelector('[data-scoped-story="${kind}"]')?.innerText.includes(${q(emptyMarker)})
+            && !document.body.innerText.includes('Restoring the Valley')
+            && !document.body.innerText.includes('Subdural Hematoma')`,
+          ),
+      );
+    }
+
+    // Complete Research -> Narrative -> Script handoff inside Project A
+    await spaNavigate(
+      `/pre-production/research/sources-evidence?${slice3ScopeA}`,
+      '.research-evidence',
+    );
+    await evaluate(
+      `[...document.querySelectorAll('.research-evidence details.local-add-box summary')].forEach((s) => s.click())`,
+    );
+    await delay(150);
+    await input('New source title', 'خريطة القنوات العثمانية 1854');
+    await input('New source publisher', 'الأرشيف الخرائطي');
+    await input(
+      'New source excerpt',
+      'تُظهر اللوحة الرابعة تحوّل القنوات الشرقية شمالاً بعد تعديل السد عام 1854.',
+    );
+    await press('Capture source snapshot', '.source-desk');
+    await input('New claim text', 'تحوّلت القنوات الشرقية شمالاً بعد تعديل سد عام 1854.');
+    await press('Record atomic claim', '.evidence-matrix');
+    await check(
+      'Project A captures a real primary source snapshot and atomic claim in Research Lab',
+      () =>
+        evaluate(
+          `document.querySelector('.source-desk')?.innerText.includes('خريطة القنوات العثمانية 1854')
+        && document.querySelector('.evidence-matrix')?.innerText.includes('تحوّلت القنوات الشرقية شمالاً')`,
+        ),
+    );
+
+    // Extract supporting evidence, approve evidence, and approve claim as supported
+    const createdClaimId = await evaluate(
+      `document.querySelector('.evidence-matrix tbody tr th button code')?.textContent?.trim() ?? ''`,
+    );
+    await select('Claim to link extracted evidence', createdClaimId);
+    await select('Evidence relationship', 'supports');
+    await press('Extract local evidence', '.extraction-panel');
+    await select('Evidence editorial review decision', 'approved');
+    await input('Evidence review rationale', 'Primary 1854 archive plate verified cleanly.');
+    await press('Record evidence review', '.evidence-review-form');
+    await select('Manual claim validation decision', 'supported');
+    await input('Claim review rationale', 'Verified directly against 1854 survey plate.');
+    await press('Record local reviewer decision', '.claim-review');
+    await check('Atomic claim reaches supported status in Project A Research Lab', () =>
+      shows('Supported', '.evidence-matrix tbody'),
+    );
+
+    // Narrative Structure for Project A: honest empty state -> create first chapter & beat -> anchor supported Research claim
+    await spaNavigate(
+      `/pre-production/story/narrative-structure?${slice3ScopeA}`,
+      '.narrative-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Narrative Structure starts honestly empty for Project A with zero CT/VSA leakage',
+      () =>
+        evaluate(
+          `document.querySelector('.n-empty-project')?.innerText.includes('No chapters or story beats')
+          && !document.body.innerText.includes('Acute Subdural Hematoma')
+          && !document.body.innerText.includes('Virtual Assistant Systems')`,
+        ),
+    );
+    await input('First chapter title', 'خرائط بغداد التاريخية');
+    await input('First story beat title', 'تحوّل مجرى القنوات الشرقية 1854');
+    await input('First beat purpose', 'ربط خريطة 1854 بتوسع الأحياء الشرقية.');
+    await press('Create first chapter & beat', '.n-empty-project');
+    await select('Project Research evidence', `claim|${createdClaimId}`);
+    await press('Anchor to selected beat', '.n-research-bridge');
+    await check(
+      'Narrative beat anchors the verified Research claim with exact revision and zero foreign fixtures',
+      () =>
+        evaluate(
+          `document.querySelector('.n-research-bridge')?.innerText.includes('1 anchor')
+          && document.querySelector('.narrative-workspace')?.innerText.includes('تحوّل مجرى القنوات الشرقية 1854')`,
+        ),
+    );
+    await screenshot('story-narrative-scoped-slice3-1440');
+
+    // Open Project A Script -> expand Production references -> approve Research claim on block & Narrative beat on section
+    await press('Open Script', '.n-scoped-banner');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await select(
+      'Production source',
+      `${genericWsId}|${slice3ProjAId}|Research Lab|claim|${createdClaimId}`,
+    );
+    await press('Preview reference handoff', '.pp-review');
+    await input('Handoff reviewer', 'Musab');
+    await press('Approve and apply locally', '.pp-review');
+    await check(
+      'Project A Script block pins verified Research claim as Current via human review',
+      () =>
+        evaluate(
+          `document.querySelector('.pp-review')?.innerText.includes(${q(createdClaimId)})
+        && document.querySelector('.pp-review')?.innerText.includes('Current')`,
+        ),
+    );
+
+    // Switch Link to -> Selected script section -> pin Narrative beat onto SEC-1
+    await evaluate(
+      `(() => {
+        const sel = document.querySelector('.pp-review select');
+        sel.value = 'true';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`,
+    );
+    await delay(200);
+    await press('Preview reference handoff', '.pp-review');
+    await input('Handoff reviewer', 'Musab');
+    await press('Approve and apply locally', '.pp-review');
+    await check(
+      'Project A Script section pins grounded Narrative beat as Current via human review',
+      () =>
+        evaluate(
+          `document.querySelector('.pp-review')?.innerText.includes('narrative-${slice3ProjAId}-b1')
+        && document.querySelector('.pp-review')?.innerText.includes('Current')`,
+        ),
+    );
+    await screenshot('script-evidence-handoff-slice3-1440');
+
+    // Cross-project isolation: Project B has zero Transcript segments, zero Narrative beats, and zero Research claims from Project A
+    const slice3ScopeB = `workspace=${encodeURIComponent(genericWsId)}&project=${encodeURIComponent(slice3ProjBId)}`;
+    await spaNavigate(
+      `/pre-production/transcript?${slice3ScopeB}`,
+      '.transcript-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Project B Transcript is completely isolated from Project A segments', () =>
+      evaluate(
+        `!!document.querySelector('.tx-empty-project')
+        && !document.body.innerText.includes('خريطة عام 1854')`,
+      ),
+    );
+    await spaNavigate(
+      `/pre-production/story/narrative-structure?${slice3ScopeB}`,
+      '.narrative-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Project B Narrative Structure is completely isolated from Project A beats', () =>
+      evaluate(
+        `!!document.querySelector('.n-empty-project')
+        && !document.body.innerText.includes('تحوّل مجرى القنوات الشرقية')`,
+      ),
+    );
+    await spaNavigate(
+      `/home?${slice3ScopeB}&view=script`,
+      '.sc-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await check(
+      'Project B Script Production Review exposes zero claims or beats from Project A',
+      () =>
+        evaluate(
+          `document.querySelector('.pp-review')?.innerText.includes('No compatible source records in this project')
+        && !document.querySelector('.pp-review')?.innerText.includes(${q(createdClaimId)})`,
+        ),
+    );
+
+    // Stale-revision detection: bump claim revision in Project A Research Lab -> Narrative Structure, Script & Story Diagnostics all flag Stale revision!
+    await spaNavigate(
+      `/pre-production/research/sources-evidence?${slice3ScopeA}`,
+      '.research-evidence',
+    );
+    await press('Simulate source revision', '.revision-panel');
+    await select('Manual claim validation decision', 'challenged');
+    await input('Claim review rationale', 'Re-checked after source v2 revision arrived.');
+    await press('Record local reviewer decision', '.claim-review');
+
+    await spaNavigate(
+      `/pre-production/story/narrative-structure?${slice3ScopeA}`,
+      '.narrative-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Project A Narrative Structure flags Stale Research evidence after claim revision bumps',
+      () =>
+        evaluate(
+          `document.querySelector('.n-stale-panel')?.innerText.includes('Stale Research evidence detected')
+        && document.querySelector('.n-stale-panel')?.innerText.includes('Stale revision')`,
+        ),
+    );
+
+    await spaNavigate(
+      `/home?${slice3ScopeA}&view=script`,
+      '.sc-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await check(
+      'Project A Script flags pinned Research claim as Stale revision after Research update',
+      () => shows('Stale revision', '.pp-review'),
+    );
+
+    await spaNavigate(
+      `/pre-production/story/story-diagnostics?${slice3ScopeA}`,
+      '[data-scoped-story="story-diagnostics"]',
+    );
+    await check(
+      'Project A Story Diagnostics surfaces live Stale revision findings with zero foreign demo items',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-story="story-diagnostics"]')?.innerText.includes('Stale revision')
+        && !document.body.innerText.includes('Restoring the Valley')`,
+        ),
+    );
+
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {
       width: 960,

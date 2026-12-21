@@ -16,9 +16,20 @@ const routes: Partial<Record<Kind, string>> = {
 };
 export function ownerUrl(r: RevisionRef) {
   const path = routes[r.entityType];
-  return path
-    ? root + path + '?' + new URLSearchParams({ productionRef: JSON.stringify(r) })
-    : undefined;
+  if (!path) return undefined;
+  const params = new URLSearchParams();
+  const isLegacyFixture =
+    (r.workspaceId === 'vas-workspace' && (r.projectId === 'vsa' || r.projectId === 'ct')) ||
+    (r.workspaceId === 'VAS' && ['valley', 'tutorial', 'blank'].includes(r.projectId));
+  if (
+    !isLegacyFixture &&
+    (r.entityType === 'source' || r.entityType === 'claim' || r.entityType === 'beat')
+  ) {
+    params.set('workspace', r.workspaceId);
+    params.set('project', r.projectId);
+  }
+  params.set('productionRef', JSON.stringify(r));
+  return root + path + '?' + params.toString();
 }
 export function readLink(url: URL) {
   const raw = url.searchParams.get('productionRef');

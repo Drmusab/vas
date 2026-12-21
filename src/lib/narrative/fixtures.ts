@@ -375,3 +375,64 @@ export const createNarrativeFixtures = () => [
   createNarrativeFixture('vsa-100', 20, 5),
   createNarrativeFixture('vsa-300', 50, 6),
 ];
+
+export interface SessionNarrativeSeed {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  brief?: string;
+}
+
+/**
+ * Creates an honest empty NarrativeData record for a newly created or arbitrary workspace project.
+ * Uses canonical id `narrative-${projectId}` so `projectRows` resolves beats without leaking CT or VSA fixtures.
+ */
+export function createSessionNarrativeData(seed: SessionNarrativeSeed): NarrativeData {
+  const id = `narrative-${seed.projectId}`;
+  return {
+    id,
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    title: seed.title,
+    framework: 'Documentary',
+    revision: 1,
+    review: 'draft',
+    asset: {
+      id: `asset-${seed.projectId}`,
+      name: `${seed.title} (no media attached)`,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+    },
+    chapters: [],
+    beats: [],
+    threads: [
+      {
+        id: `${id}-t1`,
+        title: 'Core narrative',
+        description: 'Local video thread; not a series arc.',
+        color: '#74c9c2',
+      },
+      {
+        id: `${id}-t2`,
+        title: 'Evidence & verification',
+        description: 'Claims and primary sources linked to this project.',
+        color: '#a2b7db',
+      },
+      {
+        id: `${id}-t3`,
+        title: 'Audience promise',
+        description: 'Questions raised and resolved inside this video.',
+        color: '#bda1d6',
+      },
+    ],
+    anchors: [],
+    sourceOrder: [],
+    chapterOrder: [],
+    links: [],
+    promises: [],
+    proposals: [],
+    observations: [],
+    revisions: [],
+  };
+}

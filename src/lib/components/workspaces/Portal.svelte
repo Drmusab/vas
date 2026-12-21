@@ -1511,6 +1511,28 @@
                     </a>
                   </div>
                 </div>
+                <a class="vp-tool-item" href={appendScopeQuery('/pre-production/transcript', proj)}>
+                  <div>
+                    <strong>Transcript Intelligence</strong>
+                    <small
+                      >Project-scoped timed transcript (starts empty with zero foreign clips).</small
+                    >
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
+                <a
+                  class="vp-tool-item"
+                  href={appendScopeQuery('/pre-production/story/narrative-structure', proj)}
+                >
+                  <div>
+                    <strong>Narrative Structure · Story Intelligence</strong>
+                    <small>
+                      Author grounded chapters &amp; beats linked to this project’s Research claims
+                      and Script.
+                    </small>
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/studio/execution-hub', proj)}>
                   <div>
                     <strong>Studio Hub · Scene Execution</strong>

@@ -21,13 +21,19 @@ import type {
   TranscriptBundle,
 } from './models';
 
+export type TranscriptStoreInit = {
+  bundles: TranscriptBundle[];
+  scoped: true;
+};
+
 export class TranscriptStore {
-  bundles = $state<TranscriptBundle[]>(createTranscriptFixtures());
-  documentId = $state('ct-transcript');
-  selectedId = $state('ct-s3');
+  readonly scoped: boolean;
+  bundles = $state<TranscriptBundle[]>([]);
+  documentId = $state('');
+  selectedId = $state('');
   wordIds = $state<string[]>([]);
   wordAnchor = $state('');
-  playheadMs = $state(28000);
+  playheadMs = $state(0);
   query = $state('');
   kind = $state<SearchKind>('speech');
   speakerId = $state('all');
@@ -50,11 +56,92 @@ export class TranscriptStore {
   error = $state('');
   dialog = $state<'correction' | 'comment' | 'handoff' | 'reference' | null>(null);
   undoStack = $state<TranscriptBundle[]>([]);
+  constructor(init?: TranscriptStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.bundles = structuredClone(init.bundles);
+      const first = this.bundles[0];
+      this.documentId = first?.document.id ?? '';
+      this.selectedId = first?.segments[0]?.id ?? '';
+      this.playheadMs = first?.segments[0]?.startMs ?? 0;
+      this.toSeconds = Math.max(10, Math.ceil((first?.asset.durationMs ?? 0) / 1000));
+    } else {
+      this.scoped = false;
+      this.bundles = createTranscriptFixtures();
+      this.documentId = 'ct-transcript';
+      this.selectedId = 'ct-s3';
+      this.playheadMs = 28000;
+      this.toSeconds = 110;
+    }
+  }
+  get hasSegments() {
+    return this.bundle.segments.length > 0;
+  }
   get bundle() {
-    return this.bundles.find((b) => b.document.id === this.documentId)!;
+    return this.bundles.find((b) => b.document.id === this.documentId) ?? this.bundles[0];
   }
   get segment() {
-    return this.bundle.segments.find((s) => s.id === this.selectedId)!;
+    return this.bundle.segments.find((s) => s.id === this.selectedId) ?? this.bundle.segments[0];
+  }
+  addManualSegment(speakerName: string, text: string, durationSeconds = 15) {
+    const cleanText = text.trim();
+    const cleanSpeaker = speakerName.trim() || 'Narrator';
+    if (!cleanText) {
+      this.error = 'Enter transcript segment text.';
+      return false;
+    }
+    const durMs = Math.max(3000, Math.round(durationSeconds * 1000));
+    let createdId = '';
+    this.change((b) => {
+      let speaker = b.speakers.find((s) => s.name.toLowerCase() === cleanSpeaker.toLowerCase());
+      if (!speaker) {
+        speaker = {
+          id: newId('spk'),
+          name: cleanSpeaker,
+          role: 'Project speaker',
+        };
+        b.speakers.push(speaker);
+      }
+      const startMs = b.segments.length ? b.segments[b.segments.length - 1].endMs : 0;
+      const endMs = startMs + durMs;
+      createdId = `${b.document.id}-s${b.segments.length + 1}`;
+      const isArabic = /[\u0600-\u06FF]/.test(cleanText);
+      const isLatin = /[A-Za-z]/.test(cleanText);
+      const lang: 'en' | 'ar' | 'mixed' = isArabic && isLatin ? 'mixed' : isArabic ? 'ar' : 'en';
+      b.segments.push({
+        id: createdId,
+        transcriptId: b.document.id,
+        speakerId: speaker.id,
+        startMs,
+        endMs,
+        language: lang,
+        originalText: cleanText,
+        correctedText: null,
+        reviewStatus: 'unreviewed',
+        flags: [],
+      });
+      const tokens = cleanText.split(/\s+/).filter(Boolean);
+      const step = durMs / Math.max(1, tokens.length);
+      tokens.forEach((word, index) => {
+        b.words.push({
+          id: `${createdId}-w${index + 1}`,
+          segmentId: createdId,
+          text: word,
+          startMs: Math.round(startMs + index * step),
+          endMs: Math.round(startMs + (index + 1) * step),
+          asrConfidence: 1,
+        });
+      });
+      b.asset.durationMs = Math.max(b.asset.durationMs, endMs);
+      b.document.revision += 1;
+      b.document.subtitle = `${b.segments.length} manual timed ${b.segments.length === 1 ? 'segment' : 'segments'} · session only`;
+      return b;
+    }, 'Added manual timed transcript segment in this project session.');
+    if (createdId) {
+      this.selectedId = createdId;
+      this.toSeconds = Math.max(this.toSeconds, Math.ceil(this.bundle.asset.durationMs / 1000));
+    }
+    return Boolean(createdId);
   }
   get hits() {
     if (!this.timeFilterValid) return [];

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T14:10:30.621Z",
+  "checkedAt": "2026-12-21T17:25:13.798Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -420,6 +420,82 @@
     },
     {
       "name": "Restoring archived workspace restores its Series Studio data intact in session",
+      "passed": true
+    },
+    {
+      "name": "Scoped Transcript starts honestly empty for a newly created project with zero CT/VSA leakage",
+      "passed": true
+    },
+    {
+      "name": "Adding a manual timed segment persists inside Project A Transcript",
+      "passed": true
+    },
+    {
+      "name": "Scoped key-moments renders honest empty project state with zero foreign demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped scenes-topics renders honest empty project state with zero foreign demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped teaching-flow renders honest empty project state with zero foreign demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped story-diagnostics renders honest empty project state with zero foreign demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped compare-versions renders honest empty project state with zero foreign demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Project A captures a real primary source snapshot and atomic claim in Research Lab",
+      "passed": true
+    },
+    {
+      "name": "Atomic claim reaches supported status in Project A Research Lab",
+      "passed": true
+    },
+    {
+      "name": "Scoped Narrative Structure starts honestly empty for Project A with zero CT/VSA leakage",
+      "passed": true
+    },
+    {
+      "name": "Narrative beat anchors the verified Research claim with exact revision and zero foreign fixtures",
+      "passed": true
+    },
+    {
+      "name": "Project A Script block pins verified Research claim as Current via human review",
+      "passed": true
+    },
+    {
+      "name": "Project A Script section pins grounded Narrative beat as Current via human review",
+      "passed": true
+    },
+    {
+      "name": "Project B Transcript is completely isolated from Project A segments",
+      "passed": true
+    },
+    {
+      "name": "Project B Narrative Structure is completely isolated from Project A beats",
+      "passed": true
+    },
+    {
+      "name": "Project B Script Production Review exposes zero claims or beats from Project A",
+      "passed": true
+    },
+    {
+      "name": "Project A Narrative Structure flags Stale Research evidence after claim revision bumps",
+      "passed": true
+    },
+    {
+      "name": "Project A Script flags pinned Research claim as Stale revision after Research update",
+      "passed": true
+    },
+    {
+      "name": "Project A Story Diagnostics surfaces live Stale revision findings with zero foreign demo items",
       "passed": true
     },
     {

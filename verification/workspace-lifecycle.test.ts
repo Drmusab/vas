@@ -44,6 +44,14 @@ import {
   workspaceInboxItems,
   type WorkspaceInboxItem,
 } from '../src/lib/workspaces/inbox.ts';
+import { createSessionTranscriptBundle } from '../src/lib/transcript/fixtures.ts';
+import { createSessionNarrativeData } from '../src/lib/narrative/fixtures.ts';
+import { detectStaleNarrativeAnchors } from '../src/lib/narrative/domain.ts';
+import { projectRows } from '../src/lib/integration/graph.ts';
+import { ownerUrl, readLink } from '../src/lib/integration/links.ts';
+import { resolve, ReviewQueue } from '../src/lib/integration/review.ts';
+import { reviewResearchClaim, reviseResearchSource } from '../src/lib/research/domain.ts';
+import { identity } from '../src/lib/types/production.ts';
 import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { isStoredSeriesState } from '../src/lib/series/domain.ts';
 import { MockSeriesResearchAdapter } from '../src/lib/series/services.ts';
@@ -2413,4 +2421,412 @@ test('22 · WPI-01 Slice 2: generic Series Studio supports arbitrary workspaces 
   );
   assert.equal(copiedAsStandalone.droppedOrigin, true);
   assert.equal(copiedAsStandalone.importedProject?.origin, null);
+});
+
+test('23 · WPI-01 Slice 3: scoped Transcript & Story Intelligence views, Research -> Story -> Script handoff, isolation, and stale-revision detection', () => {
+  let state = seedCatalog();
+
+  // 1. Create a newly created History workspace with two projects (projA, projB) and a separate workspace with a colliding projectId
+  const wsRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'تاريخ الأنهار',
+    niche: 'Urban waterways',
+    tone: 'teal',
+  });
+  state = wsRes.state;
+  const ws = findWorkspace(state, wsRes.createdWorkspace!.workspaceId)!;
+
+  const projARes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'قنوات دجلة التاريخية',
+    brief: 'Trace Baghdad canals from 1854 maps.',
+    projectId: 'canals-cut',
+  });
+  state = projARes.state;
+  const projA = findProject(state, projARes.createdProject!)!;
+
+  const projBRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'أسواق الكرخ القديمة',
+    brief: 'Separate control project in the same workspace.',
+  });
+  state = projBRes.state;
+  const projB = findProject(state, projBRes.createdProject!)!;
+
+  // 2. Scoped route access passes Transcript + all 6 Story Intelligence views for active projects and blocks invalid/archived targets
+  const slice3Paths = [
+    '/pre-production/transcript',
+    '/pre-production/story/narrative-structure',
+    '/pre-production/story/key-moments',
+    '/pre-production/story/scenes-topics',
+    '/pre-production/story/teaching-flow',
+    '/pre-production/story/story-diagnostics',
+    '/pre-production/story/compare-versions',
+  ];
+  const scopeQueryA = `?workspace=${encodeURIComponent(ws.workspaceId)}&project=${encodeURIComponent(projA.projectId)}`;
+  for (const path of slice3Paths) {
+    assert.equal(evaluateScopedModuleAccess(state, path, scopeQueryA).kind, 'pass', path);
+    const wrongProj = evaluateScopedModuleAccess(
+      state,
+      path,
+      `?workspace=${encodeURIComponent(ws.workspaceId)}&project=does-not-exist`,
+    );
+    assert.equal(wrongProj.kind, 'invalid', path);
+    assert.equal(wrongProj.title, 'Project unavailable');
+  }
+  const archivedProjState = applyCommand(state, {
+    type: 'archiveProject',
+    ref: projA,
+    expected: projA.revision,
+  }).state;
+  assert.equal(
+    evaluateScopedModuleAccess(
+      archivedProjState,
+      '/pre-production/story/narrative-structure',
+      scopeQueryA,
+    ).kind,
+    'invalid',
+  );
+  // Legacy standalone Story fixture deep links stay intact, while real project IDs without workspace stay blocked
+  assert.equal(
+    evaluateScopedModuleAccess(state, '/pre-production/story/story-diagnostics', '?project=valley')
+      .kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/story/story-diagnostics',
+      `?project=${encodeURIComponent(projA.projectId)}`,
+    ).kind,
+    'invalid',
+  );
+
+  // 3. Honest empty Transcript & Narrative states contain zero CT / VSA / Valley fixture leakage
+  const emptyTx = createSessionTranscriptBundle({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+    brief: projA.brief,
+  });
+  assert.equal(emptyTx.segments.length, 0);
+  assert.equal(emptyTx.asset.thumbnail, null);
+  assert.equal(JSON.stringify(emptyTx).includes('CT Interpretation'), false);
+  assert.equal(JSON.stringify(emptyTx).includes('Restoring the Valley'), false);
+
+  const narrativeA = createSessionNarrativeData({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+    brief: projA.brief,
+  });
+  assert.equal(narrativeA.id, `narrative-${projA.projectId}`);
+  assert.equal(narrativeA.chapters.length, 0);
+  assert.equal(narrativeA.beats.length, 0);
+  assert.equal(narrativeA.asset.thumbnail, null);
+  assert.equal(JSON.stringify(narrativeA).includes('Subdural Hematoma'), false);
+
+  // 4. Build verified Research source + supported claim strictly inside projA (projB remains empty)
+  let researchState = createSessionResearchState(
+    { workspaceId: ws.workspaceId, name: ws.name, niche: ws.niche },
+    [
+      {
+        workspaceId: ws.workspaceId,
+        projectId: projA.projectId,
+        title: projA.title,
+        brief: projA.brief,
+      },
+      {
+        workspaceId: ws.workspaceId,
+        projectId: projB.projectId,
+        title: projB.title,
+        brief: projB.brief,
+      },
+    ],
+  );
+  const srcId = `${projA.projectId}-src-1`;
+  const snapId = `${srcId}-v1`;
+  const spanId = `${srcId}-span-1`;
+  const evId = `${projA.projectId}-ev-1`;
+  const claimId = `${projA.projectId}-cl-1`;
+  const linkId = `${projA.projectId}-lnk-1`;
+  researchState = {
+    ...researchState,
+    sources: [
+      {
+        id: srcId,
+        projectId: projA.projectId,
+        title: '1854 Baghdad Canal Survey',
+        authors: ['Ottoman Archive'],
+        publisher: 'Ottoman Cartographic Archive',
+        year: 1854,
+        type: 'Archive',
+        credibility: 'high',
+        relevance: 'high',
+        questionIds: [],
+        bookmarked: true,
+        collected: true,
+        tags: [],
+        currentSnapshotId: snapId,
+        image: -1,
+        lineage: 'original',
+        independenceGroup: `group-${srcId}`,
+        citation: 'Ottoman Cartographic Archive (1854). Baghdad Canal Survey.',
+        illustrative: true,
+      },
+    ],
+    snapshots: [
+      {
+        id: snapId,
+        sourceId: srcId,
+        version: 1,
+        capturedAt: '2026-12-21T10:00:00Z',
+        content: 'East-bank residential canals shifted north after the 1854 dike realignment.',
+        contentHash: 'hash-v1',
+        immutable: true,
+      },
+    ],
+    spans: [
+      {
+        id: spanId,
+        snapshotId: snapId,
+        locator: 'Plate 4',
+        kind: 'paragraph',
+        text: 'East-bank residential canals shifted north after the 1854 dike realignment.',
+      },
+    ],
+    evidence: [
+      {
+        id: evId,
+        projectId: projA.projectId,
+        sourceSpanId: spanId,
+        summary: 'East-bank residential canals shifted north after the 1854 dike realignment.',
+        quality: 'strong',
+        extractedBy: 'local-demo',
+        reviewStatus: 'approved',
+      },
+    ],
+    claims: [
+      {
+        id: claimId,
+        projectId: projA.projectId,
+        text: 'East-bank canals realigned northward following the 1854 dike survey.',
+        status: 'insufficient',
+        revision: 1,
+        productionRelevance: 'Core historical thesis',
+      },
+    ],
+    links: [
+      {
+        id: linkId,
+        claimId,
+        evidenceId: evId,
+        relation: 'supports',
+        rationale: 'Direct survey plate excerpt.',
+        reviewStatus: 'pending',
+      },
+    ],
+  };
+  researchState = reviewResearchClaim(
+    researchState,
+    claimId,
+    'supported',
+    'Verified against primary 1854 survey plate.',
+  );
+  const supportedClaim = researchState.claims.find((c) => c.id === claimId)!;
+  assert.equal(supportedClaim.status, 'supported');
+  assert.equal(supportedClaim.revision, 2);
+
+  // 5. Anchor verified claim & source onto Narrative beat B-1 in projA; check freshness = 0 stale
+  narrativeA.chapters.push({
+    id: `${narrativeA.id}-c1`,
+    title: 'River Shifts',
+    summary: 'Historical cartography',
+    role: 'hook',
+    beatIds: [`${narrativeA.id}-b1`],
+    review: 'draft',
+  });
+  narrativeA.chapterOrder.push(`${narrativeA.id}-c1`);
+  narrativeA.anchors.push(
+    {
+      id: `${narrativeA.id}-a1`,
+      workspaceId: ws.workspaceId,
+      projectId: projA.projectId,
+      type: 'claim',
+      targetId: claimId,
+      sourceRevision: supportedClaim.revision,
+      label: supportedClaim.text,
+    },
+    {
+      id: `${narrativeA.id}-a2`,
+      workspaceId: ws.workspaceId,
+      projectId: projA.projectId,
+      type: 'research_source',
+      targetId: srcId,
+      sourceRevision: 1,
+      label: '1854 Baghdad Canal Survey',
+    },
+  );
+  narrativeA.beats.push({
+    id: `${narrativeA.id}-b1`,
+    chapterId: `${narrativeA.id}-c1`,
+    title: '1854 Dike Realignment',
+    description: 'Explain east-bank shift.',
+    purpose: 'Establish primary map evidence.',
+    role: 'evidence',
+    anchorIds: [`${narrativeA.id}-a1`, `${narrativeA.id}-a2`],
+    threadIds: [narrativeA.threads[0].id],
+    durationMs: 45000,
+    review: 'approved',
+    revision: 1,
+    factual: true,
+    draft: false,
+    tension: 4,
+    clarity: 5,
+    annotation: '',
+  });
+  assert.deepEqual(detectStaleNarrativeAnchors(narrativeA, researchState), []);
+
+  // 6. Research -> Story -> Script handoff via canonical projectRows + ReviewQueue inside projA
+  const draftA: Draft = {
+    id: 'DRAFT-A1',
+    number: 1,
+    label: 'Working draft',
+    parent: null,
+    title: projA.title,
+    project: projA.projectId,
+    workspace: ws.workspaceId,
+    documentId: JSON.stringify([ws.workspaceId, projA.projectId, 'script']),
+    revision: 1,
+    context: {
+      format: 'Documentary',
+      language: 'Arabic / English',
+      audience: 'General',
+      promise: projA.brief,
+      tone: 'Editorial',
+      targetSeconds: 480,
+      wpm: 145,
+      reading: 'Measured',
+    },
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Opening',
+        purpose: 'Introduce 1854 map',
+        status: 'Draft',
+        beats: [],
+        blocks: [newBlock('SB-001', 'Narration', 'In 1854 the east-bank canals shifted north.')],
+      },
+    ],
+    proposals: [],
+    comments: [],
+    lexicon: [],
+    reviews: [],
+  };
+
+  const rowsA = projectRows(
+    { workspaceId: ws.workspaceId, projectId: projA.projectId },
+    { research: researchState, narratives: [narrativeA], draft: draftA },
+  );
+  const claimRow = rowsA.find((r) => r.ref.entityType === 'claim' && r.ref.entityId === claimId)!;
+  const beatRow = rowsA.find(
+    (r) => r.ref.entityType === 'beat' && r.ref.entityId === `${narrativeA.id}-b1`,
+  )!;
+  const blockRow = rowsA.find((r) => r.ref.entityType === 'block' && r.ref.entityId === 'SB-001')!;
+  const sectionRow = rowsA.find(
+    (r) => r.ref.entityType === 'section' && r.ref.entityId === 'SEC-1',
+  )!;
+  assert.equal(claimRow.eligible, true);
+  assert.equal(beatRow.eligible, true);
+
+  // Scoped ownerUrl preserves workspace + project + productionRef and round-trips via readLink
+  const claimUrl = ownerUrl(claimRow.ref)!;
+  assert.ok(claimUrl.includes(`workspace=${encodeURIComponent(ws.workspaceId)}`));
+  assert.ok(claimUrl.includes(`project=${encodeURIComponent(projA.projectId)}`));
+  assert.deepEqual(readLink(new URL(claimUrl, 'http://localhost')), claimRow.ref);
+
+  const queue = new ReviewQueue();
+  const claimProposal = queue.prepare(rowsA, claimRow.ref, blockRow.ref, 'Pin supported claim');
+  assert.throws(
+    () => queue.decide(claimProposal.id, 'Approve', '', rowsA, () => 'DRAFT-A1@2'),
+    /reviewer/i,
+  );
+  const appliedClaim = queue.decide(claimProposal.id, 'Approve', 'Dr. Musab', rowsA, (m) => {
+    draftA.sections[0].blocks[0].references = [{ ...m.source }];
+    return 'DRAFT-A1@2';
+  });
+  assert.equal(appliedClaim.status, 'Applied locally');
+
+  const beatProposal = queue.prepare(rowsA, beatRow.ref, sectionRow.ref, 'Pin grounded beat');
+  const appliedBeat = queue.decide(beatProposal.id, 'Approve', 'Dr. Musab', rowsA, (m) => {
+    draftA.sections[0].references = [{ ...m.source }];
+    return 'DRAFT-A1@3';
+  });
+  assert.equal(appliedBeat.status, 'Applied locally');
+
+  // 7. Cross-project isolation: projB sees zero claims/sources/beats from projA and rejects cross-project handoff
+  const draftB: Draft = {
+    ...draftA,
+    id: 'DRAFT-B1',
+    title: projB.title,
+    project: projB.projectId,
+    documentId: JSON.stringify([ws.workspaceId, projB.projectId, 'script']),
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Opening',
+        purpose: 'Markets',
+        status: 'Draft',
+        beats: [],
+        blocks: [newBlock('SB-001', 'Narration', '')],
+      },
+    ],
+  };
+  const rowsB = projectRows(
+    { workspaceId: ws.workspaceId, projectId: projB.projectId },
+    { research: researchState, narratives: [narrativeA], draft: draftB },
+  );
+  assert.equal(
+    rowsB.some((r) => r.ref.entityType === 'claim' || r.ref.entityType === 'beat'),
+    false,
+  );
+  const blockRowB = rowsB.find((r) => r.ref.entityType === 'block' && r.ref.entityId === 'SB-001')!;
+  assert.throws(
+    () => queue.prepare([...rowsA, ...rowsB], claimRow.ref, blockRowB.ref, 'Cross-project leak'),
+    /Workspace or project mismatch/i,
+  );
+
+  // 8. Stale-revision detection across both Narrative anchors AND pinned Script references
+  const revisedResearch = reviseResearchSource(researchState, srcId).state;
+  const bumpedClaimResearch = reviewResearchClaim(
+    revisedResearch,
+    claimId,
+    'supported',
+    'Re-verified after v2 source revision note.',
+  );
+  const staleAnchors = detectStaleNarrativeAnchors(narrativeA, bumpedClaimResearch);
+  assert.equal(staleAnchors.length, 2);
+  assert.ok(
+    staleAnchors.some(
+      (a) => a.type === 'research_source' && a.kind === 'stale' && a.currentRevision === 2,
+    ),
+  );
+  assert.ok(
+    staleAnchors.some((a) => a.type === 'claim' && a.kind === 'stale' && a.currentRevision === 3),
+  );
+
+  // Bump beat revision too and verify Script's pinned claim & beat refs both resolve as 'Stale revision'
+  narrativeA.beats[0].revision = 2;
+  const rowsAfterDrift = projectRows(
+    { workspaceId: ws.workspaceId, projectId: projA.projectId },
+    { research: bumpedClaimResearch, narratives: [narrativeA], draft: draftA },
+  );
+  assert.equal(
+    resolve(rowsAfterDrift, draftA.sections[0].blocks[0].references![0]),
+    'Stale revision',
+  );
+  assert.equal(resolve(rowsAfterDrift, draftA.sections[0].references![0]), 'Stale revision');
+  assert.notEqual(identity(blockRow.ref), identity(blockRowB.ref));
 });

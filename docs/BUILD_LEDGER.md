@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 3 — Evidence to Script (Scoped Transcript & Story Intelligence) · 2026-12-21
+
+[Integration gate record](pre-production-integration-gate.md) · `/pre-production/transcript` · `/pre-production/story/{narrative-structure,key-moments,scenes-topics,teaching-flow,story-diagnostics,compare-versions}`
+
+Connects `Transcript Intelligence` and all six `Story Intelligence` views to canonical `(workspaceId, projectId)` context via `ProductionSession`-retained per-project stores (`src/lib/integration/story-spaces.svelte.ts`, `src/lib/integration/project-scope.ts`) starting from honest empty states (zero CT / VSA / Valley fixture leakage), adds project-scoped Research source/claim authoring (`ResearchStore.addSource`, `addClaim`), enables full human-reviewed `Research → Narrative Structure → ProjectScript` handoffs inside `ProductionLinks` / `ProductionReview` (`owners.svelte.ts`, `links.ts`, `ReferenceTarget.svelte`), and detects `Stale revision` across Narrative anchors, Script pinned references, and live `Story Diagnostics`. Overall `WPI-01` gate remains **PARTIAL** pending Slices 4–7.
+
 ## WPI-01 · Slice 2 — Generic Series Studio for Arbitrary Workspaces · 2026-12-21
 
 [Integration gate record](pre-production-integration-gate.md) · [Series Studio notes](series-studio-v3.1.md) · `/series-studio/{builder,bible,episodes,arc-timeline}?workspace=<workspaceId>`

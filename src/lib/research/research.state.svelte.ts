@@ -309,6 +309,104 @@ export class ResearchStore {
     );
     this.notify('Source added to the project evidence desk; claim support is unchanged.');
   }
+  addSource(input: {
+    title: string;
+    publisher: string;
+    excerpt: string;
+    citation?: string;
+    url?: string;
+    sourceType?: SourceType;
+  }): string | null {
+    const title = input.title.trim();
+    const excerpt = input.excerpt.trim();
+    const publisher = input.publisher.trim() || 'Primary archive';
+    if (!title || !excerpt) {
+      this.notify('Enter both a source title and an excerpt to capture an immutable snapshot.');
+      return null;
+    }
+    const index = this.sources.length + 1;
+    const sourceId = `${this.projectId}-src-${index}`;
+    const snapshotId = `${sourceId}-v1`;
+    const spanId = `${sourceId}-span-1`;
+    const now = new Date().toISOString();
+    const year = Number(now.slice(0, 4)) || 2026;
+    this.data.sources = [
+      ...this.data.sources,
+      {
+        id: sourceId,
+        projectId: this.projectId,
+        title,
+        authors: [publisher],
+        publisher,
+        year,
+        type: input.sourceType ?? 'Archive',
+        credibility: 'high',
+        relevance: 'high',
+        questionIds: [],
+        bookmarked: true,
+        collected: true,
+        tags: [],
+        currentSnapshotId: snapshotId,
+        image: -1,
+        lineage: 'original',
+        independenceGroup: `group-${sourceId}`,
+        citation: input.citation?.trim() || `${publisher} (${year}). ${title}.`,
+        url: input.url?.trim() || `local://archive/${sourceId}`,
+        illustrative: true,
+      },
+    ];
+    this.data.snapshots = [
+      ...this.data.snapshots,
+      {
+        id: snapshotId,
+        sourceId,
+        version: 1,
+        capturedAt: now,
+        content: excerpt,
+        contentHash: `local-${sourceId}-v1`,
+        immutable: true,
+      },
+    ];
+    this.data.spans = [
+      ...this.data.spans,
+      {
+        id: spanId,
+        snapshotId,
+        locator: 'Excerpt 1',
+        kind: 'paragraph',
+        text: excerpt,
+      },
+    ];
+    this.sourceResults = [...new Set([...this.sourceResults, sourceId])];
+    this.selectSource(sourceId);
+    this.notify(`Captured source "${title}" with immutable snapshot ${snapshotId}.`);
+    return sourceId;
+  }
+  addClaim(text: string): string | null {
+    const clean = text.trim();
+    if (!clean) {
+      this.notify('Enter a claim statement to record.');
+      return null;
+    }
+    const index = this.claims.length + 1;
+    const claimId = `${this.projectId}-cl-${index}`;
+    this.data.claims = [
+      ...this.data.claims,
+      {
+        id: claimId,
+        projectId: this.projectId,
+        text: clean,
+        status: 'insufficient',
+        revision: 1,
+        productionRelevance: 'Recorded in project evidence desk; requires supporting evidence.',
+      },
+    ];
+    this.selectClaim(claimId);
+    this.notify(
+      `Recorded claim ${claimId} (status: insufficient). Extract and approve supporting evidence before review.`,
+    );
+    return claimId;
+  }
   associateQuestion(sourceId: string, questionId: string) {
     if (!this.questions.some((question) => question.id === questionId)) return;
     this.data.sources = this.data.sources.map((source) =>

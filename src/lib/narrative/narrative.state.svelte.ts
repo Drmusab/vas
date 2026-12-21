@@ -18,15 +18,21 @@ import type {
   Handoff,
   Proposal,
 } from './models';
+export type NarrativeStoreInit = {
+  datasets: NarrativeData[];
+  scoped: true;
+};
+
 export class NarrativeStore {
-  datasets = $state(createNarrativeFixtures());
-  datasetId = $state('narrative-ct');
-  data = $derived(this.datasets.find((d) => d.id === this.datasetId)!);
+  readonly scoped: boolean;
+  datasets = $state<NarrativeData[]>([]);
+  datasetId = $state('');
+  data = $derived(this.datasets.find((d) => d.id === this.datasetId) ?? this.datasets[0]);
   findings = $derived(validate(this.data));
   ready = $derived(readiness(this.data, this.findings));
   ordered = $derived(orderedBeats(this.data));
   selection = $state({
-    beatId: 'narrative-ct-b10',
+    beatId: '',
     threadId: '',
     linkId: '',
     anchorId: '',
@@ -43,7 +49,7 @@ export class NarrativeStore {
   councilOpen = $state(true);
   inspectorOpen = $state(true);
   councilTab = $state('Recommendations');
-  expanded = $state<string[]>(['narrative-ct-c4']);
+  expanded = $state<string[]>([]);
   query = $state('');
   history = $state<History>({ past: [], future: [] });
   histories: Record<string, History> = {};
@@ -70,6 +76,141 @@ export class NarrativeStore {
   proposalReason = $state('');
   proposalPurpose = $state('');
   attachId = $state('');
+  constructor(init?: NarrativeStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.datasets = clone(init.datasets);
+      const first = this.datasets[0];
+      this.datasetId = first?.id ?? '';
+      this.selection.beatId = first?.beats[0]?.id ?? '';
+      this.expanded = first?.chapters[0] ? [first.chapters[0].id] : [];
+      this.councilOpen = false;
+    } else {
+      this.scoped = false;
+      this.datasets = createNarrativeFixtures();
+      this.datasetId = 'narrative-ct';
+      this.selection.beatId = 'narrative-ct-b10';
+      this.expanded = ['narrative-ct-c4'];
+    }
+  }
+  get hasBeats() {
+    return this.data.beats.length > 0 && this.data.chapters.length > 0;
+  }
+  createChapterAndBeat(
+    chapterTitle: string,
+    beatTitle: string,
+    beatPurpose = 'Establish the grounded narrative beat.',
+  ): string | null {
+    const cleanChapter = chapterTitle.trim() || 'Opening Chapter';
+    const cleanBeat = beatTitle.trim();
+    if (!cleanBeat) {
+      this.error = 'Enter a beat title.';
+      return null;
+    }
+    const prev = clone(this.data);
+    const next = clone(this.data);
+    const chNum = next.chapters.length + 1;
+    const bNum = next.beats.length + 1;
+    const chapterId = `${next.id}-c${chNum}`;
+    const beatId = `${next.id}-b${bNum}`;
+    next.chapters.push({
+      id: chapterId,
+      title: cleanChapter,
+      summary: beatPurpose.trim() || 'Project chapter draft.',
+      role: chNum === 1 ? 'hook' : 'explanation',
+      beatIds: [beatId],
+      review: 'draft',
+    });
+    next.chapterOrder.push(chapterId);
+    next.beats.push({
+      id: beatId,
+      chapterId,
+      title: cleanBeat,
+      description: beatPurpose.trim() || 'Grounded story beat.',
+      purpose: beatPurpose.trim() || 'Advance the project narrative with linked evidence.',
+      role: bNum === 1 ? 'hook' : 'evidence',
+      anchorIds: [],
+      threadIds: next.threads[0] ? [next.threads[0].id] : [],
+      durationMs: 45000,
+      review: 'draft',
+      revision: 1,
+      factual: true,
+      draft: true,
+      tension: 3,
+      clarity: 4,
+      annotation: '',
+    });
+    next.revision += 1;
+    next.revisions.push({
+      id: `${next.id}-r${next.revision}`,
+      number: next.revision,
+      action: `Created chapter "${cleanChapter}" and beat "${cleanBeat}"`,
+      affectedIds: [chapterId, beatId],
+    });
+    this.history = { past: [...this.history.past.slice(-24), prev], future: [] };
+    this.replace(next);
+    this.selection.beatId = beatId;
+    if (!this.expanded.includes(chapterId)) this.expanded = [...this.expanded, chapterId];
+    this.error = '';
+    this.notice = `Created beat "${cleanBeat}" (r1) in "${cleanChapter}".`;
+    return beatId;
+  }
+  attachResearchAnchor(
+    beatId: string,
+    input: {
+      type: 'research_source' | 'claim';
+      targetId: string;
+      sourceRevision: number;
+      label: string;
+    },
+  ): boolean {
+    const targetBeat = this.data.beats.find((b) => b.id === beatId);
+    if (!targetBeat) {
+      this.error = 'Select a story beat first.';
+      return false;
+    }
+    const prev = clone(this.data);
+    const next = clone(this.data);
+    const beat = next.beats.find((b) => b.id === beatId)!;
+    let anchor = next.anchors.find(
+      (a) =>
+        a.workspaceId === next.workspaceId &&
+        a.projectId === next.projectId &&
+        a.type === input.type &&
+        a.targetId === input.targetId,
+    );
+    if (!anchor) {
+      anchor = {
+        id: `${next.id}-a${next.anchors.length + 1}`,
+        workspaceId: next.workspaceId,
+        projectId: next.projectId,
+        type: input.type,
+        targetId: input.targetId,
+        sourceRevision: input.sourceRevision,
+        label: input.label,
+      };
+      next.anchors.push(anchor);
+    } else {
+      anchor.sourceRevision = input.sourceRevision;
+      anchor.label = input.label;
+    }
+    if (!beat.anchorIds.includes(anchor.id)) {
+      beat.anchorIds.push(anchor.id);
+    }
+    beat.revision += 1;
+    next.revision += 1;
+    next.revisions.push({
+      id: `${next.id}-r${next.revision}`,
+      number: next.revision,
+      action: `Anchored ${input.type} ${input.targetId} (r${input.sourceRevision}) to ${beat.title}`,
+      affectedIds: [beat.id, anchor.id],
+    });
+    this.history = { past: [...this.history.past.slice(-24), prev], future: [] };
+    this.replace(next);
+    this.error = '';
+    this.notice = `Linked canonical Research ${input.type === 'claim' ? 'claim' : 'source'} "${input.targetId}" (r${input.sourceRevision}) to "${beat.title}" (beat r${beat.revision}).`;
+    return true;
+  }
   get beat() {
     return this.data.beats.find((b) => b.id === this.selection.beatId);
   }

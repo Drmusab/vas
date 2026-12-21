@@ -3,8 +3,12 @@
   import { productionSession } from '$lib/integration/session';
   import { readLink } from '$lib/integration/links';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
+  import { storySpaces } from '$lib/integration/story-spaces.svelte';
   import { resolve } from '$lib/integration/review';
+  import { findProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   const session = productionSession();
+  const registry = workspaceRegistry(session);
   let message = $state(''),
     serial = 0;
   afterNavigate(async ({ to }) => {
@@ -19,7 +23,9 @@
       const c = new Connections(session),
         kind = r.entityType,
         id = r.entityId;
-      if (kind === 'source' || kind === 'claim') c.research.hydrate();
+      if (kind === 'source' || kind === 'claim') {
+        if (r.workspaceId === 'vas-workspace') c.research.hydrate();
+      }
       if (
         (kind === 'section' || kind === 'block') &&
         (r.workspaceId === 'VAS'
@@ -40,14 +46,26 @@
       if (state === 'Missing reference' || state === 'Invalid reference')
         throw Error(state + ' · ' + id + ' in ' + r.workspaceId + ' / ' + r.projectId);
       if (kind === 'source' || kind === 'claim') {
-        researchSpaces(session).open('vas-workspace');
-        c.research.switchProject(r.projectId);
-        if (kind === 'source') c.research.selectSource(id);
-        else c.research.selectClaim(id);
+        const spaces = researchSpaces(session);
+        spaces.open(r.workspaceId, r.projectId);
+        const targetResearch = spaces.find(r.workspaceId);
+        if (targetResearch.data.projects.some((p) => p.id === r.projectId)) {
+          targetResearch.switchProject(r.projectId);
+        }
+        if (kind === 'source') targetResearch.selectSource(id);
+        else targetResearch.selectClaim(id);
       }
       if (kind === 'beat') {
-        c.narrative.switchDataset('narrative-' + r.projectId);
-        c.narrative.selectBeat(id);
+        const ws = findWorkspace(registry.data, r.workspaceId);
+        const proj = ws
+          ? findProject(registry.data, { workspaceId: ws.workspaceId, projectId: r.projectId })
+          : undefined;
+        if (ws && !ws.archived && proj && !proj.archived && to.url.searchParams.has('project')) {
+          storySpaces(session).narrativeFor(ws, proj).selectBeat(id);
+        } else {
+          c.narrative.switchDataset('narrative-' + r.projectId);
+          c.narrative.selectBeat(id);
+        }
       }
       if (kind === 'section' || kind === 'block') {
         const s = c.script.d.sections.find((s) => s.id === id || s.blocks.some((b) => b.id === id));

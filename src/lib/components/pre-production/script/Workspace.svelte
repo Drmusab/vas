@@ -196,5 +196,9 @@
     >{w.message || 'Session-only draft · Export to keep a copy.'}</small
   >
   {#if w.dialog}{#key w.dialog + '|' + w.detail}<Dialog {w} />{/key}{/if}
-  {#if !w.scoped}<ProductionLinks kind="block" />{/if}
+  <ProductionLinks
+    kind="block"
+    scope={w.scoped ? { workspaceId: w.d.workspace, projectId: w.d.project } : undefined}
+    script={w.scoped ? w : undefined}
+  />
 </div>

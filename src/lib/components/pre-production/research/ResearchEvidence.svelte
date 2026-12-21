@@ -23,6 +23,10 @@
   let projectContext = $state('');
   let noteTitle = $state('');
   let noteText = $state('');
+  let newSourceTitle = $state('');
+  let newSourcePublisher = $state('');
+  let newSourceExcerpt = $state('');
+  let newClaimText = $state('');
   let source = $derived(store.selectedSource ?? store.sources[0]);
   let claim = $derived(store.selectedClaim ?? store.claims[0]);
   let versions = $derived(
@@ -145,6 +149,28 @@
     if (store.reviewEvidence(existingEvidence.id, evidenceDecision, evidenceRationale.trim()))
       evidenceRationale = '';
   }
+  function createProjectSource(event: SubmitEvent) {
+    event.preventDefault();
+    const id = store.addSource({
+      title: newSourceTitle,
+      publisher: newSourcePublisher,
+      excerpt: newSourceExcerpt,
+    });
+    if (id) {
+      newSourceTitle = '';
+      newSourcePublisher = '';
+      newSourceExcerpt = '';
+      snapshotId = '';
+      spanId = '';
+    }
+  }
+  function createProjectClaim(event: SubmitEvent) {
+    event.preventDefault();
+    const id = store.addClaim(newClaimText);
+    if (id) {
+      newClaimText = '';
+    }
+  }
 </script>
 
 <section class="research-evidence" aria-label="Sources and Evidence">
@@ -193,6 +219,41 @@
       <button class="button full-width" onclick={() => store.navigate('discovery')}
         ><Icon name="search" size={13} />Discover sources</button
       >
+      <details class="local-add-box">
+        <summary><Icon name="plus" size={13} />Add project source</summary>
+        <form class="local-add-form" onsubmit={createProjectSource}>
+          <label>
+            Source title
+            <input
+              aria-label="New source title"
+              dir="auto"
+              required
+              placeholder="e.g. Historical Baghdad Canal Map (1854)"
+              bind:value={newSourceTitle}
+            />
+          </label>
+          <label>
+            Publisher / archive
+            <input
+              aria-label="New source publisher"
+              dir="auto"
+              placeholder="e.g. Ottoman Cartographic Archive"
+              bind:value={newSourcePublisher}
+            />
+          </label>
+          <label>
+            Primary excerpt
+            <textarea
+              aria-label="New source excerpt"
+              dir="auto"
+              rows="3"
+              required
+              placeholder="Located passage captured in snapshot v1…"
+              bind:value={newSourceExcerpt}></textarea>
+          </label>
+          <button type="submit" class="button primary">Capture source snapshot</button>
+        </form>
+      </details>
     </aside>
     <section class="source-inspector" aria-label="Source inspector">
       {#if source}
@@ -518,6 +579,22 @@
         >
       </div>
     </header>
+    <details class="local-add-box" style="margin-bottom: 12px;">
+      <summary><Icon name="plus" size={13} />Add atomic claim</summary>
+      <form class="local-add-form" onsubmit={createProjectClaim}>
+        <label>
+          Claim statement
+          <input
+            aria-label="New claim text"
+            dir="auto"
+            required
+            placeholder="e.g. Canal realignment shifted east-bank residential growth after 1854."
+            bind:value={newClaimText}
+          />
+        </label>
+        <button type="submit" class="button primary">Record atomic claim</button>
+      </form>
+    </details>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the wide evidence matrix.) -->
     <div class="matrix-scroll" tabindex="0" role="region" aria-label="Scrollable evidence matrix">
       <table>
@@ -1736,5 +1813,40 @@
       width: 100%;
       max-width: none;
     }
+  }
+  .local-add-box {
+    margin-top: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: rgba(255, 255, 255, 0.02);
+  }
+  .local-add-box summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .local-add-form {
+    display: grid;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .local-add-form label {
+    display: grid;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .local-add-form input,
+  .local-add-form textarea {
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #11252f;
+    color: var(--text);
+    font-size: 12px;
   }
 </style>

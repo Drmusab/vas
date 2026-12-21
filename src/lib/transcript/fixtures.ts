@@ -277,3 +277,57 @@ function fixture(key: 'ct' | 'vsa'): TranscriptBundle {
 export function createTranscriptFixtures(): TranscriptBundle[] {
   return [fixture('ct'), fixture('vsa')];
 }
+
+export interface SessionTranscriptSeed {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  brief?: string;
+}
+
+/**
+ * Creates an honest empty Transcript bundle for a real workspace project with no source media yet.
+ * Contains zero CT or VSA fixture text, speakers, claims, or thumbnails.
+ */
+export function createSessionTranscriptBundle(seed: SessionTranscriptSeed): TranscriptBundle {
+  const docId = `transcript-${seed.projectId}`;
+  const assetId = `asset-${seed.projectId}`;
+  return {
+    document: {
+      workspaceId: seed.workspaceId,
+      id: docId,
+      projectId: seed.projectId,
+      mediaAssetId: assetId,
+      title: seed.title,
+      subtitle: seed.brief?.trim() || 'No source media or timed transcript attached yet.',
+      language: 'mixed',
+      revision: 1,
+      status: 'draft',
+      simulated: true,
+    },
+    asset: {
+      id: assetId,
+      name: `${seed.title} (no media attached)`,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+    },
+    segments: [],
+    words: [],
+    speakers: [],
+    annotations: [],
+    moments: [],
+    quotes: [],
+    proposals: [],
+    handoffs: [],
+    revisions: [],
+    reviewRequests: [],
+    observations: [],
+    ocr: [],
+    concepts: [],
+    claims: [],
+    references: [],
+    recommendations: [],
+    translations: [],
+  };
+}
