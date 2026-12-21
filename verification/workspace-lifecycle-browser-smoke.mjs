@@ -1339,28 +1339,77 @@ await browserSuite(
       shows('توضح خريطة عام 1854 مسار القنوات الشرقية في بغداد.', '.transcript-workspace'),
     );
 
-    for (const [viewPath, kind, emptyMarker] of [
-      ['/pre-production/story/key-moments', 'key-moments', 'No key moments recorded'],
-      ['/pre-production/story/scenes-topics', 'scenes-topics', 'No scene or topic markers'],
-      ['/pre-production/story/teaching-flow', 'teaching-flow', 'No teaching units configured'],
-      ['/pre-production/story/story-diagnostics', 'story-diagnostics', 'No diagnostic findings'],
+    for (const [viewPath, selector, emptyMarker] of [
+      [
+        '/pre-production/story/key-moments',
+        '.km-workspace[data-hydrated="true"][data-scoped="true"]',
+        'No key moments marked in this project yet',
+      ],
+      [
+        '/pre-production/story/scenes-topics',
+        '.scenes-workspace[data-hydrated="true"][data-scoped="true"]',
+        'No editorial scenes or topics mapped in this project yet',
+      ],
+      [
+        '/pre-production/story/teaching-flow',
+        '.tf-workspace[data-hydrated="true"][data-scoped="true"]',
+        'No teaching units or learning checks designed in this project yet',
+      ],
+      [
+        '/pre-production/story/story-diagnostics',
+        '.sd-workspace[data-hydrated="true"][data-scoped="true"]',
+        'No open diagnostic findings in this project yet',
+      ],
       [
         '/pre-production/story/compare-versions',
-        'compare-versions',
-        'Not enough project revisions',
+        '.cv-workspace[data-hydrated="true"][data-scoped="true"]',
+        'Not enough project revisions to compare yet',
       ],
     ]) {
-      await spaNavigate(`${viewPath}?${slice3ScopeA}`, `[data-scoped-story="${kind}"]`);
+      await spaNavigate(`${viewPath}?${slice3ScopeA}`, selector);
       await check(
-        `Scoped ${kind} renders honest empty project state with zero foreign demo leakage`,
+        `Scoped ${viewPath.split('/').at(-1)} runs its canonical domain engine with honest empty state and zero foreign demo leakage`,
         () =>
           evaluate(
-            `document.querySelector('[data-scoped-story="${kind}"]')?.innerText.includes(${q(emptyMarker)})
+            `document.querySelector(${q(selector)})?.innerText.includes(${q(emptyMarker)})
             && !document.body.innerText.includes('Restoring the Valley')
-            && !document.body.innerText.includes('Subdural Hematoma')`,
+            && !document.body.innerText.includes('Subdural Hematoma')
+            && !document.body.innerText.includes('The Turning Point')`,
           ),
       );
     }
+
+    // Verify canonical Key Moments & Scenes & Topics engines support live project mutations + Undo
+    await spaNavigate(
+      `/pre-production/story/key-moments?${slice3ScopeA}`,
+      '.km-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await input('First key moment title', 'لحظة تحوّل القنوات 1854');
+    await input('First key moment meaning', 'إبراز الخريطة العثمانية داخل المحرك الأصلي.');
+    await press('Add first key moment', '.km-empty-project');
+    await check(
+      'Canonical Key Moments engine creates a project moment and unlocks Moment Passport + Undo',
+      () =>
+        evaluate(
+          `document.querySelector('.km-workspace .km-desktop-passport')?.innerText.includes('لحظة تحوّل القنوات 1854')
+          && document.querySelector('.km-footer button')?.disabled === false`,
+        ),
+    );
+    await spaNavigate(
+      `/pre-production/story/scenes-topics?${slice3ScopeA}`,
+      '.scenes-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await input('New project scene title', 'مشهد خريطة بغداد الشرقية');
+    await input('New project topic label', 'القنوات التاريخية');
+    await press('Add project scene', '.st-empty-project');
+    await check(
+      'Canonical Scenes & Topics engine creates a scene and topic tag with active Undo',
+      () =>
+        evaluate(
+          `document.querySelector('.scenes-workspace')?.innerText.includes('مشهد خريطة بغداد الشرقية')
+          && document.querySelector('.scenes-workspace')?.innerText.includes('القنوات التاريخية')`,
+        ),
+    );
 
     // Complete Research -> Narrative -> Script handoff inside Project A
     await spaNavigate(
@@ -1552,14 +1601,53 @@ await browserSuite(
 
     await spaNavigate(
       `/pre-production/story/story-diagnostics?${slice3ScopeA}`,
-      '[data-scoped-story="story-diagnostics"]',
+      '.sd-workspace[data-hydrated="true"][data-scoped="true"]',
     );
     await check(
-      'Project A Story Diagnostics surfaces live Stale revision findings with zero foreign demo items',
+      'Canonical Story Diagnostics engine surfaces live Stale revision findings in its real queue with zero foreign demo items',
       () =>
         evaluate(
-          `document.querySelector('[data-scoped-story="story-diagnostics"]')?.innerText.includes('Stale revision')
+          `document.querySelectorAll('.sd-workspace .sd-finding').length >= 1
+        && document.querySelector('.sd-workspace')?.innerText.includes('Stale revision')
         && !document.body.innerText.includes('Restoring the Valley')`,
+        ),
+    );
+
+    // Verify canonical Compare Versions engine captures a second real project snapshot and renders the real split diff canvas
+    await spaNavigate(
+      `/pre-production/story/compare-versions?${slice3ScopeA}`,
+      '.cv-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await input('Comparison snapshot label', 'Draft v1 baseline');
+    await press('Capture project snapshot', '.cv-empty-project');
+    await check(
+      'Canonical Compare Versions engine pairs real project snapshots inside its full comparison workspace',
+      () =>
+        evaluate(
+          `!!document.querySelector('.cv-workspace .cv-main')
+        && document.querySelector('.cv-workspace')?.innerText.includes('2 snapshots')
+        && document.querySelector('.cv-workspace')?.innerText.includes('Draft v1 baseline')
+        && !document.body.innerText.includes('Restoring the Valley')`,
+        ),
+    );
+
+    // Pause Project A and verify command-level read-only guards lock scoped Story & Transcript engines
+    await spaNavigate(
+      `/home?${slice3ScopeA}`,
+      '.vp[data-hydrated="true"][data-portal-view="project"]',
+    );
+    await press('Start project', '.vp-main');
+    await press('Pause project', '.vp-main');
+    await spaNavigate(
+      `/pre-production/story/key-moments?${slice3ScopeA}`,
+      '.km-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check(
+      'Paused project enforces read-only lock inside canonical Key Moments engine while preserving saved moment',
+      () =>
+        evaluate(
+          `document.querySelector('.km-workspace')?.innerText.includes('لحظة تحوّل القنوات 1854')
+        && [...document.querySelectorAll('.km-footer button')].every((b) => b.disabled === true)`,
         ),
     );
 

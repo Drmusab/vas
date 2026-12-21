@@ -27,8 +27,13 @@
   let urlSearch = $derived(browser && hydrated ? page.url.search : '');
   let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
   let store = $derived(
-    scopeCtx.scoped ? stories.transcriptFor(scopeCtx.workspace, scopeCtx.project) : standaloneStore,
+    scopeCtx.scoped
+      ? stories.transcriptFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneStore,
   );
+  $effect(() => {
+    if (scopeCtx.scoped) store.setReadOnly(!scopeCtx.editable);
+  });
   onMount(() => {
     hydrated = true;
   });

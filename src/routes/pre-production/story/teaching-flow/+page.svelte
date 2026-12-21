@@ -2,9 +2,10 @@
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { productionSession } from '$lib/integration/session';
-  import { resolveScopedProjectContext } from '$lib/integration/project-scope';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { storySpaces } from '$lib/integration/story-spaces.svelte';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
-  import ScopedStoryView from '$lib/components/pre-production/story/ScopedStoryView.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import Objectives from '$lib/components/pre-production/teaching-flow/Objectives.svelte';
@@ -52,10 +53,8 @@
   import '$lib/teaching-flow/workspace.css';
   const session = productionSession();
   const registry = workspaceRegistry(session);
-  const workspace = session.retain(createTeachingWorkspace);
-  let data = $derived(workspace.data),
-    d = $derived(data.draft),
-    unit = $derived(d.units.find((u) => u.id === selected) ?? d.units[0]);
+  const stories = storySpaces(session);
+  const standaloneWorkspace = session.retain(createTeachingWorkspace);
   let selected = $state('u4'),
     objective = $state(''),
     concept = $state(''),
@@ -65,6 +64,17 @@
     hydrated = $state(false);
   let urlSearch = $derived(browser && hydrated ? page.url.search : '');
   let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let workspace = $derived(
+    scopeCtx.scoped
+      ? stories.teachingFlowFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneWorkspace,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) workspace.setReadOnly(!scopeCtx.editable);
+  });
+  let data = $derived(workspace.data),
+    d = $derived(data.draft),
+    unit = $derived(d.units.find((u) => u.id === selected) ?? d.units[0]);
   let modal = $state(''),
     form = $state<EditorModel | null>(null),
     comparison = $state<Variant | null>(null),
@@ -97,7 +107,7 @@
     return () => media.removeEventListener('change', update);
   });
   $effect(() => {
-    if (!d.units.some((u) => u.id === selected)) selected = d.units[0].id;
+    if (!d.units.some((u) => u.id === selected)) selected = d.units[0]?.id ?? '';
     if (objective && !d.objectives.some((o) => o.id === objective)) objective = '';
     if (concept && !d.concepts.some((c) => c.id === concept)) concept = '';
   });
@@ -156,7 +166,7 @@
     open('entity-review');
   }
   function currentRefs() {
-    return copy(unit.refs);
+    return unit ? copy(unit.refs) : {};
   }
   function edit(kind: string, id = '') {
     if (kind === 'review-check') {
@@ -535,24 +545,37 @@
     content="Source-linked instructional sequencing, concept prerequisites, and local editorial review."
   /></svelte:head
 >
-{#if scopeCtx.scoped}
-  <ScopedStoryView
-    kind="teaching-flow"
-    workspace={scopeCtx.workspace}
-    project={scopeCtx.project}
-    editable={scopeCtx.editable}
-    {hydrated}
-  />
-{:else}
-  <div class="tf-workspace" data-hydrated={hydrated}>
-    <header class="tf-page-header">
-      <div class="tf-page-title">
-        <span class="tf-title-icon"><Icon name="brain" size={32} /></span>
-        <div>
-          <h1>Teaching Flow</h1>
-          <p>Comprehension architecture, prerequisite mapping, and learning checks.</p>
-        </div>
+<div
+  class="tf-workspace"
+  data-hydrated={hydrated}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="tf-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Teaching Flow engine
+        with zero foreign VSA or documentary fixtures.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/story/narrative-structure', scopeCtx.project)}
+        >Narrative Structure</a
+      >
+      <a class="button" href={portalHref(scopeCtx.project, 'script')}>Open Script</a>
+    </div>
+  {/if}
+  <header class="tf-page-header">
+    <div class="tf-page-title">
+      <span class="tf-title-icon"><Icon name="brain" size={32} /></span>
+      <div>
+        <h1>Teaching Flow</h1>
+        <p>Comprehension architecture, prerequisite mapping, and learning checks.</p>
       </div>
+    </div>
+    {#if !scopeCtx.scoped}
       <label class="tf-project-label"
         >Project fixture<select
           aria-label="Teaching project"
@@ -569,506 +592,540 @@
           ></select
         ></label
       >
-    </header>
-    <div class="tf-toolbar">
-      <label class="tf-search"
-        ><Icon name="search" /><input
-          aria-label="Search teaching flow"
-          placeholder="Search objectives, units, concepts…"
-          bind:value={query}
-        /></label
-      ><label class="tf-status-filter"
-        >Units & objectives<select aria-label="Teaching review status" bind:value={filter}
-          ><option>All</option>{#each states as state}<option>{state}</option>{/each}</select
-        ></label
-      ><button class="primary" onclick={runReview}><Icon name="play" />Run Teaching Review</button
-      ><button onclick={() => startCompare()}><Icon name="copy" />Compare Flow</button><button
-        onclick={() => makeProposal('handoff', 'Script')}><Icon name="send" />Send to Script</button
-      ><button onclick={() => makeProposal('handoff', 'Storyboard')}>Send to Storyboard</button>
-    </div>
-    <div class="tf-context">
-      <strong>{data.title}</strong><label
-        >Mode <select
-          aria-label="Teaching mode"
-          value={d.mode}
-          onchange={(e) => {
-            const mode = e.currentTarget.value;
-            perform((next) => {
-              next.draft.mode = mode as typeof d.mode;
-              touch(next.draft);
-            });
-          }}><option>Instructional Design</option><option>Explanation Clarity</option></select
-        ></label
-      ><span class="tf-badge">Local fixture · flow r{d.revision}</span><span class="tf-spacer"
-      ></span><button
-        disabled={!workspace.canUndo}
-        onclick={() => {
-          workspace.undo();
-          message = 'Undid the local draft change; reviews now require revalidation.';
-        }}>Undo</button
-      ><button
-        disabled={!workspace.canRedo}
-        onclick={() => {
-          workspace.redo();
-          message = 'Redid the local draft change.';
-        }}>Redo</button
-      ><button onclick={() => open('audit')}>Decision history</button>
-    </div>
-    <div class="tf-metrics" aria-label="Derived planning indicators">
-      {#each [{ title: 'Objective mapping', r: ratios.objectives }, { title: 'Prerequisite coverage', r: ratios.prerequisites }, { title: 'Visual explanation', r: ratios.visuals }, { title: 'Checkpoint coverage', r: ratios.checks }] as metric}<div
-        >
-          <strong>{metric.r[0]}<small> / {metric.r[1]}</small></strong><span>{metric.title}</span>
-        </div>{/each}<button onclick={() => open('findings')}
-        ><strong>{activeFindings(data).length}</strong><span>Open review findings</span></button
+    {/if}
+  </header>
+  <div class="tf-toolbar">
+    <label class="tf-search"
+      ><Icon name="search" /><input
+        aria-label="Search teaching flow"
+        placeholder="Search objectives, units, concepts…"
+        bind:value={query}
+      /></label
+    ><label class="tf-status-filter"
+      >Units & objectives<select aria-label="Teaching review status" bind:value={filter}
+        ><option>All</option>{#each states as state}<option>{state}</option>{/each}</select
+      ></label
+    ><button class="primary" onclick={runReview}><Icon name="play" />Run Teaching Review</button
+    ><button onclick={() => startCompare()}><Icon name="copy" />Compare Flow</button><button
+      onclick={() => makeProposal('handoff', 'Script')}><Icon name="send" />Send to Script</button
+    ><button onclick={() => makeProposal('handoff', 'Storyboard')}>Send to Storyboard</button>
+  </div>
+  <div class="tf-context">
+    <strong>{data.title}</strong><label
+      >Mode <select
+        aria-label="Teaching mode"
+        value={d.mode}
+        onchange={(e) => {
+          const mode = e.currentTarget.value;
+          perform((next) => {
+            next.draft.mode = mode as typeof d.mode;
+            touch(next.draft);
+          });
+        }}><option>Instructional Design</option><option>Explanation Clarity</option></select
+      ></label
+    ><span class="tf-badge">Local fixture · flow r{d.revision}</span><span class="tf-spacer"
+    ></span><button
+      disabled={!workspace.canUndo}
+      onclick={() => {
+        workspace.undo();
+        message = 'Undid the local draft change; reviews now require revalidation.';
+      }}>Undo</button
+    ><button
+      disabled={!workspace.canRedo}
+      onclick={() => {
+        workspace.redo();
+        message = 'Redid the local draft change.';
+      }}>Redo</button
+    ><button onclick={() => open('audit')}>Decision history</button>
+  </div>
+  <div class="tf-metrics" aria-label="Derived planning indicators">
+    {#each [{ title: 'Objective mapping', r: ratios.objectives }, { title: 'Prerequisite coverage', r: ratios.prerequisites }, { title: 'Visual explanation', r: ratios.visuals }, { title: 'Checkpoint coverage', r: ratios.checks }] as metric}<div
       >
-      <div><strong>{clock(timed(d).at(-1)?.endMs ?? 0)}</strong><span>Planned duration</span></div>
-    </div>
-    <details class="tf-indicator-help">
-      <summary>What these indicators count</summary>
+        <strong>{metric.r[0]}<small> / {metric.r[1]}</small></strong><span>{metric.title}</span>
+      </div>{/each}<button onclick={() => open('findings')}
+      ><strong>{activeFindings(data).length}</strong><span>Open review findings</span></button
+    >
+    <div><strong>{clock(timed(d).at(-1)?.endMs ?? 0)}</strong><span>Planned duration</span></div>
+  </div>
+  <details class="tf-indicator-help">
+    <summary>What these indicators count</summary>
+    <p>
+      Objective mapping: outcomes with a valid linked unit / all outcomes. Prerequisite coverage:
+      satisfied unit–concept requirements / all required unit–concept pairs, under the selected
+      audience assumptions. Visual explanation: required units with a sourced visual plan and ≤2s
+      offset / all units requiring visuals. Checkpoint coverage: outcomes requiring checks with a
+      placed prompt and expected reasoning / all outcomes requiring checks. These describe the
+      authored plan.
+    </p>
+    <p>
+      Teaching units: {states
+        .map((s) => s + ' ' + d.units.filter((u) => u.status === s).length)
+        .join(' · ')}. Proposals: {states
+        .map((s) => s + ' ' + data.proposals.filter((p) => p.status === s).length)
+        .join(' · ')}.
+    </p>
+  </details>
+  {#if scopeCtx.scoped && !d.units.length}
+    <section class="tf-empty-project" aria-label="Empty project Teaching Flow">
+      <h2>No teaching units or learning checks designed in this project yet</h2>
       <p>
-        Objective mapping: outcomes with a valid linked unit / all outcomes. Prerequisite coverage:
-        satisfied unit–concept requirements / all required unit–concept pairs, under the selected
-        audience assumptions. Visual explanation: required units with a sourced visual plan and ≤2s
-        offset / all units requiring visuals. Checkpoint coverage: outcomes requiring checks with a
-        placed prompt and expected reasoning / all outcomes requiring checks. These describe the
-        authored plan.
+        Add your first teaching unit inside the canonical Teaching Flow engine to build objectives,
+        concept prerequisites, comprehension checks, and deterministic teaching reviews without
+        foreign demo fixtures.
       </p>
-      <p>
-        Teaching units: {states
-          .map((s) => s + ' ' + d.units.filter((u) => u.status === s).length)
-          .join(' · ')}. Proposals: {states
-          .map((s) => s + ' ' + data.proposals.filter((p) => p.status === s).length)
-          .join(' · ')}.
-      </p>
-    </details>
-    <div class="tf-primary">
-      <Objectives
-        draft={d}
-        selected={objective}
-        {query}
-        {filter}
-        onselect={selectObjective}
-        onedit={(id) => edit('objective', id)}
-        onmove={(id, delta) => reorder('objective', id, delta)}
-        onreview={(id) => reviewEntity('objective', id)}
-      />
-      <Journey
-        draft={d}
+      {#if !workspace.readOnly}
+        <button class="primary" onclick={() => edit('unit')}>+ Add first teaching unit</button>
+      {/if}
+    </section>
+  {/if}
+  <div class="tf-primary">
+    <Objectives
+      draft={d}
+      selected={objective}
+      {query}
+      {filter}
+      onselect={selectObjective}
+      onedit={(id) => edit('objective', id)}
+      onmove={(id, delta) => reorder('objective', id, delta)}
+      onreview={(id) => reviewEntity('objective', id)}
+    />
+    <Journey
+      draft={d}
+      {selected}
+      {objective}
+      {concept}
+      {query}
+      {filter}
+      onselect={selectUnit}
+      onedit={(id) => edit('unit', id)}
+      onmove={(id, delta) => reorder('unit', id, delta)}
+      onconcept={selectConcept}
+    />
+    {#if !compact && unit}<Inspector
+        {data}
         {selected}
-        {objective}
-        {concept}
-        {query}
-        {filter}
         onselect={selectUnit}
         onedit={(id) => edit('unit', id)}
-        onmove={(id, delta) => reorder('unit', id, delta)}
-        onconcept={selectConcept}
-      />
-      {#if !compact}<Inspector
+        onsources={sourceInspect}
+        onreview={() => reviewEntity('unit', unit.id)}
+        onfindings={() => open('findings')}
+        onrevalidate={() => revalidateId(unit.id)}
+      />{/if}
+  </div>
+  {#if compact && unit}<button class="tf-mobile-inspect primary" onclick={() => open('inspector')}
+      >Inspect selected unit · {unit.title}</button
+    >{/if}
+  <Knowledge
+    draft={d}
+    {selected}
+    {concept}
+    {compact}
+    onconcept={selectConcept}
+    onselect={(id) => {
+      selected = id;
+      findingFilter = 'Selected unit';
+      open('findings');
+    }}
+    onedit={edit}
+  />
+  <Planning
+    {data}
+    {selected}
+    {objective}
+    {compact}
+    onedit={edit}
+    onselect={(id) => (selected = id)}
+    onproposal={makeProposal}
+    onlens={setLens}
+  />
+  <Panel
+    title="Skill Descriptors / Assistance"
+    icon="sparkles"
+    detail="Catalog metadata · execution unavailable"
+    collapsible
+    {compact}
+  >
+    <div class="tf-chips">
+      {#each skills as skill, i}<button
+          onclick={() => {
+            selectedSkill = i;
+            open('skill');
+          }}>{skill.alias} ↗</button
+        >{/each}
+    </div>
+    <p class="tf-muted">
+      Supplied Skills Map snapshot: {registrySnapshot.totalSkills} skills · {registrySnapshot.stages
+        .length} stages · {registrySnapshot.totalScripts.toLocaleString()} script references · generated
+      {registrySnapshot.generated}. Local descriptors only.
+    </p>
+  </Panel>
+  <p class="tf-live" role="status">{message}</p>
+  {#if error && !modal}<p class="tf-error" role="alert">{error}</p>{/if}
+  <dialog bind:this={dialog} class="tf-dialog" onclose={close} aria-labelledby="tf-dialog-title">
+    <header class="tf-dialog-header">
+      <h2 id="tf-dialog-title">
+        {modal === 'editor'
+          ? 'Edit ' + (form?.kind ?? 'record')
+          : modal === 'entity-review'
+            ? 'Human review'
+            : modal === 'compare'
+              ? 'What-if Lab'
+              : modal === 'findings'
+                ? 'Teaching Review'
+                : modal === 'sources'
+                  ? 'Source anchors'
+                  : modal === 'skill'
+                    ? 'Skill descriptor'
+                    : modal === 'audit'
+                      ? 'Decision history'
+                      : modal === 'challenge-compare'
+                        ? 'Challenge variants'
+                        : modal === 'inspector'
+                          ? 'Teaching Inspector'
+                          : modal === 'proposals'
+                            ? 'Instructional proposals'
+                            : 'Handoff drafts'}
+      </h2>
+      <button onclick={close} aria-label="Close Teaching Flow dialog"><Icon name="x" /></button>
+    </header>
+    <div class="tf-dialog-body">
+      {#if error}<p class="tf-error" role="alert">{error}</p>{/if}
+      {#if modal === 'editor' && form}<Editor
+          bind:form
+          {data}
+          onsave={saveEditor}
+          onremove={removeEditor}
+          onproposal={makeProposal}
+        />
+      {:else if modal === 'inspector'}<Inspector
           {data}
           {selected}
-          onselect={selectUnit}
+          onselect={(id) => (selected = id)}
           onedit={(id) => edit('unit', id)}
           onsources={sourceInspect}
           onreview={() => reviewEntity('unit', unit.id)}
           onfindings={() => open('findings')}
           onrevalidate={() => revalidateId(unit.id)}
-        />{/if}
-    </div>
-    {#if compact}<button class="tf-mobile-inspect primary" onclick={() => open('inspector')}
-        >Inspect selected unit · {unit.title}</button
-      >{/if}
-    <Knowledge
-      draft={d}
-      {selected}
-      {concept}
-      {compact}
-      onconcept={selectConcept}
-      onselect={(id) => {
-        selected = id;
-        findingFilter = 'Selected unit';
-        open('findings');
-      }}
-      onedit={edit}
-    />
-    <Planning
-      {data}
-      {selected}
-      {objective}
-      {compact}
-      onedit={edit}
-      onselect={(id) => (selected = id)}
-      onproposal={makeProposal}
-      onlens={setLens}
-    />
-    <Panel
-      title="Skill Descriptors / Assistance"
-      icon="sparkles"
-      detail="Catalog metadata · execution unavailable"
-      collapsible
-      {compact}
-    >
-      <div class="tf-chips">
-        {#each skills as skill, i}<button
-            onclick={() => {
-              selectedSkill = i;
-              open('skill');
-            }}>{skill.alias} ↗</button
-          >{/each}
-      </div>
-      <p class="tf-muted">
-        Supplied Skills Map snapshot: {registrySnapshot.totalSkills} skills · {registrySnapshot
-          .stages.length} stages · {registrySnapshot.totalScripts.toLocaleString()} script references
-        · generated
-        {registrySnapshot.generated}. Local descriptors only.
-      </p>
-    </Panel>
-    <p class="tf-live" role="status">{message}</p>
-    {#if error && !modal}<p class="tf-error" role="alert">{error}</p>{/if}
-    <dialog bind:this={dialog} class="tf-dialog" onclose={close} aria-labelledby="tf-dialog-title">
-      <header class="tf-dialog-header">
-        <h2 id="tf-dialog-title">
-          {modal === 'editor'
-            ? 'Edit ' + (form?.kind ?? 'record')
-            : modal === 'entity-review'
-              ? 'Human review'
-              : modal === 'compare'
-                ? 'What-if Lab'
-                : modal === 'findings'
-                  ? 'Teaching Review'
-                  : modal === 'sources'
-                    ? 'Source anchors'
-                    : modal === 'skill'
-                      ? 'Skill descriptor'
-                      : modal === 'audit'
-                        ? 'Decision history'
-                        : modal === 'challenge-compare'
-                          ? 'Challenge variants'
-                          : modal === 'inspector'
-                            ? 'Teaching Inspector'
-                            : modal === 'proposals'
-                              ? 'Instructional proposals'
-                              : 'Handoff drafts'}
-        </h2>
-        <button onclick={close} aria-label="Close Teaching Flow dialog"><Icon name="x" /></button>
-      </header>
-      <div class="tf-dialog-body">
-        {#if error}<p class="tf-error" role="alert">{error}</p>{/if}
-        {#if modal === 'editor' && form}<Editor
-            bind:form
-            {data}
-            onsave={saveEditor}
-            onremove={removeEditor}
-            onproposal={makeProposal}
-          />
-        {:else if modal === 'inspector'}<Inspector
-            {data}
-            {selected}
-            onselect={(id) => (selected = id)}
-            onedit={(id) => edit('unit', id)}
-            onsources={sourceInspect}
-            onreview={() => reviewEntity('unit', unit.id)}
-            onfindings={() => open('findings')}
-            onrevalidate={() => revalidateId(unit.id)}
-          />
-        {:else if modal === 'entity-review' && target}<h3>
-            {target.title}
-          </h3>
-          <ReviewControls
-            {data}
-            record={target}
-            kind={reviewTarget.kind}
-            ondecide={(to, reason) =>
+        />
+      {:else if modal === 'entity-review' && target}<h3>
+          {target.title}
+        </h3>
+        <ReviewControls
+          {data}
+          record={target}
+          kind={reviewTarget.kind}
+          ondecide={(to, reason) =>
+            perform(
+              (next) =>
+                decide(next, reviewTarget.kind, resolveRecord(next, reviewTarget.id), to, reason),
+              'Review decision recorded.',
+            )}
+          onrevalidate={() => revalidateId(reviewTarget.id)}
+        />
+      {:else if ['proposals', 'handoffs', 'audit'].includes(modal)}<ReviewDesk
+          {data}
+          mode={modal}
+          ondecide={(id, to, reason) =>
+            perform(
+              (next) => decide(next, 'proposal', resolveRecord(next, id), to, reason),
+              'Proposal decision recorded.',
+            )}
+          onrevalidate={revalidateId}
+          onapply={(id) =>
+            perform(
+              (next) =>
+                applyProposal(
+                  next,
+                  next.proposals.find((p) => p.id === id)!,
+                ),
+              'Approved change applied to the local teaching draft.',
+            )}
+          onhandoff={(id) => {
+            if (
               perform(
                 (next) =>
-                  decide(next, reviewTarget.kind, resolveRecord(next, reviewTarget.id), to, reason),
-                'Review decision recorded.',
-              )}
-            onrevalidate={() => revalidateId(reviewTarget.id)}
-          />
-        {:else if ['proposals', 'handoffs', 'audit'].includes(modal)}<ReviewDesk
-            {data}
-            mode={modal}
-            ondecide={(id, to, reason) =>
-              perform(
-                (next) => decide(next, 'proposal', resolveRecord(next, id), to, reason),
-                'Proposal decision recorded.',
-              )}
-            onrevalidate={revalidateId}
-            onapply={(id) =>
-              perform(
-                (next) =>
-                  applyProposal(
+                  handoff(
                     next,
                     next.proposals.find((p) => p.id === id)!,
                   ),
-                'Approved change applied to the local teaching draft.',
-              )}
-            onhandoff={(id) => {
-              if (
-                perform(
-                  (next) =>
-                    handoff(
-                      next,
-                      next.proposals.find((p) => p.id === id)!,
-                    ),
-                  'Handoff preview prepared. Nothing sent.',
-                )
+                'Handoff preview prepared. Nothing sent.',
               )
-                open('handoffs');
-            }}
-            ondestination={(id, dest) =>
+            )
+              open('handoffs');
+          }}
+          ondestination={(id, dest) =>
+            perform((next) => {
+              const p = next.proposals.find((p) => p.id === id)!;
+              p.destination = dest as Destination;
+              p.revision++;
+            })}
+        />
+      {:else if modal === 'compare' && comparison}<CompareLab
+          {data}
+          bind:comparison
+          onpreset={(name) => (comparison = variant(data, name))}
+          onproposal={() => {
+            const c = copy($state.snapshot(comparison!));
+            if (
               perform((next) => {
-                const p = next.proposals.find((p) => p.id === id)!;
-                p.destination = dest as Destination;
-                p.revision++;
-              })}
-          />
-        {:else if modal === 'compare' && comparison}<CompareLab
-            {data}
-            bind:comparison
-            onpreset={(name) => (comparison = variant(data, name))}
-            onproposal={() => {
-              const c = copy($state.snapshot(comparison!));
-              if (
-                perform((next) => {
-                  if (c.baseRevision !== next.draft.revision)
-                    throw Error('The base sequence changed.');
-                  propose(
-                    next,
-                    'Preferred flow ' + c.preferred,
-                    next.draft.units.map((u) => u.id),
-                    { kind: 'flow', draft: c.preferred === 'B' ? c.draft : copy(next.draft) },
-                    'Adopt ' +
-                      (c.preferred === 'B' ? c.name : 'the current sequence') +
-                      ' after editorial review.',
-                    c.rationale,
-                    'What-if comparison',
-                  );
-                })
-              )
-                open('proposals');
-            }}
-          />
-        {:else if modal === 'findings'}
-          <div class="tf-row">
-            <p>
-              {findings.length} current findings · {data.runs.length} recorded local runs · flow r{d.revision}
-            </p>
-            <button onclick={runReview}>Run Teaching Review</button>
-          </div>
-          <label
-            >Finding filter<select bind:value={findingFilter}
-              ><option>All</option><option>Selected unit</option><option>Blocking</option><option
-                >Review</option
-              ><option>Advisory</option><option>Dismissed</option></select
-            ></label
-          >
-          <label
-            >Dismissal / resolution rationale<input
-              bind:value={findingReason}
-              aria-label="Finding decision rationale"
-            /></label
-          >
-          {#each findings.filter((f) => findingFilter === 'All' || (findingFilter === 'Selected unit' && f.unitId === selected) || f.severity === findingFilter || (findingFilter === 'Dismissed' && data.findingReviews.some((r) => r.findingId === f.id && r.fingerprint === f.fingerprint && r.status === 'Dismissed'))) as f}
-            <article class="tf-review-card" data-finding={f.id}>
-              <div class="tf-row">
-                <h3>{f.text}</h3>
-                <span class="tf-status">{f.severity} · {f.rule}</span>
-              </div>
-              <p>{f.basis}</p>
-              <p class="tf-muted">{f.suggestion}</p>
-              <small
-                >{f.id} · {data.findingReviews.some(
-                  (r) =>
-                    r.findingId === f.id &&
-                    r.fingerprint === f.fingerprint &&
-                    r.status === 'Dismissed',
-                )
-                  ? 'Dismissed with rationale'
-                  : 'Open'}</small
-              >
-              <div class="tf-actions">
-                <button
-                  onclick={() => {
-                    if (f.unitId) selected = f.unitId;
-                    if (f.conceptId) concept = f.conceptId;
-                    close();
-                  }}>Inspect affected context</button
-                >
-                <button onclick={() => findingProposal(f)}>Create improvement proposal</button>
-                <button
-                  disabled={!findingReason.trim() || f.severity === 'Blocking'}
-                  onclick={() =>
-                    perform((next) => {
-                      next.findingReviews.push({
-                        findingId: f.id,
-                        fingerprint: f.fingerprint,
-                        status: 'Dismissed',
-                        reason: findingReason,
-                      });
-                    }, 'Finding dismissal recorded for this exact rule basis.')}
-                  >Dismiss with rationale</button
-                >
-              </div>
-            </article>
-          {:else}<p>No findings match this filter.</p>{/each}
-          {#if resolved.length}<h3>Previously observed findings now absent</h3>
-            {#each resolved as f}<div class="tf-list-row">
-                <span>{f.text}<small>{f.id}</small></span><button
-                  disabled={!findingReason.trim()}
-                  onclick={() =>
-                    perform((next) => {
-                      if (review(next).some((x) => x.id === f.id))
-                        throw Error('The rule still reports this finding.');
-                      next.findingReviews.push({
-                        findingId: f.id,
-                        fingerprint: f.fingerprint,
-                        status: 'Resolved',
-                        reason: findingReason,
-                      });
-                    }, 'Resolution recorded after local revalidation.')}>Record resolution</button
-                >
-              </div>{/each}{/if}
-          <details>
-            <summary>Finding decision history</summary>{#each data.findingReviews as r}<p>
-                {r.findingId} · {r.status} — {r.reason}
-              </p>{/each}
-          </details>
-        {:else if modal === 'sources'}
+                if (c.baseRevision !== next.draft.revision)
+                  throw Error('The base sequence changed.');
+                propose(
+                  next,
+                  'Preferred flow ' + c.preferred,
+                  next.draft.units.map((u) => u.id),
+                  { kind: 'flow', draft: c.preferred === 'B' ? c.draft : copy(next.draft) },
+                  'Adopt ' +
+                    (c.preferred === 'B' ? c.name : 'the current sequence') +
+                    ' after editorial review.',
+                  c.rationale,
+                  'What-if comparison',
+                );
+              })
+            )
+              open('proposals');
+          }}
+        />
+      {:else if modal === 'findings'}
+        <div class="tf-row">
           <p>
-            {unit.title} · planned {clock(
-              timed(d).find((u) => u.id === unit.id)?.startMs ?? 0,
-            )}–{clock(timed(d).find((u) => u.id === unit.id)?.endMs ?? 0)}
+            {findings.length} current findings · {data.runs.length} recorded local runs · flow r{d.revision}
           </p>
-          <label
-            >Reference<select bind:value={sourceId}
-              >{#each Object.keys(unit.refs) as id}<option value={id}
-                  >{data.sources[id]?.kind ?? 'Missing'} · {id}</option
-                >{/each}</select
-            ></label
-          >
-          {#if data.sources[sourceId]}{@const source = data.sources[sourceId]}
-            <div class="tf-review-card">
-              <h3>{source.owner} · {source.kind}</h3>
-              <p dir="auto">{source.summary}</p>
-              <p>
-                Captured r{unit.refs[sourceId]} · current r{source.revision} · {source.available
-                  ? 'Available'
-                  : 'Unavailable'} · {source.review}
-              </p>
-              <p>
-                Original source interval: {source.range
-                  ? clock(source.range.startMs) + '–' + clock(source.range.endMs)
-                  : 'No time range on this record'}
-              </p>
-              <p class="tf-muted">{source.id} · {source.workspaceId} · {source.assetId}</p>
-              <a href={source.href}>Open owning module ↗</a>
+          <button onclick={runReview}>Run Teaching Review</button>
+        </div>
+        <label
+          >Finding filter<select bind:value={findingFilter}
+            ><option>All</option><option>Selected unit</option><option>Blocking</option><option
+              >Review</option
+            ><option>Advisory</option><option>Dismissed</option></select
+          ></label
+        >
+        <label
+          >Dismissal / resolution rationale<input
+            bind:value={findingReason}
+            aria-label="Finding decision rationale"
+          /></label
+        >
+        {#each findings.filter((f) => findingFilter === 'All' || (findingFilter === 'Selected unit' && f.unitId === selected) || f.severity === findingFilter || (findingFilter === 'Dismissed' && data.findingReviews.some((r) => r.findingId === f.id && r.fingerprint === f.fingerprint && r.status === 'Dismissed'))) as f}
+          <article class="tf-review-card" data-finding={f.id}>
+            <div class="tf-row">
+              <h3>{f.text}</h3>
+              <span class="tf-status">{f.severity} · {f.rule}</span>
             </div>
+            <p>{f.basis}</p>
+            <p class="tf-muted">{f.suggestion}</p>
+            <small
+              >{f.id} · {data.findingReviews.some(
+                (r) =>
+                  r.findingId === f.id &&
+                  r.fingerprint === f.fingerprint &&
+                  r.status === 'Dismissed',
+              )
+                ? 'Dismissed with rationale'
+                : 'Open'}</small
+            >
             <div class="tf-actions">
               <button
+                onclick={() => {
+                  if (f.unitId) selected = f.unitId;
+                  if (f.conceptId) concept = f.conceptId;
+                  close();
+                }}>Inspect affected context</button
+              >
+              <button onclick={() => findingProposal(f)}>Create improvement proposal</button>
+              <button
+                disabled={!findingReason.trim() || f.severity === 'Blocking'}
                 onclick={() =>
                   perform((next) => {
-                    next.sources[sourceId].revision++;
-                  }, 'Simulated source revision advanced in this workspace snapshot.')}
-                >Simulate source revision</button
-              ><button
+                    next.findingReviews.push({
+                      findingId: f.id,
+                      fingerprint: f.fingerprint,
+                      status: 'Dismissed',
+                      reason: findingReason,
+                    });
+                  }, 'Finding dismissal recorded for this exact rule basis.')}
+                >Dismiss with rationale</button
+              >
+            </div>
+          </article>
+        {:else}<p>No findings match this filter.</p>{/each}
+        {#if resolved.length}<h3>Previously observed findings now absent</h3>
+          {#each resolved as f}<div class="tf-list-row">
+              <span>{f.text}<small>{f.id}</small></span><button
+                disabled={!findingReason.trim()}
                 onclick={() =>
                   perform((next) => {
-                    next.sources[sourceId].available = !next.sources[sourceId].available;
-                  }, 'Local source availability toggled.')}>Toggle source availability</button
-              ><button onclick={() => revalidateId(unit.id)}>Revalidate selected unit</button>
-            </div>{:else}<p class="tf-warning">Reference unavailable.</p>{/if}
-        {:else if modal === 'skill'}{@const skill = skills[selectedSkill]}
-          <h3>{skill.alias}</h3>
-          <dl class="tf-definition">
-            <div>
-              <dt>Catalog ID</dt>
-              <dd>{skill.item?.id ?? 'Not found'}</dd>
-            </div>
-            <div>
-              <dt>Registry status</dt>
-              <dd>{skill.item?.registryStatus ?? 'Unavailable'}</dd>
-            </div>
-            <div>
-              <dt>Capability</dt>
-              <dd>{skill.item?.description ?? 'No matching descriptor'}</dd>
-            </div>
-            <div>
-              <dt>Local rule mapping</dt>
-              <dd>{skill.rule} — explicit UI mapping</dd>
-            </div>
-            <div>
-              <dt>Connection</dt>
-              <dd>Unavailable · no runtime integration</dd>
-            </div>
-            <div>
-              <dt>Input context</dt>
-              <dd>{unit.title} · source anchors and authored annotations</dd>
-            </div>
-          </dl>
-          <p class="tf-note">Mock suggestion: {skill.output}</p>
-          <button
-            onclick={() =>
-              findingProposal({
-                id: 'skill-' + skill.alias,
-                rule: skill.rule,
-                targetId: unit.id,
-                unitId: unit.id,
-                conceptId: '',
-                severity: 'Advisory',
-                text: skill.alias + ' suggestion',
-                basis: 'Catalog descriptor plus local authored unit context; no skill executed.',
-                suggestion: skill.output,
-                fingerprint: 'mock',
-              })}>Prepare suggestion proposal</button
-          >
-          <details>
-            <summary>Catalog script references (metadata only)</summary>
-            <p>{skill.item?.scriptReferences.join(' · ') || 'No references'}</p>
-          </details>
-        {:else if modal === 'challenge-compare' && challenge}{@const original = d.checks.find(
-            (c) => c.id === challenge!.id,
-          )!}
-          <div class="tf-two">
-            <article class="tf-review-card">
-              <h3>A · Existing activity</h3>
-              <p>{original.prompt}</p>
-              <p>{original.reasoning || 'Expected reasoning missing'}</p>
-            </article>
-            <article class="tf-review-card">
-              <h3>B · Local variation</h3>
-              <label>Variant prompt<textarea bind:value={challenge.prompt}></textarea></label><label
-                >Expected reasoning<textarea bind:value={challenge.reasoning}></textarea></label
-              ><label>Preference rationale<textarea bind:value={findingReason}></textarea></label>
-            </article>
+                    if (review(next).some((x) => x.id === f.id))
+                      throw Error('The rule still reports this finding.');
+                    next.findingReviews.push({
+                      findingId: f.id,
+                      fingerprint: f.fingerprint,
+                      status: 'Resolved',
+                      reason: findingReason,
+                    });
+                  }, 'Resolution recorded after local revalidation.')}>Record resolution</button
+              >
+            </div>{/each}{/if}
+        <details>
+          <summary>Finding decision history</summary>{#each data.findingReviews as r}<p>
+              {r.findingId} · {r.status} — {r.reason}
+            </p>{/each}
+        </details>
+      {:else if modal === 'sources'}
+        <p>
+          {unit.title} · planned {clock(
+            timed(d).find((u) => u.id === unit.id)?.startMs ?? 0,
+          )}–{clock(timed(d).find((u) => u.id === unit.id)?.endMs ?? 0)}
+        </p>
+        <label
+          >Reference<select bind:value={sourceId}
+            >{#each Object.keys(unit.refs) as id}<option value={id}
+                >{data.sources[id]?.kind ?? 'Missing'} · {id}</option
+              >{/each}</select
+          ></label
+        >
+        {#if data.sources[sourceId]}{@const source = data.sources[sourceId]}
+          <div class="tf-review-card">
+            <h3>{source.owner} · {source.kind}</h3>
+            <p dir="auto">{source.summary}</p>
+            <p>
+              Captured r{unit.refs[sourceId]} · current r{source.revision} · {source.available
+                ? 'Available'
+                : 'Unavailable'} · {source.review}
+            </p>
+            <p>
+              Original source interval: {source.range
+                ? clock(source.range.startMs) + '–' + clock(source.range.endMs)
+                : 'No time range on this record'}
+            </p>
+            <p class="tf-muted">{source.id} · {source.workspaceId} · {source.assetId}</p>
+            <a href={source.href}>Open owning module ↗</a>
           </div>
-          <button
-            disabled={!findingReason.trim() || !challenge.reasoning.trim()}
-            onclick={() => {
-              const c = copy($state.snapshot(challenge!));
-              if (
-                perform((next) =>
-                  propose(
-                    next,
-                    'Challenge variant B',
-                    [c.unitId],
-                    {
-                      kind: 'note',
-                      unitId: c.unitId,
-                      text: c.prompt + ' Expected reasoning: ' + c.reasoning,
-                    },
-                    c.prompt,
-                    findingReason,
-                    'Challenge comparison',
-                  ),
-                )
+          <div class="tf-actions">
+            <button
+              onclick={() =>
+                perform((next) => {
+                  next.sources[sourceId].revision++;
+                }, 'Simulated source revision advanced in this workspace snapshot.')}
+              >Simulate source revision</button
+            ><button
+              onclick={() =>
+                perform((next) => {
+                  next.sources[sourceId].available = !next.sources[sourceId].available;
+                }, 'Local source availability toggled.')}>Toggle source availability</button
+            ><button onclick={() => revalidateId(unit.id)}>Revalidate selected unit</button>
+          </div>{:else}<p class="tf-warning">Reference unavailable.</p>{/if}
+      {:else if modal === 'skill'}{@const skill = skills[selectedSkill]}
+        <h3>{skill.alias}</h3>
+        <dl class="tf-definition">
+          <div>
+            <dt>Catalog ID</dt>
+            <dd>{skill.item?.id ?? 'Not found'}</dd>
+          </div>
+          <div>
+            <dt>Registry status</dt>
+            <dd>{skill.item?.registryStatus ?? 'Unavailable'}</dd>
+          </div>
+          <div>
+            <dt>Capability</dt>
+            <dd>{skill.item?.description ?? 'No matching descriptor'}</dd>
+          </div>
+          <div>
+            <dt>Local rule mapping</dt>
+            <dd>{skill.rule} — explicit UI mapping</dd>
+          </div>
+          <div>
+            <dt>Connection</dt>
+            <dd>Unavailable · no runtime integration</dd>
+          </div>
+          <div>
+            <dt>Input context</dt>
+            <dd>{unit.title} · source anchors and authored annotations</dd>
+          </div>
+        </dl>
+        <p class="tf-note">Mock suggestion: {skill.output}</p>
+        <button
+          onclick={() =>
+            findingProposal({
+              id: 'skill-' + skill.alias,
+              rule: skill.rule,
+              targetId: unit.id,
+              unitId: unit.id,
+              conceptId: '',
+              severity: 'Advisory',
+              text: skill.alias + ' suggestion',
+              basis: 'Catalog descriptor plus local authored unit context; no skill executed.',
+              suggestion: skill.output,
+              fingerprint: 'mock',
+            })}>Prepare suggestion proposal</button
+        >
+        <details>
+          <summary>Catalog script references (metadata only)</summary>
+          <p>{skill.item?.scriptReferences.join(' · ') || 'No references'}</p>
+        </details>
+      {:else if modal === 'challenge-compare' && challenge}{@const original = d.checks.find(
+          (c) => c.id === challenge!.id,
+        )!}
+        <div class="tf-two">
+          <article class="tf-review-card">
+            <h3>A · Existing activity</h3>
+            <p>{original.prompt}</p>
+            <p>{original.reasoning || 'Expected reasoning missing'}</p>
+          </article>
+          <article class="tf-review-card">
+            <h3>B · Local variation</h3>
+            <label>Variant prompt<textarea bind:value={challenge.prompt}></textarea></label><label
+              >Expected reasoning<textarea bind:value={challenge.reasoning}></textarea></label
+            ><label>Preference rationale<textarea bind:value={findingReason}></textarea></label>
+          </article>
+        </div>
+        <button
+          disabled={!findingReason.trim() || !challenge.reasoning.trim()}
+          onclick={() => {
+            const c = copy($state.snapshot(challenge!));
+            if (
+              perform((next) =>
+                propose(
+                  next,
+                  'Challenge variant B',
+                  [c.unitId],
+                  {
+                    kind: 'note',
+                    unitId: c.unitId,
+                    text: c.prompt + ' Expected reasoning: ' + c.reasoning,
+                  },
+                  c.prompt,
+                  findingReason,
+                  'Challenge comparison',
+                ),
               )
-                open('proposals');
-            }}>Prefer B and prepare proposal</button
-          >
-        {/if}
-      </div>
-    </dialog>
-  </div>
-{/if}
+            )
+              open('proposals');
+          }}>Prefer B and prepare proposal</button
+        >
+      {/if}
+    </div>
+  </dialog>
+</div>
+
+<style>
+  .tf-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+  .tf-empty-project {
+    padding: 18px;
+    margin: 12px 0;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.55);
+  }
+</style>

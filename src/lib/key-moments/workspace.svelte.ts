@@ -1,6 +1,6 @@
 import { createProject } from './fixtures';
 import { copy, filterMoments, historyStep, type Filters } from './domain';
-import type { Project, Moment } from './models';
+import type { Project, Moment, Role } from './models';
 export const panels = {
   passport: 'Moment Passport',
   review: 'Editorial review',
@@ -31,7 +31,14 @@ interface Session {
   time: number;
   checked: string[];
 }
+export type KeyMomentsStoreInit = {
+  project: Project;
+  scoped: true;
+  readOnly?: boolean;
+};
 export class Workspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   project = $state.raw<Project>(createProject('doc'));
   selected = $state('KM-024');
   time = $state(492000);
@@ -44,10 +51,94 @@ export class Workspace {
   sessions = new Map<string, Session>();
   notice = $state('');
   error = $state('');
+  constructor(init?: KeyMomentsStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.project = copy(init.project);
+      this.selected = this.project.moments[0]?.id ?? '';
+      this.time = this.project.moments[0]?.range.startMs ?? 0;
+    } else {
+      this.scoped = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   moment = $derived(
     this.project.moments.find((m) => m.id === this.selected) ?? this.project.moments[0],
   );
   results = $derived(filterMoments(this.project, this.filters));
+  createManualMoment(input: {
+    title: string;
+    role?: Role;
+    startSec?: number;
+    endSec?: number;
+    meaning?: string;
+  }) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
+    const cleanTitle = input.title.trim();
+    if (!cleanTitle) {
+      this.error = 'Enter a moment title.';
+      return false;
+    }
+    const startMs = Math.max(0, Math.round((input.startSec ?? 0) * 1000));
+    const endMs = Math.max(startMs + 5000, Math.round((input.endSec ?? 20) * 1000));
+    let createdId = '';
+    const ok = this.edit((p) => {
+      p.serial += 1;
+      createdId = `KM-${String(p.serial).padStart(3, '0')}`;
+      const segId = `${p.id}-seg-${p.serial}`;
+      p.asset.durationMs = Math.max(p.asset.durationMs, endMs + 5000);
+      p.records[segId] = {
+        id: segId,
+        kind: 'transcript',
+        summary: input.meaning?.trim() || cleanTitle,
+        revision: 1,
+        available: true,
+        review: 'awaiting review',
+        range: { startMs, endMs },
+        workspaceId: p.workspaceId,
+        assetId: p.asset.id,
+      };
+      const cutId = `${createdId}-cut-1`;
+      p.moments.push({
+        id: createdId,
+        workspaceId: p.workspaceId,
+        assetId: p.asset.id,
+        title: cleanTitle,
+        role: input.role ?? 'Evidence',
+        range: { startMs, endMs },
+        status: 'candidate',
+        meaning: input.meaning?.trim() || 'Project-authored key moment.',
+        purpose: 'Anchor a verified story highlight inside this project.',
+        contribution: 'Captured directly inside the project Key Moments engine.',
+        origin: 'Manual mark',
+        still: 0,
+        refs: { [segId]: 1 },
+        segments: [segId, segId, segId],
+        requirements: [],
+        cuts: [
+          {
+            id: cutId,
+            name: 'Full moment',
+            startMs,
+            endMs,
+            notes: 'Initial manual boundary',
+            revision: 1,
+          },
+        ],
+        preferred: cutId,
+        revision: 1,
+        note: '',
+      });
+    }, `Added key moment "${cleanTitle}" inside this project.`);
+    if (ok && createdId) this.select(createdId);
+    return ok;
+  }
   select(id: string) {
     const m = this.project.moments.find((m) => m.id === id);
     if (m) {
@@ -85,6 +176,10 @@ export class Workspace {
     this.filters = defaults();
   }
   edit(fn: (p: Project, m: Moment) => void, message: string) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     const next = copy(this.project);
     try {
       fn(
@@ -103,14 +198,20 @@ export class Workspace {
     return true;
   }
   history(dir: 'undo' | 'redo') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const past = this.past.slice(),
       future = this.future.slice();
     this.project = historyStep(this.project, past, future, dir);
     this.past = past;
     this.future = future;
     this.checked = this.checked.filter((id) => this.project.moments.some((m) => m.id === id));
-    if (!this.project.moments.some((m) => m.id === this.selected))
-      this.select(this.project.moments[0].id);
+    if (!this.project.moments.some((m) => m.id === this.selected)) {
+      if (this.project.moments[0]) this.select(this.project.moments[0].id);
+      else this.selected = '';
+    }
     this.notice = dir === 'undo' ? 'Local change undone.' : 'Local change restored.';
     this.error = '';
   }

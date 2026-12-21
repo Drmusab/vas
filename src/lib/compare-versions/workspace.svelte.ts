@@ -29,12 +29,21 @@ function exampleReview(versions: Snapshot[]) {
   s.receipts[0].createdAt = s.events.at(-1)!.at;
   return s;
 }
+export type CompareStoreInit = {
+  project: string;
+  versions: Snapshot[];
+  scoped: true;
+  readOnly?: boolean;
+};
 export class CompareWorkspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   project = $state('valley');
-  versions = $state.raw(revisions());
-  session = $state.raw(start(this.versions[1], this.versions[2], 'CV-1'));
-  archive = $state.raw<Session[]>([exampleReview(this.versions)]);
+  versions = $state.raw<Snapshot[]>([]);
+  private _session = $state.raw<Session | null>(null);
+  archive = $state.raw<Session[]>([]);
   serial = 1;
+  private lastSyncKey = '';
   cache = new Map<
     string,
     { versions: Snapshot[]; session: Session; archive: Session[]; superseded: string[] }
@@ -57,9 +66,65 @@ export class CompareWorkspace {
   detail = $state('');
   message = $state('');
   error = $state('');
-  a = $derived(this.versions.find((v) => v.id === this.session.baseline)!);
-  b = $derived(this.versions.find((v) => v.id === this.session.candidate)!);
-  comparison = $derived(compare(this.a, this.b, this.session.id, this.session.review.matches));
+  constructor(init?: CompareStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.project = init.project;
+      this.versions = init.versions.map((v) => copy(v));
+      this._session =
+        this.versions.length >= 2
+          ? start(this.versions.at(-2)!, this.versions.at(-1)!, 'CV-1')
+          : null;
+      this.archive = [];
+    } else {
+      this.scoped = false;
+      this.versions = revisions();
+      this._session = start(this.versions[1], this.versions[2], 'CV-1');
+      this.archive = [exampleReview(this.versions)];
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
+  syncVersions(syncKey: string, nextVersions: Snapshot[]) {
+    if (!this.scoped || syncKey === this.lastSyncKey) return;
+    this.lastSyncKey = syncKey;
+    const localSnapshots = this.versions.filter((v) => v.status === 'Local snapshot');
+    const merged = [...nextVersions.map((v) => copy(v)), ...localSnapshots];
+    this.versions = merged;
+    if (
+      !this._session ||
+      !merged.some((v) => v.id === this._session!.baseline) ||
+      !merged.some((v) => v.id === this._session!.candidate)
+    ) {
+      this._session =
+        merged.length >= 2 ? start(merged.at(-2)!, merged.at(-1)!, 'CV-' + ++this.serial) : null;
+    }
+  }
+  get session(): Session {
+    return this._session!;
+  }
+  get hasPair() {
+    return Boolean(this._session && this._a && this._b);
+  }
+  private _a = $derived(
+    this._session ? (this.versions.find((v) => v.id === this._session!.baseline) ?? null) : null,
+  );
+  private _b = $derived(
+    this._session ? (this.versions.find((v) => v.id === this._session!.candidate) ?? null) : null,
+  );
+  get a(): Snapshot {
+    return this._a!;
+  }
+  get b(): Snapshot {
+    return this._b!;
+  }
+  comparison = $derived(
+    this._session && this._a && this._b
+      ? compare(this._a, this._b, this._session.id, this._session.review.matches)
+      : { changes: [] as Change[], groups: [] as ReturnType<typeof compare>['groups'] },
+  );
   all = $derived(this.comparison.changes);
   rows = $derived.by(() => {
     const list = this.all.filter(
@@ -76,12 +141,14 @@ export class CompareWorkspace {
     const rank = { High: 0, Medium: 1, Low: 2 };
     if (this.sort === 'Risk') list.sort((a, b) => rank[a.risk] - rank[b.risk]);
     if (this.sort === 'Layer') list.sort((a, b) => a.layer.localeCompare(b.layer));
-    if (this.sort === 'Narrative order') {
+    if (this.sort === 'Narrative order' && this._a && this._b) {
+      const aSnap = this._a;
+      const bSnap = this._b;
       const order = (c: Change) => {
         const unit = c.right[0];
         return unit
-          ? this.b.units.findIndex((u) => u.id === unit)
-          : this.a.units.findIndex((u) => u.id === c.left[0]);
+          ? bSnap.units.findIndex((u) => u.id === unit)
+          : aSnap.units.findIndex((u) => u.id === c.left[0]);
       };
       list.sort((a, b) => order(a) - order(b));
     }
@@ -93,18 +160,32 @@ export class CompareWorkspace {
       this.rows[0],
   );
   group = $derived(this.comparison.groups.find((g) => g.id === this.change?.group));
-  left = $derived(this.a.units.filter((u) => this.change?.left.includes(u.id)));
-  right = $derived(this.b.units.filter((u) => this.change?.right.includes(u.id)));
-  stale = $derived(this.superseded.includes(this.b.id) || this.superseded.includes(this.a.id));
-  plan = $derived(adoption(this.versions, this.session));
+  left = $derived(this._a ? this._a.units.filter((u) => this.change?.left.includes(u.id)) : []);
+  right = $derived(this._b ? this._b.units.filter((u) => this.change?.right.includes(u.id)) : []);
+  stale = $derived(
+    Boolean(
+      (this._b && this.superseded.includes(this._b.id)) ||
+      (this._a && this.superseded.includes(this._a.id)),
+    ),
+  );
+  plan = $derived(
+    this._session
+      ? adoption(this.versions, this._session)
+      : {
+          working: this.versions[0]!,
+          accepted: [] as Change[],
+          issues: [] as string[],
+          warnings: [] as string[],
+        },
+  );
   merge = $derived(
-    this.session.mergeBase
+    this._session?.mergeBase && this._b
       ? mergeReview(
           this.versions,
-          this.versions.find((v) => v.id === this.session.mergeBase)!,
-          this.b,
-          this.versions.find((v) => v.id === this.session.alternate)!,
-          this.session.review.resolutions,
+          this.versions.find((v) => v.id === this._session!.mergeBase)!,
+          this._b,
+          this.versions.find((v) => v.id === this._session!.alternate)!,
+          this._session.review.resolutions,
         )
       : null,
   );
@@ -120,13 +201,21 @@ export class CompareWorkspace {
       : (this.versions.find((v) => v.id === id)?.label ?? 'Unknown');
   }
   verdict(c: Change) {
-    return this.session.review.decisions[c.id]?.status ?? 'Pending';
+    return this._session?.review.decisions[c.id]?.status ?? 'Pending';
   }
   run(fn: (s: Session) => void, message = 'Local review updated.') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
+    if (!this._session) {
+      this.error = 'Capture at least two snapshots to review changes.';
+      return false;
+    }
     try {
-      const next = copy(this.session);
+      const next = copy(this._session);
       fn(next);
-      this.session = next;
+      this._session = next;
       this.error = '';
       this.message = message;
       return true;
@@ -164,8 +253,8 @@ export class CompareWorkspace {
         ['Pending', 'Needs review', 'Request verification', 'Deferred'].includes(this.verdict(c)),
       ).length;
       const next = start(x, y, 'CV-' + ++this.serial);
-      this.archive = [...this.archive, this.session];
-      this.session = next;
+      if (this._session) this.archive = [...this.archive, this._session];
+      this._session = next;
       this.reset();
       this.error = '';
       this.message =
@@ -175,16 +264,19 @@ export class CompareWorkspace {
     }
   }
   switchProject(project: string) {
-    this.cache.set(this.project, {
-      versions: this.versions,
-      session: this.session,
-      archive: this.archive,
-      superseded: this.superseded,
-    });
+    if (this.scoped) return;
+    if (this._session) {
+      this.cache.set(this.project, {
+        versions: this.versions,
+        session: this._session,
+        archive: this.archive,
+        superseded: this.superseded,
+      });
+    }
     const saved = this.cache.get(project);
     this.project = project;
     this.versions = saved?.versions ?? revisions(project);
-    this.session =
+    this._session =
       saved?.session ?? start(this.versions[1], this.versions[2], 'CV-' + ++this.serial);
     this.archive = saved?.archive ?? [exampleReview(this.versions)];
     this.superseded = saved?.superseded ?? [];
@@ -195,25 +287,35 @@ export class CompareWorkspace {
     this.error = '';
   }
   snapshot(name: string, replace: boolean) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     if (!name.trim()) {
       this.error = 'Enter a snapshot label.';
       return false;
     }
+    const base = this._b ?? this.versions.at(-1);
+    if (!base) {
+      this.error = 'No project snapshot is available to branch from.';
+      return false;
+    }
     const id = this.project + '-local-' + ++this.serial;
-    this.versions = [
-      ...this.versions,
-      capture({
-        ...this.b,
-        id,
-        revision: id + '-r1',
-        parents: [this.b.id],
-        label: name.trim(),
-        createdAt: new Date().toISOString(),
-        author: this.session.owner,
-        status: 'Local snapshot',
-      }),
-    ];
-    if (replace) this.superseded = [...this.superseded, this.b.id];
+    const created = capture({
+      ...base,
+      id,
+      revision: id + '-r1',
+      parents: [base.id],
+      label: name.trim(),
+      createdAt: new Date().toISOString(),
+      author: this._session?.owner ?? 'Project editor',
+      status: 'Local snapshot',
+    });
+    this.versions = [...this.versions, created];
+    if (replace && this._b) this.superseded = [...this.superseded, this._b.id];
+    if (!this._session && this.versions.length >= 2) {
+      this._session = start(this.versions.at(-2)!, created, 'CV-' + ++this.serial);
+    }
     this.message = 'Created an in-memory snapshot. The current pair remains frozen.';
     return true;
   }
@@ -252,13 +354,14 @@ export class CompareWorkspace {
     }, 'Three-way comparison ready.');
   }
   get defaults() {
-    const parents = ancestors(this.versions, this.b);
+    if (!this._b) return ['', ''];
+    const parents = ancestors(this.versions, this._b);
     for (const base of [...this.versions].reverse().filter((v) => parents.has(v.id))) {
       const other = this.versions.find(
         (v) =>
-          v.id !== this.b.id &&
+          v.id !== this._b!.id &&
           ancestors(this.versions, v).has(base.id) &&
-          !ancestors(this.versions, v).has(this.b.id) &&
+          !ancestors(this.versions, v).has(this._b!.id) &&
           !parents.has(v.id),
       );
       if (other) return [base.id, other.id];

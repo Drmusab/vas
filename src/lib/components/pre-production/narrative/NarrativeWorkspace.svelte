@@ -32,11 +32,14 @@
   let urlSearch = $derived(browser && hydrated ? page.url.search : '');
   let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
   let store = $derived(
-    scopeCtx.scoped ? stories.narrativeFor(scopeCtx.workspace, scopeCtx.project) : standaloneStore,
+    scopeCtx.scoped
+      ? stories.narrativeFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneStore,
   );
-  let staleAnchors = $derived(
-    scopeCtx.scoped ? stories.staleAnchorsFor(scopeCtx.workspace, scopeCtx.project) : [],
-  );
+  $effect(() => {
+    if (scopeCtx.scoped) store.setReadOnly(!scopeCtx.editable);
+  });
+  let staleAnchors = $derived(scopeCtx.scoped ? stories.staleAnchorsFor(scopeCtx.project) : []);
   let projectEvidenceOptions = $derived.by(() => {
     if (!scopeCtx.scoped) return [];
     try {

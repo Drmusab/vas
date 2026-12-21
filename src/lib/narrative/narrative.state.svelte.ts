@@ -21,10 +21,12 @@ import type {
 export type NarrativeStoreInit = {
   datasets: NarrativeData[];
   scoped: true;
+  readOnly?: boolean;
 };
 
 export class NarrativeStore {
   readonly scoped: boolean;
+  readOnly = $state(false);
   datasets = $state<NarrativeData[]>([]);
   datasetId = $state('');
   data = $derived(this.datasets.find((d) => d.id === this.datasetId) ?? this.datasets[0]);
@@ -79,6 +81,7 @@ export class NarrativeStore {
   constructor(init?: NarrativeStoreInit) {
     if (init?.scoped) {
       this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
       this.datasets = clone(init.datasets);
       const first = this.datasets[0];
       this.datasetId = first?.id ?? '';
@@ -93,6 +96,9 @@ export class NarrativeStore {
       this.expanded = ['narrative-ct-c4'];
     }
   }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   get hasBeats() {
     return this.data.beats.length > 0 && this.data.chapters.length > 0;
   }
@@ -101,6 +107,10 @@ export class NarrativeStore {
     beatTitle: string,
     beatPurpose = 'Establish the grounded narrative beat.',
   ): string | null {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return null;
+    }
     const cleanChapter = chapterTitle.trim() || 'Opening Chapter';
     const cleanBeat = beatTitle.trim();
     if (!cleanBeat) {
@@ -164,6 +174,10 @@ export class NarrativeStore {
       label: string;
     },
   ): boolean {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     const targetBeat = this.data.beats.find((b) => b.id === beatId);
     if (!targetBeat) {
       this.error = 'Select a story beat first.';
@@ -251,6 +265,10 @@ export class NarrativeStore {
     if (!this.expanded.includes(b.chapterId)) this.expanded.push(b.chapterId);
   }
   run(cmd: Command) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       const result = commit(this.data, this.history, cmd);
       this.replace(result.data);
@@ -265,6 +283,10 @@ export class NarrativeStore {
     }
   }
   undo() {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const r = undo(this.data, this.history);
     this.replace(r.data);
     this.history = r.history;
@@ -273,6 +295,10 @@ export class NarrativeStore {
     this.error = '';
   }
   redo() {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const r = redo(this.data, this.history);
     this.replace(r.data);
     this.history = r.history;

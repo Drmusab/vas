@@ -567,3 +567,34 @@ export function createProject(key: string): Project {
   prepare(p, end, 'Studio', 'Closing passage, reviewed in the illustrative fixture.');
   return p;
 }
+
+export function createSessionKeyMomentsProject(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  brief?: string;
+}): Project {
+  return {
+    id: seed.projectId,
+    title: seed.title,
+    genre: seed.brief?.trim() ? `Project · ${seed.brief.trim().slice(0, 72)}` : 'Session project',
+    workspaceId: seed.workspaceId,
+    asset: {
+      id: `asset-${seed.projectId}`,
+      name: seed.title,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+    },
+    records: {},
+    moments: [],
+    decisions: [],
+    handoffs: [],
+    relationships: [],
+    recommendations: [],
+    proposals: [],
+    comparisons: [],
+    serial: 0,
+    imported: false,
+  };
+}

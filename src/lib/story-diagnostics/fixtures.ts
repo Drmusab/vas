@@ -505,3 +505,47 @@ export function createDiagnostics(key = 'valley'): Data {
   simulate(d, d.findings[4].repairProposalIds[0]);
   return d;
 }
+
+export function createSessionDiagnostics(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}): Data {
+  const revId = `${seed.projectId}-r1`;
+  const r: Revision = {
+    id: revId,
+    label: 'Session Revision 1',
+    projectId: seed.projectId,
+    workspaceId: seed.workspaceId,
+    asset: {
+      id: `asset-${seed.projectId}`,
+      name: seed.title,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+    },
+    catalog: {},
+    units: [],
+    sandbox: false,
+    origin: 'Project session',
+  };
+  return {
+    id: seed.projectId,
+    title: seed.title,
+    workspaceId: seed.workspaceId,
+    currentRevisionId: revId,
+    revisions: { [revId]: r },
+    findings: [],
+    hypotheses: [],
+    dependencies: [],
+    repairs: [],
+    events: [],
+    intents: [],
+    debt: [],
+    receipts: [],
+    regressions: [],
+    handoffs: [],
+    runs: [],
+    serial: 0,
+  };
+}

@@ -27,10 +27,19 @@ import type {
   SceneView,
   OpportunityType,
 } from './models';
+export type ScenesStoreInit = {
+  data: SceneTopicData;
+  source: (typeof sourceEditions)[number];
+  scoped: true;
+  readOnly?: boolean;
+};
 export class ScenesStore {
-  datasets = $state<SceneTopicData[]>(createScenesFixtures());
-  datasetId = $state('ct-long');
-  data = $derived(this.datasets.find((d) => d.id === this.datasetId)!);
+  readonly scoped: boolean;
+  readOnly = $state(false);
+  private customSource?: (typeof sourceEditions)[number];
+  datasets = $state<SceneTopicData[]>([]);
+  datasetId = $state('');
+  data = $derived(this.datasets.find((d) => d.id === this.datasetId) ?? this.datasets[0]);
   cells = $derived(matrix(this.data));
   topicMetrics = $derived(
     new Map(this.data.topics.map((t) => [t.id, topicStats(this.data, t.id)])),
@@ -75,6 +84,114 @@ export class ScenesStore {
   error = $state('');
   notice = $state('');
   history = $state<SceneTopicData[]>([]);
+  constructor(init?: ScenesStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.customSource = structuredClone(init.source);
+      this.datasets = [structuredClone(init.data)];
+      this.datasetId = init.data.id;
+      this.selection = {
+        sceneId: init.data.scenes[0]?.id ?? '',
+        topicId: '',
+        conceptId: '',
+        occurrenceId: '',
+        opportunityId: '',
+        timeMs: init.data.scenes[0]?.startMs ?? 0,
+      };
+      this.advisorOpen = false;
+    } else {
+      this.scoped = false;
+      this.datasets = createScenesFixtures();
+      this.datasetId = 'ct-long';
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
+  addScopedScene(title: string, topicName = '', durationSeconds = 45) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      this.error = 'Enter a scene title.';
+      return false;
+    }
+    const durMs = Math.max(5000, Math.round(durationSeconds * 1000));
+    let createdId = '';
+    this.change((d) => {
+      const startMs = d.scenes.length ? d.scenes[d.scenes.length - 1].endMs : 0;
+      const endMs = startMs + durMs;
+      const num = d.scenes.length + 1;
+      createdId = `${d.id}-scene-${num}`;
+      d.asset.durationMs = Math.max(d.asset.durationMs, endMs);
+      if (this.customSource) this.customSource.asset.durationMs = d.asset.durationMs;
+      d.scenes.push({
+        id: createdId,
+        workspaceId: d.asset.workspaceId,
+        mediaAssetId: d.asset.id,
+        sourceRevision: d.asset.sourceRevision,
+        title: cleanTitle,
+        summary: `Project-authored scene "${cleanTitle}" (${Math.round(durMs / 1000)}s).`,
+        startMs,
+        endMs,
+        reviewStatus: 'proposed',
+        number: num,
+        revision: 1,
+        thumbnail: null,
+        bookmarked: false,
+        notes: '',
+        referenceIds: [],
+      });
+      const cleanTopic = topicName.trim();
+      if (cleanTopic) {
+        let topic = d.topics.find(
+          (t) => t.canonicalName.toLowerCase() === cleanTopic.toLowerCase(),
+        );
+        if (!topic) {
+          topic = {
+            id: `${d.id}-topic-${d.topics.length + 1}`,
+            workspaceId: d.asset.workspaceId,
+            canonicalName: cleanTopic,
+            aliases: [],
+            category: 'core',
+            color: '#73cfc6',
+          };
+          d.topics.push(topic);
+        }
+        const occId = `${d.id}-occ-${d.occurrences.length + 1}`;
+        d.occurrences.push({
+          id: occId,
+          topicId: topic.id,
+          mediaAssetId: d.asset.id,
+          startMs,
+          endMs,
+          modality: 'mixed',
+          detectionRunId: `${d.id}-manual`,
+          referenceIds: [],
+          context: `${cleanTopic} in ${cleanTitle}.`,
+        });
+        d.links.push({
+          id: `${d.id}-link-${d.links.length + 1}`,
+          sceneId: createdId,
+          topicId: topic.id,
+          occurrenceIds: [occId],
+          evidenceReferenceIds: [],
+          reviewStatus: 'proposed',
+          explanation: `Author-tagged topic "${cleanTopic}" for scene "${cleanTitle}".`,
+          strength: 'medium',
+          strengthSource: 'fixture',
+          needsReview: false,
+          reviewedSceneRevision: null,
+        });
+      }
+      return d;
+    }, `Added scene "${cleanTitle}" inside this project.`);
+    if (createdId) this.selectScene(createdId);
+    return Boolean(createdId);
+  }
   get scene() {
     return this.data.scenes.find((s) => s.id === this.selection.sceneId);
   }
@@ -96,7 +213,7 @@ export class ScenesStore {
     return this.data.opportunities.find((o) => o.id === this.selection.opportunityId);
   }
   get source() {
-    return sourceEditions.find((s) => s.key === this.datasetId)!;
+    return this.customSource ?? sourceEditions.find((s) => s.key === this.datasetId)!;
   }
   get transcriptCoverage() {
     return coverage(this.data.scenes, this.source.segments);
@@ -173,6 +290,10 @@ export class ScenesStore {
     return $state.snapshot(this.data) as SceneTopicData;
   }
   change(fn: (d: SceneTopicData) => SceneTopicData | void, message: string) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     this.error = '';
     try {
       const before = this.snapshot(),
@@ -187,6 +308,10 @@ export class ScenesStore {
     }
   }
   undo() {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const previous = undoHistory($state.snapshot(this.history));
     if (previous.data) {
       this.datasets = this.datasets.map((d) => (d.id === this.datasetId ? previous.data! : d));

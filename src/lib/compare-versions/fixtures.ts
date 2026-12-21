@@ -276,3 +276,56 @@ export function revisions(project = 'valley'): Snapshot[] {
   delete merge.units[2].annotation;
   return [root, base, a, alt, merge].map(capture);
 }
+
+export interface ScopedScriptSnapshotInput {
+  id: string;
+  label: string;
+  createdAt: string;
+  status: string;
+  sections: Array<{ id: string; title: string; text: string }>;
+}
+
+export function createSessionCompareSnapshots(
+  seed: { workspaceId: string; projectId: string; title: string },
+  inputs: ScopedScriptSnapshotInput[],
+): Snapshot[] {
+  const result: Snapshot[] = [];
+  let prevId = '';
+  for (const [index, snap] of inputs.entries()) {
+    const units: Unit[] = snap.sections.map((section, idx) => ({
+      id: section.id || `U-${idx + 1}`,
+      title: section.title || `Section ${idx + 1}`,
+      chapter: seed.title,
+      text: section.text || '',
+      refs: [],
+      decision: 'Working draft',
+      from: [],
+      key: section.id || `U-${idx + 1}`,
+      possible: [],
+      requires: [],
+      source: { startMs: idx * 30000, endMs: (idx + 1) * 30000 },
+      planned: 30,
+      still: 0,
+      origin: [snap.id],
+    }));
+    const built = capture({
+      workspaceId: seed.workspaceId,
+      id: snap.id,
+      project: seed.projectId,
+      module: 'Script',
+      schemaVersion: 1,
+      revision: `${snap.id}-r${index + 1}`,
+      parents: prevId ? [prevId] : [],
+      label: snap.label,
+      createdAt: snap.createdAt,
+      author: 'Project editor',
+      status: snap.status,
+      units,
+      promise: seed.title,
+      payoff: units.at(-1)?.title ?? seed.title,
+    });
+    prevId = built.id;
+    result.push(built);
+  }
+  return result;
+}

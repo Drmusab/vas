@@ -1,3 +1,4 @@
+import { createSceneSourceEdition } from '../transcript/scene-reference-fixtures.ts';
 import { sourceEditions } from './catalog.ts';
 import { overlapMs, validateData } from './domain.ts';
 import type {
@@ -394,4 +395,62 @@ export function createScenesFixtures(): SceneTopicData[] {
     validateData(d);
     return d;
   });
+}
+
+export function createSessionScenesBundle(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  brief?: string;
+}): { data: SceneTopicData; source: (typeof sourceEditions)[number] } {
+  const raw = createSceneSourceEdition(seed.projectId, [], 0, [0], false);
+  const source: (typeof sourceEditions)[number] = {
+    key: seed.projectId,
+    medical: false,
+    titles: [],
+    boundaries: [0],
+    ...raw,
+    asset: {
+      ...raw.asset,
+      id: `asset-${seed.projectId}`,
+      name: seed.title,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+    },
+    segments: [],
+    ocr: [],
+    visuals: [],
+  };
+  const data: SceneTopicData = {
+    id: seed.projectId,
+    asset: {
+      id: `asset-${seed.projectId}`,
+      name: seed.title,
+      durationMs: 0,
+      thumbnail: null,
+      playableUrl: null,
+      workspaceId: seed.workspaceId,
+      sourceRevision: 1,
+      title: seed.title,
+      subtitle: seed.brief?.trim() || 'Project-scoped scene & topic workspace · session only',
+      projectId: seed.projectId,
+      fixture: true,
+    },
+    scenes: [],
+    shots: [],
+    topics: [],
+    occurrences: [],
+    links: [],
+    concepts: [],
+    references: [],
+    opportunities: [],
+    recommendations: [],
+    revisions: [],
+    handoffs: [],
+    events: [],
+    waveform: Array.from({ length: 64 }, () => 0.08),
+  };
+  validateData(data);
+  return { data, source };
 }

@@ -1,17 +1,17 @@
 {
-  "checkedAt": "2026-11-28T02:23:48.535Z",
+  "checkedAt": "2026-12-21T20:37:51.901Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
-      "name": "Story branch occurs once under Pre-Production and Media contains Library and Media Intelligence",
+      "name": "Story branch occurs once under Project -> Pre-Production with six canonical children",
       "passed": true
     },
     {
-      "name": "Six canonical children replace all former standalone duplicates",
+      "name": "Correct ancestors and a single leaf are highlighted in Project scope",
       "passed": true
     },
     {
-      "name": "Correct ancestors and a single leaf are highlighted",
+      "name": "Media under Workspace scope contains Library and Media Intelligence with zero Story duplicates",
       "passed": true
     },
     {
@@ -135,7 +135,11 @@
       "passed": true
     },
     {
-      "name": "Saved old-parent preferences open the new active ancestors while preserving unrelated branches",
+      "name": "Saved old-parent preferences open the new active ancestors while preserving unrelated Project branches",
+      "passed": true
+    },
+    {
+      "name": "Saved Media preference remains expanded under Workspace scope",
       "passed": true
     },
     {

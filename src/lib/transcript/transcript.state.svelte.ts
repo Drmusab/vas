@@ -24,10 +24,12 @@ import type {
 export type TranscriptStoreInit = {
   bundles: TranscriptBundle[];
   scoped: true;
+  readOnly?: boolean;
 };
 
 export class TranscriptStore {
   readonly scoped: boolean;
+  readOnly = $state(false);
   bundles = $state<TranscriptBundle[]>([]);
   documentId = $state('');
   selectedId = $state('');
@@ -59,6 +61,7 @@ export class TranscriptStore {
   constructor(init?: TranscriptStoreInit) {
     if (init?.scoped) {
       this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
       this.bundles = structuredClone(init.bundles);
       const first = this.bundles[0];
       this.documentId = first?.document.id ?? '';
@@ -74,6 +77,9 @@ export class TranscriptStore {
       this.toSeconds = 110;
     }
   }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   get hasSegments() {
     return this.bundle.segments.length > 0;
   }
@@ -84,6 +90,10 @@ export class TranscriptStore {
     return this.bundle.segments.find((s) => s.id === this.selectedId) ?? this.bundle.segments[0];
   }
   addManualSegment(speakerName: string, text: string, durationSeconds = 15) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     const cleanText = text.trim();
     const cleanSpeaker = speakerName.trim() || 'Narrator';
     if (!cleanText) {
@@ -192,6 +202,10 @@ export class TranscriptStore {
     }
   }
   change(fn: (b: TranscriptBundle) => TranscriptBundle | void, notice: string) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     this.run(() => {
       const before = this.plain(),
         next = structuredClone(before),
@@ -202,6 +216,10 @@ export class TranscriptStore {
     });
   }
   undo() {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const previous = this.undoStack.at(-1);
     if (!previous) return;
     this.bundles = this.bundles.map((b) => (b.document.id === this.documentId ? previous : b));

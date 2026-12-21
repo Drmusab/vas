@@ -402,3 +402,41 @@ export function createTeachingFixture(key = 'vsa'): FlowData {
   );
   return data;
 }
+
+export function createSessionTeachingFlow(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}): FlowData {
+  return {
+    id: seed.projectId,
+    title: seed.title,
+    workspaceId: seed.workspaceId,
+    assetId: `asset-${seed.projectId}`,
+    sources: {},
+    draft: {
+      revision: 1,
+      mode: 'Instructional Design',
+      units: [],
+      objectives: [],
+      concepts: [],
+      dependencies: [],
+      deferrals: [],
+      checks: [],
+      misconceptions: [],
+      lens: {
+        name: 'Beginner',
+        known: [],
+        vocabulary: 'Define specialist terms in plain language.',
+        depth: 'Explain the mechanism and one limitation.',
+        exampleComplexity: 'One concrete decision at a time.',
+      },
+    },
+    proposals: [],
+    decisions: [],
+    handoffs: [],
+    findingReviews: [],
+    runs: [],
+    serial: 0,
+  };
+}

@@ -194,26 +194,40 @@ try {
     });
     await delay(180);
   }
+  async function switchScope(scopeLabel) {
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('.scope-switcher button')].find((b) => b.textContent.trim() === ${JSON.stringify(scopeLabel)});
+        if (!btn) throw Error('Missing sidebar scope tab: ' + ${JSON.stringify(scopeLabel)});
+        btn.click();
+      })()`,
+    );
+    await delay(180);
+  }
   await navigate(canonical + 'scenes-topics');
+  await check(
+    'Story branch occurs once under Project -> Pre-Production with six canonical children',
+    () =>
+      evaluate(
+        `document.querySelectorAll('[aria-controls="navigation-story"]').length===1 && document.querySelector('#navigation-pre [aria-controls="navigation-story"]')!==null && document.querySelectorAll('#navigation-story > a').length===6 && ['Narrative Structure','Key Moments','Scenes & Topics','Teaching Flow','Story Diagnostics','Compare Versions'].every(label=>[...document.querySelectorAll('nav[aria-label="Main navigation"] a')].filter(a=>a.textContent.trim()===label).length===1)`,
+      ),
+  );
+  await check('Correct ancestors and a single leaf are highlighted in Project scope', () =>
+    evaluate(
+      `document.querySelector('[aria-controls="navigation-pre"]').classList.contains('parent-active') && document.querySelector('[aria-controls="navigation-story"]').classList.contains('parent-active') && document.querySelectorAll('nav[aria-label="Main navigation"] a.active').length===1`,
+    ),
+  );
+  await switchScope('Workspace');
   await cssClick('[aria-controls="navigation-media"]');
   await cssClick('[aria-controls="navigation-media-intelligence"]');
   await check(
-    'Story branch occurs once under Pre-Production and Media contains Library and Media Intelligence',
+    'Media under Workspace scope contains Library and Media Intelligence with zero Story duplicates',
     () =>
       evaluate(
-        `document.querySelectorAll('[aria-controls="navigation-story"]').length===1 && document.querySelector('#navigation-pre [aria-controls="navigation-story"]')!==null && !document.querySelector('#navigation-media [aria-controls="navigation-story"]') && document.querySelector('#navigation-media > a[href="/library"]')!==null && document.querySelectorAll('#navigation-media-intelligence a').length===2`,
+        `!document.querySelector('#navigation-media [aria-controls="navigation-story"]') && document.querySelector('#navigation-media > a[href="/library"]')!==null && document.querySelectorAll('#navigation-media-intelligence a').length===2 && !document.querySelector('[aria-controls="navigation-media"]').classList.contains('parent-active')`,
       ),
   );
-  await check('Six canonical children replace all former standalone duplicates', () =>
-    evaluate(
-      `document.querySelectorAll('#navigation-story > a').length===6 && ['Narrative Structure','Key Moments','Scenes & Topics','Teaching Flow','Story Diagnostics','Compare Versions'].every(label=>[...document.querySelectorAll('nav[aria-label="Main navigation"] a')].filter(a=>a.textContent.trim()===label).length===1)`,
-    ),
-  );
-  await check('Correct ancestors and a single leaf are highlighted', () =>
-    evaluate(
-      `document.querySelector('[aria-controls="navigation-pre"]').classList.contains('parent-active') && document.querySelector('[aria-controls="navigation-story"]').classList.contains('parent-active') && !document.querySelector('[aria-controls="navigation-media"]').classList.contains('parent-active') && document.querySelectorAll('nav[aria-label="Main navigation"] a.active').length===1`,
-    ),
-  );
+  await switchScope('Project');
   await screenshot('canonical-desktop');
   await ariaClick('Select scene 5');
   await select('Scene inspector view', 'source');
@@ -312,14 +326,22 @@ try {
   );
   await navigate(canonical + 'teaching-flow');
   await check(
-    'Saved old-parent preferences open the new active ancestors while preserving unrelated branches',
+    'Saved old-parent preferences open the new active ancestors while preserving unrelated Project branches',
     () =>
       evaluate(
-        `document.querySelector('[aria-controls="navigation-pre"]').getAttribute('aria-expanded')==='true' && document.querySelector('[aria-controls="navigation-story"]').getAttribute('aria-expanded')==='true' && document.querySelector('[aria-controls="navigation-media"]').getAttribute('aria-expanded')==='true' && document.querySelector('[aria-controls="navigation-research"]').getAttribute('aria-expanded')==='true'`,
+        `document.querySelector('[aria-controls="navigation-pre"]').getAttribute('aria-expanded')==='true' && document.querySelector('[aria-controls="navigation-story"]').getAttribute('aria-expanded')==='true' && document.querySelector('[aria-controls="navigation-research"]').getAttribute('aria-expanded')==='true'`,
       ),
   );
+  await switchScope('Workspace');
+  await check('Saved Media preference remains expanded under Workspace scope', () =>
+    evaluate(
+      `document.querySelector('[aria-controls="navigation-media"]').getAttribute('aria-expanded')==='true'`,
+    ),
+  );
+  await switchScope('Project');
   await cssClick('[aria-controls="navigation-story"]');
   await navigate('/media-intelligence/semantic-search');
+  await switchScope('Project');
   await check('An inactive collapsed Story branch stays collapsed across reloads', () =>
     evaluate(
       `document.querySelector('[aria-controls="navigation-story"]').getAttribute('aria-expanded')==='false' && JSON.parse(localStorage.getItem('vas-sidebar-branches-v1')).story===false`,

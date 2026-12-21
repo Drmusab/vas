@@ -47,6 +47,12 @@ import {
 import { createSessionTranscriptBundle } from '../src/lib/transcript/fixtures.ts';
 import { createSessionNarrativeData } from '../src/lib/narrative/fixtures.ts';
 import { detectStaleNarrativeAnchors } from '../src/lib/narrative/domain.ts';
+import { createSessionKeyMomentsProject } from '../src/lib/key-moments/fixtures.ts';
+import { createSessionScenesBundle } from '../src/lib/scenes-topics/fixtures.ts';
+import { createSessionTeachingFlow } from '../src/lib/teaching-flow/fixtures.ts';
+import { createSessionDiagnostics } from '../src/lib/story-diagnostics/fixtures.ts';
+import { createSessionCompareSnapshots } from '../src/lib/compare-versions/fixtures.ts';
+import { compare as compareStorySnapshots } from '../src/lib/compare-versions/compare.ts';
 import { projectRows } from '../src/lib/integration/graph.ts';
 import { ownerUrl, readLink } from '../src/lib/integration/links.ts';
 import { resolve, ReviewQueue } from '../src/lib/integration/review.ts';
@@ -2527,6 +2533,65 @@ test('23 · WPI-01 Slice 3: scoped Transcript & Story Intelligence views, Resear
   assert.equal(narrativeA.beats.length, 0);
   assert.equal(narrativeA.asset.thumbnail, null);
   assert.equal(JSON.stringify(narrativeA).includes('Subdural Hematoma'), false);
+
+  // 3b. All five secondary Story Intelligence canonical session engines start empty with zero foreign leakage
+  const kmA = createSessionKeyMomentsProject({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+    brief: projA.brief,
+  });
+  assert.equal(kmA.moments.length, 0);
+  assert.equal(JSON.stringify(kmA).includes('The Turning Point'), false);
+
+  const scenesA = createSessionScenesBundle({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+    brief: projA.brief,
+  });
+  assert.equal(scenesA.data.scenes.length, 0);
+  assert.equal(scenesA.data.topics.length, 0);
+  assert.equal(JSON.stringify(scenesA).includes('Subdural Hematoma'), false);
+
+  const tfA = createSessionTeachingFlow({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+  });
+  assert.equal(tfA.draft.units.length, 0);
+  assert.equal(JSON.stringify(tfA).includes('Virtual Assistant Systems'), false);
+
+  const diagA = createSessionDiagnostics({
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: projA.title,
+  });
+  assert.equal(diagA.findings.length, 0);
+  assert.equal(JSON.stringify(diagA).includes('Restoring the Valley'), false);
+
+  const cvSnaps = createSessionCompareSnapshots(
+    { workspaceId: ws.workspaceId, projectId: projA.projectId, title: projA.title },
+    [
+      {
+        id: 'snap-1',
+        label: 'Draft v1',
+        createdAt: '2026-12-21T10:00:00Z',
+        status: 'Script snapshot',
+        sections: [{ id: 'SEC-1', title: 'Opening', text: 'First draft narration.' }],
+      },
+      {
+        id: 'snap-2',
+        label: 'Draft v2',
+        createdAt: '2026-12-21T11:00:00Z',
+        status: 'Working draft',
+        sections: [{ id: 'SEC-1', title: 'Opening', text: 'Revised grounded narration.' }],
+      },
+    ],
+  );
+  assert.equal(cvSnaps.length, 2);
+  assert.equal(JSON.stringify(cvSnaps).includes('Restoring the Valley'), false);
+  assert.ok(compareStorySnapshots(cvSnaps[0], cvSnaps[1], 'CV-test').changes.length >= 1);
 
   // 4. Build verified Research source + supported claim strictly inside projA (projB remains empty)
   let researchState = createSessionResearchState(

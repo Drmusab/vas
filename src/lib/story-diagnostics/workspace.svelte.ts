@@ -1,7 +1,23 @@
 import { createDiagnostics, makeRepair } from './fixtures';
 import { copy, current, finding, filtered, snapshot, restore, changeRevision, uid } from './domain';
-import type { Data, Filters, MutableSnapshot, Repair } from './models';
+import type {
+  Data,
+  Filters,
+  Finding,
+  Hypothesis,
+  MutableSnapshot,
+  Repair,
+  Source,
+  Unit,
+} from './models';
+export type DiagnosticsStoreInit = {
+  data: Data;
+  scoped: true;
+  readOnly?: boolean;
+};
 export class DiagnosticsWorkspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   data = $state.raw(createDiagnostics());
   selected = $state('DI-00421');
   cause = $state('DI-00421-cause0');
@@ -26,6 +42,67 @@ export class DiagnosticsWorkspace {
   contextSlot = $state(1);
   overlay = $state('Findings');
   sessions = new Map<string, { data: Data; past: MutableSnapshot[]; future: MutableSnapshot[] }>();
+  private lastSyncKey = '';
+  constructor(init?: DiagnosticsStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.data = copy(init.data);
+      const first = this.data.findings[0];
+      this.selected = first?.id ?? '';
+      this.cause = first?.hypothesisIds[0] ?? '';
+      this.proposal = first?.repairProposalIds[0] ?? '';
+      this.time = 0;
+    } else {
+      this.scoped = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
+  syncScopedFindings(live: {
+    syncKey: string;
+    catalog: Record<string, Source>;
+    units: Unit[];
+    findings: Finding[];
+    hypotheses: Hypothesis[];
+    repairs: Repair[];
+  }) {
+    if (!this.scoped || live.syncKey === this.lastSyncKey) return;
+    this.lastSyncKey = live.syncKey;
+    const next = copy(this.data);
+    const rev = next.revisions[next.currentRevisionId];
+    if (rev) {
+      rev.catalog = copy(live.catalog);
+      rev.units = copy(live.units);
+    }
+    const existingById = new Map(next.findings.map((f) => [f.id, f]));
+    next.findings = live.findings.map((f) => {
+      const prior = existingById.get(f.id);
+      return prior
+        ? {
+            ...f,
+            status: prior.status,
+            reviewRevision: prior.reviewRevision,
+            lastReview: prior.lastReview,
+          }
+        : f;
+    });
+    const existingHyp = new Map(next.hypotheses.map((h) => [h.id, h]));
+    next.hypotheses = live.hypotheses.map((h) => existingHyp.get(h.id) ?? h);
+    const existingRep = new Map(next.repairs.map((r) => [r.id, r]));
+    next.repairs = live.repairs.map((r) => existingRep.get(r.id) ?? r);
+    this.data = next;
+    if (!next.findings.some((f) => f.id === this.selected)) {
+      const first = next.findings[0];
+      this.selected = first?.id ?? '';
+      this.cause = first?.hypothesisIds[0] ?? '';
+      this.proposal = first?.repairProposalIds[0] ?? '';
+    }
+  }
+  get hasFindings() {
+    return this.data.findings.length > 0;
+  }
   get r() {
     return current(this.data);
   }
@@ -33,6 +110,7 @@ export class DiagnosticsWorkspace {
     return this.data.findings.find((f) => f.id === this.selected) ?? this.data.findings[0];
   }
   get p() {
+    if (!this.f) return undefined;
     return (
       this.data.repairs.find((p) => p.id === this.proposal && p.findingId === this.f.id) ??
       this.data.repairs.find((p) => p.findingId === this.f.id)
@@ -42,15 +120,24 @@ export class DiagnosticsWorkspace {
     return filtered(this.data, this.filters);
   }
   get causes() {
+    if (!this.f) return [];
     return this.data.hypotheses.filter((h) => h.findingId === this.f.id);
   }
   get deps() {
+    if (!this.f) return [];
     return this.data.dependencies.filter((x) => x.findingId === this.f.id);
   }
   get repairs() {
+    if (!this.f) return [];
     return this.data.repairs.filter((x) => x.findingId === this.f.id);
   }
   choose(id: string) {
+    if (!id || !this.data.findings.some((item) => item.id === id)) {
+      this.selected = '';
+      this.cause = '';
+      this.proposal = '';
+      return;
+    }
     const f = finding(this.data, id);
     this.selected = id;
     this.cause = f.hypothesisIds[0] ?? '';
@@ -60,6 +147,10 @@ export class DiagnosticsWorkspace {
     this.error = '';
   }
   act(fn: (d: Data) => void, message = 'Local review updated.', history = true) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       const next = copy(this.data),
         s = snapshot(this.data);
@@ -78,24 +169,32 @@ export class DiagnosticsWorkspace {
     }
   }
   undo() {
-    if (!this.past.length) return;
+    if (this.readOnly || !this.past.length) {
+      if (this.readOnly)
+        this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const next = copy(this.data);
     this.future = [snapshot(this.data), ...this.future];
     restore(next, this.past.at(-1)!, 'undo');
     this.past = this.past.slice(0, -1);
     this.data = next;
-    if (!next.findings.some((f) => f.id === this.selected)) this.choose(next.findings[0].id);
+    if (!next.findings.some((f) => f.id === this.selected)) this.choose(next.findings[0]?.id ?? '');
     this.message =
       'Undid local review. Audit and receipts retained; restored approvals need review.';
   }
   redo() {
-    if (!this.future.length) return;
+    if (this.readOnly || !this.future.length) {
+      if (this.readOnly)
+        this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const next = copy(this.data);
     this.past = [...this.past, snapshot(this.data)];
     restore(next, this.future[0], 'redo');
     this.future = this.future.slice(1);
     this.data = next;
-    if (!next.findings.some((f) => f.id === this.selected)) this.choose(next.findings[0].id);
+    if (!next.findings.some((f) => f.id === this.selected)) this.choose(next.findings[0]?.id ?? '');
     this.message = 'Redid local review; source snapshots unchanged.';
   }
   switchProject(id: string) {
