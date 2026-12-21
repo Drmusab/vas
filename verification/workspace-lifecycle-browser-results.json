@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T13:05:26.351Z",
+  "checkedAt": "2026-12-21T14:10:30.621Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -11,7 +11,7 @@
       "passed": true
     },
     {
-      "name": "New workspace opens in Workspace scope with honest standalone Series Studio disclosure",
+      "name": "New workspace opens in Workspace scope with honest session-only empty Series Studio access",
       "passed": true
     },
     {
@@ -356,6 +356,70 @@
     },
     {
       "name": "Opening paused EP02 Script from EpisodePlanner preserves text in read-only mode with Undo disabled",
+      "passed": true
+    },
+    {
+      "name": "Newly created History workspace opens cleanly in Workspace scope",
+      "passed": true
+    },
+    {
+      "name": "Generic Series Studio starts honestly empty for a newly created workspace with zero VSA/Apollo/CT leakage",
+      "passed": true
+    },
+    {
+      "name": "First series renders in Series Builder with Season 1 and zero demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Episode Planner preserves newly created workspace scope in URL",
+      "passed": true
+    },
+    {
+      "name": "Two real episodes exist inside Baghdad series in the new workspace",
+      "passed": true
+    },
+    {
+      "name": "EP01 binds to a Draft project and removes duplicate Create linked project action",
+      "passed": true
+    },
+    {
+      "name": "Generic workspace EP01 Script saves draft and enables Undo",
+      "passed": true
+    },
+    {
+      "name": "Topbar Open episode returns straight to EP01 in the newly created workspace",
+      "passed": true
+    },
+    {
+      "name": "Generic workspace EP02 Script starts completely isolated from EP01",
+      "passed": true
+    },
+    {
+      "name": "Generic workspace EP02 Undo restores prior revision accurately",
+      "passed": true
+    },
+    {
+      "name": "Switching back to EP01 restores exact EP01 text and Undo stack",
+      "passed": true
+    },
+    {
+      "name": "Archived EP01 and active EP02 are both reserved and hidden from New project episode picker",
+      "passed": true
+    },
+    {
+      "name": "EpisodePlanner marks archived linked EP01 project honestly without allowing duplicate binding",
+      "passed": true
+    },
+    {
+      "name": "Missing episode deep link inside new workspace warns honestly without defaulting to EP01",
+      "passed": true
+    },
+    {
+      "name": "Archived workspace Series Studio route is blocked honestly without fixture fallback",
+      "passed": true
+    },
+    {
+      "name": "Restoring archived workspace restores its Series Studio data intact in session",
       "passed": true
     },
     {

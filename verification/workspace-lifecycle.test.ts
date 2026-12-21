@@ -44,7 +44,10 @@ import {
   workspaceInboxItems,
   type WorkspaceInboxItem,
 } from '../src/lib/workspaces/inbox.ts';
-import { createSeriesFixtures } from '../src/lib/series/fixtures.ts';
+import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
+import { isStoredSeriesState } from '../src/lib/series/domain.ts';
+import { MockSeriesResearchAdapter } from '../src/lib/series/services.ts';
+import { createSeasonValidationContext } from '../src/lib/series/validators.ts';
 import {
   createResearchFixtures,
   createSessionResearchState,
@@ -861,19 +864,43 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     'pass',
   );
 
-  // Supported Series Studio workspaces pass; unsupported workspaces get honest scope boundary
+  // Series Studio natively supports any active session workspace (built-in fixtures or generic session workspaces)
   assert.equal(
     evaluateScopedModuleAccess(state, '/series-studio/builder', '?workspace=vas-workspace').kind,
     'pass',
   );
-  const unsupportedSeries = evaluateScopedModuleAccess(
+  assert.equal(
+    evaluateScopedModuleAccess(state, '/series-studio/builder', '?workspace=history-atlas').kind,
+    'pass',
+  );
+  const missingSeriesWorkspace = evaluateScopedModuleAccess(
     state,
+    '/series-studio/builder',
+    '?workspace=missing-ws',
+  );
+  assert.equal(missingSeriesWorkspace.kind, 'invalid');
+  assert.equal(missingSeriesWorkspace.title, 'Workspace unavailable');
+
+  const archivedHistory = applyCommand(state, {
+    type: 'archiveWorkspace',
+    workspaceId: 'history-atlas',
+    expected: findWorkspace(state, 'history-atlas')!.revision,
+  }).state;
+  const archivedSeriesAccess = evaluateScopedModuleAccess(
+    archivedHistory,
     '/series-studio/builder',
     '?workspace=history-atlas',
   );
-  assert.equal(unsupportedSeries.kind, 'unsupported');
-  assert.equal(unsupportedSeries.returnHref, '/home?workspace=history-atlas');
-  assert.equal(unsupportedSeries.standaloneHref, '/series-studio/builder');
+  assert.equal(archivedSeriesAccess.kind, 'invalid');
+  assert.equal(archivedSeriesAccess.title, 'Workspace archived');
+
+  const wrongWorkspaceProjectSeries = evaluateScopedModuleAccess(
+    state,
+    '/series-studio/builder',
+    '?workspace=history-atlas&project=vsa',
+  );
+  assert.equal(wrongWorkspaceProjectSeries.kind, 'invalid');
+  assert.equal(wrongWorkspaceProjectSeries.title, 'Project unavailable');
 
   // Verified legacy Series -> Script fixture deep-link remains supported
   assert.equal(
@@ -2122,4 +2149,268 @@ test('21 · WPI-01 Slice 1 hardening: ProjectBundleV1 preserves sourceIdeaId, Un
   assert.equal(importedInWsB.importedProject?.projectId, restoredProj.projectId);
   assert.equal(importedInWsB.importedProject?.sourceIdeaId, rawIdeaA.id);
   assert.notEqual(projectKey(restoredProj), projectKey(importedInWsB.importedProject!));
+});
+
+test('22 · WPI-01 Slice 2: generic Series Studio supports arbitrary workspaces with zero demo leakage and strict episode link integrity', () => {
+  let state = seedCatalog();
+
+  // 1. Create two brand-new arbitrary workspaces (History + Companion)
+  const createHistory = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'تاريخ المدن',
+    niche: 'التاريخ الحضري والخرائط',
+    tone: 'amber',
+  });
+  state = createHistory.state;
+  const historyWs = findWorkspace(state, createHistory.createdWorkspace!.workspaceId)!;
+
+  const createOther = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Science Atlas',
+    niche: 'Physics explainers',
+    tone: 'teal',
+  });
+  state = createOther.state;
+  const otherWs = findWorkspace(state, createOther.createdWorkspace!.workspaceId)!;
+
+  // 2. Session Series state starts honestly empty with zero VSA / Apollo / Medical Media leakage
+  const emptySeries = createSessionSeriesState({
+    workspaceId: historyWs.workspaceId,
+    name: historyWs.name,
+  });
+  assert.equal(isStoredSeriesState(emptySeries), true);
+  assert.equal(emptySeries.workspace.id, historyWs.workspaceId);
+  assert.equal(emptySeries.series.length, 0);
+  assert.equal(emptySeries.seasons.length, 0);
+  assert.equal(emptySeries.episodes.length, 0);
+  assert.equal(emptySeries.canon.length, 0);
+  assert.equal(emptySeries.researchReferences.length, 0);
+  const serializedEmpty = JSON.stringify(emptySeries);
+  assert.equal(serializedEmpty.includes('VSA — Intelligent Delegation'), false);
+  assert.equal(serializedEmpty.includes('Apollo — Decisions'), false);
+  assert.equal(serializedEmpty.includes('CT Interpretation'), false);
+
+  // Research adapter for non-fixture workspace loads isolated empty research state (never VSA fixtures)
+  const researchAdapter = new MockSeriesResearchAdapter(
+    undefined,
+    historyWs.workspaceId,
+    historyWs.name,
+  );
+  const isolatedResearch = researchAdapter.load();
+  assert.equal(isolatedResearch.workspace.id, historyWs.workspaceId);
+  assert.equal(isolatedResearch.sources.length, 0);
+  assert.equal(isolatedResearch.claims.length, 0);
+  assert.deepEqual(createSeasonValidationContext(emptySeries, isolatedResearch, '').issues, []);
+
+  // Scoped route access passes for active arbitrary workspaces and rejects archived / unknown workspaces
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/series-studio/builder',
+      `?workspace=${encodeURIComponent(historyWs.workspaceId)}`,
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/series-studio/episodes',
+      `?workspace=${encodeURIComponent(historyWs.workspaceId)}`,
+    ).kind,
+    'pass',
+  );
+
+  // 3. Bind two episodes in the arbitrary History workspace to two distinct production projects
+  const historyEpisodes: EpisodeOption[] = [
+    {
+      workspaceId: historyWs.workspaceId,
+      seriesId: 'baghdad-series',
+      seasonId: 'baghdad-s1',
+      episodeId: 'baghdad-s1-e01',
+      seriesTitle: 'بغداد عبر العصور',
+      seasonTitle: 'Season 1',
+      episodeTitle: 'نشأة المدينة المدورة',
+      order: 1,
+    },
+    {
+      workspaceId: historyWs.workspaceId,
+      seriesId: 'baghdad-series',
+      seasonId: 'baghdad-s1',
+      episodeId: 'baghdad-s1-e02',
+      seriesTitle: 'بغداد عبر العصور',
+      seasonTitle: 'Season 1',
+      episodeTitle: 'القنوات والجسور',
+      order: 2,
+    },
+  ];
+
+  const ep1Created = applyCommand(
+    state,
+    {
+      type: 'createProject',
+      workspaceId: historyWs.workspaceId,
+      title: 'نشأة المدينة المدورة — Cut',
+      brief: 'EP01 production project',
+      origin: {
+        seriesId: 'baghdad-series',
+        seasonId: 'baghdad-s1',
+        episodeId: 'baghdad-s1-e01',
+        capturedTitle: 'نشأة المدينة المدورة',
+      },
+    },
+    historyEpisodes,
+  );
+  state = ep1Created.state;
+  const ep1Proj = findProject(state, ep1Created.createdProject!)!;
+
+  const ep2Created = applyCommand(
+    state,
+    {
+      type: 'createProject',
+      workspaceId: historyWs.workspaceId,
+      title: 'القنوات والجسور — Cut',
+      brief: 'EP02 production project',
+      origin: {
+        seriesId: 'baghdad-series',
+        seasonId: 'baghdad-s1',
+        episodeId: 'baghdad-s1-e02',
+        capturedTitle: 'القنوات والجسور',
+      },
+    },
+    historyEpisodes,
+  );
+  state = ep2Created.state;
+  const ep2Proj = findProject(state, ep2Created.createdProject!)!;
+
+  assert.notEqual(projectKey(ep1Proj), projectKey(ep2Proj));
+  assert.equal(episodeLinkHealth(ep1Proj, historyEpisodes).kind, 'valid');
+  assert.equal(episodeLinkHealth(ep2Proj, historyEpisodes).kind, 'valid');
+  assert.equal(
+    episodeHref(historyWs.workspaceId, ep1Proj.origin!),
+    `/series-studio/episodes?workspace=${encodeURIComponent(historyWs.workspaceId)}&series=baghdad-series&season=baghdad-s1&episode=baghdad-s1-e01`,
+  );
+
+  // 4. Repeated link to the same episode is blocked
+  assert.throws(
+    () =>
+      applyCommand(
+        state,
+        {
+          type: 'createProject',
+          workspaceId: historyWs.workspaceId,
+          title: 'Duplicate EP01 Project',
+          brief: 'Must fail',
+          origin: {
+            seriesId: 'baghdad-series',
+            seasonId: 'baghdad-s1',
+            episodeId: 'baghdad-s1-e01',
+            capturedTitle: 'نشأة المدينة المدورة',
+          },
+        },
+        historyEpisodes,
+      ),
+    /already linked/i,
+  );
+
+  // 5. Cross-workspace binding of historyWs's episode inside otherWs is rejected
+  assert.throws(
+    () =>
+      applyCommand(
+        state,
+        {
+          type: 'createProject',
+          workspaceId: otherWs.workspaceId,
+          title: 'Stolen EP01',
+          brief: 'Cross-workspace must fail',
+          origin: {
+            seriesId: 'baghdad-series',
+            seasonId: 'baghdad-s1',
+            episodeId: 'baghdad-s1-e01',
+            capturedTitle: 'نشأة المدينة المدورة',
+          },
+        },
+        historyEpisodes,
+      ),
+    /does not exist in this workspace/i,
+  );
+
+  // 6. Archive preserves episode reservation (cannot link a second project to an archived episode)
+  state = applyCommand(state, {
+    type: 'archiveProject',
+    ref: ep1Proj,
+    expected: ep1Proj.revision,
+  }).state;
+  assert.equal(
+    episodeProject(state, historyWs.workspaceId, {
+      seriesId: 'baghdad-series',
+      episodeId: 'baghdad-s1-e01',
+    })?.archived,
+    true,
+  );
+  assert.throws(
+    () =>
+      applyCommand(
+        state,
+        {
+          type: 'createProject',
+          workspaceId: historyWs.workspaceId,
+          title: 'Duplicate After Archive',
+          brief: 'Must remain reserved',
+          origin: {
+            seriesId: 'baghdad-series',
+            seasonId: 'baghdad-s1',
+            episodeId: 'baghdad-s1-e01',
+            capturedTitle: 'نشأة المدينة المدورة',
+          },
+        },
+        historyEpisodes,
+      ),
+    /already linked.*archived/i,
+  );
+
+  // 7. Moved season & missing episode detection report honest health without silent relinking
+  const movedEpisodes: EpisodeOption[] = historyEpisodes.map((ep) =>
+    ep.episodeId === 'baghdad-s1-e02'
+      ? { ...ep, seasonId: 'baghdad-s2', seasonTitle: 'Season 2' }
+      : ep,
+  );
+  const movedHealth = episodeLinkHealth(ep2Proj, movedEpisodes);
+  assert.equal(movedHealth.kind, 'changed');
+  assert.equal(ep2Proj.origin?.seasonId, 'baghdad-s1');
+
+  const missingHealth = episodeLinkHealth(
+    ep2Proj,
+    historyEpisodes.filter((ep) => ep.episodeId !== 'baghdad-s1-e02'),
+  );
+  assert.equal(missingHealth.kind, 'missing');
+
+  // 8. ProjectBundleV1 validates episode origins across arbitrary workspaces cleanly
+  const ep2Bundle = exportProjectBundle(historyWs, ep2Proj, null);
+  const sameWsEpisodePreview = inspectBundleImport(
+    state,
+    ep2Bundle,
+    historyWs.workspaceId,
+    historyEpisodes,
+  );
+  assert.equal(sameWsEpisodePreview.hasBlockingConflict, true);
+  assert.equal(sameWsEpisodePreview.willDropOriginOnRename, true);
+  assert.ok(sameWsEpisodePreview.conflicts.some((c) => c.kind === 'episode-origin' && c.blocking));
+
+  // Importing into another workspace whose episodes do not include baghdad-s1-e02 flags episode-origin conflict
+  const otherWsEpisodePreview = inspectBundleImport(state, ep2Bundle, otherWs.workspaceId, []);
+  assert.equal(otherWsEpisodePreview.hasBlockingConflict, true);
+  assert.equal(otherWsEpisodePreview.willDropOriginOnRename, true);
+  assert.ok(otherWsEpisodePreview.conflicts.some((c) => c.kind === 'episode-origin' && c.blocking));
+  const copiedAsStandalone = applyBundleImport(
+    state,
+    ep2Bundle,
+    {
+      targetWorkspaceId: otherWs.workspaceId,
+      resolution: 'rename-as-new',
+      newTitle: 'القنوات والجسور — Standalone Copy',
+    },
+    [],
+  );
+  assert.equal(copiedAsStandalone.droppedOrigin, true);
+  assert.equal(copiedAsStandalone.importedProject?.origin, null);
 });

@@ -508,7 +508,12 @@
             {/each}
           </select>
         </label>
-        {#if reservedEpisodeCount > 0}
+        {#if availableEpisodes.length === 0 && reservedEpisodeCount === 0}
+          <small class="vp-dialog-hint">
+            No episodes created in this workspace yet. Leave as Standalone or create a series and
+            episodes in Series Studio first.
+          </small>
+        {:else if reservedEpisodeCount > 0}
           <small class="vp-dialog-hint">
             {reservedEpisodeCount} episode{reservedEpisodeCount === 1 ? '' : 's'} already linked to a
             project (including archived or cancelled) and hidden to prevent duplicates.
@@ -516,8 +521,7 @@
         {/if}
       {:else}
         <small class="vp-dialog-hint">
-          Standalone projects are supported here. Series Studio currently connects to VAS Creative
-          Workspace and Medical Media only.
+          Series Studio episodes are unavailable for this workspace state. Leave as Standalone.
         </small>
       {/if}
     {:else if dialog.kind === 'edit-project'}
@@ -637,7 +641,12 @@
             {/each}
           </select>
         </label>
-        {#if reservedEpisodeCount > 0}
+        {#if availableEpisodes.length === 0 && reservedEpisodeCount === 0}
+          <small class="vp-dialog-hint">
+            No episodes created in this workspace yet. Leave as Standalone or create a series and
+            episodes in Series Studio first.
+          </small>
+        {:else if reservedEpisodeCount > 0}
           <small class="vp-dialog-hint">
             {reservedEpisodeCount} episode{reservedEpisodeCount === 1 ? '' : 's'} already linked to a
             project (including archived or cancelled) and hidden to prevent duplicates.
@@ -645,8 +654,7 @@
         {/if}
       {:else}
         <small class="vp-dialog-hint">
-          Standalone projects are supported here. Series Studio currently connects to VAS Creative
-          Workspace and Medical Media only.
+          Series Studio episodes are unavailable for this workspace state. Leave as Standalone.
         </small>
       {/if}
     {:else if dialog.kind === 'research-handoff'}

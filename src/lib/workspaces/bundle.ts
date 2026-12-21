@@ -24,7 +24,6 @@ import {
   type Workspace,
   type WorkspaceTone,
 } from './catalog.ts';
-import { isSeriesWorkspaceId } from '../series/context.ts';
 
 export interface ProjectBundleScriptSnapshot {
   draft: Draft;
@@ -485,25 +484,22 @@ export function inspectBundleImport(
   }
 
   if (bundle.project.origin) {
-    if (!isSeriesWorkspaceId(targetWorkspace.workspaceId)) {
+    if (episodes === null) {
       willDropOriginOnRename = true;
       conflicts.push({
         kind: 'episode-origin',
         blocking: true,
-        message: `Workspace "${targetWorkspace.name}" does not support Series Studio episode links; importing as a new copy will import it as a standalone project.`,
+        message: `Series Studio episodes could not be verified for "${targetWorkspace.name}"; importing as a new copy will import it as a standalone project.`,
       });
     } else {
       const origin = bundle.project.origin;
-      const matchingEpisode =
-        episodes === null
-          ? true
-          : episodes.some(
-              (ep) =>
-                ep.workspaceId === targetWorkspace.workspaceId &&
-                ep.seriesId === origin.seriesId &&
-                ep.seasonId === origin.seasonId &&
-                ep.episodeId === origin.episodeId,
-            );
+      const matchingEpisode = episodes.some(
+        (ep) =>
+          ep.workspaceId === targetWorkspace.workspaceId &&
+          ep.seriesId === origin.seriesId &&
+          ep.seasonId === origin.seasonId &&
+          ep.episodeId === origin.episodeId,
+      );
       const reserved = episodeProject(catalog, targetWorkspace.workspaceId, {
         seriesId: origin.seriesId,
         episodeId: origin.episodeId,
@@ -605,14 +601,9 @@ export function applyBundleImport(
   catalog: CatalogState,
   bundle: ProjectBundleV1,
   options: ApplyBundleImportOptions,
-  episodes: readonly EpisodeOption[] = [],
+  episodes: readonly EpisodeOption[] | null = [],
 ): ApplyBundleImportResult {
-  const preview = inspectBundleImport(
-    catalog,
-    bundle,
-    options.targetWorkspaceId,
-    isSeriesWorkspaceId(options.targetWorkspaceId) ? episodes : null,
-  );
+  const preview = inspectBundleImport(catalog, bundle, options.targetWorkspaceId, episodes);
 
   if (options.resolution === 'skip') {
     return {
@@ -657,7 +648,7 @@ export function applyBundleImport(
       sourceSignalId: dropSignal ? undefined : bundle.project.sourceSignalId,
       sourceIdeaId: dropIdea ? undefined : bundle.project.sourceIdeaId,
     },
-    episodes,
+    episodes ?? [],
   );
 
   const createdRef = created.createdProject!;

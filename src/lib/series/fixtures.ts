@@ -760,6 +760,11 @@ export function createSeriesFixtures(
       simulated: true,
     });
   }
+  buildSeriesCouncilMetadata(state);
+  return structuredClone(state);
+}
+
+function buildSeriesCouncilMetadata(state: SeriesState) {
   const catalog = new RegistrySeriesSkillCatalog();
   const agents = [
     [
@@ -872,5 +877,51 @@ export function createSeriesFixtures(
     });
     if (skill) state.agents.find((a) => a.id === agentId)!.skillIds.push(skill.id);
   }
+}
+
+export interface SessionSeriesWorkspaceSeed {
+  workspaceId: string;
+  name: string;
+}
+
+/**
+ * Creates an honest empty Series Studio state for any newly created or non-fixture session workspace.
+ * Contains zero VSA, Apollo, or Medical Media fixture records while keeping domain-neutral council descriptors.
+ */
+export function createSessionSeriesState(workspace: SessionSeriesWorkspaceSeed): SeriesState {
+  const state: SeriesState = {
+    schemaVersion: 1,
+    workspace: {
+      id: workspace.workspaceId,
+      name: workspace.name,
+    },
+    series: [],
+    seasons: [],
+    audiences: [],
+    promises: [],
+    blueprints: [],
+    bibles: [],
+    canon: [],
+    editorialRules: [],
+    visualRules: [],
+    episodes: [],
+    episodeBeats: [],
+    dependencies: [],
+    threads: [],
+    arcBeats: [],
+    setups: [],
+    researchReferences: [],
+    revisions: [],
+    proposals: [],
+    impacts: [],
+    agentProposals: [],
+    agents: [],
+    skillAssignments: [],
+    agentRuns: [],
+    events: [],
+    handoffs: [],
+    conceptMappings: [],
+  };
+  buildSeriesCouncilMetadata(state);
   return structuredClone(state);
 }

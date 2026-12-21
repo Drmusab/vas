@@ -2,6 +2,9 @@ import type { SeriesState } from './models.ts';
 
 export type SeriesWorkspaceId = 'vas-workspace' | 'medical-media';
 
+/** Explicit alias indicating the two historical fixture-seeded Series workspaces. */
+export const isFixtureSeriesWorkspaceId = isSeriesWorkspaceId;
+
 /** Optional Series membership: standalone projects use null for series/season/episode. */
 export interface ProjectSeriesContext {
   projectId: string;

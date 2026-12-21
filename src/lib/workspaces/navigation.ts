@@ -1,7 +1,7 @@
 import { findNavTrail, resolveCanonicalPathname } from '../data/navigation.ts';
 import { legacySeriesPath } from '../data/series-navigation.ts';
 import { legacyStoryPath } from '../data/story-navigation.ts';
-import { isSeriesWorkspaceId, parseScriptSeriesContext } from '../series/context.ts';
+import { parseScriptSeriesContext } from '../series/context.ts';
 import {
   canEdit,
   findProject,
@@ -331,11 +331,9 @@ export function evaluateScopedModuleAccess(
     };
   }
 
-  // Series Studio natively supports workspace-scoped state for vas-workspace and medical-media.
+  // Series Studio natively supports any active session workspace (built-in fixtures or empty session-only workspaces).
   if (canonicalPath.startsWith('/series-studio/') && !projectId) {
-    if (isSeriesWorkspaceId(workspace.workspaceId)) {
-      return { kind: 'pass' };
-    }
+    return { kind: 'pass' };
   }
 
   // Ideas Lab natively supports active session workspaces (and optional same-workspace project context).

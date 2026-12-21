@@ -12,9 +12,13 @@
   import { seriesPageForPath } from '$lib/data/series-navigation';
   import { storyPageForPath } from '$lib/data/story-navigation';
   import { productionSession } from '$lib/integration/session';
-  import { isSeriesWorkspaceId } from '$lib/series/context';
   import { findProject, findWorkspace } from '$lib/workspaces/catalog';
-  import { episodeHref, portalHref, resolvePortalLocation } from '$lib/workspaces/navigation';
+  import {
+    episodeHref,
+    portalHref,
+    resolvePortalLocation,
+    seriesWorkspaceHref,
+  } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
 
   let { onmenu }: { onmenu: () => void } = $props();
@@ -91,16 +95,14 @@
     if (!isPortalRoute && scopedProject) {
       return { href: portalHref(scopedProject), label: 'Project Overview' };
     }
-    if (!isPortalRoute && scopedWorkspace && !inSeriesStudio) {
+    if (!isPortalRoute && scopedWorkspace) {
       return { href: portalHref(scopedWorkspace), label: scopedWorkspace.name };
     }
     return null;
   });
 
   let scriptEpisodeHref = $derived(
-    portalLocation?.kind === 'script' &&
-      portalLocation.project.origin &&
-      isSeriesWorkspaceId(portalLocation.workspace.workspaceId)
+    portalLocation?.kind === 'script' && portalLocation.project.origin
       ? episodeHref(portalLocation.workspace.workspaceId, portalLocation.project.origin)
       : null,
   );
@@ -207,7 +209,7 @@
           { label: leafLabel, current: true },
         ];
       }
-      if (!inSeriesStudio) {
+      if (inSeriesStudio) {
         return [
           { label: 'Home', href: portalHref(), current: false },
           {
@@ -215,13 +217,33 @@
             href: portalHref(scopedWorkspace),
             current: false,
           },
+          {
+            label: 'Series Studio',
+            href: seriesWorkspaceHref(scopedWorkspace.workspaceId),
+            current: false,
+          },
           { label: leafLabel, current: true },
         ];
       }
+      return [
+        { label: 'Home', href: portalHref(), current: false },
+        {
+          label: scopedWorkspace.name,
+          href: portalHref(scopedWorkspace),
+          current: false,
+        },
+        { label: leafLabel, current: true },
+      ];
     }
 
     return breadcrumbsForLocation(page.url.pathname, activeView, urlSearch);
   });
+
+  let newEpisodeHref = $derived(
+    scopedWorkspace
+      ? `/series-studio/episodes?workspace=${encodeURIComponent(scopedWorkspace.workspaceId)}&new=1`
+      : '/series-studio/episodes?new=1',
+  );
 
   let newIdeaHref = $derived.by(() => {
     const params = new URLSearchParams();
@@ -349,7 +371,7 @@
         ><Icon name="search" size={15} /><span>Find in Transcript</span></button
       >{:else}<a
         class="button primary topbar-new-idea"
-        href={inSeriesStudio ? '/series-studio/episodes?new=1' : newIdeaHref}
+        href={inSeriesStudio ? newEpisodeHref : newIdeaHref}
         aria-label={inSeriesStudio ? 'Create new episode' : 'Create new idea'}
         ><Icon name="plus" size={15} /><span>{inSeriesStudio ? 'New Episode' : 'New Idea'}</span></a
       >{/if}

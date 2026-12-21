@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 2 — Generic Series Studio for Arbitrary Workspaces · 2026-12-21
+
+[Integration gate record](pre-production-integration-gate.md) · [Series Studio notes](series-studio-v3.1.md) · `/series-studio/{builder,bible,episodes,arc-timeline}?workspace=<workspaceId>`
+
+Extends `Series Studio` beyond `vas-workspace` and `medical-media` to every active session workspace via `ProductionSession`-retained `SeriesStore` (`sessionOnly: true`, `createSessionSeriesState`, isolated `MockSeriesResearchAdapter`, zero VSA/Apollo/Medical Media leakage), adds an honest empty-workspace onboarding panel inside `SeriesShell`, enables `loadWorkspaceEpisodes`, `ProjectBundleV1` episode-origin validation, `Portal` / `Topbar` / `EpisodePlanner` bidirectional links (`Create linked project`, `Open episode`, `Open project`, `Open project script`, read-only inspection for locked projects, archived-link preservation), and preserves standalone projects and legacy `/pre-production/series-studio/*` redirects. Overall `WPI-01` gate remains **PARTIAL** pending Slices 3–7.
+
 ## WPI-01 · Slice 1 — Canonical Scope Foundation & Scoped Ideas Lab · 2026-12-21
 
 [Integration gate record](pre-production-integration-gate.md) · [Ideas Lab notes](ideas-lab-v3.md) · `/pre-production/ideas?workspace=<workspaceId>`

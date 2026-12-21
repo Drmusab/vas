@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/state';
+  import { loadWorkspaceEpisodes } from '$lib/integration/series-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
   import { canEdit, episodeProject, findWorkspace } from '$lib/workspaces/catalog';
   import { portalHref } from '$lib/workspaces/navigation';
@@ -16,7 +17,8 @@
     SeriesPatch,
   } from '$lib/series/models';
   let { store }: { store: SeriesStore } = $props();
-  const registry = workspaceRegistry(productionSession());
+  const session = productionSession();
+  const registry = workspaceRegistry(session);
   const views = [
     'Episode Plan',
     'Planning Board',
@@ -283,6 +285,37 @@
     const item = store.episodes.find((candidate) => candidate.id === id);
     return item ? `EP${String(item.order).padStart(2, '0')} · ${item.title}` : id;
   }
+  function createLinkedProjectForEpisode(item: EpisodePlan) {
+    if (!linkedWorkspace || linkedWorkspace.archived) return;
+    try {
+      const episodes = loadWorkspaceEpisodes(session, store.data.workspace.id) ?? [];
+      const result = registry.dispatch(
+        {
+          type: 'createProject',
+          workspaceId: store.data.workspace.id,
+          title: item.title,
+          brief:
+            item.viewerPromise.trim() ||
+            item.centralQuestion.trim() ||
+            `${store.series.title} · EP${String(item.order).padStart(2, '0')}`,
+          origin: {
+            seriesId: store.seriesId,
+            seasonId: store.seasonId,
+            episodeId: item.id,
+            capturedTitle: item.title,
+          },
+        },
+        episodes,
+      );
+      if (result.createdProject) {
+        store.notify(
+          `Draft project "${item.title}" linked to EP${String(item.order).padStart(2, '0')}.`,
+        );
+      }
+    } catch (error) {
+      store.notify(error instanceof Error ? error.message : 'Unable to link project to episode.');
+    }
+  }
   function runPrimaryAction() {
     if (!episode || !mainAction) return;
     if (mainAction.kind === 'review-stale-proposal' && mainAction.targetId) {
@@ -332,7 +365,14 @@
         }
       }}
     >
-      <label>New episode title<input required bind:value={newTitle} /></label>
+      <label
+        >New episode title<input
+          aria-label="New episode title"
+          dir="auto"
+          required
+          bind:value={newTitle}
+        /></label
+      >
       <div class="ss-actions">
         <button class="button primary" type="submit">Create draft episode</button><button
           class="button"
@@ -552,6 +592,14 @@
                   ><Icon name="external" size={13} />Open Script</a
                 >
               {:else if !linkedProject}
+                {#if linkedWorkspace && !linkedWorkspace.archived}
+                  <button
+                    type="button"
+                    class="button"
+                    onclick={() => createLinkedProjectForEpisode(episode)}
+                    ><Icon name="plus" size={13} />Create linked project</button
+                  >
+                {/if}
                 <span
                   class="script-unavailable-note"
                   title="No same-workspace Script project is associated with this series"

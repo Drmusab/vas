@@ -1,3 +1,4 @@
+import type { ResearchState } from '../research/models';
 import { createSeriesFixtures } from './fixtures';
 import { MockSeriesResearchAdapter, RegistrySeriesSkillCatalog } from './services';
 import {
@@ -63,9 +64,19 @@ export const SERIES_CONTEXT = Symbol('vas-series-context');
 const storageKey = 'vas-series-studio-v3.1';
 const id = () => crypto.randomUUID();
 const at = () => new Date().toISOString();
+export type SeriesStoreInit =
+  | 'vas-workspace'
+  | 'medical-media'
+  | {
+      initialState: SeriesState;
+      sessionOnly: true;
+      researchProvider?: () => ResearchState;
+    };
+
 export class SeriesStore {
-  private readonly workspaceId: 'vas-workspace' | 'medical-media';
-  private readonly key: string;
+  private readonly workspaceId: string;
+  private readonly key: string | null;
+  readonly sessionOnly: boolean;
   data = $state<SeriesState>() as SeriesState;
   seriesId = $state('');
   seasonId = $state('');
@@ -101,17 +112,41 @@ export class SeriesStore {
     return createSeasonValidationContext(this.data, this.research, this.seasonId);
   });
   onNavigate: (view: SeriesView) => void = () => {};
-  constructor(workspace: 'vas-workspace' | 'medical-media' = 'vas-workspace') {
-    this.workspaceId = workspace;
-    this.key = workspace === 'medical-media' ? `${storageKey}-${workspace}` : storageKey;
-    this.data = createSeriesFixtures(workspace);
-    this.seriesId = this.data.series[0].id;
-    this.seasonId = this.data.seasons[0].id;
-    this.selectedEpisodeId = this.data.episodes[0]?.id ?? '';
-    this.selectedCanonId = this.data.canon[0]?.id ?? '';
-    this.selectedThreadId = this.data.threads[0]?.id ?? '';
-    this.researchAdapter = new MockSeriesResearchAdapter(undefined, workspace);
+  constructor(init: SeriesStoreInit = 'vas-workspace') {
+    if (typeof init === 'string') {
+      this.workspaceId = init;
+      this.sessionOnly = false;
+      this.key = init === 'medical-media' ? `${storageKey}-${init}` : storageKey;
+      this.data = createSeriesFixtures(init);
+      this.researchAdapter = new MockSeriesResearchAdapter(undefined, init);
+    } else {
+      this.workspaceId = init.initialState.workspace.id;
+      this.sessionOnly = true;
+      this.key = null;
+      this.savingEnabled = false;
+      this.storageAvailable = false;
+      this.data = structuredClone(init.initialState);
+      this.researchAdapter = new MockSeriesResearchAdapter(
+        init.researchProvider,
+        this.workspaceId,
+        this.data.workspace.name,
+      );
+    }
+    this.seriesId = this.data.series[0]?.id ?? '';
+    this.seasonId = this.data.seasons.find((x) => x.seriesId === this.seriesId)?.id ?? '';
+    this.selectedEpisodeId = this.data.episodes.find((x) => x.seasonId === this.seasonId)?.id ?? '';
+    this.selectedCanonId = this.data.canon.find((x) => x.seriesId === this.seriesId)?.id ?? '';
+    this.selectedThreadId = this.data.threads.find((x) => x.seasonId === this.seasonId)?.id ?? '';
     this.research = this.researchAdapter.load();
+  }
+  get hasSeries(): boolean {
+    return this.data.series.length > 0 && Boolean(this.activeSeries) && Boolean(this.activeSeason);
+  }
+  get activeSeries() {
+    return this.data.series.find((x) => x.id === this.seriesId);
+  }
+  get activeSeason() {
+    return this.data.seasons.find((x) => x.id === this.seasonId);
   }
   get series() {
     return this.data.series.find((x) => x.id === this.seriesId)!;
@@ -279,7 +314,14 @@ export class SeriesStore {
   selectSeries(value: string) {
     if (!this.data.series.some((x) => x.id === value)) return;
     this.seriesId = value;
-    this.selectSeason(this.seasons[0].id);
+    const firstSeason = this.seasons[0];
+    if (firstSeason) {
+      this.selectSeason(firstSeason.id);
+    } else {
+      this.seasonId = '';
+      this.selectedEpisodeId = '';
+      this.selectedThreadId = '';
+    }
     this.selectedCanonId = this.entries[0]?.id ?? '';
     this.selectedProposalId = '';
     this.selectedReferenceId = '';
@@ -665,6 +707,7 @@ export class SeriesStore {
     );
   }
   createSeason(title: string, objective = 'Define this season’s editorial objective.') {
+    if (!this.seriesId) return this.notify('Create a series first.');
     if (!title.trim()) return this.notify('Name the season.');
     const value = id();
     this.data.seasons = [
@@ -776,6 +819,7 @@ export class SeriesStore {
     return value;
   }
   createEpisode(title: string) {
+    if (!this.seriesId || !this.seasonId) return this.notify('Create a series and season first.');
     if (!title.trim()) return this.notify('Name the episode.');
     const value = id();
     this.data.episodes = [
@@ -792,8 +836,8 @@ export class SeriesStore {
         takeaway: '',
         viewerSuccessCriterion: '',
         narrativeFunction: '',
-        audienceLevel: this.promise.audienceLevel,
-        format: this.series.format,
+        audienceLevel: this.promise?.audienceLevel ?? 'beginner',
+        format: this.activeSeries?.format ?? 'Documentary',
         estimatedDurationMinutes: 12,
         status: 'idea',
         opening: '',
@@ -1128,6 +1172,11 @@ export class SeriesStore {
     );
   }
   hydrate() {
+    if (this.sessionOnly || !this.key) {
+      this.refreshResearch();
+      this.notice = '';
+      return;
+    }
     try {
       this.refreshResearch();
       const raw = localStorage.getItem(this.key);
@@ -1158,7 +1207,7 @@ export class SeriesStore {
     }
   }
   persist() {
-    if (!this.savingEnabled) return;
+    if (this.sessionOnly || !this.savingEnabled || !this.key) return;
     try {
       localStorage.setItem(
         this.key,

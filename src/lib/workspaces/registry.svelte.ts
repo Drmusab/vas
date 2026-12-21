@@ -1,8 +1,5 @@
-import { browser } from '$app/environment';
-import { seriesSpaces } from '../integration/series-spaces.svelte';
 import type { ProductionSession } from '../integration/session';
 import { ScriptWorkspace } from '../script/workspace.svelte';
-import { isSeriesWorkspaceId } from '../series/context';
 import {
   applyCommand,
   findProject,
@@ -174,44 +171,4 @@ export class WorkspaceRegistry {
 
 export function workspaceRegistry(session: ProductionSession): WorkspaceRegistry {
   return session.owner(WorkspaceRegistry);
-}
-
-/**
- * Reads actual Series Studio episodes for workspaces supported by Series Studio.
- * Returns null for workspaces that do not have Series Studio storage yet so foreign episodes are never borrowed.
- */
-export function loadWorkspaceEpisodes(
-  session: ProductionSession,
-  workspaceId: string,
-): EpisodeOption[] | null {
-  if (!isSeriesWorkspaceId(workspaceId)) return null;
-  const store = seriesSpaces(session).find(workspaceId);
-  if (browser) {
-    store.hydrate();
-  }
-  const seriesById = new Map(store.data.series.map((item) => [item.id, item]));
-  const seasonById = new Map(store.data.seasons.map((item) => [item.id, item]));
-  return store.data.episodes
-    .map((episode): EpisodeOption | null => {
-      const series = seriesById.get(episode.seriesId);
-      const season = seasonById.get(episode.seasonId);
-      if (!series || !season || series.workspaceId !== workspaceId) return null;
-      return {
-        workspaceId,
-        seriesId: series.id,
-        seasonId: season.id,
-        episodeId: episode.id,
-        seriesTitle: series.title,
-        seasonTitle: season.title,
-        episodeTitle: episode.title,
-        order: episode.order,
-      };
-    })
-    .filter((item): item is EpisodeOption => item !== null)
-    .sort(
-      (a, b) =>
-        a.seriesTitle.localeCompare(b.seriesTitle) ||
-        a.seasonTitle.localeCompare(b.seasonTitle) ||
-        a.order - b.order,
-    );
 }

@@ -35,8 +35,9 @@
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
+  import { loadWorkspaceEpisodes, seriesSpaces } from '$lib/integration/series-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
-  import { isSeriesWorkspaceId } from '$lib/series/context';
+  import { isFixtureSeriesWorkspaceId } from '$lib/series/context';
   import type { ResearchBrief } from '$lib/types/ideas';
   import {
     calendarAgenda,
@@ -66,7 +67,7 @@
     resolvePortalLocation,
     seriesWorkspaceHref,
   } from '$lib/workspaces/navigation';
-  import { loadWorkspaceEpisodes, workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import AgendaList from './AgendaList.svelte';
   import PortalDialog, { type DialogState } from './PortalDialog.svelte';
   import ProjectScript from './ProjectScript.svelte';
@@ -79,6 +80,7 @@
   const registry = workspaceRegistry(session);
   const ideas = ideasSpaces(session);
   const research = researchSpaces(session);
+  const series = seriesSpaces(session);
 
   let hydrated = $state(false);
   let search = $state('');
@@ -199,6 +201,10 @@
     activeProject
       ? research.peekReceivedQuestions(activeProject.workspaceId, activeProject.projectId)
       : 0,
+  );
+
+  let workspaceSeriesCounts = $derived(
+    activeWorkspace ? series.peekCounts(activeWorkspace.workspaceId) : { series: 0, episodes: 0 },
   );
 
   let currentWorkspaceEpisodes = $derived(
@@ -793,11 +799,7 @@
                 <div class="vp-cardfoot">
                   <span class="vp-cardfoot-meta">
                     <span>{count} {count === 1 ? 'project' : 'projects'}</span>
-                    {#if isSeriesWorkspaceId(ws.workspaceId)}
-                      <span class="vp-chip">Series Studio</span>
-                    {:else}
-                      <span class="vp-chip">Standalone</span>
-                    {/if}
+                    <span class="vp-chip">Series Studio</span>
                   </span>
                   <ArrowRight size={15} />
                 </div>
@@ -1175,30 +1177,30 @@
                   <div>
                     <strong>Series Studio</strong>
                     <small>
-                      {#if isSeriesWorkspaceId(ws.workspaceId)}
+                      {#if isFixtureSeriesWorkspaceId(ws.workspaceId)}
                         Independent workspace module · manages seasons, canon, and episodes for
-                        {ws.name}.
+                        {ws.name} ({workspaceSeriesCounts.series} series, {workspaceSeriesCounts.episodes}
+                        {workspaceSeriesCounts.episodes === 1 ? 'episode' : 'episodes'}).
+                      {:else if workspaceSeriesCounts.series > 0}
+                        Session-only Series Studio for {ws.name} · {workspaceSeriesCounts.series}
+                        series, {workspaceSeriesCounts.episodes}
+                        {workspaceSeriesCounts.episodes === 1 ? 'episode' : 'episodes'} in this session.
                       {:else}
-                        Currently supports VAS Creative Workspace and Medical Media only. Standalone
-                        projects and Script drafts work fully here without borrowing foreign
-                        episodes.
+                        Session-only Series Studio for {ws.name} (starts empty with zero demo fixtures;
+                        standalone projects work independently).
                       {/if}
                     </small>
                   </div>
-                  {#if isSeriesWorkspaceId(ws.workspaceId)}
-                    <a class="vp-secondary" href={seriesWorkspaceHref(ws.workspaceId)}>
-                      <Layers size={14} />
-                      <span>Open</span>
-                    </a>
-                  {:else}
-                    <span class="vp-chip">Standalone only</span>
-                  {/if}
+                  <a class="vp-secondary" href={seriesWorkspaceHref(ws.workspaceId)}>
+                    <Layers size={14} />
+                    <span>Open</span>
+                  </a>
                 </div>
                 <div class="vp-tool-item">
                   <div>
                     <strong>Research Lab</strong>
                     <small>
-                      {#if isSeriesWorkspaceId(ws.workspaceId)}
+                      {#if isFixtureSeriesWorkspaceId(ws.workspaceId)}
                         Workspace-scoped evidence desk with local fixture datasets.
                       {:else}
                         Session-only Research workspace for {ws.name} (simulated boundary; no foreign
@@ -1456,14 +1458,12 @@
                   <code>{proj.origin.seasonId}</code> · Episode:
                   <code>{proj.origin.episodeId}</code>
                 </p>
-                {#if isSeriesWorkspaceId(ws.workspaceId)}
-                  <div class="vp-actions" style="margin-top: 14px;">
-                    <a class="vp-secondary" href={episodeHref(ws.workspaceId, proj.origin)}>
-                      <Layers size={14} />
-                      <span>Open episode</span>
-                    </a>
-                  </div>
-                {/if}
+                <div class="vp-actions" style="margin-top: 14px;">
+                  <a class="vp-secondary" href={episodeHref(ws.workspaceId, proj.origin)}>
+                    <Layers size={14} />
+                    <span>Open episode</span>
+                  </a>
+                </div>
                 <p class="vp-note">
                   Series Studio remains the canonical owner of episode plans, ordering, and
                   approvals. This project stores an immutable reference only.

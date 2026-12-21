@@ -1,4 +1,4 @@
-import { createResearchFixtures } from '../research/fixtures.ts';
+import { createResearchFixtures, createSessionResearchState } from '../research/fixtures.ts';
 import { isStoredResearchState } from '../research/domain.ts';
 import { researchSkills } from '../research/registry.generated.ts';
 import type { ResearchState } from '../research/models';
@@ -11,26 +11,41 @@ import type {
 } from './models';
 import { inspectResearchReference } from './validators.ts';
 
+function isFixtureResearchWorkspace(id: string): id is 'vas-workspace' | 'medical-media' {
+  return id === 'vas-workspace' || id === 'medical-media';
+}
+
 /** Read-only adapter over canonical Research Lab records; no evidence is persisted in SeriesState. */
 export class MockSeriesResearchAdapter implements SeriesResearchAdapter {
   private snapshot: ResearchState;
   private provider: (() => ResearchState) | undefined;
-  private readonly workspaceId: 'vas-workspace' | 'medical-media';
-  private readonly storageKey: string;
+  private readonly workspaceId: string;
+  private readonly storageKey: string | null;
   constructor(
     provider?: () => ResearchState,
-    workspaceId: 'vas-workspace' | 'medical-media' = 'vas-workspace',
+    workspaceId: string = 'vas-workspace',
+    workspaceName?: string,
   ) {
     this.provider = provider;
     this.workspaceId = workspaceId;
-    this.storageKey =
-      workspaceId === 'medical-media'
+    this.storageKey = isFixtureResearchWorkspace(workspaceId)
+      ? workspaceId === 'medical-media'
         ? 'vas-research-lab-v3.1-medical-media'
-        : 'vas-research-lab-v3.1';
+        : 'vas-research-lab-v3.1'
+      : null;
     const initial = provider?.();
-    this.snapshot = structuredClone(
-      initial?.workspace.id === this.workspaceId ? initial : createResearchFixtures(workspaceId),
-    );
+    if (initial?.workspace.id === this.workspaceId) {
+      this.snapshot = structuredClone(initial);
+    } else if (isFixtureResearchWorkspace(workspaceId)) {
+      this.snapshot = structuredClone(createResearchFixtures(workspaceId));
+    } else {
+      this.snapshot = structuredClone(
+        createSessionResearchState({
+          workspaceId,
+          name: workspaceName ?? workspaceId,
+        }),
+      );
+    }
   }
   load() {
     return structuredClone(this.snapshot);
@@ -51,7 +66,7 @@ export class MockSeriesResearchAdapter implements SeriesResearchAdapter {
         this.snapshot = structuredClone(value);
       return;
     }
-    if (typeof localStorage === 'undefined') return;
+    if (!this.storageKey || typeof localStorage === 'undefined') return;
     try {
       const raw = localStorage.getItem(this.storageKey);
       if (!raw) return;

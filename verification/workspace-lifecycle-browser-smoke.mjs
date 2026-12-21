@@ -39,6 +39,14 @@ await browserSuite(
       throw new Error(`Timed out waiting for ${label}`);
     }
 
+    async function spaNavigate(path, waitSelector = '.vp[data-hydrated="true"]') {
+      await evaluate(
+        `(()=>{const a=document.createElement('a');a.href=${q(path)};a.style.display='none';document.body.appendChild(a);a.click();a.remove();})()`,
+      );
+      await waitForSelector(waitSelector, path);
+      await delay(220);
+    }
+
     async function hardNavigate(path, waitSelector = '.vp[data-hydrated="true"]') {
       const nav = command('Page.navigate', { url: 'http://127.0.0.1:5212' + path });
       await delay(220);
@@ -103,14 +111,15 @@ await browserSuite(
     await input('Niche description', 'التاريخ الحضري والخرائط');
     await press('Create workspace', 'dialog');
     await check(
-      'New workspace opens in Workspace scope with honest standalone Series Studio disclosure',
+      'New workspace opens in Workspace scope with honest session-only empty Series Studio access',
       async () =>
         (await shows('تاريخ المدن', '.vp-main')) &&
-        (await shows('Standalone only', '.vp-main')) &&
+        (await shows('starts empty with zero demo fixtures', '.vp-main')) &&
         (await evaluate(
           `location.pathname==='/home'
             && location.search.includes('workspace=')
-            && document.querySelector('aside.sidebar')?.getAttribute('data-nav-scope')==='workspace'`,
+            && document.querySelector('aside.sidebar')?.getAttribute('data-nav-scope')==='workspace'
+            && !!document.querySelector('.vp-main a[href^="/series-studio/builder?workspace="]')`,
         )),
     );
     const arabicWsUrl = await evaluate('location.pathname + location.search');
@@ -1044,6 +1053,247 @@ await browserSuite(
     );
     await press('Back to project', 'header.topbar');
     await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+
+    // 7c. WPI-01 Slice 2 — Generic Series Studio in a newly created arbitrary History workspace
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'أطلس الحضارات');
+    await input('Niche description', 'تاريخ الحضارات والخرائط');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+    const genericWsId = await evaluate(
+      `new URLSearchParams(location.search).get('workspace') ?? ''`,
+    );
+    await check('Newly created History workspace opens cleanly in Workspace scope', () =>
+      evaluate(
+        `Boolean(${q(genericWsId)}) && document.querySelector('.vp-main').innerText.includes('أطلس الحضارات')`,
+      ),
+    );
+
+    // Open Series Studio for the newly created workspace -> verify honest empty state and zero demo leakage
+    await evaluate(
+      `document.querySelector('.vp-main a[href^="/series-studio/builder?workspace="]')?.click()`,
+    );
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check(
+      'Generic Series Studio starts honestly empty for a newly created workspace with zero VSA/Apollo/CT leakage',
+      () =>
+        evaluate(
+          `location.pathname === '/series-studio/builder'
+          && new URLSearchParams(location.search).get('workspace') === ${q(genericWsId)}
+          && document.querySelector('.empty-workspace-series')?.innerText.includes('No series in this workspace yet')
+          && document.querySelector('.studio-disclosure')?.innerText.includes('SESSION WORKSPACE')
+          && !document.querySelector('.series-studio').innerText.includes('VSA — Intelligent Delegation')
+          && !document.querySelector('.series-studio').innerText.includes('Apollo — Decisions')
+          && !document.querySelector('.series-studio').innerText.includes('CT Interpretation')`,
+        ),
+    );
+    await screenshot('series-empty-new-workspace-1440');
+
+    // Create first series inside the new workspace
+    await input('First series title', 'بغداد عبر العصور');
+    await input('First series domain', 'History');
+    await press('Create first series', '.empty-workspace-series');
+    await check('First series renders in Series Builder with Season 1 and zero demo leakage', () =>
+      evaluate(
+        `document.querySelector('#active-series')?.selectedOptions?.[0]?.textContent?.trim() === 'بغداد عبر العصور'
+        && document.querySelector('#active-season')?.selectedOptions?.[0]?.textContent?.trim() === 'Season 1'
+        && !document.querySelector('.series-studio').innerText.includes('VSA — Intelligent Delegation')`,
+      ),
+    );
+
+    // Navigate to Episode Planner (preserving workspace scope) and create 2 real episodes
+    await evaluate(
+      `document.querySelector('aside.sidebar a[href*="/series-studio/episodes"]')?.click()`,
+    );
+    await waitForSelector('.episode-planner');
+    await check('Episode Planner preserves newly created workspace scope in URL', () =>
+      evaluate(
+        `location.pathname === '/series-studio/episodes'
+        && new URLSearchParams(location.search).get('workspace') === ${q(genericWsId)}`,
+      ),
+    );
+
+    await press('New episode', '.episode-planner');
+    await input('New episode title', 'نشأة المدينة المدورة');
+    await press('Create draft episode', '.episode-planner');
+    await press('New episode', '.episode-planner');
+    await input('New episode title', 'القنوات والجسور');
+    await press('Create draft episode', '.episode-planner');
+    await check('Two real episodes exist inside Baghdad series in the new workspace', () =>
+      evaluate(
+        `document.querySelectorAll('.episode-selector button').length === 2
+        && document.querySelector('.episode-selector').innerText.includes('نشأة المدينة المدورة')
+        && document.querySelector('.episode-selector').innerText.includes('القنوات والجسور')`,
+      ),
+    );
+
+    // Bind EP01 directly to a Draft project via canonical WorkspaceRegistry and edit its Script
+    await evaluate(`document.querySelectorAll('.episode-selector button')[0].click()`);
+    await delay(200);
+    await press('Create linked project', '.episode-plan-detail');
+    await check(
+      'EP01 binds to a Draft project and removes duplicate Create linked project action',
+      () =>
+        evaluate(
+          `!![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.trim() === 'Open project')
+        && !![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.trim() === 'Open project script')
+        && ![...document.querySelectorAll('.episode-plan-detail button')].some((b) => b.textContent.trim() === 'Create linked project')`,
+        ),
+    );
+    await screenshot('series-generic-episode-linked-1440');
+
+    await press('Open project script', '.episode-plan-detail');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'نص الحلقة الأولى: تأسيس بغداد المدورة 762م.');
+    await press('Done', '.sc-workspace');
+    await check('Generic workspace EP01 Script saves draft and enables Undo', () =>
+      evaluate(
+        `document.querySelector('.sc-pages').innerText.includes('نص الحلقة الأولى: تأسيس بغداد المدورة 762م.')
+        && document.querySelector('button[aria-label="Undo script edit"]').disabled === false`,
+      ),
+    );
+
+    // Return to EP01 via Topbar Open episode -> switch to EP02 -> create linked project -> verify Script isolation + Undo
+    await press('Open episode', 'header.topbar');
+    await waitForSelector('.episode-planner');
+    await check('Topbar Open episode returns straight to EP01 in the newly created workspace', () =>
+      evaluate(
+        `new URLSearchParams(location.search).get('workspace') === ${q(genericWsId)}
+        && document.querySelector('.episode-plan-detail h3')?.textContent.includes('نشأة المدينة المدورة')`,
+      ),
+    );
+
+    await evaluate(`document.querySelectorAll('.episode-selector button')[1].click()`);
+    await delay(200);
+    await press('Create linked project', '.episode-plan-detail');
+    await press('Open project script', '.episode-plan-detail');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check('Generic workspace EP02 Script starts completely isolated from EP01', () =>
+      evaluate(
+        `!document.querySelector('.sc-pages').innerText.includes('تأسيس بغداد المدورة')
+        && document.querySelector('button[aria-label="Undo script edit"]').disabled === true`,
+      ),
+    );
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'نص الحلقة الثانية: شبكة القنوات والجسور.');
+    await press('Done', '.sc-workspace');
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'نص الحلقة الثانية — مسودة محدثة.');
+    await press('Done', '.sc-workspace');
+    await ariaClick('Undo script edit');
+    await check('Generic workspace EP02 Undo restores prior revision accurately', () =>
+      shows('نص الحلقة الثانية: شبكة القنوات والجسور.', '.sc-pages'),
+    );
+
+    // Return to EP02 via Topbar Open episode -> jump back to EP01 Script -> verify EP01 text & Undo preserved!
+    await press('Open episode', 'header.topbar');
+    await waitForSelector('.episode-planner');
+    await evaluate(`document.querySelectorAll('.episode-selector button')[0].click()`);
+    await delay(200);
+    await press('Open project script', '.episode-plan-detail');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check('Switching back to EP01 restores exact EP01 text and Undo stack', () =>
+      evaluate(
+        `document.querySelector('.sc-pages').innerText.includes('نص الحلقة الأولى: تأسيس بغداد المدورة 762م.')
+        && document.querySelector('button[aria-label="Undo script edit"]').disabled === false`,
+      ),
+    );
+
+    // Archive EP01 project -> verify episode stays reserved in New project picker and EpisodePlanner shows Linked project archived
+    await press('Back to project', 'header.topbar');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await press('Archive project', '.vp-main');
+    await press('Archive project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+    await press('New project', '.vp-main');
+    await check(
+      'Archived EP01 and active EP02 are both reserved and hidden from New project episode picker',
+      () =>
+        evaluate(
+          `document.querySelector('dialog')?.innerText.includes('2 episodes already linked')
+        && [...document.querySelectorAll('dialog select[aria-label="Link Series episode"] option')].length === 1`,
+        ),
+    );
+    await press('Cancel', 'dialog');
+
+    // Open Series Studio -> verify EP01 displays Linked project archived (no duplicate Create linked project)
+    await evaluate(
+      `document.querySelector('.vp-main a[href^="/series-studio/builder?workspace="]')?.click()`,
+    );
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await evaluate(
+      `document.querySelector('aside.sidebar a[href*="/series-studio/episodes"]')?.click()`,
+    );
+    await waitForSelector('.episode-planner');
+    await evaluate(`document.querySelectorAll('.episode-selector button')[0].click()`);
+    await delay(200);
+    await check(
+      'EpisodePlanner marks archived linked EP01 project honestly without allowing duplicate binding',
+      () =>
+        evaluate(
+          `!![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.trim() === 'Linked project archived')
+        && ![...document.querySelectorAll('.episode-plan-detail button')].some((b) => b.textContent.trim() === 'Create linked project')`,
+        ),
+    );
+
+    // Missing episode deep link inside the newly created workspace surfaces Unavailable deep link cleanly
+    await spaNavigate(
+      `/series-studio/episodes?workspace=${encodeURIComponent(genericWsId)}&episode=missing-baghdad-ep`,
+      '.series-studio[data-hydrated="true"]',
+    );
+    await check(
+      'Missing episode deep link inside new workspace warns honestly without defaulting to EP01',
+      () =>
+        evaluate(
+          `document.querySelector('.series-studio')?.innerText.includes('Unavailable deep link')
+        && document.querySelector('.series-studio')?.innerText.includes('missing-baghdad-ep')`,
+        ),
+    );
+
+    // Archive the entire newly created workspace -> direct Series Studio URL is blocked honestly with Workspace archived
+    await spaNavigate(`/home?workspace=${encodeURIComponent(genericWsId)}`);
+    await press('Archive workspace', '.vp-main');
+    await press('Archive workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="home"]');
+    await spaNavigate(
+      `/series-studio/builder?workspace=${encodeURIComponent(genericWsId)}`,
+      '.scope-gate',
+    );
+    await check(
+      'Archived workspace Series Studio route is blocked honestly without fixture fallback',
+      () =>
+        evaluate(
+          `document.querySelector('.scope-gate')?.innerText.includes('Workspace archived')
+        && !document.body.innerText.includes('VSA — Intelligent Delegation')`,
+        ),
+    );
+
+    // Restore workspace -> Series Studio session data (بغداد عبر العصور) remains intact!
+    await press('Open Archive', '.scope-gate');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="archive"]');
+    await evaluate(
+      `(() => {
+        const rows = [...document.querySelectorAll('.vp-row')];
+        const row = rows.find((el) => el.innerText.includes('أطلس الحضارات'));
+        const btn = row?.querySelector('button');
+        if (!btn) throw Error('Restore button missing for أطلس الحضارات');
+        btn.click();
+      })()`,
+    );
+    await delay(250);
+    await spaNavigate(
+      `/series-studio/builder?workspace=${encodeURIComponent(genericWsId)}`,
+      '.series-studio[data-hydrated="true"]',
+    );
+    await check(
+      'Restoring archived workspace restores its Series Studio data intact in session',
+      () =>
+        evaluate(
+          `document.querySelector('#active-series')?.selectedOptions?.[0]?.textContent?.trim() === 'بغداد عبر العصور'`,
+        ),
+    );
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {

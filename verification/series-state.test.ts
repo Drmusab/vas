@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSeriesFixtures } from '../src/lib/series/fixtures.ts';
+import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { createResearchFixtures } from '../src/lib/research/fixtures.ts';
 import {
   makeProposal,
@@ -798,4 +798,34 @@ test('legacy v3.1 storage without new optional fields passes validation and conv
   for (const sampleId of ['perf-100-e001', 'perf-100-e050', 'perf-100-e100']) {
     assert.deepEqual(batch100.get(sampleId), assessEpisode(perf100.state, sampleId, perf100.r));
   }
+});
+
+test('createSessionSeriesState produces a valid empty generic workspace with isolated Research adapter and zero fixture leakage', () => {
+  const empty = createSessionSeriesState({
+    workspaceId: 'history-cities',
+    name: 'تاريخ المدن',
+  });
+  assert.equal(isStoredSeriesState(empty), true);
+  assert.equal(empty.workspace.id, 'history-cities');
+  assert.equal(empty.workspace.name, 'تاريخ المدن');
+  assert.equal(empty.series.length, 0);
+  assert.equal(empty.seasons.length, 0);
+  assert.equal(empty.episodes.length, 0);
+  assert.equal(empty.canon.length, 0);
+  assert.equal(empty.threads.length, 0);
+  assert.equal(empty.researchReferences.length, 0);
+  assert.ok(empty.agents.length > 0);
+  assert.ok(empty.agents.every((agent) => agent.connected === false));
+  const raw = JSON.stringify(empty);
+  assert.equal(raw.includes('VSA — Intelligent Delegation'), false);
+  assert.equal(raw.includes('Apollo — Decisions'), false);
+  assert.equal(raw.includes('CT Interpretation'), false);
+
+  const adapter = new MockSeriesResearchAdapter(undefined, 'history-cities', 'تاريخ المدن');
+  const researchState = adapter.load();
+  assert.equal(researchState.workspace.id, 'history-cities');
+  assert.equal(researchState.sources.length, 0);
+  assert.equal(researchState.claims.length, 0);
+  assert.deepEqual(validateContinuity(empty, researchState, ''), []);
+  assert.deepEqual(createSeasonValidationContext(empty, researchState, '').issues, []);
 });
