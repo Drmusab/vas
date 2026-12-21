@@ -1,10 +1,16 @@
 # Frontend build ledger
 
-## WPI-01 · Slice 3 — Evidence to Script (Scoped Transcript & Story Intelligence) · 2026-12-21
+## WPI-01 · Slice 4 — Script to Production Readiness (Scoped Storyboard, Shot List, Blueprint, Runway & Readiness) · 2026-12-21
+
+[Integration gate record](pre-production-integration-gate.md) · `/pre-production/storyboard` · `/pre-production/shot-list` · `/pre-production/production-plan/{blueprint,runway,readiness}`
+
+Connects the canonical `Storyboard`, `Shot List`, `Blueprint`, `Runway`, and `Readiness` domain engines directly to `(workspaceId, projectId)` context via `ProductionSession`-retained per-project stores (`src/lib/integration/production-spaces.svelte.ts`) with honest empty initial states (zero `Restoring the Valley` / `WP-004` / `Scientific explainer` leakage), isolated per-project Undo/Redo, command-level read-only lifecycle locks (`Paused`, `Completed`, `Cancelled`), generalized `Script → Storyboard → Shot List → Blueprint → Runway → Readiness` revision-pinned handoffs (`graph.ts`, `owners.svelte.ts`, `planning.svelte.ts`, `links.ts`, `ProductionLinks`, `PackageTransfer`), and live `Blueprint` material-edit → `Readiness` `STALE` gate invalidation. Overall `WPI-01` gate remains **PARTIAL** pending Slices 5–7.
+
+## WPI-01 · Slice 3 — Evidence to Script (Canonical Transcript & Story Intelligence Closure) · 2026-12-21
 
 [Integration gate record](pre-production-integration-gate.md) · `/pre-production/transcript` · `/pre-production/story/{narrative-structure,key-moments,scenes-topics,teaching-flow,story-diagnostics,compare-versions}`
 
-Connects `Transcript Intelligence` and all six `Story Intelligence` views to canonical `(workspaceId, projectId)` context via `ProductionSession`-retained per-project stores (`src/lib/integration/story-spaces.svelte.ts`, `src/lib/integration/project-scope.ts`) starting from honest empty states (zero CT / VSA / Valley fixture leakage), adds project-scoped Research source/claim authoring (`ResearchStore.addSource`, `addClaim`), enables full human-reviewed `Research → Narrative Structure → ProjectScript` handoffs inside `ProductionLinks` / `ProductionReview` (`owners.svelte.ts`, `links.ts`, `ReferenceTarget.svelte`), and detects `Stale revision` across Narrative anchors, Script pinned references, and live `Story Diagnostics`. Overall `WPI-01` gate remains **PARTIAL** pending Slices 4–7.
+Closes Slice 3 (`0bc803c`) by removing the parallel `ScopedStoryView` / `StoryArtifacts` layer and binding `Transcript Intelligence` and all six `Story Intelligence` views directly to their canonical domain engines via `ProductionSession`-retained per-project stores (`src/lib/integration/story-spaces.svelte.ts`, `src/lib/integration/project-scope.ts`) with honest empty states (zero CT / VSA / Valley fixture leakage), command-level read-only lifecycle locks, human-reviewed `Research → Narrative Structure → ProjectScript` handoffs, live `Stale revision` detection, and 3-scope navigation alignment in `story-navigation-browser-smoke.mjs`. Overall `WPI-01` gate remains **PARTIAL** pending Slices 4–7.
 
 ## WPI-01 · Slice 2 — Generic Series Studio for Arbitrary Workspaces · 2026-12-21
 

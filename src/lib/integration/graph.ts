@@ -110,8 +110,11 @@ export function projectRows(
         );
       }
     }
+  const isLegacyValley =
+    scope.workspaceId === valley.workspaceId && scope.projectId === valley.projectId;
   const board = input.board;
-  if (scope.workspaceId === 'VAS' && board?.project === scope.projectId)
+  const boardWorkspace = board?.workspace ?? 'VAS';
+  if (board && boardWorkspace === scope.workspaceId && board.project === scope.projectId)
     for (const p of allPanels(board))
       put(
         'panel',
@@ -121,8 +124,11 @@ export function projectRows(
         p.review === 'Approved',
         p.anchors.map((a) => pin('block', a.source.id, a.source.revision)),
       );
-  if (scope.workspaceId !== valley.workspaceId || scope.projectId !== valley.projectId) return rows;
-  if (input.shots?.id === 'valley-shot-plan')
+  const shotsMatch =
+    input.shots &&
+    ((input.shots.id === 'valley-shot-plan' && isLegacyValley) ||
+      (input.shots.workspace === scope.workspaceId && input.shots.project === scope.projectId));
+  if (shotsMatch && input.shots)
     for (const s of input.shots.shots)
       put(
         'shot',
@@ -135,7 +141,24 @@ export function projectRows(
           .map((a) => pin(a.kind === 'Storyboard' ? 'panel' : 'block', a.id, a.version)),
       );
   const bp = input.blueprint;
-  if (bp && blueprintScope(bp, currentScope)) {
+  const matchesBpScope = (target: {
+    workspace: string;
+    project: string;
+    series?: string;
+    episode?: string;
+  }) =>
+    (target.workspace === scope.workspaceId && target.project === scope.projectId) ||
+    (isLegacyValley &&
+      blueprintScope(
+        {
+          workspace: target.workspace,
+          project: target.project,
+          series: target.series ?? '',
+          episode: target.episode ?? '',
+        },
+        currentScope,
+      ));
+  if (bp && matchesBpScope(bp)) {
     for (const n of bp.nodes) {
       const kind =
         n.kind === 'Requirement'
@@ -184,9 +207,7 @@ export function projectRows(
   const ctx = input.runway;
   if (ctx)
     for (const i of ctx.items) {
-      const c = ctx.contracts.find(
-        (c) => c.package.id === i.package && blueprintScope(c, currentScope),
-      );
+      const c = ctx.contracts.find((c) => c.package.id === i.package && matchesBpScope(c));
       if (c)
         put('item', i.id, c.id, i.title, true, [
           pin('package', c.package.id, c.package.revision),
@@ -196,7 +217,7 @@ export function projectRows(
         ]);
     }
   const base = input.baseline;
-  if (base?.sources.length && base.sources.every((c) => blueprintScope(c, currentScope)))
+  if (base?.sources.length && base.sources.every((c) => matchesBpScope(c)))
     put(
       'schedule',
       base.id,

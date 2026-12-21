@@ -403,14 +403,19 @@ export function evaluateScopedModuleAccess(
     return { kind: 'pass' };
   }
 
-  // Transcript & Story Intelligence (all 6 canonical views) natively support active scoped portal projects (Slice 3).
+  // Transcript, Story Intelligence (Slice 3), and Pre-Production to Readiness (Slice 4) natively support active scoped portal projects.
   if (
     canonicalPath === '/pre-production/transcript' ||
-    canonicalPath.startsWith('/pre-production/story/')
+    canonicalPath.startsWith('/pre-production/story/') ||
+    canonicalPath === '/pre-production/storyboard' ||
+    canonicalPath === '/pre-production/shot-list' ||
+    canonicalPath === '/pre-production/production-plan/blueprint' ||
+    canonicalPath === '/pre-production/production-plan/runway' ||
+    canonicalPath === '/pre-production/production-plan/readiness'
   ) {
     if (projectId) {
-      const storyProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
-      if (!storyProject) {
+      const scopedProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+      if (!scopedProject) {
         return {
           kind: 'invalid',
           title: 'Project unavailable',
@@ -419,11 +424,11 @@ export function evaluateScopedModuleAccess(
           backLabel: `Back to ${workspace.name}`,
         };
       }
-      if (storyProject.archived) {
+      if (scopedProject.archived) {
         return {
           kind: 'invalid',
           title: 'Project archived',
-          reason: `Project "${storyProject.title}" is archived. Restore it from Archive before opening Story Intelligence or Transcript.`,
+          reason: `Project "${scopedProject.title}" is archived. Restore it from Archive before opening this production module.`,
           backHref: portalHref(undefined, 'archive'),
           backLabel: 'Open Archive',
         };

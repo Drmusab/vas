@@ -21,10 +21,7 @@ export function ownerUrl(r: RevisionRef) {
   const isLegacyFixture =
     (r.workspaceId === 'vas-workspace' && (r.projectId === 'vsa' || r.projectId === 'ct')) ||
     (r.workspaceId === 'VAS' && ['valley', 'tutorial', 'blank'].includes(r.projectId));
-  if (
-    !isLegacyFixture &&
-    (r.entityType === 'source' || r.entityType === 'claim' || r.entityType === 'beat')
-  ) {
+  if (!isLegacyFixture) {
     params.set('workspace', r.workspaceId);
     params.set('project', r.projectId);
   }

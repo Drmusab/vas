@@ -14,7 +14,14 @@ export const filters = [
   'Archived',
 ] as const;
 export type View = 'Requirements' | 'Work packages' | 'Deliverables' | 'Contracts' | 'Gaps';
+export type BlueprintStoreInit = {
+  plan: Plan;
+  scoped: true;
+  readOnly?: boolean;
+};
 export class Workspace {
+  readonly scopedSession: boolean;
+  readOnly = $state(false);
   repo = new Repository(fixture());
   plan = $state.raw(this.repo.plan);
   report = $derived(analyze(this.plan));
@@ -38,6 +45,22 @@ export class Workspace {
   notice = $state('');
   nav = $state(false);
   manifests = $state.raw<Manifest[]>([]);
+  constructor(init?: BlueprintStoreInit) {
+    if (init?.scoped) {
+      this.scopedSession = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.repo = new Repository(structuredClone(init.plan));
+      this.plan = this.repo.plan;
+      this.history = this.repo.snapshots;
+      this.session = init.plan.project;
+      this.id = this.plan.nodes[0]?.id ?? '';
+    } else {
+      this.scopedSession = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   scoped = $derived(
     this.plan.nodes.filter((n) =>
       this.view === 'Requirements'
@@ -145,6 +168,10 @@ export class Workspace {
       this.id = this.plan.nodes.find(active)?.id ?? '';
   }
   run(fn: () => void, message = '') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       fn();
       this.sync();

@@ -1,50 +1,112 @@
 import type { ProductionSession } from './session';
 import { Connections } from './owners.svelte';
+import { productionSpaces } from './production-spaces.svelte';
+import { workspaceRegistry } from '../workspaces/registry.svelte';
 import { packageIssues } from './packages';
 import { valley } from './graph';
 import { serialize, type Manifest } from '../blueprint/compiler';
+import type { Workspace as BlueprintWorkspace } from '../blueprint/workspace.svelte';
 import { intake } from '../runway/contracts';
 import { type Repository as Scheduler, manifest } from '../runway/repository';
 import { assessment } from '../runway/analysis';
+import type { Workspace as RunwayWorkspace } from '../runway/workspace.svelte';
 import type { Repository as Gate } from '../readiness/repository';
 import { importPackage } from '../readiness/intake';
-import { ref, type HandoffManifest, type Descriptor } from '../types/production';
+import type { Workspace as ReadinessWorkspace } from '../readiness/workspace.svelte';
+import { ref, type HandoffManifest, type Descriptor, type ProjectRef } from '../types/production';
+
+export interface PlanningContext {
+  scope?: ProjectRef;
+  blueprint?: BlueprintWorkspace;
+  runway?: RunwayWorkspace;
+  readiness?: ReadinessWorkspace;
+}
 
 type Binding = { contract: Manifest; scheduler: Scheduler; baseline: string };
 export class PlanningReview {
   c: Connections;
-  constructor(private session: ProductionSession) {
-    this.c = new Connections(session);
+  private readonly scopeRef: ProjectRef;
+  private readonly scopedMode: boolean;
+  constructor(
+    private session: ProductionSession,
+    private context?: PlanningContext,
+  ) {
+    this.scopedMode = Boolean(context?.scope);
+    this.scopeRef = context?.scope ?? valley;
+    this.c = new Connections(session, {
+      scope: context?.scope,
+      blueprint: context?.blueprint,
+      runway: context?.runway,
+      readiness: context?.readiness,
+    });
+  }
+  private get activeBlueprint(): BlueprintWorkspace | undefined {
+    if (!this.scopedMode) return this.c.blueprint;
+    return this.context?.blueprint ?? productionSpaces(this.session).peekBlueprint(this.scopeRef);
+  }
+  private get activeRunway(): RunwayWorkspace | undefined {
+    if (!this.scopedMode) return this.c.runway;
+    return this.context?.runway ?? productionSpaces(this.session).peekRunway(this.scopeRef);
+  }
+  private get activeReadiness(): ReadinessWorkspace | undefined {
+    if (!this.scopedMode) return this.c.readiness;
+    return this.context?.readiness ?? productionSpaces(this.session).peekReadiness(this.scopeRef);
   }
   get contracts() {
-    const w = this.c.blueprint;
+    const w = this.activeBlueprint;
+    if (!w) return [];
+    if (this.scopedMode) return w.manifests;
     return w.session === 'documentary'
       ? w.manifests
       : (w.sessions.get('documentary')?.manifests ?? []);
   }
   issues(m: Manifest) {
-    const w = this.c.blueprint;
-    const plan = w.session === 'documentary' ? w.plan : w.sessions.get('documentary')?.repo.plan;
-    return plan ? packageIssues(plan, m, this.c.rows(valley)) : ['Blueprint session unavailable.'];
+    const w = this.activeBlueprint;
+    if (!w) return ['Blueprint session unavailable.'];
+    const plan = this.scopedMode
+      ? w.plan
+      : w.session === 'documentary'
+        ? w.plan
+        : w.sessions.get('documentary')?.repo.plan;
+    return plan
+      ? packageIssues(plan, m, this.c.rows(this.scopeRef))
+      : ['Blueprint session unavailable.'];
   }
   current(destination: 'schedule' | 'gate', m: Manifest) {
-    const w = this.c.runway,
-      base = w.base;
+    const w = this.activeRunway;
+    const rd = this.activeReadiness;
+    const base = w?.base;
     const r =
       destination === 'schedule'
-        ? ref(valley, 'package', m.workPackage.id, m.workPackage.revision)
-        : ref(valley, 'schedule', base?.id ?? 'unavailable', base?.plan.revision ?? 'unavailable');
+        ? ref(this.scopeRef, 'package', m.workPackage.id, m.workPackage.revision)
+        : ref(
+            this.scopeRef,
+            'schedule',
+            base?.id ?? 'unavailable',
+            base?.plan.revision ?? 'unavailable',
+          );
     const target = ref(
-      valley,
+      this.scopeRef,
       destination,
       destination === 'schedule' ? 'Package scheduling intake' : 'Internal package review',
       destination === 'schedule'
-        ? w.dataset + '/' + w.p.revision
-        : this.c.readiness.scenario + '/' + this.c.readiness.tick,
+        ? w
+          ? w.dataset + '/' + w.p.revision
+          : 'unavailable'
+        : rd
+          ? rd.scenario + '/' + rd.tick
+          : 'unavailable',
     );
     const problems = this.issues(m);
+    if (destination === 'schedule' && w?.readOnly) {
+      problems.push('Editing is locked while this project is read-only.');
+    }
     if (destination === 'gate') {
+      if (rd?.readOnly) {
+        problems.push('Editing is locked while this project is read-only.');
+      }
       if (
+        !w ||
         !base ||
         base.plan.pins[m.workPackage.id] !== m.id ||
         base.sources.some(
@@ -58,7 +120,7 @@ export class PlanningReview {
         problems.push('Approve a matching Runway baseline first.');
       else problems.push(...assessment(base.plan, w.ctx).problems);
     }
-    const contract = ref(valley, 'contract', m.id, m.blueprintRevision);
+    const contract = ref(this.scopeRef, 'contract', m.id, m.blueprintRevision);
     const rows: Descriptor[] = [
       { ref: r, label: m.workPackage.title, eligible: !problems.length, inputs: [] },
       { ref: target, label: target.entityId, eligible: true, inputs: [] },
@@ -92,11 +154,18 @@ export class PlanningReview {
     const current = this.current(dest, m);
     return this.session.reviews.decide(p.id, decision, actor, current.rows, () => {
       if (dest === 'schedule') {
-        this.c.runway.loadContracts([intake(JSON.parse(serialize(m, 'Runway', 'JSON')))]);
-        return this.c.runway.p.revision;
+        const w = this.activeRunway;
+        if (!w) throw Error('Runway session unavailable.');
+        if (w.readOnly) throw Error('Editing is locked while this project is read-only.');
+        w.loadContracts([intake(JSON.parse(serialize(m, 'Runway', 'JSON')))]);
+        if (this.scopedMode) workspaceRegistry(this.session).markChanged();
+        return w.p.revision;
       }
-      const w = this.c.runway,
-        b = w.base!;
+      const w = this.activeRunway;
+      const rd = this.activeReadiness;
+      if (!w || !rd || !w.base) throw Error('Runway baseline or Readiness session unavailable.');
+      if (rd.readOnly) throw Error('Editing is locked while this project is read-only.');
+      const b = w.base;
       const gate = importPackage(
         JSON.parse(serialize(m, 'Readiness', 'JSON')),
         manifest(b, 'Readiness'),
@@ -104,15 +173,17 @@ export class PlanningReview {
       );
       const binding = { contract: m, scheduler: w.repo, baseline: b.id };
       this.session.monitors.update((list) => [...list, () => this.observe(gate, binding)]);
-      this.c.readiness.import(gate);
+      rd.import(gate);
+      if (this.scopedMode) workspaceRegistry(this.session).markChanged();
       return gate.view(gate.targets[0]).saved!.id;
     });
   }
   private observe(gate: Gate, binding: Binding) {
-    const rd = this.c.readiness;
+    const rd = this.activeReadiness;
+    const rw = this.activeRunway;
+    if (!rd || !rw) return;
     const problems = this.issues(binding.contract);
-    // The repository identity survives switching to other scenarios or an unrelated project.
-    void this.c.runway.revision;
+    void rw.revision;
     const b = binding.scheduler.base;
     const changed =
       b?.id !== binding.baseline ||

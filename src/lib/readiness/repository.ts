@@ -612,3 +612,45 @@ export class Repository {
 export function scopeSummary(scope: Scope, t: Target) {
   return scope.allowed.map((id) => scopeName(t, id)).join(', ') || 'None';
 }
+
+export function createSessionReadiness(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}): Repository {
+  const repo = new Repository('Import');
+  const target: Target = {
+    id: 'PROJECT',
+    workspace: seed.workspaceId,
+    title: `${seed.title} · Readiness Gate`,
+    project: seed.projectId,
+    stage: 'Awaiting Blueprint & Runway intake',
+    action: 'review-package',
+    policyId: 'POL-PROJECT',
+    deliverables: [],
+    operations: [
+      {
+        id: 'inspect',
+        label: 'Inspect project readiness gate',
+        requires: ['blueprint', 'runway'],
+        depends: [],
+        scopes: [seed.projectId],
+      },
+    ],
+    forbidden: ['Start studio execution', 'External release', 'External distribution'],
+  };
+  const policy: Policy = {
+    id: target.policyId,
+    name: 'Project readiness policy',
+    version: '1.0',
+    template: 'Documentary',
+    action: target.action,
+    conditional: false,
+    validityHours: 48,
+    roles: ['Production lead'],
+    rules: [],
+  };
+  repo.add(target, policy);
+  repo.run(target);
+  return repo;
+}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
   import ProductionLinks from '$lib/components/shared/ProductionLinks.svelte';
   import { onMount } from 'svelte';
   import {
@@ -36,12 +38,30 @@
   import '$lib/storyboard/workspace.css';
   import '$lib/blueprint/workspace.css';
   import { productionSession } from '$lib/integration/session';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
-  const w = session.owner(Workspace);
-  showWorkspace(session.workspaceLabel, () => w.plan.workspace);
+  const registry = workspaceRegistry(session);
+  const spaces = productionSpaces(session);
+  const standaloneW = session.owner(Workspace);
   let ready = $state(false),
     narrow = $state(false);
+  let urlSearch = $derived(browser && ready ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let w = $derived(
+    scopeCtx.scoped
+      ? spaces.blueprintFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneW,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  showWorkspace(session.workspaceLabel, () =>
+    scopeCtx.scoped ? scopeCtx.workspace.name : w.plan.workspace,
+  );
   onMount(() => {
     ready = true;
     const q = matchMedia('(max-width:1050px)');
@@ -88,7 +108,30 @@
 </script>
 
 <svelte:window onkeydown={key} />
-<div class="sb bp" data-hydrated={ready}>
+<div
+  class="sb bp"
+  data-hydrated={ready}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="bp-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Blueprint engine with
+        zero foreign documentary requirements.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a class="button" href={scopedModuleHref('/pre-production/shot-list', scopeCtx.project)}
+        >Shot List</a
+      >
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/runway', scopeCtx.project)}
+        >Runway</a
+      >
+    </div>
+  {/if}
   <header class="bp-head">
     <span class="bp-emblem"><PanelsTopLeft /></span>
     <div>
@@ -100,14 +143,14 @@
     ><button onclick={() => w.open('Revision ripple')}
       ><Link2 />{w.report.requirements.filter((r) => r.origins.some((o) => o.kind === 'external'))
         .length} source-linked</button
-    ><select
-      aria-label="Blueprint project"
-      value={w.session}
-      onchange={(e) => w.switchProject(e.currentTarget.value)}
-      ><option value="documentary">Restoring the Valley</option><option value="empty"
-        >Empty blueprint</option
-      ><option value="cycle">Dependency review fixture</option></select
-    >
+    >{#if !scopeCtx.scoped}<select
+        aria-label="Blueprint project"
+        value={w.session}
+        onchange={(e) => w.switchProject(e.currentTarget.value)}
+        ><option value="documentary">Restoring the Valley</option><option value="empty"
+          >Empty blueprint</option
+        ><option value="cycle">Dependency review fixture</option></select
+      >{/if}
   </header>
   <div class="bp-toolbar">
     <label class="bp-search"
@@ -135,10 +178,14 @@
       aria-label="Workspace focus"
       bind:value={w.focus}
       ><option>Split</option><option>Focus matrix</option><option>Focus blueprint</option></select
-    ><button aria-label="Undo blueprint change" disabled={!w.canUndo} onclick={() => w.undo()}
-      ><Undo2 /></button
-    ><button aria-label="Redo blueprint change" disabled={!w.canRedo} onclick={() => w.undo(true)}
-      ><Redo2 /></button
+    ><button
+      aria-label="Undo blueprint change"
+      disabled={w.readOnly || !w.canUndo}
+      onclick={() => w.undo()}><Undo2 /></button
+    ><button
+      aria-label="Redo blueprint change"
+      disabled={w.readOnly || !w.canRedo}
+      onclick={() => w.undo(true)}><Redo2 /></button
     ><button class="compact-only" disabled={!w.selected} onclick={() => w.open('Inspector')}
       ><PanelRight />Inspector</button
     >
@@ -274,5 +321,24 @@
             {w}
           />{:else}<Diagnostics {w} />{/if}</Dialog
       >{/key}{/if}
-  <ProductionLinks kind="requirement" />
+  <ProductionLinks
+    kind="requirement"
+    scope={scopeCtx.scoped ? scopeCtx.project : undefined}
+    blueprint={scopeCtx.scoped ? w : undefined}
+  />
 </div>
+
+<style>
+  .bp-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+</style>

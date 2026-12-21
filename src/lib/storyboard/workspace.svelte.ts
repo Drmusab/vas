@@ -38,7 +38,15 @@ type Session = {
   seq: string;
   packages: ReturnType<typeof handoff>[];
 };
+export type StoryboardStoreInit = {
+  board: Board;
+  sources: SourceBlock[];
+  scoped: true;
+  readOnly?: boolean;
+};
 export class StoryboardWorkspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   seed = fixture('valley');
   b = $state.raw(this.seed.board);
   sources = $state.raw(this.seed.sources);
@@ -71,6 +79,23 @@ export class StoryboardWorkspace {
   speed = $state(1);
   captions = $state(true);
   dragged = $state('');
+  constructor(init?: StoryboardStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.b = clone(init.board);
+      this.sources = clone(init.sources);
+      this.history = [snapshot(this.b, this.sources, 'Initial project visual plan')];
+      this.seqId = this.b.sequences[0]?.id ?? '';
+      this.panelId = allPanels(this.b)[0]?.id ?? '';
+      this.position = 0;
+    } else {
+      this.scoped = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   panels = $derived(allPanels(this.b));
   rows = $derived(timeline(this.b));
   total = $derived(this.rows.at(-1)?.end ?? 0);
@@ -159,6 +184,10 @@ export class StoryboardWorkspace {
     this.position = this.rows.find((r) => r.id === this.panelId)?.start ?? 0;
   }
   change(fn: (b: Board) => void, message = 'Updated the working visual plan.') {
+    if (this.readOnly) {
+      this.err = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       const old = this.b,
         next = clone(old);
@@ -194,6 +223,10 @@ export class StoryboardWorkspace {
     return this.change((b) => fn(locate(b, id).panel, b), msg);
   }
   undo(redo = false) {
+    if (this.readOnly) {
+      this.err = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const list = redo ? this.future : this.past;
     if (!list.length) return;
     const prev = this.b;

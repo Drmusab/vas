@@ -11,7 +11,18 @@ await browserSuite(
     debugPort: 9258,
     height: 900,
   },
-  async ({ navigate, command, evaluate, check, ariaClick, select, input, delay, screenshot }) => {
+  async ({
+    navigate,
+    command,
+    evaluate,
+    check,
+    ariaClick,
+    cssClick,
+    select,
+    input,
+    delay,
+    screenshot,
+  }) => {
     const q = JSON.stringify;
     const shows = (text, scope = 'body') =>
       evaluate(`document.querySelector(${q(scope)})?.innerText.includes(${q(text)}) ?? false`);
@@ -1648,6 +1659,383 @@ await browserSuite(
         evaluate(
           `document.querySelector('.km-workspace')?.innerText.includes('لحظة تحوّل القنوات 1854')
         && [...document.querySelectorAll('.km-footer button')].every((b) => b.disabled === true)`,
+        ),
+    );
+
+    // 7e. WPI-01 Slice 4 — Complete Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Readiness journey in a newly created project
+    await spaNavigate(`/home?workspace=${encodeURIComponent(genericWsId)}`);
+    await press('New project', '.vp-main');
+    await input('Project title', 'جسور بغداد العباسية');
+    await input('Project brief', 'رحلة إنتاج كاملة من النص إلى بوابة الجاهزية.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const slice4ProjId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+    const slice4Scope = `workspace=${encodeURIComponent(genericWsId)}&project=${encodeURIComponent(slice4ProjId)}`;
+
+    // Step 1: Edit & approve SB-001 in scoped Project Script
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'الجسور العباسية العائمة ربطت الكرخ بالرصافة في بغداد.');
+    await press('Done', '.sc-workspace');
+    await press('Review block', '.sc-workspace');
+    await select('Editorial decision', 'Approved');
+    await input('Review rationale', 'Approved opening bridge narration for Storyboard.');
+    await press('Record decision', 'dialog');
+    await check('Slice 4 Project Script approves SB-001 cleanly', () =>
+      shows('Approved', '.sc-workspace .sc-status'),
+    );
+
+    // Step 2: Scoped Storyboard -> verify zero demo leakage -> add Frame -> Undo/Redo -> pin SB-001 -> Approve panel
+    await spaNavigate(
+      `/pre-production/storyboard?${slice4Scope}`,
+      '.sb[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Storyboard starts honestly empty with zero Restoring the Valley leakage',
+      () =>
+        evaluate(
+          `document.querySelector('.sb-scoped-banner')?.innerText.includes('جسور بغداد العباسية')
+        && document.querySelectorAll('.sb .sb-card').length === 0
+        && !document.body.innerText.includes('Restoring the Valley')`,
+        ),
+    );
+    await press('Frame', '.sb-tools');
+    await input('Frame title', 'لقطة جسر بغداد العائم');
+    await press('Create frame', 'dialog');
+    await input('Visual intent', 'توضيح موقع الجسر العائم وربطه بالكرخ والرصافة.');
+    await input('Visual description', 'لقطة جوية توضيحية للجسر العباسي العائم عند الغروب.');
+    await press('Save frame', 'dialog');
+    await check('Scoped Storyboard creates Frame 1 and enables Undo', () =>
+      evaluate(
+        `document.querySelector('.sb')?.innerText.includes('لقطة جسر بغداد العائم')
+        && document.querySelector('button[aria-label="Undo storyboard change"]')?.disabled === false`,
+      ),
+    );
+    await ariaClick('Undo storyboard change');
+    await ariaClick('Redo storyboard change');
+    await check('Scoped Storyboard Undo and Redo restore Frame 1 cleanly', () =>
+      shows('لقطة جسر بغداد العائم', '.sb'),
+    );
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await press('Preview reference handoff', '.pp-review');
+    await input('Handoff reviewer', 'Musab');
+    await press('Approve and apply locally', '.pp-review');
+    await check('Scoped Storyboard pins approved SB-001 via human review', () =>
+      evaluate(
+        `document.querySelector('.pp-review')?.innerText.includes('SB-001')
+        && document.querySelector('.pp-review')?.innerText.includes('Current')`,
+      ),
+    );
+    await press('Review', '.sb-tools');
+    await select('Panel decision', 'Approved');
+    await input('Review reason', 'Approved bridge frame for Shot List.');
+    await press('Record decision', 'dialog');
+    await check('Scoped Storyboard panel reaches Approved status', () =>
+      shows('Approved', '.sb-inspector'),
+    );
+
+    // Step 3: Scoped Shot List -> verify empty -> add Shot -> pin approved Storyboard panel
+    await spaNavigate(
+      `/pre-production/shot-list?${slice4Scope}`,
+      '.sl[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Shot List starts honestly empty with zero demo shots', () =>
+      evaluate(
+        `document.querySelector('.sl-scoped-banner')?.innerText.includes('جسور بغداد العباسية')
+        && document.querySelector('.sl-empty')?.innerText.includes('This shot plan is empty')
+        && !document.body.innerText.includes('Restoring the Valley')`,
+      ),
+    );
+    await press('Create first shot', '.sl-empty');
+    await input('New shot description', 'لقطة جوية بطيئة فوق مجسم الجسر العباسي');
+    await press('Create shot', 'dialog');
+    await check('Scoped Shot List creates first shot with active Undo', () =>
+      evaluate(
+        `document.querySelector('.sl')?.innerText.includes('لقطة جوية بطيئة فوق مجسم الجسر العباسي')
+        && document.querySelector('button[aria-label="Undo shot change"]')?.disabled === false`,
+      ),
+    );
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await press('Preview reference handoff', '.pp-review');
+    await input('Handoff reviewer', 'Musab');
+    await press('Approve and apply locally', '.pp-review');
+    await check('Scoped Shot List pins approved Storyboard panel via human review', () =>
+      evaluate(
+        `document.querySelector('.pp-review')?.innerText.includes('Storyboard')
+        && document.querySelector('.pp-review')?.innerText.includes('Current')`,
+      ),
+    );
+
+    // Step 4: Scoped Blueprint -> verify empty -> create Work package, Deliverable, Criterion, Requirement -> link -> pin Shot -> approve all -> Compile locally
+    await spaNavigate(
+      `/pre-production/production-plan/blueprint?${slice4Scope}`,
+      '.bp[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Blueprint starts honestly empty with zero WP-004/Valley leakage', () =>
+      evaluate(
+        `document.querySelector('.bp-scoped-banner')?.innerText.includes('جسور بغداد العباسية')
+        && document.querySelector('.bp-empty')?.innerText.includes('No records in this collection')
+        && !document.body.innerText.includes('WP-004')
+        && !document.body.innerText.includes('Restoring the Valley')`,
+      ),
+    );
+    // Add Work Package
+    await press('Work packages', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'حزمة مشاهد الجسر العباسي');
+    await input('Record purpose', 'إنتاج المشهد الافتتاحي للجسر.');
+    await input('Package scope', 'يشمل اللقطة الجوية والمونتاج الأساسي.');
+    await press('Save specification', 'dialog');
+    const bpWpId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    // Add Deliverable
+    await press('Deliverables', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'النسخة الرئيسية لمشهد الجسر');
+    await input('Record purpose', 'تسليم اللقطة النهائية بدقة 4K.');
+    await input('Expected format', '4K ProRes 422');
+    await input('Technical specification', '16:9 master with clean narration track.');
+    await press('Save specification', 'dialog');
+    const bpDelId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    // Add Required Criterion on Deliverable
+    await press('Add criterion', '.bp-right');
+    await input('Acceptance condition', 'التحقق من مطابقة الجسر للخريطة التاريخية.');
+    await select('Verification result', 'Passed');
+    await input('Verification evidence', 'Map-1854-OK');
+    await input('Verification note', 'Verified against 1854 archival plate.');
+    await press('Save criterion', 'dialog');
+    // Add Requirement
+    await press('Requirements', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'متطلب تصوير الجسر العباسي');
+    await input('Record purpose', 'تحقيق اللقطة الجوية المطابقة للنص.');
+    await input('Manual rationale', 'توثيق أولي لمتطلب المشهد.');
+    await press('Save specification', 'dialog');
+    const bpReqId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    // Link Ownership (WP -> DEL), Assignment (REQ -> WP), Satisfaction (REQ -> DEL)
+    await press('Edit relationships', '.bp-right');
+    await select('Relationship kind', 'Assignment');
+    await select('From record', bpReqId);
+    await select('To record', bpWpId);
+    await input('Relationship rationale', 'Assign requirement to bridge work package.');
+    await press('Link records', 'dialog');
+    await select('Relationship kind', 'Satisfaction');
+    await select('From record', bpReqId);
+    await select('To record', bpDelId);
+    await input('Relationship rationale', 'Deliverable satisfies aerial bridge requirement.');
+    await press('Link records', 'dialog');
+    await select('Relationship kind', 'Ownership');
+    await select('From record', bpWpId);
+    await select('To record', bpDelId);
+    await input('Relationship rationale', 'Package owns final bridge cut.');
+    await press('Link records', 'dialog');
+    await ariaClick('Close blueprint dialog');
+    // Pin Shot List shot origin onto Requirement via ProductionLinks
+    await evaluate(`document.querySelector('.pp-links summary')?.click()`);
+    await waitForSelector('.pp-review');
+    await press('Preview reference handoff', '.pp-review');
+    await input('Handoff reviewer', 'Musab');
+    await press('Approve and apply locally', '.pp-review');
+    await check('Scoped Blueprint requirement pins Shot List origin cleanly', () =>
+      evaluate(
+        `document.querySelector('.pp-review')?.innerText.includes('Shot List')
+        && document.querySelector('.pp-review')?.innerText.includes('Current')`,
+      ),
+    );
+    // Submit for review then approve Requirement, Work package, Deliverable (canonical Blueprint Draft -> In review -> Approved gate)
+    for (const [viewName, recId] of [
+      ['Requirements', bpReqId],
+      ['Work packages', bpWpId],
+      ['Deliverables', bpDelId],
+    ]) {
+      await press(viewName, '.bp-toolbar nav');
+      await ariaClick(`Actions for ${recId}`);
+      await select('Review decision', 'In review');
+      await input('Decision rationale', `Submitted ${recId} for specification review.`);
+      await press('Update review', 'dialog');
+      await ariaClick(`Actions for ${recId}`);
+      await select('Review decision', 'Approved');
+      await input('Decision rationale', `Approved ${recId} for Runway compilation.`);
+      await press('Update review', 'dialog');
+    }
+    // Compile contract locally
+    await press('Compile contract', '.bp-toolbar');
+    await press('Compile locally', 'dialog');
+    await check('Scoped Blueprint compiles eligible contract locally', () =>
+      shows('Compiled locally', 'dialog'),
+    );
+    await ariaClick('Close blueprint dialog');
+    await screenshot('blueprint-scoped-slice4-1440');
+
+    // Step 5: Scoped Runway -> verify empty -> receive compiled Blueprint package -> import scoped capacity -> approve baseline
+    await spaNavigate(
+      `/pre-production/production-plan/runway?${slice4Scope}`,
+      '.rw[data-ready="true"][data-scoped="true"]',
+    );
+    await check('Scoped Runway starts honestly empty with zero Scientific explainer leakage', () =>
+      evaluate(
+        `document.querySelector('.rw-scoped-banner')?.innerText.includes('جسور بغداد العباسية')
+        && document.querySelectorAll('.rw-bar').length === 0
+        && !document.body.innerText.includes('Scientific explainer')`,
+      ),
+    );
+    await evaluate(`document.querySelector('.pp-transfer > summary')?.click()`);
+    await press('Preview package intake', '.pp-transfer');
+    await input('Package reviewer', 'Musab');
+    await press('Approve local intake', '.pp-transfer');
+    await check('Scoped Runway ingests compiled Blueprint contract cleanly', () =>
+      evaluate(
+        `document.querySelector('.pp-transfer')?.innerText.includes('Applied locally')
+        && document.querySelectorAll('.rw-bar').length === 1`,
+      ),
+    );
+    await press('Capacity & conflicts', '.rw-dock');
+    await press('Inspect or import snapshot', '.rw-dock');
+    await input(
+      'Resource snapshot JSON',
+      JSON.stringify({
+        schemaVersion: 1,
+        workspace: genericWsId,
+        project: slice4ProjId,
+        revision: 'slice4-capacity-1',
+        stale: false,
+        rows: [
+          {
+            id: 'Editorial',
+            title: 'Local editor',
+            capacity: 1,
+            calendar: 'Office',
+            capabilities: ['Editorial'],
+            bookings: [],
+          },
+        ],
+      }),
+    );
+    await press('Use supplied capacity', 'dialog');
+    await press('Inspect or import snapshot', '.rw-dock');
+    await press('Review capacity change', 'dialog');
+    await cssClick('[aria-label="Confirm schedule impact"]');
+    await press('Apply to draft', 'dialog');
+    await press('Review approval', '.rw-head');
+    await input('Schedule reviewer', 'Musab');
+    await cssClick('[aria-label="Confirm baseline approval"]');
+    await press('Approve local baseline', 'dialog');
+    await check('Scoped Runway approves local schedule baseline', () =>
+      evaluate(
+        `document.querySelector('.rw-sub')?.innerText.includes('Schedule baseline approved locally.')
+        && !document.querySelector('.rw')?.innerText.includes('Unapproved')`,
+      ),
+    );
+
+    // Step 6: Scoped Readiness -> verify empty -> receive validated Runway baseline -> authorize GO
+    await spaNavigate(
+      `/pre-production/production-plan/readiness?${slice4Scope}`,
+      '.readiness[data-ready="true"][data-scoped="true"]',
+    );
+    await check('Scoped Readiness starts honestly empty with zero foreign receipts', () =>
+      evaluate(
+        `document.querySelector('.rd-scoped-banner')?.innerText.includes('جسور بغداد العباسية')
+        && !document.body.innerText.includes('Restoring the Valley')`,
+      ),
+    );
+    await evaluate(`document.querySelector('.pp-transfer > summary')?.click()`);
+    await press('Preview package intake', '.pp-transfer');
+    await input('Package reviewer', 'Musab');
+    await press('Approve local intake', '.pp-transfer');
+    await check(
+      'Scoped Readiness opens Internal package review in Awaiting authorization state',
+      () =>
+        evaluate(
+          `document.querySelector('.readiness')?.innerText.includes('Internal package review')
+        && document.querySelector('.readiness')?.innerText.includes('Awaiting authorization')`,
+        ),
+    );
+    await press('Authorize / Update', '.rd-command');
+    await input('Review rationale', 'Approved scoped package and schedule baseline.');
+    await cssClick('[aria-label="Confirm scope review"]');
+    await press('Request authorization', 'dialog');
+    await select('Local reviewer', 'jo');
+    await cssClick('[aria-label="Confirm local sign-off"]');
+    await press('Record local approval', 'dialog');
+    await ariaClick('Close Readiness dialog');
+    await check('Scoped Readiness reaches GO after producer authorization', () =>
+      evaluate(
+        `document.querySelector('.rd-decision')?.innerText.includes('GO')
+        && !document.querySelector('.rd-decision')?.innerText.includes('Awaiting authorization')`,
+      ),
+    );
+    await screenshot('readiness-authorized-slice4-1440');
+
+    // Step 7: Material Blueprint edit -> Readiness gate automatically invalidates to STALE!
+    await spaNavigate(
+      `/pre-production/production-plan/blueprint?${slice4Scope}`,
+      '.bp[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press('Requirements', '.bp-toolbar nav');
+    await ariaClick(`Select ${bpReqId}`);
+    await press('Edit specification', '.bp-right');
+    await input('Record purpose', 'تعديل جوهري: إضافة متطلب الإضاءة الليلية للجسر.');
+    await press('Save specification', 'dialog');
+    await spaNavigate(
+      `/pre-production/production-plan/readiness?${slice4Scope}`,
+      '.readiness[data-ready="true"][data-scoped="true"]',
+    );
+    await check(
+      'Material Blueprint edit invalidates scoped Readiness authorization gate to STALE',
+      () =>
+        evaluate(
+          `document.querySelector('.rd-decision')?.innerText.includes('STALE')
+        && document.querySelector('.readiness')?.innerText.includes('Internal package review')`,
+        ),
+    );
+
+    // Step 8: Cross-project isolation (Project B sees zero Slice 4 records) & Read-only Paused guard on Slice 4 project
+    await spaNavigate(
+      `/pre-production/storyboard?${slice3ScopeB}`,
+      '.sb[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Sibling Project B Storyboard is completely isolated from Slice 4 Project', () =>
+      evaluate(
+        `document.querySelectorAll('.sb .sb-card').length === 0
+        && !document.body.innerText.includes('لقطة جسر بغداد العائم')`,
+      ),
+    );
+    await spaNavigate(
+      `/pre-production/production-plan/blueprint?${slice3ScopeB}`,
+      '.bp[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Sibling Project B Blueprint is completely isolated from Slice 4 Project', () =>
+      evaluate(
+        `document.querySelector('.bp-empty')?.innerText.includes('No records in this collection')
+        && !document.body.innerText.includes('حزمة مشاهد الجسر العباسي')`,
+      ),
+    );
+    await spaNavigate(
+      `/home?${slice4Scope}`,
+      '.vp[data-hydrated="true"][data-portal-view="project"]',
+    );
+    await press('Start project', '.vp-main');
+    await press('Pause project', '.vp-main');
+    await spaNavigate(
+      `/pre-production/production-plan/blueprint?${slice4Scope}`,
+      '.bp[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check(
+      'Paused Slice 4 project locks Blueprint Undo/Redo and preserves compiled records',
+      () =>
+        evaluate(
+          `document.querySelector('button[aria-label="Undo blueprint change"]')?.disabled === true
+        && document.querySelector('.bp')?.innerText.includes('متطلب تصوير الجسر العباسي')`,
         ),
     );
 

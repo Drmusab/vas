@@ -1,9 +1,28 @@
 <script lang="ts">
   import { productionSession } from '$lib/integration/session';
   import { PlanningReview } from '$lib/integration/planning.svelte';
-  import type { HandoffManifest } from '$lib/types/production';
-  let { destination }: { destination: 'schedule' | 'gate' } = $props();
-  const review = new PlanningReview(productionSession());
+  import { scopedModuleHref } from '$lib/integration/project-scope';
+  import type { HandoffManifest, ProjectRef } from '$lib/types/production';
+  import type { Workspace as BlueprintWorkspace } from '$lib/blueprint/workspace.svelte';
+  import type { Workspace as RunwayWorkspace } from '$lib/runway/workspace.svelte';
+  import type { Workspace as ReadinessWorkspace } from '$lib/readiness/workspace.svelte';
+  let {
+    destination,
+    scope,
+    blueprint,
+    runway,
+    readiness,
+    readOnly = false,
+  }: {
+    destination: 'schedule' | 'gate';
+    scope?: ProjectRef;
+    blueprint?: BlueprintWorkspace;
+    runway?: RunwayWorkspace;
+    readiness?: ReadinessWorkspace;
+    readOnly?: boolean;
+  } = $props();
+  const session = productionSession();
+  let review = $derived(new PlanningReview(session, { scope, blueprint, runway, readiness }));
   let open = $state(false),
     id = $state(''),
     reviewer = $state(''),
@@ -12,9 +31,14 @@
     pending = $state.raw<HandoffManifest | null>(null);
   let m = $derived(review.contracts.find((m) => m.id === id) ?? review.contracts[0]);
   let issues = $derived(open && m ? review.current(destination, m).problems : []);
+  let blueprintHref = $derived(
+    scope
+      ? scopedModuleHref('/pre-production/production-plan/blueprint', scope)
+      : '/pre-production/production-plan/blueprint',
+  );
 
   function act(decision: 'Approve' | 'Reject' | 'Cancel') {
-    if (!m || !pending) return;
+    if (!m || !pending || readOnly) return;
     try {
       const receipt = review.apply(destination, m, pending, reviewer, decision);
       message = receipt.id + ' · ' + receipt.status + ' · ' + (receipt.appliedRevision ?? m.id);
@@ -45,13 +69,21 @@
       >
       {#each issues as issue}<p>{issue}</p>{/each}
       {#if pending}<p>{pending.preview}</p>
-        <label>Reviewer <input aria-label="Package reviewer" bind:value={reviewer} /></label>
-        <button disabled={!reviewer.trim() || !!issues.length} onclick={() => act('Approve')}
-          >Approve local intake</button
-        ><button disabled={!reviewer.trim()} onclick={() => act('Reject')}>Reject intake</button
+        <label
+          >Reviewer <input
+            aria-label="Package reviewer"
+            disabled={readOnly}
+            bind:value={reviewer}
+          /></label
+        >
+        <button
+          disabled={readOnly || !reviewer.trim() || !!issues.length}
+          onclick={() => act('Approve')}>Approve local intake</button
+        ><button disabled={readOnly || !reviewer.trim()} onclick={() => act('Reject')}
+          >Reject intake</button
         ><button onclick={() => act('Cancel')}>Cancel intake</button>
       {:else}<button
-          disabled={!!issues.length}
+          disabled={readOnly || !!issues.length}
           onclick={() => {
             try {
               pending = review.prepare(destination, m!);
@@ -63,7 +95,7 @@
           }}>Preview package intake</button
         >{/if}
     {:else}<p>Compile an approved work package in Blueprint to prepare a session handoff.</p>
-      <a href="/pre-production/production-plan/blueprint">Open Blueprint</a>{/if}
+      <a href={blueprintHref}>Open Blueprint</a>{/if}
     {#if error}<p role="alert">{error}</p>{/if}{#if message}<p role="status">{message}</p>{/if}{/if}
 </details>
 

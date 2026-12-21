@@ -378,6 +378,35 @@ export function fixture(key: string) {
   );
   return { board, sources };
 }
+
+export function createSessionStoryboard(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}): { board: Board; sources: SourceBlock[] } {
+  const board: Board = {
+    id: `SB-${seed.projectId}`,
+    workspace: seed.workspaceId,
+    project: seed.projectId,
+    title: seed.title,
+    revision: `REV-${seed.projectId}-1`,
+    number: 1,
+    parent: null,
+    sequences: [
+      {
+        id: 'SQ-01',
+        title: 'Sequence 01 · Opening',
+        sceneIds: ['S01'],
+        panels: [],
+      },
+    ],
+    refs: [],
+    free: [],
+    receipts: [],
+    exceptions: [],
+  };
+  return { board, sources: [] };
+}
 const library = [
   ['visual-storyboard', 'Mark a foreground, subject and background plane.', 'composition'],
   ['visual-explanation-planner', 'Reveal the mechanism in two clearly labeled steps.', 'motion'],

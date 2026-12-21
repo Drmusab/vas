@@ -197,6 +197,7 @@ export interface Exception {
 }
 export interface Board {
   id: string;
+  workspace?: string;
   project: string;
   title: string;
   revision: string;

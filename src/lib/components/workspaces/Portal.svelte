@@ -1533,6 +1533,58 @@
                   </div>
                   <ChevronRight size={15} />
                 </a>
+                <a class="vp-tool-item" href={appendScopeQuery('/pre-production/storyboard', proj)}>
+                  <div>
+                    <strong>Storyboard</strong>
+                    <small
+                      >Plan visual frames and pin approved Script blocks for this project.</small
+                    >
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
+                <a class="vp-tool-item" href={appendScopeQuery('/pre-production/shot-list', proj)}>
+                  <div>
+                    <strong>Shot List</strong>
+                    <small>Build shots and pin approved Storyboard panels for this project.</small>
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
+                <a
+                  class="vp-tool-item"
+                  href={appendScopeQuery('/pre-production/production-plan/blueprint', proj)}
+                >
+                  <div>
+                    <strong>Blueprint · Production Plan</strong>
+                    <small
+                      >Define requirements, work packages, and deliverables linked to shots.</small
+                    >
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
+                <a
+                  class="vp-tool-item"
+                  href={appendScopeQuery('/pre-production/production-plan/runway', proj)}
+                >
+                  <div>
+                    <strong>Runway · Scheduling</strong>
+                    <small
+                      >Receive compiled Blueprint contracts and approve a schedule baseline.</small
+                    >
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
+                <a
+                  class="vp-tool-item"
+                  href={appendScopeQuery('/pre-production/production-plan/readiness', proj)}
+                >
+                  <div>
+                    <strong>Readiness · Authorization Gate</strong>
+                    <small
+                      >Inspect validated Runway baselines and record scoped producer sign-off.</small
+                    >
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/studio/execution-hub', proj)}>
                   <div>
                     <strong>Studio Hub · Scene Execution</strong>

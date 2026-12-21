@@ -213,6 +213,8 @@ export interface Decision {
 }
 export interface Plan {
   id: string;
+  workspace?: string;
+  project?: string;
   revision: string;
   number: number;
   parent: string | null;

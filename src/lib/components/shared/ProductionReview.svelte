@@ -11,14 +11,42 @@
     type ProjectRef,
   } from '$lib/types/production';
   import type { ScriptWorkspace } from '$lib/script/workspace.svelte';
+  import type { StoryboardWorkspace } from '$lib/storyboard/workspace.svelte';
+  import type { Workspace as ShotListWorkspace } from '$lib/shot-list/workspace.svelte';
+  import type { Workspace as BlueprintWorkspace } from '$lib/blueprint/workspace.svelte';
   let {
     kind,
     scope: scopeProp,
     script: scriptProp,
-  }: { kind: Kind; scope?: ProjectRef; script?: ScriptWorkspace } = $props();
+    storyboard: storyboardProp,
+    shotList: shotListProp,
+    blueprint: blueprintProp,
+  }: {
+    kind: Kind;
+    scope?: ProjectRef;
+    script?: ScriptWorkspace;
+    storyboard?: StoryboardWorkspace;
+    shotList?: ShotListWorkspace;
+    blueprint?: BlueprintWorkspace;
+  } = $props();
   const session = productionSession();
-  let c = $derived(new Connections(session, { scope: scopeProp, script: scriptProp }));
-  let readOnlyTarget = $derived(Boolean(scriptProp?.readOnly));
+  let c = $derived(
+    new Connections(session, {
+      scope: scopeProp,
+      script: scriptProp,
+      storyboard: storyboardProp,
+      shotList: shotListProp,
+      blueprint: blueprintProp,
+    }),
+  );
+  let readOnlyTarget = $derived(
+    Boolean(
+      scriptProp?.readOnly ||
+      storyboardProp?.readOnly ||
+      shotListProp?.readOnly ||
+      blueprintProp?.readOnly,
+    ),
+  );
   let section = $state(false),
     pick = $state(''),
     reviewer = $state(''),
@@ -125,7 +153,7 @@
       </div>{:else}<p>No linked production references for this record.</p>{/each}
     {#if readOnlyTarget}
       <p role="status">
-        Project Script is locked in read-only mode. Existing references and freshness remain
+        This project is locked in read-only mode. Existing references and freshness remain
         inspectable; new reference handoffs are disabled.
       </p>
     {:else if options.length}<label

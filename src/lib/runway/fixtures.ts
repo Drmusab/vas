@@ -263,3 +263,15 @@ export function fixture(mode = 'Documentary') {
     });
   return { ctx, p };
 }
+
+export function createSessionRunway(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}) {
+  const built = fromContracts([], false);
+  built.ctx.project = seed.projectId;
+  built.p.project = seed.projectId;
+  built.p.revision = `RW-${seed.projectId}-OPEN`;
+  return built;
+}

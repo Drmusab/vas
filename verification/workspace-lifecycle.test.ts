@@ -53,6 +53,35 @@ import { createSessionTeachingFlow } from '../src/lib/teaching-flow/fixtures.ts'
 import { createSessionDiagnostics } from '../src/lib/story-diagnostics/fixtures.ts';
 import { createSessionCompareSnapshots } from '../src/lib/compare-versions/fixtures.ts';
 import { compare as compareStorySnapshots } from '../src/lib/compare-versions/compare.ts';
+import { createSessionStoryboard } from '../src/lib/storyboard/fixtures.ts';
+import { emptyPanel } from '../src/lib/storyboard/models.ts';
+import { review as reviewStoryboardPanel } from '../src/lib/storyboard/planning.ts';
+import { createSessionShotList } from '../src/lib/shot-list/fixtures.ts';
+import { create as createShot } from '../src/lib/shot-list/commands.ts';
+import { createSessionBlueprint } from '../src/lib/blueprint/fixtures.ts';
+import {
+  Repository as BlueprintRepository,
+  create as createBlueprintNode,
+  link as linkBlueprintNodes,
+  origin as addBlueprintOrigin,
+  review as reviewBlueprintNode,
+  saveCriterion,
+} from '../src/lib/blueprint/repository.ts';
+import {
+  compile as compileBlueprint,
+  serialize as serializeBlueprint,
+} from '../src/lib/blueprint/compiler.ts';
+import { createSessionRunway } from '../src/lib/runway/fixtures.ts';
+import { intake as intakeRunwayContract } from '../src/lib/runway/contracts.ts';
+import {
+  imported as importedRunwayRepo,
+  manifest as runwayManifest,
+  readCapacity,
+} from '../src/lib/runway/repository.ts';
+import { assessment as assessRunway } from '../src/lib/runway/analysis.ts';
+import { createSessionReadiness } from '../src/lib/readiness/repository.ts';
+import { importPackage as importReadinessPackage } from '../src/lib/readiness/intake.ts';
+import { packageIssues } from '../src/lib/integration/packages.ts';
 import { projectRows } from '../src/lib/integration/graph.ts';
 import { ownerUrl, readLink } from '../src/lib/integration/links.ts';
 import { resolve, ReviewQueue } from '../src/lib/integration/review.ts';
@@ -2894,4 +2923,409 @@ test('23 · WPI-01 Slice 3: scoped Transcript & Story Intelligence views, Resear
   );
   assert.equal(resolve(rowsAfterDrift, draftA.sections[0].references![0]), 'Stale revision');
   assert.notEqual(identity(blockRow.ref), identity(blockRowB.ref));
+});
+
+test('24 · WPI-01 Slice 4: scoped Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Readiness pipeline, isolation, and gate invalidation', () => {
+  // 1. Create an arbitrary new workspace with two isolated projects (projA and sibling projB)
+  let state = seedCatalog();
+  const wsResult = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'إنتاج الوثائقيات الحديثة',
+    niche: 'Documentary production pipeline verification',
+    tone: 'indigo',
+  });
+  state = wsResult.state;
+  const ws = state.workspaces.find((w) => w.name === 'إنتاج الوثائقيات الحديثة')!;
+  const projAResult = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'وثائقي الجسور العباسية',
+    brief: 'مسار إنتاج متكامل من النص إلى بوابة الجاهزية.',
+  });
+  state = projAResult.state;
+  const projA = state.projects.find(
+    (p) => p.workspaceId === ws.workspaceId && p.title === 'وثائقي الجسور العباسية',
+  )!;
+  const projBResult = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'وثائقي الحدائق المعلقة',
+    brief: 'مشروع شقيق للتحقق من العزل الكامل.',
+  });
+  state = projBResult.state;
+  const projB = state.projects.find(
+    (p) => p.workspaceId === ws.workspaceId && p.title === 'وثائقي الحدائق المعلقة',
+  )!;
+
+  // 2. Verify all 5 Slice 4 routes pass for active projA and reject missing/archived/wrong-workspace targets
+  const slice4Paths = [
+    '/pre-production/storyboard',
+    '/pre-production/shot-list',
+    '/pre-production/production-plan/blueprint',
+    '/pre-production/production-plan/runway',
+    '/pre-production/production-plan/readiness',
+  ] as const;
+  for (const path of slice4Paths) {
+    const pass = evaluateScopedModuleAccess(
+      state,
+      path,
+      `workspace=${ws.workspaceId}&project=${projA.projectId}`,
+    );
+    assert.equal(pass.kind, 'pass', `${path} should allow valid newly created project`);
+
+    const missing = evaluateScopedModuleAccess(
+      state,
+      path,
+      `workspace=${ws.workspaceId}&project=non-existent-project`,
+    );
+    assert.equal(missing.kind, 'invalid', `${path} should reject missing project`);
+
+    const wrongWs = evaluateScopedModuleAccess(
+      state,
+      path,
+      `workspace=history-atlas&project=${projA.projectId}`,
+    );
+    assert.equal(wrongWs.kind, 'invalid', `${path} should reject wrong-workspace binding`);
+  }
+
+  // Archived project must be rejected across all 5 Slice 4 routes
+  const archivedProjState = applyCommand(state, {
+    type: 'archiveProject',
+    ref: { workspaceId: ws.workspaceId, projectId: projB.projectId },
+    expected: projB.revision,
+  }).state;
+  for (const path of slice4Paths) {
+    const archivedAccess = evaluateScopedModuleAccess(
+      archivedProjState,
+      path,
+      `workspace=${ws.workspaceId}&project=${projB.projectId}`,
+    );
+    assert.equal(archivedAccess.kind, 'invalid', `${path} should reject archived project`);
+  }
+
+  // 3. Verify all 5 scoped empty-project builders have zero foreign demo fixture leakage
+  const seedA = { workspaceId: ws.workspaceId, projectId: projA.projectId, title: projA.title };
+  const seedB = { workspaceId: ws.workspaceId, projectId: projB.projectId, title: projB.title };
+  const boardSeedA = createSessionStoryboard(seedA);
+  const shotsSeedA = createSessionShotList(seedA);
+  const bpSeedA = createSessionBlueprint(seedA);
+  const rwSeedA = createSessionRunway(seedA);
+  const rdRepoA = createSessionReadiness(seedA);
+  const rdRepoB = createSessionReadiness(seedB);
+
+  for (const [label, payload] of [
+    ['storyboard', boardSeedA],
+    ['shot-list', shotsSeedA],
+    ['blueprint', bpSeedA],
+    ['runway', rwSeedA],
+    ['readiness', rdRepoA.targets],
+  ] as const) {
+    const raw = JSON.stringify(payload);
+    assert.equal(
+      raw.includes('Restoring the Valley'),
+      false,
+      `${label} leaked Restoring the Valley`,
+    );
+    assert.equal(raw.includes('WP-004'), false, `${label} leaked WP-004`);
+    assert.equal(
+      raw.includes('Scientific explainer'),
+      false,
+      `${label} leaked Scientific explainer`,
+    );
+    assert.equal(raw.includes('CT Interpretation'), false, `${label} leaked CT Interpretation`);
+  }
+  assert.equal(boardSeedA.board.sequences[0].panels.length, 0);
+  assert.equal(shotsSeedA.plan.shots.length, 0);
+  assert.equal(bpSeedA.nodes.length, 0);
+  assert.equal(rwSeedA.p.tasks.length, 0);
+  assert.equal(rdRepoA.targets.length, 1);
+  assert.equal(rdRepoA.targets[0].project, projA.projectId);
+  assert.equal(rdRepoB.targets[0].project, projB.projectId);
+
+  // 4. Full Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Readiness pipeline in projA
+  const draftA: Draft = {
+    id: 'DRAFT-S4-A',
+    number: 1,
+    label: 'Working draft',
+    parent: null,
+    title: projA.title,
+    project: projA.projectId,
+    workspace: ws.workspaceId,
+    documentId: JSON.stringify([ws.workspaceId, projA.projectId, 'script']),
+    revision: 1,
+    context: {
+      format: 'Documentary',
+      language: 'Arabic / English',
+      audience: 'General',
+      promise: projA.brief,
+      tone: 'Editorial',
+      targetSeconds: 480,
+      wpm: 145,
+      reading: 'Measured',
+    },
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Opening Bridge Sequence',
+        purpose: 'Establish Abbasid pontoon bridges',
+        status: 'Approved',
+        beats: [],
+        blocks: [
+          {
+            ...newBlock(
+              'SB-001',
+              'Narration',
+              'Abbasid pontoon bridges linked east and west Baghdad.',
+            ),
+            status: 'Approved',
+          },
+        ],
+      },
+    ],
+    proposals: [],
+    comments: [],
+    lexicon: [],
+    reviews: [],
+  };
+
+  // Storyboard panel P-001 -> pin approved SB-001 via ReviewQueue -> approve panel
+  const boardA = structuredClone(boardSeedA.board);
+  const panelA = emptyPanel('P-001', 'SHOT-01');
+  panelA.title = 'Pontoon Bridge Aerial Illustration';
+  panelA.intent = 'Show the east-west pontoon river crossing anchored to SB-001.';
+  panelA.description = 'Wide aerial illustration of the Abbasid pontoon bridge at dusk.';
+  boardA.sequences[0].panels.push(panelA);
+  const scopeA = { workspaceId: ws.workspaceId, projectId: projA.projectId };
+  const queue = new ReviewQueue();
+
+  const rowsStep1 = projectRows(scopeA, { draft: draftA, board: boardA });
+  const blockRow = rowsStep1.find(
+    (r) => r.ref.entityType === 'block' && r.ref.entityId === 'SB-001',
+  )!;
+  const panelRow = rowsStep1.find(
+    (r) => r.ref.entityType === 'panel' && r.ref.entityId === 'P-001',
+  )!;
+  assert.equal(blockRow.eligible, true);
+  assert.ok(ownerUrl(panelRow.ref)?.includes(`project=${encodeURIComponent(projA.projectId)}`));
+  assert.deepEqual(readLink(new URL(ownerUrl(panelRow.ref)!, 'http://localhost')), panelRow.ref);
+
+  const p1 = queue.prepare(rowsStep1, blockRow.ref, panelRow.ref, 'Pin approved SB-001 to P-001');
+  const a1 = queue.decide(p1.id, 'Approve', 'Producer A', rowsStep1, (m) => {
+    panelA.references = [{ ...m.source }];
+    return `${boardA.revision}@1`;
+  });
+  assert.equal(a1.status, 'Applied locally');
+  reviewStoryboardPanel(boardA, panelA, 'Approved', 'Frame composition approved for shooting.', []);
+
+  // Shot List SH-01 -> pin approved P-001 via ReviewQueue
+  const shotsA = structuredClone(shotsSeedA.plan);
+  const shotA = createShot(shotsA, 'S01', 'Slow drone push over river bridge model', 'Live action');
+  const rowsStep2 = projectRows(scopeA, { draft: draftA, board: boardA, shots: shotsA });
+  const approvedPanelRow = rowsStep2.find(
+    (r) => r.ref.entityType === 'panel' && r.ref.entityId === 'P-001',
+  )!;
+  const shotRow = rowsStep2.find(
+    (r) => r.ref.entityType === 'shot' && r.ref.entityId === shotA.id,
+  )!;
+  assert.equal(approvedPanelRow.eligible, true);
+  const p2 = queue.prepare(rowsStep2, approvedPanelRow.ref, shotRow.ref, 'Pin P-001 to shot');
+  const a2 = queue.decide(p2.id, 'Approve', 'Producer A', rowsStep2, (m) => {
+    shotA.references = [{ ...m.source }];
+    return `${shotsA.revision}@1`;
+  });
+  assert.equal(a2.status, 'Applied locally');
+
+  // Blueprint: create Work package, Deliverable, Criterion, Requirement -> link -> pin Shot origin -> approve all -> compile
+  const bpRepoA = new BlueprintRepository(bpSeedA);
+  let wpId = '';
+  let delId = '';
+  let reqId = '';
+  bpRepoA.commit('Build scoped package', (p) => {
+    const wp = createBlueprintNode(p, 'Work package', 'Bridge Historical Pack');
+    wp.purpose = 'Coordinate the archival bridge opening sequence.';
+    wp.scope = 'Deliver the archival bridge opening sequence.';
+    wpId = wp.id;
+
+    const del = createBlueprintNode(p, 'Deliverable', 'Bridge Opening Master Cut');
+    del.purpose = 'Deliver the final graded archival composite cut.';
+    del.format = '4K ProRes 422 HQ';
+    del.spec = '16:9 archival composite with bilingual lower thirds.';
+    delId = del.id;
+
+    const req = createBlueprintNode(p, 'Requirement', 'Abbasid Bridge Aerial Sequence');
+    req.purpose = 'Capture verified pontoon bridge overview matching script SB-001.';
+    addBlueprintOrigin(p, req, '', 'Initial manual production brief.');
+    reqId = req.id;
+
+    linkBlueprintNodes(p, 'Ownership', wp.id, del.id, 'Package owns master cut.');
+    linkBlueprintNodes(p, 'Assignment', req.id, wp.id, 'Assign aerial sequence to package.');
+    linkBlueprintNodes(
+      p,
+      'Satisfaction',
+      req.id,
+      del.id,
+      'Master cut satisfies sequence requirement.',
+    );
+    saveCriterion(p, {
+      id: 'AC-S4-1',
+      deliverable: del.id,
+      description: 'Bridge alignment checked against historical river map.',
+      required: true,
+      method: 'Manual review',
+      status: 'Passed',
+      evidence: 'Map-1854-Check',
+      note: 'Verified locally.',
+    });
+  });
+
+  const rowsStep3 = projectRows(scopeA, {
+    draft: draftA,
+    board: boardA,
+    shots: shotsA,
+    blueprint: bpRepoA.plan,
+  });
+  const shotOriginRow = rowsStep3.find(
+    (r) => r.ref.entityType === 'shot' && r.ref.entityId === shotA.id,
+  )!;
+  const reqRow = rowsStep3.find(
+    (r) => r.ref.entityType === 'requirement' && r.ref.entityId === reqId,
+  )!;
+  const p3 = queue.prepare(
+    rowsStep3,
+    shotOriginRow.ref,
+    reqRow.ref,
+    'Pin shot to Blueprint requirement',
+  );
+  const a3 = queue.decide(p3.id, 'Approve', 'Producer A', rowsStep3, (m) => {
+    bpRepoA.commit('Register Shot List origin', (p) => {
+      const nodeReq = p.nodes.find((n) => n.id === reqId && n.kind === 'Requirement');
+      if (!nodeReq || nodeReq.kind !== 'Requirement') throw Error('Missing requirement');
+      nodeReq.references = [{ ...m.source }];
+    });
+    return bpRepoA.plan.revision;
+  });
+  assert.equal(a3.status, 'Applied locally');
+
+  // Submit Work package, Deliverable, and Requirement for review, then approve all and compile manifest
+  bpRepoA.commit('Submit specifications for review', (p) => {
+    reviewBlueprintNode(p, wpId, 'In review');
+    reviewBlueprintNode(p, delId, 'In review');
+    reviewBlueprintNode(p, reqId, 'In review');
+  });
+  bpRepoA.commit('Approve all package specifications', (p) => {
+    reviewBlueprintNode(p, wpId, 'Approved');
+    reviewBlueprintNode(p, delId, 'Approved');
+    reviewBlueprintNode(p, reqId, 'Approved');
+  });
+  const compiled = compileBlueprint(bpRepoA.plan, wpId, true);
+  assert.equal(compiled.state, 'Compiled locally');
+  assert.equal(compiled.scope.workspace, ws.workspaceId);
+  assert.equal(compiled.scope.project, projA.projectId);
+  assert.deepEqual(
+    packageIssues(
+      bpRepoA.plan,
+      compiled,
+      projectRows(scopeA, {
+        draft: draftA,
+        board: boardA,
+        shots: shotsA,
+        blueprint: bpRepoA.plan,
+      }),
+    ),
+    [],
+  );
+
+  // Runway: intake compiled Blueprint contract -> supply project-scoped Editorial capacity -> approve baseline
+  const runwayContract = intakeRunwayContract(
+    JSON.parse(serializeBlueprint(compiled, 'Runway', 'JSON')),
+  );
+  const rwRepoA = importedRunwayRepo([runwayContract]);
+  assert.equal(rwRepoA.ctx.project, projA.projectId);
+  assert.equal(rwRepoA.p.tasks.length, 1);
+  const cap = readCapacity(
+    {
+      schemaVersion: 1,
+      workspace: ws.workspaceId,
+      project: projA.projectId,
+      revision: 'cap-s4-v1',
+      stale: false,
+      rows: [
+        {
+          id: 'Editorial',
+          title: 'Local editor',
+          capacity: 1,
+          calendar: 'Office',
+          capabilities: ['Editorial'],
+          bookings: [],
+        },
+      ],
+    },
+    rwRepoA.ctx,
+  );
+  rwRepoA.ctx = { ...rwRepoA.ctx, resources: cap };
+  rwRepoA.commit('Supply scoped editorial capacity', (p) => {
+    p.capacityPin = cap.revision;
+  });
+  assert.deepEqual(assessRunway(rwRepoA.p, rwRepoA.ctx).problems, []);
+  const baselineA = rwRepoA.approve('Producer A', true);
+  assert.equal(baselineA.plan.pins[wpId], compiled.id);
+
+  // Readiness: importPackage(Blueprint, Runway) -> verify clean unsigned gate -> authorize GO -> Blueprint edit invalidates to STALE!
+  const importedGate = importReadinessPackage(
+    JSON.parse(serializeBlueprint(compiled, 'Readiness', 'JSON')),
+    runwayManifest(baselineA, 'Readiness'),
+    baselineA.at,
+  );
+  const targetA = importedGate.targets[0];
+  assert.equal(targetA.workspace, ws.workspaceId);
+  assert.equal(targetA.project, projA.projectId);
+  assert.equal(importedGate.view(targetA).status, 'Awaiting authorization');
+
+  importedGate.request(
+    targetA,
+    targetA.operations.map((o) => o.id),
+    'Ready for scoped package review.',
+    true,
+  );
+  importedGate.sign(targetA, 'jo', true);
+  assert.equal(importedGate.view(targetA).status, 'GO');
+
+  // Material Blueprint edit -> packageIssues flags drift -> invalidatePackage transitions Readiness gate to STALE
+  bpRepoA.commit('Material purpose update', (p) => {
+    const req = p.nodes.find((n) => n.id === reqId && n.kind === 'Requirement');
+    if (req) req.purpose = 'Revised purpose adding nocturnal lighting requirement.';
+  });
+  const driftIssues = packageIssues(
+    bpRepoA.plan,
+    compiled,
+    projectRows(scopeA, { draft: draftA, board: boardA, shots: shotsA, blueprint: bpRepoA.plan }),
+  );
+  assert.ok(driftIssues.length > 0);
+  const invalidated = importedGate.invalidatePackage(wpId, driftIssues[0]);
+  assert.equal(invalidated, true);
+  assert.equal(importedGate.view(targetA).status, 'STALE');
+
+  // 5. Cross-project isolation: sibling projB sees zero rows from projA and rejects cross-project handoff
+  const scopeB = { workspaceId: ws.workspaceId, projectId: projB.projectId };
+  const boardB = createSessionStoryboard(seedB).board;
+  const shotsB = createSessionShotList(seedB).plan;
+  const bpB = createSessionBlueprint(seedB);
+  const rowsB = projectRows(scopeB, {
+    draft: draftA,
+    board: boardA,
+    shots: shotsA,
+    blueprint: bpRepoA.plan,
+  });
+  assert.equal(rowsB.length, 0);
+  const ownBoardBPanel = emptyPanel('P-001', 'Sibling panel');
+  boardB.sequences[0].panels.push(ownBoardBPanel);
+  const rowsOwnB = projectRows(scopeB, { board: boardB, shots: shotsB, blueprint: bpB });
+  const panelRowB = rowsOwnB.find(
+    (r) => r.ref.entityType === 'panel' && r.ref.entityId === 'P-001',
+  )!;
+  assert.throws(
+    () =>
+      queue.prepare([...rowsStep1, ...rowsOwnB], blockRow.ref, panelRowB.ref, 'Cross-project leak'),
+    /Workspace or project mismatch/i,
+  );
 });

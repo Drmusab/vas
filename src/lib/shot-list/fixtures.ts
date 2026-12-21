@@ -399,3 +399,24 @@ export function fixture(mode = 'valley') {
     ),
   };
 }
+
+export function createSessionShotList(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+}): { plan: Plan; sources: Source[] } {
+  const plan: Plan = {
+    id: `shot-plan-${seed.projectId}`,
+    workspace: seed.workspaceId,
+    project: seed.projectId,
+    revision: `SL-${seed.projectId}-1`,
+    number: 1,
+    parent: null,
+    scenes: [{ id: 'S01', title: `${seed.title} · Scene 01`, upstream: 'Project Script' }],
+    shots: [],
+    order: [],
+    coverage: [],
+    decisions: [],
+  };
+  return { plan, sources: [] };
+}

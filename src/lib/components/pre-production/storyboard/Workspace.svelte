@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
   import ProductionLinks from '$lib/components/shared/ProductionLinks.svelte';
   import { onMount, onDestroy } from 'svelte';
   import {
@@ -33,11 +35,27 @@
   import Dialog from './Dialog.svelte';
   import '$lib/storyboard/workspace.css';
   import { productionSession } from '$lib/integration/session';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
-  const w = session.owner(StoryboardWorkspace);
-  showWorkspace(session.workspaceLabel, () => 'VAS');
+  const registry = workspaceRegistry(session);
+  const spaces = productionSpaces(session);
+  const standaloneW = session.owner(StoryboardWorkspace);
   let ready = $state(false);
+  let urlSearch = $derived(browser && ready ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let w = $derived(
+    scopeCtx.scoped
+      ? spaces.storyboardFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneW,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  showWorkspace(session.workspaceLabel, () => (scopeCtx.scoped ? scopeCtx.workspace.name : 'VAS'));
   onMount(() => {
     ready = true;
   });
@@ -74,21 +92,44 @@
 </script>
 
 <svelte:window onkeydown={keys} />
-<div class="sb" class:sb-focus={w.focus} data-hydrated={ready}>
+<div
+  class="sb"
+  class:sb-focus={w.focus}
+  data-hydrated={ready}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="sb-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Storyboard engine with
+        zero foreign documentary fixtures.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a class="button" href={portalHref(scopeCtx.project, 'script')}>Script</a>
+      <a class="button" href={scopedModuleHref('/pre-production/shot-list', scopeCtx.project)}
+        >Shot List</a
+      >
+    </div>
+  {/if}
   <header class="sb-page-head">
     <div class="sb-brand"><Clapperboard size={30} /></div>
     <div>
       <h1>Storyboard</h1>
       <p>Plan the frames, timing and visual evidence for your script.</p>
     </div>
-    <label class="sb-project"
-      >Visual plan<select
-        aria-label="Storyboard project"
-        value={w.b.project}
-        onchange={(e) => w.switch(e.currentTarget.value)}
-        >{#each projects as [key, title]}<option value={key}>{title}</option>{/each}</select
-      ></label
-    ><button onclick={() => w.open('Revision history')}><History />Draft {w.b.number}</button>
+    {#if !scopeCtx.scoped}
+      <label class="sb-project"
+        >Visual plan<select
+          aria-label="Storyboard project"
+          value={w.b.project}
+          onchange={(e) => w.switch(e.currentTarget.value)}
+          >{#each projects as [key, title]}<option value={key}>{title}</option>{/each}</select
+        ></label
+      >
+    {/if}
+    <button onclick={() => w.open('Revision history')}><History />Draft {w.b.number}</button>
   </header>
   <div class="sb-tools">
     <label class="sb-search"
@@ -124,11 +165,11 @@
       class="sb-space"
     ></span><button
       aria-label="Undo storyboard change"
-      disabled={!w.past.length}
+      disabled={w.readOnly || !w.past.length}
       onclick={() => w.undo()}><Undo2 /></button
     ><button
       aria-label="Redo storyboard change"
-      disabled={!w.future.length}
+      disabled={w.readOnly || !w.future.length}
       onclick={() => w.undo(true)}><Redo2 /></button
     ><button class="sb-mobile" disabled={!w.panel} onclick={() => w.open('Frame inspector')}
       ><PanelRight />Inspector</button
@@ -151,5 +192,24 @@
     ></span><small role="status">{w.message || 'Session-only visual plan'}</small>
   </div>
   {#if w.dialog}{#key w.dialog + '|' + w.detail}<Dialog {w} />{/key}{/if}
-  <ProductionLinks kind="panel" />
+  <ProductionLinks
+    kind="panel"
+    scope={scopeCtx.scoped ? scopeCtx.project : undefined}
+    storyboard={scopeCtx.scoped ? w : undefined}
+  />
 </div>
+
+<style>
+  .sb-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+</style>

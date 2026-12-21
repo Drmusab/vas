@@ -4,6 +4,7 @@
   import { readLink } from '$lib/integration/links';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { storySpaces } from '$lib/integration/story-spaces.svelte';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
   import { resolve } from '$lib/integration/review';
   import { findProject, findWorkspace } from '$lib/workspaces/catalog';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
@@ -67,37 +68,73 @@
           c.narrative.selectBeat(id);
         }
       }
+      const portalWs = findWorkspace(registry.data, r.workspaceId);
+      const portalProj = portalWs
+        ? findProject(registry.data, { workspaceId: portalWs.workspaceId, projectId: r.projectId })
+        : undefined;
+      const isPortalDeepLink = Boolean(
+        portalWs &&
+        !portalWs.archived &&
+        portalProj &&
+        !portalProj.archived &&
+        to.url.searchParams.has('project'),
+      );
       if (kind === 'section' || kind === 'block') {
-        const s = c.script.d.sections.find((s) => s.id === id || s.blocks.some((b) => b.id === id));
+        const targetScript = isPortalDeepLink ? registry.scriptFor(session, portalProj!) : c.script;
+        const s = targetScript.d.sections.find(
+          (s) => s.id === id || s.blocks.some((b) => b.id === id),
+        );
         if (s) {
-          c.script.resetFilters();
-          c.script.select(s.id, kind === 'block' ? id : undefined);
+          targetScript.resetFilters();
+          targetScript.select(s.id, kind === 'block' ? id : undefined);
         }
       }
       if (kind === 'panel') {
-        c.board.resetFilters();
-        c.board.select(id);
+        const targetBoard = isPortalDeepLink
+          ? productionSpaces(session).storyboardFor(portalWs!, portalProj!)
+          : c.board;
+        targetBoard.resetFilters();
+        targetBoard.select(id);
       }
       if (kind === 'shot') {
-        c.shots.switch('valley');
-        const shot = c.shots.plan.shots.find((s) => s.id === id)!;
-        c.shots.chooseScene(shot.scene);
-        c.shots.reset();
-        c.shots.select(id);
+        const targetShots = isPortalDeepLink
+          ? productionSpaces(session).shotListFor(portalWs!, portalProj!)
+          : c.shots;
+        if (!isPortalDeepLink) targetShots.switch('valley');
+        const shot = targetShots.plan.shots.find((s) => s.id === id);
+        if (shot) {
+          targetShots.chooseScene(shot.scene);
+          targetShots.reset();
+          targetShots.select(id);
+        }
       }
       if (['requirement', 'package', 'deliverable'].includes(kind)) {
-        if (c.blueprint.session !== 'documentary') c.blueprint.switchProject('documentary');
-        c.blueprint.switchView(
+        const targetBp = isPortalDeepLink
+          ? productionSpaces(session).blueprintFor(portalWs!, portalProj!)
+          : c.blueprint;
+        if (!isPortalDeepLink && targetBp.session !== 'documentary')
+          targetBp.switchProject('documentary');
+        targetBp.switchView(
           kind === 'package'
             ? 'Work packages'
             : kind === 'deliverable'
               ? 'Deliverables'
               : 'Requirements',
         );
-        c.blueprint.select(id);
+        targetBp.select(id);
       }
-      if (kind === 'item') c.runway.locate(id);
-      if (kind === 'schedule') c.runway.open('Revision history');
+      if (kind === 'item') {
+        const targetRw = isPortalDeepLink
+          ? productionSpaces(session).runwayFor(portalWs!, portalProj!)
+          : c.runway;
+        targetRw.locate(id);
+      }
+      if (kind === 'schedule') {
+        const targetRw = isPortalDeepLink
+          ? productionSpaces(session).runwayFor(portalWs!, portalProj!)
+          : c.runway;
+        targetRw.open('Revision history');
+      }
       message = state + ' · ' + r.module + ' · ' + id + ' @ ' + r.revisionId;
     } catch (e) {
       message = e instanceof Error ? e.message : 'Reference unavailable.';

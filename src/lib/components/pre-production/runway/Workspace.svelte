@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
   import PackageTransfer from '$lib/components/shared/PackageTransfer.svelte';
   import { onMount } from 'svelte';
   import {
@@ -27,11 +29,29 @@
   import '$lib/storyboard/workspace.css';
   import '$lib/runway/workspace.css';
   import { productionSession } from '$lib/integration/session';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
-  const w = session.owner(Workspace);
-  showWorkspace(session.workspaceLabel, () => w.ctx.contracts[0]?.workspace ?? 'Local schedule');
+  const registry = workspaceRegistry(session);
+  const spaces = productionSpaces(session);
+  const standaloneW = session.owner(Workspace);
   let ready = $state(false);
+  let urlSearch = $derived(browser && ready ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let w = $derived(
+    scopeCtx.scoped
+      ? spaces.runwayFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneW,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  showWorkspace(session.workspaceLabel, () =>
+    scopeCtx.scoped ? scopeCtx.workspace.name : (w.ctx.contracts[0]?.workspace ?? 'Local schedule'),
+  );
   onMount(() => {
     ready = true;
   });
@@ -58,7 +78,32 @@
 </script>
 
 <svelte:window onkeydown={key} />
-<div class="sb rw" data-ready={ready}>
+<div
+  class="sb rw"
+  data-ready={ready}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="rw-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Runway scheduling
+        engine with zero foreign demo tasks.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/blueprint', scopeCtx.project)}
+        >Blueprint</a
+      >
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/readiness', scopeCtx.project)}
+        >Readiness</a
+      >
+    </div>
+  {/if}
   <header class="rw-head">
     <span class="rw-emblem"><CalendarRange /></span>
     <div>
@@ -109,25 +154,26 @@
     ><button onclick={() => w.open('Export schedule')}><Download />Export</button>
   </div>
   <div class="rw-sub">
-    <button class="rw-compact" onclick={() => (nav = !nav)}><ListTree />Navigator</button><select
-      aria-label="Schedule dataset"
-      value={w.dataset}
-      onchange={(e) => w.load(e.currentTarget.value)}
-      >{#each [...new Set( ['Documentary', 'Empty', 'Missing capacity', 'Stale source', 'Cycle', ...w.sessions.keys(), w.dataset] )] as s}<option
-          >{s}</option
-        >{/each}</select
-    >
+    <button class="rw-compact" onclick={() => (nav = !nav)}><ListTree />Navigator</button
+    >{#if !scopeCtx.scoped}<select
+        aria-label="Schedule dataset"
+        value={w.dataset}
+        onchange={(e) => w.load(e.currentTarget.value)}
+        >{#each [...new Set( ['Documentary', 'Empty', 'Missing capacity', 'Stale source', 'Cycle', ...w.sessions.keys(), w.dataset] )] as s}<option
+            >{s}</option
+          >{/each}</select
+      >{/if}
     <select aria-label="Filter work package" bind:value={w.pkg}
       ><option>All packages</option>{#each w.ctx.contracts as c}<option value={c.package.id}
           >{c.package.id} · {c.package.label}</option
         >{/each}</select
     ><span class="grow"></span><small role="status">{w.notice || w.status}</small><button
       aria-label="Undo schedule edit"
-      disabled={!(w.revision >= 0 && w.repo.branch.past.length)}
+      disabled={w.readOnly || !(w.revision >= 0 && w.repo.branch.past.length)}
       onclick={() => w.run(() => w.repo.undo())}><Undo2 /></button
     ><button
       aria-label="Redo schedule edit"
-      disabled={!(w.revision >= 0 && w.repo.branch.future.length)}
+      disabled={w.readOnly || !(w.revision >= 0 && w.repo.branch.future.length)}
       onclick={() => w.run(() => w.repo.undo(true))}><Redo2 /></button
     ><button class="rw-compact" onclick={() => w.open('Scheduling inspector')}
       ><PanelRight />Inspector</button
@@ -206,5 +252,25 @@
   </div>
   <Dock {w} />
   {#if w.dialog}{#key w.dialog}<Dialog {w} />{/key}{/if}
-  <PackageTransfer destination="schedule" />
+  <PackageTransfer
+    destination="schedule"
+    scope={scopeCtx.scoped ? scopeCtx.project : undefined}
+    runway={scopeCtx.scoped ? w : undefined}
+    readOnly={w.readOnly}
+  />
 </div>
+
+<style>
+  .rw-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+</style>

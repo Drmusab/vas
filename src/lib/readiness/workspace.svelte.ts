@@ -26,7 +26,14 @@ export const filters = [
   'Decisions',
   'Policy',
 ] as const;
+export type ReadinessStoreInit = {
+  repo: Repository;
+  scoped: true;
+  readOnly?: boolean;
+};
 export class Workspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   repo = $state.raw(new Repository());
   tick = $state(0);
   gate = $state('EDIT');
@@ -44,6 +51,22 @@ export class Workspace {
   error = $state('');
   private sessions = new Map<string, Repository>([['Editorial review', this.repo]]);
   importedSessions = $state<string[]>([]);
+  constructor(init?: ReadinessStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.repo = init.repo;
+      this.gate = init.repo.targets[0]?.id ?? 'PROJECT';
+      this.scenario = 'Project readiness';
+      this.rule = '';
+      this.sessions = new Map([['Project readiness', init.repo]]);
+    } else {
+      this.scoped = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   snapshot = $derived.by(() => {
     void this.tick;
     const t = this.repo.target(this.gate);
@@ -129,6 +152,10 @@ export class Workspace {
     this.tick++;
   }
   import(r: Repository) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     this.repo = r;
     this.scenario = 'Package review ' + (this.importedSessions.length + 1);
     this.sessions.set(this.scenario, r);
@@ -154,6 +181,10 @@ export class Workspace {
     this.error = '';
   }
   run(fn: () => void, message = '') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       fn();
       this.notice = message;

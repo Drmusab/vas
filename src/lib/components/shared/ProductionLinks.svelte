@@ -2,8 +2,24 @@
   import { Link2 } from 'lucide-svelte';
   import type { Kind, ProjectRef } from '$lib/types/production';
   import type { ScriptWorkspace } from '$lib/script/workspace.svelte';
-  let { kind, scope, script }: { kind: Kind; scope?: ProjectRef; script?: ScriptWorkspace } =
-    $props();
+  import type { StoryboardWorkspace } from '$lib/storyboard/workspace.svelte';
+  import type { Workspace as ShotListWorkspace } from '$lib/shot-list/workspace.svelte';
+  import type { Workspace as BlueprintWorkspace } from '$lib/blueprint/workspace.svelte';
+  let {
+    kind,
+    scope,
+    script,
+    storyboard,
+    shotList,
+    blueprint,
+  }: {
+    kind: Kind;
+    scope?: ProjectRef;
+    script?: ScriptWorkspace;
+    storyboard?: StoryboardWorkspace;
+    shotList?: ShotListWorkspace;
+    blueprint?: BlueprintWorkspace;
+  } = $props();
   let open = $state(false);
 </script>
 
@@ -11,7 +27,14 @@
   <summary><Link2 size={15} />Production references and handoffs</summary>
   {#if open}{#await import('./ProductionReview.svelte')}<p>
         Opening the scoped references…
-      </p>{:then view}<view.default {kind} {scope} {script} />{:catch}<p role="alert">
+      </p>{:then view}<view.default
+        {kind}
+        {scope}
+        {script}
+        {storyboard}
+        {shotList}
+        {blueprint}
+      />{:catch}<p role="alert">
         The reference inspector could not load. Close and reopen it to retry.
       </p>{/await}{/if}
 </details>

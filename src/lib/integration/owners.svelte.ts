@@ -2,6 +2,7 @@ import type { ProductionSession } from './session';
 import { ResearchStore } from '../research/research.state.svelte';
 import { researchSpaces } from './research-spaces.svelte';
 import { storySpaces } from './story-spaces.svelte';
+import { productionSpaces } from './production-spaces.svelte';
 import { NarrativeStore } from '../narrative/narrative.state.svelte';
 import { ScriptWorkspace } from '../script/workspace.svelte';
 import { StoryboardWorkspace } from '../storyboard/workspace.svelte';
@@ -29,6 +30,11 @@ import { resolve } from './review';
 export interface ConnectionContext {
   scope?: ProjectRef;
   script?: ScriptWorkspace;
+  storyboard?: StoryboardWorkspace;
+  shotList?: Shots;
+  blueprint?: Blueprint;
+  runway?: Runway;
+  readiness?: Readiness;
 }
 
 export class Connections {
@@ -75,9 +81,45 @@ export class Connections {
     }
     return undefined;
   }
+  private resolveStoryboard(scope: ProjectRef): StoryboardWorkspace | undefined {
+    if (
+      this.context?.storyboard &&
+      (this.context.storyboard.b.workspace ?? 'VAS') === scope.workspaceId &&
+      this.context.storyboard.b.project === scope.projectId
+    ) {
+      return this.context.storyboard;
+    }
+    return productionSpaces(this.session).peekStoryboard(scope);
+  }
+  private resolveShots(scope: ProjectRef): Shots | undefined {
+    if (
+      this.context?.shotList &&
+      this.context.shotList.plan.workspace === scope.workspaceId &&
+      this.context.shotList.plan.project === scope.projectId
+    ) {
+      return this.context.shotList;
+    }
+    return productionSpaces(this.session).peekShotList(scope);
+  }
+  private resolveBlueprint(scope: ProjectRef): Blueprint | undefined {
+    if (
+      this.context?.blueprint &&
+      this.context.blueprint.plan.workspace === scope.workspaceId &&
+      this.context.blueprint.plan.project === scope.projectId
+    ) {
+      return this.context.blueprint;
+    }
+    return productionSpaces(this.session).peekBlueprint(scope);
+  }
+  private resolveRunway(scope: ProjectRef): Runway | undefined {
+    if (this.context?.runway && this.context.scope && sameScope(this.context.scope, scope)) {
+      return this.context.runway;
+    }
+    return productionSpaces(this.session).peekRunway(scope);
+  }
   scope(kind: Kind): ProjectRef {
+    if (this.context?.scope) return this.context.scope;
     if (kind === 'block' || kind === 'section') {
-      if (this.context?.scope) return this.context.scope;
       return { workspaceId: this.script.d.workspace, projectId: this.script.d.project };
     }
     if (kind === 'panel') return { workspaceId: 'VAS', projectId: this.board.b.project };
@@ -107,11 +149,31 @@ export class Connections {
       ...(scope.workspaceId === 'vas-workspace' ? this.narrative.datasets : []),
     ];
 
-    if (scope.workspaceId === 'vas-workspace' || scopedScript) {
+    const scopedBoard = this.resolveStoryboard(scope);
+    const scopedShots = this.resolveShots(scope);
+    const scopedBlueprint = this.resolveBlueprint(scope);
+    const scopedRunway = this.resolveRunway(scope);
+    const isPortalScoped = Boolean(
+      scopedScript || scopedBoard || scopedShots || scopedBlueprint || scopedRunway,
+    );
+
+    if (scope.workspaceId === 'vas-workspace' && !isPortalScoped) {
       return projectRows(scope, {
         research: researchData,
         narratives,
         draft,
+      });
+    }
+    if (isPortalScoped) {
+      return projectRows(scope, {
+        research: researchData,
+        narratives,
+        draft,
+        board: scopedBoard?.b,
+        shots: scopedShots?.plan,
+        blueprint: scopedBlueprint?.plan,
+        runway: scopedRunway?.ctx,
+        baseline: scopedRunway?.base,
       });
     }
     const board =
@@ -142,10 +204,18 @@ export class Connections {
       const s = this.context?.script ?? this.script;
       return s.section?.id;
     }
-    if (kind === 'panel') return this.board.panel?.id;
-    if (kind === 'shot' && this.shots.mode === 'valley') return this.shots.selected?.id;
-    if (kind === 'requirement' && this.blueprint.session === 'documentary')
-      return this.blueprint.selected?.id;
+    if (kind === 'panel') {
+      const b = this.context?.storyboard ?? this.board;
+      return b.panel?.id;
+    }
+    if (kind === 'shot') {
+      if (this.context?.shotList) return this.context.shotList.selected?.id;
+      if (this.shots.mode === 'valley') return this.shots.selected?.id;
+    }
+    if (kind === 'requirement') {
+      if (this.context?.blueprint) return this.context.blueprint.selected?.id;
+      if (this.blueprint.session === 'documentary') return this.blueprint.selected?.id;
+    }
   }
   apply(m: HandoffManifest) {
     const s = m.source,
@@ -182,13 +252,16 @@ export class Connections {
         workspaceRegistry(this.session).markChanged();
       }
     } else if (d.entityType === 'panel') {
+      const scopedScript = this.resolveScript(s);
       const draft =
-        this.script.d.project === s.projectId
+        scopedScript?.d ??
+        (this.script.d.project === s.projectId
           ? this.script.d
-          : this.script.cache.get(s.projectId)?.d;
+          : this.script.cache.get(s.projectId)?.d);
       if (!draft) throw Error('Open the source script first.');
       const b = findBlock(draft, s.entityId),
-        w = this.board;
+        w = this.resolveStoryboard(d) ?? this.board;
+      if (w.readOnly) throw Error('Editing is locked while this project is read-only.');
       const capture: SourceBlock = {
         id: b.id,
         revision: s.revisionId,
@@ -201,20 +274,32 @@ export class Connections {
         change: '',
       };
       if (!w.pinScriptBlock(d.entityId, capture)) throw Error(w.err);
+      if (w.scoped) workspaceRegistry(this.session).markChanged();
     } else if (d.entityType === 'shot') {
-      const w = this.shots;
+      const w = this.resolveShots(d) ?? this.shots;
+      if (w.readOnly) throw Error('Editing is locked while this project is read-only.');
       if (!w.pinPanel(d.entityId, s.entityId, s.revisionId, label)) throw Error(w.error);
+      if (w.scoped) workspaceRegistry(this.session).markChanged();
     } else if (d.entityType === 'requirement') {
-      const w = this.blueprint;
+      const w = this.resolveBlueprint(d) ?? this.blueprint;
+      if (w.readOnly) throw Error('Editing is locked while this project is read-only.');
       if (
         !w.change('Review shot origin', (p) => {
           const n = node(p, d.entityId);
           if (n.kind !== 'Requirement') throw Error('Select a production requirement.');
           const id = 'Shot List|' + s.entityId;
           const existing = p.sources.find((x) => x.id === id);
+          const bpScope = w.scoped
+            ? {
+                workspace: p.workspace,
+                project: p.project,
+                series: p.series,
+                episode: p.episode,
+              }
+            : currentScope;
           if (!existing)
             registerSource(p, {
-              ...currentScope,
+              ...bpScope,
               id,
               module: 'Shot List',
               entity: s.entityId,
@@ -232,6 +317,7 @@ export class Connections {
         })
       )
         throw Error(w.error);
+      if (w.scoped) workspaceRegistry(this.session).markChanged();
     } else throw Error('No owner command for this destination.');
     return this.rows(d).find((n) => identity(n.ref) === identity(d))!.ref.revisionId;
   }

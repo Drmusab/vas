@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
   import ProductionLinks from '$lib/components/shared/ProductionLinks.svelte';
   import { onMount } from 'svelte';
   import {
@@ -36,11 +38,27 @@
   import '$lib/storyboard/workspace.css';
   import '$lib/shot-list/workspace.css';
   import { productionSession } from '$lib/integration/session';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
-  const w = session.owner(Workspace);
-  showWorkspace(session.workspaceLabel, () => 'VAS');
+  const registry = workspaceRegistry(session);
+  const spaces = productionSpaces(session);
+  const standaloneW = session.owner(Workspace);
   let ready = $state(false);
+  let urlSearch = $derived(browser && ready ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let w = $derived(
+    scopeCtx.scoped
+      ? spaces.shotListFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneW,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  showWorkspace(session.workspaceLabel, () => (scopeCtx.scoped ? scopeCtx.workspace.name : 'VAS'));
   onMount(() => {
     ready = true;
   });
@@ -106,7 +124,30 @@
 </script>
 
 <svelte:window onkeydown={hotkey} />
-<div class="sb sl" data-hydrated={ready}>
+<div
+  class="sb sl"
+  data-hydrated={ready}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="sl-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Shot List engine with
+        zero foreign documentary shots.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a class="button" href={scopedModuleHref('/pre-production/storyboard', scopeCtx.project)}
+        >Storyboard</a
+      >
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/blueprint', scopeCtx.project)}
+        >Blueprint</a
+      >
+    </div>
+  {/if}
   <header class="sl-head">
     <span class="sl-logo"><ListVideo /></span>
     <div>
@@ -114,14 +155,17 @@
       <p>Plan how each storyboard frame will be captured, acquired or built.</p>
     </div>
     <div class="grow"></div>
-    <select
-      aria-label="Shot plan project"
-      value={w.mode}
-      onchange={(e) => w.switch(e.currentTarget.value as typeof w.mode)}
-      ><option value="valley">Restoring the Valley</option><option value="empty"
-        >Empty shot plan</option
-      ><option value="exceptions">Review exceptions</option></select
-    ><button onclick={() => w.open('Revision history')}><History />Draft {w.plan.number}</button>
+    {#if !scopeCtx.scoped}
+      <select
+        aria-label="Shot plan project"
+        value={w.mode}
+        onchange={(e) => w.switch(e.currentTarget.value as typeof w.mode)}
+        ><option value="valley">Restoring the Valley</option><option value="empty"
+          >Empty shot plan</option
+        ><option value="exceptions">Review exceptions</option></select
+      >
+    {/if}
+    <button onclick={() => w.open('Revision history')}><History />Draft {w.plan.number}</button>
   </header>
   <div class="sl-tools">
     <label class="sl-search"
@@ -160,15 +204,23 @@
   </div>
   <div class="sl-context">
     <button class="mobile" onclick={() => (w.nav = !w.nav)}><PanelLeft />Scenes</button><strong
-      >{w.mode === 'empty' ? 'Empty shot plan' : 'Restoring the Valley'}</strong
+      >{scopeCtx.scoped
+        ? scopeCtx.project.title
+        : w.mode === 'empty'
+          ? 'Empty shot plan'
+          : 'Restoring the Valley'}</strong
     ><ChevronRight />{w.scene
       ? w.plan.scenes.find((s) => s.id === w.scene)?.title
       : 'All scenes'}<span class="grow"></span><small role="status"
       >{w.notice || 'Session-only plan'}</small
-    ><button disabled={!w.canUndo} aria-label="Undo shot change" onclick={() => w.undo()}
-      ><Undo2 /></button
-    ><button disabled={!w.canRedo} aria-label="Redo shot change" onclick={() => w.undo(true)}
-      ><Redo2 /></button
+    ><button
+      disabled={w.readOnly || !w.canUndo}
+      aria-label="Undo shot change"
+      onclick={() => w.undo()}><Undo2 /></button
+    ><button
+      disabled={w.readOnly || !w.canRedo}
+      aria-label="Redo shot change"
+      onclick={() => w.undo(true)}><Redo2 /></button
     ><button class="mobile" disabled={!w.selected} onclick={() => w.open('Shot inspector')}
       ><PanelRight />Inspector</button
     >
@@ -211,5 +263,24 @@
             {w}
           />{:else}<EditForm {w} />{/if}</Dialog
       >{/key}{/if}
-  <ProductionLinks kind="shot" />
+  <ProductionLinks
+    kind="shot"
+    scope={scopeCtx.scoped ? scopeCtx.project : undefined}
+    shotList={scopeCtx.scoped ? w : undefined}
+  />
 </div>
+
+<style>
+  .sl-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+</style>

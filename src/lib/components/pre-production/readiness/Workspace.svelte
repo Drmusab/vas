@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { browser } from '$app/environment';
   import PackageTransfer from '$lib/components/shared/PackageTransfer.svelte';
   import { onMount } from 'svelte';
   import {
@@ -26,18 +28,61 @@
   import Dialog from './Dialog.svelte';
   import '$lib/readiness/workspace.css';
   import { productionSession } from '$lib/integration/session';
+  import { resolveScopedProjectContext, scopedModuleHref } from '$lib/integration/project-scope';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   const session = productionSession();
-  const w = session.owner(Workspace);
-  showWorkspace(session.workspaceLabel, () => w.repo.target(w.gate).workspace);
+  const registry = workspaceRegistry(session);
+  const spaces = productionSpaces(session);
+  const standaloneW = session.owner(Workspace);
   let mounted = $state(false);
+  let urlSearch = $derived(browser && mounted ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedProjectContext(registry.data, urlSearch));
+  let w = $derived(
+    scopeCtx.scoped
+      ? spaces.readinessFor(scopeCtx.workspace, scopeCtx.project, !scopeCtx.editable)
+      : standaloneW,
+  );
+  $effect(() => {
+    if (scopeCtx.scoped) w.setReadOnly(!scopeCtx.editable);
+  });
+  showWorkspace(session.workspaceLabel, () =>
+    scopeCtx.scoped ? scopeCtx.workspace.name : w.repo.target(w.gate).workspace,
+  );
   onMount(() => {
     mounted = true;
   });
   let v = $derived(w.snapshot);
 </script>
 
-<div class="readiness" data-ready={mounted}>
+<div
+  class="readiness"
+  data-ready={mounted}
+  data-scoped={scopeCtx.scoped}
+  data-readonly={scopeCtx.scoped && !scopeCtx.editable}
+>
+  {#if scopeCtx.scoped}
+    <div class="rd-scoped-banner" role="status">
+      <strong>SESSION PROJECT · {scopeCtx.project.title}</strong>
+      <span
+        >({scopeCtx.workspace.name} · {scopeCtx.project.status}) — Canonical Readiness authorization
+        gate engine with zero foreign demo receipts.</span
+      >
+      <a class="button" href={portalHref(scopeCtx.project)}>Project Overview</a>
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/blueprint', scopeCtx.project)}
+        >Blueprint</a
+      >
+      <a
+        class="button"
+        href={scopedModuleHref('/pre-production/production-plan/runway', scopeCtx.project)}
+        >Runway</a
+      >
+    </div>
+  {/if}
   <header class="rd-top">
     <div class="rd-heading">
       <span class="rd-emblem"><ClipboardList /></span>
@@ -81,10 +126,10 @@
   <div class="rd-context">
     <span><i></i>{v.t.project}</span><span>Local workflow · {time(v.clock)} UTC</span><span
       class="rd-spacer"
-    ></span><button onclick={() => w.open('Local scenarios')}><Layers3 />{w.scenario}</button
-    ><button onclick={() => w.open('Manifest intake')}><FolderInput />Import handoff</button><button
-      class="rd-on-small"
-      onclick={() => w.open('Gate navigator')}><ListTree />Gates</button
+    ></span>{#if !scopeCtx.scoped}<button onclick={() => w.open('Local scenarios')}
+        ><Layers3 />{w.scenario}</button
+      >{/if}<button onclick={() => w.open('Manifest intake')}><FolderInput />Import handoff</button
+    ><button class="rd-on-small" onclick={() => w.open('Gate navigator')}><ListTree />Gates</button
     ><button class="rd-on-small" onclick={() => w.open('Decision inspector')}
       ><PanelRight />Inspector</button
     >
@@ -219,5 +264,25 @@
   </div>
   <Lower {w} />
   {#if w.dialog}{#key w.dialog}<Dialog {w} />{/key}{/if}
-  <PackageTransfer destination="gate" />
+  <PackageTransfer
+    destination="gate"
+    scope={scopeCtx.scoped ? scopeCtx.project : undefined}
+    readiness={scopeCtx.scoped ? w : undefined}
+    readOnly={w.readOnly}
+  />
 </div>
+
+<style>
+  .rd-scoped-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(115, 207, 198, 0.35);
+    background: rgba(15, 23, 42, 0.7);
+    font-size: 0.85rem;
+  }
+</style>

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T20:39:23.568Z",
+  "checkedAt": "2026-12-21T22:28:03.670Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -512,6 +512,94 @@
     },
     {
       "name": "Paused project enforces read-only lock inside canonical Key Moments engine while preserving saved moment",
+      "passed": true
+    },
+    {
+      "name": "Slice 4 Project Script approves SB-001 cleanly",
+      "passed": true
+    },
+    {
+      "name": "Scoped Storyboard starts honestly empty with zero Restoring the Valley leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Storyboard creates Frame 1 and enables Undo",
+      "passed": true
+    },
+    {
+      "name": "Scoped Storyboard Undo and Redo restore Frame 1 cleanly",
+      "passed": true
+    },
+    {
+      "name": "Scoped Storyboard pins approved SB-001 via human review",
+      "passed": true
+    },
+    {
+      "name": "Scoped Storyboard panel reaches Approved status",
+      "passed": true
+    },
+    {
+      "name": "Scoped Shot List starts honestly empty with zero demo shots",
+      "passed": true
+    },
+    {
+      "name": "Scoped Shot List creates first shot with active Undo",
+      "passed": true
+    },
+    {
+      "name": "Scoped Shot List pins approved Storyboard panel via human review",
+      "passed": true
+    },
+    {
+      "name": "Scoped Blueprint starts honestly empty with zero WP-004/Valley leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Blueprint requirement pins Shot List origin cleanly",
+      "passed": true
+    },
+    {
+      "name": "Scoped Blueprint compiles eligible contract locally",
+      "passed": true
+    },
+    {
+      "name": "Scoped Runway starts honestly empty with zero Scientific explainer leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Runway ingests compiled Blueprint contract cleanly",
+      "passed": true
+    },
+    {
+      "name": "Scoped Runway approves local schedule baseline",
+      "passed": true
+    },
+    {
+      "name": "Scoped Readiness starts honestly empty with zero foreign receipts",
+      "passed": true
+    },
+    {
+      "name": "Scoped Readiness opens Internal package review in Awaiting authorization state",
+      "passed": true
+    },
+    {
+      "name": "Scoped Readiness reaches GO after producer authorization",
+      "passed": true
+    },
+    {
+      "name": "Material Blueprint edit invalidates scoped Readiness authorization gate to STALE",
+      "passed": true
+    },
+    {
+      "name": "Sibling Project B Storyboard is completely isolated from Slice 4 Project",
+      "passed": true
+    },
+    {
+      "name": "Sibling Project B Blueprint is completely isolated from Slice 4 Project",
+      "passed": true
+    },
+    {
+      "name": "Paused Slice 4 project locks Blueprint Undo/Redo and preserves compiled records",
       "passed": true
     },
     {

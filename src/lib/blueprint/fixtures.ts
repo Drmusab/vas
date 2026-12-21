@@ -396,3 +396,27 @@ export function fixture(mode = 'documentary'): Plan {
     });
   return p;
 }
+
+export function createSessionBlueprint(seed: {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  seriesId?: string | null;
+  episodeId?: string | null;
+}): Plan {
+  return {
+    workspace: seed.workspaceId,
+    project: seed.projectId,
+    series: seed.seriesId || seed.projectId,
+    episode: seed.episodeId || 'standalone',
+    revision: `BP-${seed.projectId}-001`,
+    number: 1,
+    parent: '',
+    nodes: [],
+    links: [],
+    criteria: [],
+    sources: [],
+    assumptions: [],
+    decisions: [],
+  };
+}

@@ -21,6 +21,7 @@ import {
   type Plan,
   type Shot,
   type Snapshot,
+  type Source,
 } from './models';
 export const columns = [
   'Shot ID',
@@ -38,7 +39,15 @@ export const columns = [
 ] as const;
 export type Column = (typeof columns)[number];
 type Mode = 'valley' | 'empty' | 'exceptions';
+export type ShotListStoreInit = {
+  plan: Plan;
+  sources: Source[];
+  scoped: true;
+  readOnly?: boolean;
+};
 export class Workspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   seed = fixture();
   repo = new Repository(this.seed.plan, this.seed.sources);
   sessions = new Map<Mode, Repository>();
@@ -50,9 +59,24 @@ export class Workspace {
   canRedo = $state(false);
   packages = $state.raw<Package[]>([]);
   packageSessions = new Map<Mode, Package[]>();
-  constructor() {
+  constructor(init?: ShotListStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.repo = new Repository(clone(init.plan), clone(init.sources));
+      this.plan = this.repo.plan;
+      this.sources = this.repo.sources;
+      this.mode = 'empty';
+      this.scene = this.plan.scenes[0]?.id ?? '';
+      this.id = this.plan.shots[0]?.id ?? '';
+    } else {
+      this.scoped = false;
+    }
     this.repo.snapshots = [saveSnapshot(this.plan, this.sources, 'Initial production plan')];
     this.history = this.repo.snapshots;
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
   }
   pinPanel(shotId: string, panelId: string, revision: string, label: string) {
     const anchor = { kind: 'Storyboard' as const, id: panelId, version: revision, label };
@@ -167,6 +191,10 @@ export class Workspace {
       this.id = this.plan.shots.find((s) => !this.scene || s.scene === this.scene)?.id ?? '';
   }
   run(fn: () => void, msg = '') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       fn();
       this.sync();

@@ -14,7 +14,14 @@ import {
   type Receipt,
   type Revision,
 } from './models';
+export type RunwayStoreInit = {
+  input: ReturnType<typeof fixture>;
+  scoped: true;
+  readOnly?: boolean;
+};
 export class Workspace {
+  readonly scoped: boolean;
+  readOnly = $state(false);
   repo = new Repository();
   revision = $state(0);
   ctx = $state.raw(this.repo.ctx);
@@ -44,6 +51,24 @@ export class Workspace {
   draft = $state.raw<Plan | null>(null);
   reason = $state('');
   observed = $state.raw<ReturnType<Repository['reviewSource']> | null>(null);
+  constructor(init?: RunwayStoreInit) {
+    if (init?.scoped) {
+      this.scoped = true;
+      this.readOnly = Boolean(init.readOnly);
+      this.repo = new Repository(init.input, false);
+      this.ctx = this.repo.ctx;
+      this.p = this.repo.p;
+      this.base = this.repo.base;
+      this.baselines = this.repo.baselines;
+      this.dataset = init.input.ctx.project;
+      this.id = this.p.tasks[0]?.id ?? '';
+    } else {
+      this.scoped = false;
+    }
+  }
+  setReadOnly(locked: boolean) {
+    this.readOnly = locked;
+  }
   audit = $derived(assessment(this.p, this.ctx));
   forecast = $derived(
     this.base ? assessment(forecastPlan(this.base.plan, this.ctx), this.ctx) : null,
@@ -150,6 +175,10 @@ export class Workspace {
     this.error = '';
   }
   run(fn: () => void, note = '') {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return false;
+    }
     try {
       fn();
       this.sync();
@@ -176,6 +205,10 @@ export class Workspace {
     this.sync();
   }
   loadContracts(cs: Contract[]) {
+    if (this.readOnly) {
+      this.error = 'This project is read-only. Resume it in Project Overview before editing.';
+      return;
+    }
     const next = imported(cs);
     this.sessions.set(this.dataset, this.repo);
     const name = 'Imported · ' + cs[0].id;
