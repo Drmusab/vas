@@ -2,6 +2,7 @@
   import { onMount, tick, type Snippet } from 'svelte';
   import { page } from '$app/state';
   import { goto } from '$app/navigation';
+  import { browser } from '$app/environment';
   import Icon from '$lib/components/Icon.svelte';
   import ResearchCouncil from './ResearchCouncil.svelte';
   import ResearchHandoffDialog from './ResearchHandoffDialog.svelte';
@@ -10,16 +11,31 @@
   import type { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
+  import { findProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   let {
     store,
     children,
     spaces,
   }: { store: ResearchStore; children: Snippet; spaces: ReturnType<typeof researchSpaces> } =
     $props();
+  const session = productionSession();
+  const registry = workspaceRegistry(session);
   let councilOpen = $state(false),
     hydrated = $state(false);
   let councilToggle = $state<HTMLButtonElement>();
-  showWorkspace(productionSession().workspaceLabel, () => store.data.workspace.name);
+  showWorkspace(session.workspaceLabel, () => store.data.workspace.name);
+  let portalProjectBackHref = $derived.by(() => {
+    const ws = findWorkspace(registry.data, store.data.workspace.id);
+    if (!ws || ws.archived) return null;
+    const proj = findProject(registry.data, {
+      workspaceId: ws.workspaceId,
+      projectId: store.projectId,
+    });
+    if (proj && !proj.archived) return portalHref(proj);
+    return store.sessionOnly ? portalHref(ws) : null;
+  });
   let current = $derived(
     researchViews.find((view) => view.id === viewForResearchPath(page.url.pathname)) ??
       researchViews[0],
@@ -32,7 +48,22 @@
   });
   $effect(() => {
     store.onNavigate = (view) => {
-      void goto(researchViews.find((item) => item.id === view)!.path, { noScroll: true });
+      const targetPath = researchViews.find((item) => item.id === view)!.path;
+      let suffix = '';
+      if (browser && hydrated && page.url.searchParams.has('workspace')) {
+        const ws = findWorkspace(registry.data, store.data.workspace.id);
+        if (ws && !ws.archived) {
+          const proj = findProject(registry.data, {
+            workspaceId: ws.workspaceId,
+            projectId: store.projectId,
+          });
+          const next = new URLSearchParams();
+          next.set('workspace', ws.workspaceId);
+          if (proj && !proj.archived) next.set('project', proj.projectId);
+          suffix = `?${next.toString()}`;
+        }
+      }
+      void goto(`${targetPath}${suffix}`, { noScroll: true });
     };
   });
   $effect(() => {
@@ -85,14 +116,11 @@
           class="compact-select"
           aria-label="Research workspace"
           value={store.data.workspace.id}
-          onchange={(e) =>
-            spaces.open(
-              e.currentTarget.value === 'medical-media' ? 'medical-media' : 'vas-workspace',
-            )}
+          onchange={(e) => spaces.open(e.currentTarget.value)}
         >
-          <option value="vas-workspace">VAS Creative Workspace</option><option value="medical-media"
-            >Medical Media</option
-          ></select
+          {#each spaces.workspaces as option (option.workspaceId)}<option value={option.workspaceId}
+              >{option.name}{option.sessionOnly ? ' (Session)' : ''}</option
+            >{/each}</select
         ></label
       >
       <label
@@ -153,8 +181,24 @@
     </ol>
   </section>
   <p class="research-disclosure">
-    <span class="tag">GATE A · LOCAL MOCK</span>Fixtures, quotations, reviews and runs are
-    illustrative. No search provider, model, or skill script is connected.
+    {#if store.sessionOnly}
+      <span class="tag">SESSION ONLY · SIMULATED BOUNDARY</span>
+      <span
+        >Session-scoped Research workspace for <strong>{store.data.workspace.name}</strong>. No live
+        search providers, model runtimes, or foreign demo fixtures are attached; reloading resets
+        session workspaces.</span
+      >
+    {:else}
+      <span class="tag">GATE A · LOCAL MOCK</span><span
+        >Fixtures, quotations, reviews and runs are illustrative. No search provider, model, or
+        skill script is connected.</span
+      >
+    {/if}
+    {#if portalProjectBackHref}
+      <a class="text-button" style="margin-left: auto;" href={portalProjectBackHref}
+        ><Icon name="left" size={13} />Return to Portal</a
+      >
+    {/if}
   </p>
   <div class="research-layout" class:council-hidden={!councilOpen}>
     <section class="research-main" aria-label={current.label}>{@render children()}</section>
@@ -164,9 +208,11 @@
   </div>
   <footer class="research-footer">
     <span
-      >{store.storageAvailable
-        ? 'Research state saved in this browser'
-        : 'In-memory session — browser persistence unavailable'}</span
+      >{store.sessionOnly
+        ? 'Session-only Research workspace — reload resets new work (localStorage untouched)'
+        : store.storageAvailable
+          ? 'Research state saved in this browser'
+          : 'In-memory session — browser persistence unavailable'}</span
     ><span>VAS owns canonical records · Source context is preserved</span>
   </footer>
 </div>

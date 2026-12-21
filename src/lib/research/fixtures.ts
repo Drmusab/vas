@@ -730,3 +730,179 @@ export function createResearchFixtures(
   }
   return structuredClone(seeded);
 }
+
+export interface SessionResearchWorkspaceSeed {
+  workspaceId: string;
+  name: string;
+  niche?: string;
+}
+
+export interface SessionResearchProjectSeed {
+  projectId: string;
+  workspaceId: string;
+  title: string;
+  brief?: string;
+}
+
+function inferResearchDomain(
+  workspaceId: string,
+  name: string,
+  niche = '',
+): ResearchProject['domain'] {
+  const text = `${workspaceId} ${name} ${niche}`.toLowerCase();
+  if (/history|تاريخ|atlas|cartograph|urban/.test(text)) return 'history';
+  if (/medical|clinical|health|ct|ecg/.test(text)) return 'medical';
+  return 'technology';
+}
+
+function defaultLensForDomain(domain: ResearchProject['domain']): ResearchProject['lens'] {
+  if (domain === 'history') return 'Historical';
+  if (domain === 'medical') return 'Clinical';
+  return 'Workflow';
+}
+
+function buildSessionResearchProject(
+  workspace: SessionResearchWorkspaceSeed,
+  project: SessionResearchProjectSeed,
+): ResearchProject {
+  const domain = inferResearchDomain(workspace.workspaceId, workspace.name, workspace.niche);
+  return {
+    id: project.projectId,
+    workspaceId: workspace.workspaceId,
+    title: project.title,
+    subtitle: workspace.niche?.trim() || 'Session workspace project (simulated boundary)',
+    objective:
+      project.brief?.trim() ||
+      'Review approved editorial questions and gather verifiable sources before scripting.',
+    audience: `${workspace.name} audience`,
+    domain,
+    tags: ['session-only', 'simulated-boundary'],
+    lens: defaultLensForDomain(domain),
+    image: -1,
+    status: 'in-progress',
+    scope: `Session-only Research project in ${workspace.name}. No live search providers or external demo fixtures are attached.`,
+    revision: 1,
+    productionStages: stages(),
+  };
+}
+
+/**
+ * Creates a clean, isolated, session-only ResearchState for workspaces outside the persisted
+ * demo fixtures (e.g., history-atlas or user-created session workspaces).
+ * Never substitutes foreign VSA or CT fixtures as live evidence.
+ */
+export function createSessionResearchState(
+  workspace: SessionResearchWorkspaceSeed,
+  projects: readonly SessionResearchProjectSeed[] = [],
+): ResearchState {
+  const scopedProjects = projects
+    .filter((item) => item.workspaceId === workspace.workspaceId)
+    .map((item) => buildSessionResearchProject(workspace, item));
+
+  const effectiveProjects = scopedProjects.length
+    ? scopedProjects
+    : [
+        buildSessionResearchProject(workspace, {
+          projectId: `${workspace.workspaceId}-workspace-shell`,
+          workspaceId: workspace.workspaceId,
+          title: `${workspace.name} — Session Research Shell`,
+          brief:
+            'No active projects in this workspace yet. Promote an inbox signal or create a Draft project in Home to begin research intake.',
+        }),
+      ];
+
+  return {
+    schemaVersion: 1,
+    workspace: { id: workspace.workspaceId, name: workspace.name },
+    projects: effectiveProjects,
+    questions: [],
+    queries: [],
+    sources: [],
+    snapshots: [],
+    spans: [],
+    evidence: [],
+    claims: [],
+    links: [],
+    decisions: [],
+    findings: [],
+    insights: [],
+    agents: structuredClone(researchAgents),
+    tools: [
+      {
+        id: 'vane-candidate',
+        name: 'Vane search provider',
+        kind: 'search',
+        connected: false,
+        description: 'Gate B candidate; no API contract or service is connected.',
+      },
+      {
+        id: 'academic-candidate',
+        name: 'Academic retrieval',
+        kind: 'retrieval',
+        connected: false,
+        description: 'Future approved retrieval adapter; simulated boundary only.',
+      },
+      {
+        id: 'vault-export',
+        name: 'Vault export boundary',
+        kind: 'export',
+        connected: false,
+        description: 'Local payload previews; no external vault or citation manager writes.',
+      },
+    ],
+    runs: [],
+    events: [],
+    executions: [],
+    gaps: [],
+    reviews: [],
+    notes: [],
+    visuals: [],
+    dossiers: [],
+    collections: [],
+    researchSnapshots: [],
+    artifacts: [],
+    handoffs: [],
+    challenges: [],
+    impacts: [],
+    selectedSkillIds: [
+      'story-search-query-generator-skill',
+      'source-reliability-ranking-skill',
+      'deep-story-dossier-skill',
+    ],
+    skillConfigurations: [],
+  };
+}
+
+/**
+ * Ensures a real same-workspace portal project exists inside the receiving ResearchState.
+ * Rejects cross-workspace mismatches strictly before mutating state.
+ */
+export function ensureResearchProject(
+  state: ResearchState,
+  project: SessionResearchProjectSeed,
+  workspaceNiche = '',
+): ResearchState {
+  if (project.workspaceId !== state.workspace.id) {
+    throw new Error(
+      `Cross-workspace Research project mismatch: project "${project.projectId}" belongs to "${project.workspaceId}", not "${state.workspace.id}".`,
+    );
+  }
+  const existing = state.projects.find((item) => item.id === project.projectId);
+  if (existing) {
+    return state;
+  }
+  const created = buildSessionResearchProject(
+    {
+      workspaceId: state.workspace.id,
+      name: state.workspace.name,
+      niche: workspaceNiche,
+    },
+    project,
+  );
+  const shellId = `${state.workspace.id}-workspace-shell`;
+  const existingProjects = state.projects.filter((item) => item.id !== shellId);
+  return {
+    ...state,
+    projects: [...existingProjects, created],
+  };
+}

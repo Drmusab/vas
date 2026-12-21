@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T01:57:08.411Z",
+  "checkedAt": "2026-12-21T02:46:42.092Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -120,6 +120,54 @@
     },
     {
       "name": "News draft creates a Draft project inside chosen History workspace",
+      "passed": true
+    },
+    {
+      "name": "Workspace inbox dialog requires a destination workspace before saving",
+      "passed": true
+    },
+    {
+      "name": "Saving News signal to History inbox records badge without creating a project yet",
+      "passed": true
+    },
+    {
+      "name": "Repeat inbox save in same workspace is idempotent with no duplicate created",
+      "passed": true
+    },
+    {
+      "name": "History Pre-project inbox lists saved signal with no project ID and no premature project",
+      "passed": true
+    },
+    {
+      "name": "Confirmed promotion creates a Draft project in History with sourceSignalId provenance",
+      "passed": true
+    },
+    {
+      "name": "Promoted inbox item locks against duplicate promotion and exposes Open project link",
+      "passed": true
+    },
+    {
+      "name": "Research intake rejects unapproved premise before sending questions",
+      "passed": true
+    },
+    {
+      "name": "Research intake still requires a named reviewer after premise approval",
+      "passed": true
+    },
+    {
+      "name": "Approved and reviewed Research intake records 3 questions for the project",
+      "passed": true
+    },
+    {
+      "name": "Research intake rejects duplicate delivery of the same project revision",
+      "passed": true
+    },
+    {
+      "name": "Scoped Research Lab opens History session workspace with received questions and zero foreign VSA/CT fixtures",
+      "passed": true
+    },
+    {
+      "name": "Return to Portal from Research Lab restores exact promoted project",
       "passed": true
     },
     {

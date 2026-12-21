@@ -14,21 +14,26 @@
     ExternalLink,
     FilePenLine,
     Film,
+    FlaskConical,
     FolderKanban,
     Home,
+    Inbox,
     Layers,
     LineChart,
     Pencil,
     Plus,
     Radio,
     Search,
+    Send,
     Trash2,
     X,
   } from 'lucide-svelte';
   import { appendScopeQuery } from '$lib/data/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
   import { isSeriesWorkspaceId } from '$lib/series/context';
+  import type { ResearchBrief } from '$lib/types/ideas';
   import {
     calendarAgenda,
     canEdit,
@@ -49,6 +54,7 @@
     type Workspace,
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
+  import type { WorkspaceInboxItem } from '$lib/workspaces/inbox';
   import {
     episodeHref,
     portalHref,
@@ -66,6 +72,7 @@
 
   const session = productionSession();
   const registry = workspaceRegistry(session);
+  const research = researchSpaces(session);
 
   let hydrated = $state(false);
   let search = $state('');
@@ -167,6 +174,16 @@
 
   let workspaceAgenda = $derived(
     activeWorkspace ? calendarAgenda(registry.data, activeWorkspace.workspaceId) : [],
+  );
+
+  let workspaceInbox = $derived(
+    activeWorkspace ? registry.inboxFor(activeWorkspace.workspaceId) : [],
+  );
+
+  let projectResearchQuestionCount = $derived(
+    activeProject
+      ? research.peekReceivedQuestions(activeProject.workspaceId, activeProject.projectId)
+      : 0,
   );
 
   let currentWorkspaceEpisodes = $derived(
@@ -493,6 +510,89 @@
   function openNewsDraftDialog(story: NewsStory) {
     actionError = '';
     dialog = { kind: 'news-draft', story };
+  }
+
+  function openSaveInboxDialog(story: NewsStory) {
+    actionError = '';
+    dialog = { kind: 'save-inbox', story };
+  }
+
+  function handleSaveInbox(workspaceId: string, story: NewsStory) {
+    const result = registry.saveStory(workspaceId, story);
+    dialog = null;
+    const ws = findWorkspace(registry.data, workspaceId);
+    showToast(
+      result.alreadySaved
+        ? `Signal is already saved in ${ws?.name ?? workspaceId} inbox (no duplicate created).`
+        : `Saved signal to ${ws?.name ?? workspaceId} inbox (no project ID yet).`,
+    );
+  }
+
+  function handleRemoveInbox(workspaceId: string, signalId: string) {
+    actionError = '';
+    try {
+      registry.removeInbox(workspaceId, signalId);
+      showToast('Removed signal from workspace inbox.');
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to remove inbox signal.';
+    }
+  }
+
+  function openPromoteInboxDialog(workspace: Workspace, item: WorkspaceInboxItem) {
+    actionError = '';
+    episodeLoader.cancel();
+    const items = loadWorkspaceEpisodes(session, workspace.workspaceId);
+    loadedEpisodesFor = workspace.workspaceId;
+    loadedEpisodes = items;
+    dialog = { kind: 'promote-inbox', workspace, item };
+  }
+
+  function handlePromoteInbox(payload: {
+    workspaceId: string;
+    signalId: string;
+    expectedRevision: number;
+    title: string;
+    brief: string;
+    episode?: EpisodeOption | null;
+  }) {
+    const freshEpisodes = loadWorkspaceEpisodes(session, payload.workspaceId) ?? [];
+    const result = registry.promoteInbox(payload, freshEpisodes);
+    dialog = null;
+    showToast(`Promoted signal to Draft project "${result.project.title}".`);
+    void navigate(portalHref(result.project));
+  }
+
+  function handleResearchHandoff(payload: {
+    workspace: Workspace;
+    project: Project;
+    brief: ResearchBrief;
+    reviewer: string;
+  }) {
+    const target = research.ensureProject(payload.workspace.workspaceId, {
+      projectId: payload.project.projectId,
+      workspaceId: payload.project.workspaceId,
+      title: payload.project.title,
+      brief: payload.project.brief,
+    });
+    target.receiveBrief(payload.brief, payload.reviewer);
+    registry.markChanged();
+    dialog = null;
+    showToast(
+      `Sent ${payload.brief.researchQuestions.length} reviewed questions to Research Lab (${payload.workspace.name}).`,
+    );
+  }
+
+  function storyInboxLocations(
+    storyId: string,
+  ): { workspaceName: string; status: 'saved' | 'promoted' }[] {
+    const out: { workspaceName: string; status: 'saved' | 'promoted' }[] = [];
+    for (const entry of registry.inbox) {
+      if (entry.signalId !== storyId) continue;
+      const ws = findWorkspace(registry.data, entry.workspaceId);
+      if (!ws || ws.archived) continue;
+      out.push({ workspaceName: ws.name, status: entry.status });
+    }
+    return out;
   }
 
   const previewModuleLinks = [
@@ -862,48 +962,123 @@
         </header>
 
         <div class="vp-grid">
-          <section class="vp-panel" aria-label="Workspace projects">
-            <div class="vp-head">
-              <h2>Projects</h2>
-              <label class="vp-search">
-                <Search size={14} aria-hidden="true" />
-                <input
-                  aria-label="Search workspace projects"
-                  dir="auto"
-                  placeholder="Filter projects…"
-                  bind:value={search}
-                />
-              </label>
-            </div>
-            {#if workspaceProjects.length}
-              {#each workspaceProjects as proj (proj.projectId)}
-                <a class="vp-row" href={portalHref(proj)}>
-                  <span class="vp-grow">
-                    <strong dir="auto">{proj.title}</strong>
-                    <small dir="auto">
-                      {#if proj.origin}
-                        Linked episode · {proj.origin.episodeId}
-                      {:else}
-                        Standalone project
-                      {/if}
-                      {#if proj.milestones.length}
-                        · {proj.milestones.length}
-                        {proj.milestones.length === 1 ? 'date' : 'dates'}
-                      {/if}
-                    </small>
-                  </span>
-                  <span class={`vp-badge ${statusClass(proj.status)}`}>{proj.status}</span>
-                  <ChevronRight size={15} />
-                </a>
-              {/each}
-            {:else}
-              <p class="vp-empty">
-                {search.trim()
-                  ? 'No matching projects in this workspace.'
-                  : 'No active projects yet. Create a standalone video project or link an episode.'}
+          <div class="vp-stack">
+            <section class="vp-panel" aria-label="Workspace projects">
+              <div class="vp-head">
+                <h2>Projects</h2>
+                <label class="vp-search">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    aria-label="Search workspace projects"
+                    dir="auto"
+                    placeholder="Filter projects…"
+                    bind:value={search}
+                  />
+                </label>
+              </div>
+              {#if workspaceProjects.length}
+                {#each workspaceProjects as proj (proj.projectId)}
+                  <a class="vp-row" href={portalHref(proj)}>
+                    <span class="vp-grow">
+                      <strong dir="auto">{proj.title}</strong>
+                      <small dir="auto">
+                        {#if proj.origin}
+                          Linked episode · {proj.origin.episodeId}
+                        {:else}
+                          Standalone project
+                        {/if}
+                        {#if proj.milestones.length}
+                          · {proj.milestones.length}
+                          {proj.milestones.length === 1 ? 'date' : 'dates'}
+                        {/if}
+                      </small>
+                    </span>
+                    <span class={`vp-badge ${statusClass(proj.status)}`}>{proj.status}</span>
+                    <ChevronRight size={15} />
+                  </a>
+                {/each}
+              {:else}
+                <p class="vp-empty">
+                  {search.trim()
+                    ? 'No matching projects in this workspace.'
+                    : 'No active projects yet. Create a standalone video project or link an episode.'}
+                </p>
+              {/if}
+            </section>
+
+            <section class="vp-panel vp-panel-body" aria-label="Workspace pre-project inbox">
+              <div class="vp-head">
+                <h2>Pre-project inbox</h2>
+                <span class="vp-chip">
+                  {workspaceInbox.filter((entry) => entry.status === 'saved').length} saved ·
+                  {workspaceInbox.filter((entry) => entry.status === 'promoted').length} promoted
+                </span>
+              </div>
+              <p class="vp-note" style="margin-top: 0; margin-bottom: 10px;">
+                Saved News signals stay workspace-scoped with no project ID until you explicitly
+                confirm promotion into a Draft project.
               </p>
-            {/if}
-          </section>
+              {#if workspaceInbox.length}
+                {#each workspaceInbox as item (item.signalId)}
+                  {@const promotedProject = item.promotedProjectId
+                    ? findProject(registry.data, {
+                        workspaceId: ws.workspaceId,
+                        projectId: item.promotedProjectId,
+                      })
+                    : undefined}
+                  <div class="vp-row vp-inbox-row" data-signal-id={item.signalId}>
+                    <span class="vp-grow">
+                      <strong dir="auto">{item.title}</strong>
+                      <small dir="auto">
+                        {item.sampleLabel} · {item.signalId} · r{item.revision} ·
+                        {item.status === 'promoted'
+                          ? `Promoted (${item.promotedProjectId})`
+                          : 'No project ID yet'}
+                      </small>
+                    </span>
+                    {#if item.status === 'saved'}
+                      <div class="vp-actions">
+                        <button
+                          type="button"
+                          class="vp-secondary"
+                          onclick={() => openPromoteInboxDialog(ws, item)}
+                        >
+                          <Plus size={14} />
+                          <span>Promote to project…</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="vp-icon-btn"
+                          aria-label={`Remove ${item.title} from inbox`}
+                          onclick={() => handleRemoveInbox(ws.workspaceId, item.signalId)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    {:else}
+                      <div class="vp-actions">
+                        <span class="vp-badge active">Promoted</span>
+                        {#if promotedProject && !promotedProject.archived}
+                          <a class="vp-secondary" href={portalHref(promotedProject)}>
+                            <span>Open project</span>
+                            <ArrowRight size={14} />
+                          </a>
+                        {:else}
+                          <span class="vp-chip">Archived project</span>
+                        {/if}
+                      </div>
+                    {/if}
+                  </div>
+                {/each}
+              {:else}
+                <p class="vp-empty">
+                  No saved signals yet. Save a story from
+                  <a class="vp-link" href={portalHref(undefined, 'news')}>News</a>
+                  to stage it here before creating a project.
+                </p>
+              {/if}
+            </section>
+          </div>
 
           <div class="vp-stack">
             <section class="vp-panel vp-panel-body" aria-label="Workspace tools">
@@ -934,6 +1109,23 @@
                   {:else}
                     <span class="vp-chip">Standalone only</span>
                   {/if}
+                </div>
+                <div class="vp-tool-item">
+                  <div>
+                    <strong>Research Lab</strong>
+                    <small>
+                      {#if isSeriesWorkspaceId(ws.workspaceId)}
+                        Workspace-scoped evidence desk with local fixture datasets.
+                      {:else}
+                        Session-only Research workspace for {ws.name} (simulated boundary; no foreign
+                        fixtures attached).
+                      {/if}
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/pre-production/research', ws)}>
+                    <FlaskConical size={14} />
+                    <span>Open</span>
+                  </a>
                 </div>
                 <div class="vp-tool-item">
                   <div>
@@ -1038,6 +1230,9 @@
               <span class={`vp-badge ${statusClass(proj.status)}`}>{proj.status}</span>
               <span class="vp-chip">Revision r{proj.revision}</span>
               <span class="vp-chip" dir="auto">{ws.name}</span>
+              {#if proj.sourceSignalId}
+                <span class="vp-chip sample">Promoted signal · {proj.sourceSignalId}</span>
+              {/if}
             </div>
             <h1 dir="auto">{proj.title}</h1>
           </div>
@@ -1170,6 +1365,36 @@
                 <span class="vp-chip">Identity-checked</span>
               </div>
               <div class="vp-tools-list">
+                <div class="vp-tool-item vp-tool-item-stack">
+                  <div>
+                    <strong>Research Lab · Scoped Intake</strong>
+                    <small>
+                      {projectResearchQuestionCount > 0
+                        ? `${projectResearchQuestionCount} reviewed question${projectResearchQuestionCount === 1 ? '' : 's'} received in Research Lab for this project.`
+                        : 'Prepare an approved, revision-pinned brief before Research Lab accepts questions.'}
+                    </small>
+                  </div>
+                  <div class="vp-actions">
+                    {#if projectEditable}
+                      <button
+                        type="button"
+                        class="vp-secondary"
+                        onclick={() =>
+                          (dialog = { kind: 'research-handoff', workspace: ws, project: proj })}
+                      >
+                        <Send size={14} />
+                        <span>Review Research intake…</span>
+                      </button>
+                    {/if}
+                    <a
+                      class="vp-secondary"
+                      href={appendScopeQuery('/pre-production/research', proj)}
+                    >
+                      <FlaskConical size={14} />
+                      <span>Open in Research Lab</span>
+                    </a>
+                  </div>
+                </div>
                 <a class="vp-tool-item" href={appendScopeQuery('/studio/execution-hub', proj)}>
                   <div>
                     <strong>Studio Hub · Scene Execution</strong>
@@ -1268,20 +1493,29 @@
             </div>
             <h1>News</h1>
             <p class="vp-sub">
-              Inspect sample stories without creating projects. Converting a story into a Draft
-              requires choosing the destination workspace and confirming the title and brief.
+              Inspect sample stories without creating projects. Save a story to a workspace
+              pre-project inbox (no project ID yet), or convert directly into a Draft after choosing
+              the destination workspace.
             </p>
           </div>
         </header>
 
         <div class="vp-stack">
           {#each sampleStories as story (story.id)}
-            <article class="vp-story">
+            {@const savedPlaces = storyInboxLocations(story.id)}
+            <article class="vp-story" data-story-id={story.id}>
               <div class="vp-story-meta">
                 <span class="vp-chip sample">{story.sampleLabel}</span>
                 <span>{story.category}</span>
                 <span>·</span>
                 <time datetime={story.date}>{formatCalendarDay(story.date).full}</time>
+                {#each savedPlaces as place (`${place.workspaceName}:${place.status}`)}
+                  <span class="vp-chip" dir="auto">
+                    {place.status === 'promoted'
+                      ? `Promoted in ${place.workspaceName}`
+                      : `In ${place.workspaceName} inbox`}
+                  </span>
+                {/each}
               </div>
               <h2 dir="auto">{story.title}</h2>
               <p class="vp-copy" dir="auto">{story.summary}</p>
@@ -1303,6 +1537,15 @@
                   onclick={() => (expandedStoryId = expandedStoryId === story.id ? '' : story.id)}
                 >
                   <span>{expandedStoryId === story.id ? 'Hide story notes' : 'Inspect story'}</span>
+                </button>
+                <button
+                  type="button"
+                  class="vp-secondary"
+                  disabled={activeWorkspaces.length === 0}
+                  onclick={() => openSaveInboxDialog(story)}
+                >
+                  <Inbox size={14} />
+                  <span>Save to workspace inbox…</span>
                 </button>
                 <button
                   type="button"
@@ -1464,12 +1707,16 @@
     <PortalDialog
       {dialog}
       catalog={registry.data}
+      inbox={registry.inbox}
       episodes={currentWorkspaceEpisodes}
       onclose={() => (dialog = null)}
       oncreateworkspace={handleCreateWorkspace}
       oncreateproject={handleCreateProject}
       onupdateproject={handleUpdateProject}
       onaddmilestone={handleAddMilestone}
+      onsaveinbox={handleSaveInbox}
+      onpromoteinbox={handlePromoteInbox}
+      onresearchhandoff={handleResearchHandoff}
     />
   {/key}
 {/if}

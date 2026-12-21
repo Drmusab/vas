@@ -362,6 +362,143 @@ await browserSuite(
       async () => (await shows('History', 'header.topbar')) && (await shows('Draft', '.vp-main')),
     );
 
+    // 6b. AUD-05: News -> Workspace Pre-project Inbox (no projectId) -> Confirmed idempotent Promote -> Project -> Scoped Research Lab handoff
+    await pressGlobalNav('News');
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('article[data-story-id="news-agent-handoffs"] button')].find((b) => b.textContent.replace(/\\s+/g, ' ').trim() === 'Save to workspace inbox…');
+        if (!btn) throw Error('Missing Save to workspace inbox button');
+        btn.click();
+      })()`,
+    );
+    await delay(220);
+    await press('Save to inbox', 'dialog');
+    await check('Workspace inbox dialog requires a destination workspace before saving', () =>
+      shows('Choose a destination workspace', 'dialog [role="alert"]'),
+    );
+    await select('Destination workspace', 'history-atlas');
+    await press('Save to inbox', 'dialog');
+    await check(
+      'Saving News signal to History inbox records badge without creating a project yet',
+      () =>
+        evaluate(
+          `document.querySelector('article[data-story-id="news-agent-handoffs"]')?.innerText.includes('In History inbox')
+            && document.querySelector('.vp-toast')?.innerText.includes('no project ID yet')`,
+        ),
+    );
+
+    // Saving the same signal into History a second time stays idempotent
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('article[data-story-id="news-agent-handoffs"] button')].find((b) => b.textContent.replace(/\\s+/g, ' ').trim() === 'Save to workspace inbox…');
+        if (!btn) throw Error('Missing repeat Save to workspace inbox button');
+        btn.click();
+      })()`,
+    );
+    await delay(220);
+    await select('Destination workspace', 'history-atlas');
+    await press('Save to inbox', 'dialog');
+    await check('Repeat inbox save in same workspace is idempotent with no duplicate created', () =>
+      shows('already saved', '.vp-toast'),
+    );
+
+    // Open History workspace: verify Pre-project inbox shows saved signal with no project ID and Projects list does not have it yet
+    await switchWorkspace('History');
+    await check(
+      'History Pre-project inbox lists saved signal with no project ID and no premature project',
+      () =>
+        evaluate(
+          `document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('news-agent-handoffs')
+            && document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('No project ID yet')
+            && !document.querySelector('[aria-label="Workspace projects"]')?.innerText.includes('Editorial Checkpoints Research Cut')`,
+        ),
+    );
+
+    // Explicitly promote inbox signal into a Draft project
+    await press('Promote to project…', '[aria-label="Workspace pre-project inbox"]');
+    await input('Project title', 'Editorial Checkpoints Research Cut');
+    await press('Promote to draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check(
+      'Confirmed promotion creates a Draft project in History with sourceSignalId provenance',
+      async () =>
+        (await shows('Editorial Checkpoints Research Cut', '.vp-main')) &&
+        (await shows('Promoted signal · news-agent-handoffs', '.vp-main')) &&
+        (await shows('Draft', '.vp-main')),
+    );
+
+    // Return to History workspace: verify inbox item is locked as Promoted (no duplicate Promote CTA) and links to the project
+    await switchWorkspace('History');
+    await check(
+      'Promoted inbox item locks against duplicate promotion and exposes Open project link',
+      () =>
+        evaluate(
+          `document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('0 saved · 1 promoted')
+            && ![...document.querySelectorAll('[aria-label="Workspace pre-project inbox"] button')].some((b) => b.textContent.includes('Promote to project'))
+            && !![...document.querySelectorAll('[aria-label="Workspace pre-project inbox"] a')].find((a) => a.textContent.replace(/\\s+/g, ' ').trim() === 'Open project')`,
+        ),
+    );
+    await press('Open project', '[aria-label="Workspace pre-project inbox"]');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+
+    // Exercise Research Lab intake approval and reviewer gates from Project Overview
+    await press('Review Research intake…', '.vp-main');
+    await press('Send to Research Lab', 'dialog');
+    await check('Research intake rejects unapproved premise before sending questions', () =>
+      shows('Approve the idea premise', 'dialog [role="alert"]'),
+    );
+    await evaluate(
+      `document.querySelector('input[type="checkbox"][aria-label="Approve premise locally for Research Lab"]').click()`,
+    );
+    await delay(140);
+    await press('Send to Research Lab', 'dialog');
+    await check('Research intake still requires a named reviewer after premise approval', () =>
+      shows('Approve the idea premise', 'dialog [role="alert"]'),
+    );
+    await input('Research reviewer', 'Editorial Reviewer');
+    await press('Send to Research Lab', 'dialog');
+    await check('Approved and reviewed Research intake records 3 questions for the project', () =>
+      shows('3 reviewed questions received in Research Lab', '.vp-main'),
+    );
+
+    // Verify duplicate intake of the same revision is blocked by canonical Research guard
+    await press('Review Research intake…', '.vp-main');
+    await evaluate(
+      `document.querySelector('input[type="checkbox"][aria-label="Approve premise locally for Research Lab"]').click()`,
+    );
+    await delay(140);
+    await input('Research reviewer', 'Editorial Reviewer');
+    await press('Send to Research Lab', 'dialog');
+    await check('Research intake rejects duplicate delivery of the same project revision', () =>
+      shows('already received', 'dialog [role="alert"]'),
+    );
+    await press('Cancel', 'dialog');
+
+    // Open in Research Lab: verify session-only simulated boundary, History project context, received questions, zero foreign fixtures, and clean return
+    await press('Open in Research Lab', '.vp-main');
+    await waitForSelector('.research-lab');
+    await check(
+      'Scoped Research Lab opens History session workspace with received questions and zero foreign VSA/CT fixtures',
+      () =>
+        evaluate(
+          `location.pathname === '/pre-production/research'
+            && location.search.includes('workspace=history-atlas')
+            && document.querySelector('.research-disclosure')?.innerText.includes('SESSION ONLY · SIMULATED BOUNDARY')
+            && document.querySelector('select[aria-label="Research workspace"]')?.value === 'history-atlas'
+            && document.querySelector('select[aria-label="Active research project"]')?.selectedOptions[0]?.textContent?.includes('Editorial Checkpoints Research Cut')
+            && document.querySelector('.research-main')?.innerText.includes('Questions received from Ideas Lab')
+            && document.querySelector('.research-main')?.innerText.includes('Reviewed by Editorial Reviewer')
+            && !document.querySelector('.research-main')?.innerText.includes('Support workflow field study')
+            && !document.querySelector('.research-main')?.innerText.includes('CT teaching reference')`,
+        ),
+    );
+    await screenshot('research-session-handoff-1440');
+    await press('Return to Portal', '.research-disclosure');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check('Return to Portal from Research Lab restores exact promoted project', () =>
+      shows('Editorial Checkpoints Research Cut', '.vp-main'),
+    );
+
     // 7. Series Studio EP02 linking -> Open episode -> select EP01 -> return -> Open episode re-selects EP02 + Open project + duplicate hidden
     await switchWorkspace('VAS Creative Workspace');
     await press('New project', '.vp-main');

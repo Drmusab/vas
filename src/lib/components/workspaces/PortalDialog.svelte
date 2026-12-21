@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { X } from 'lucide-svelte';
+  import type { ResearchBrief } from '$lib/types/ideas';
   import {
     episodeProject,
     milestoneKinds,
@@ -13,6 +14,11 @@
     type Workspace,
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
+  import {
+    findInboxItem,
+    prepareProjectResearchBrief,
+    type WorkspaceInboxItem,
+  } from '$lib/workspaces/inbox';
 
   export type DialogState =
     | { kind: 'new-workspace' }
@@ -20,6 +26,9 @@
     | { kind: 'edit-project'; project: Project }
     | { kind: 'add-milestone'; project: Project }
     | { kind: 'news-draft'; story: NewsStory }
+    | { kind: 'save-inbox'; story: NewsStory }
+    | { kind: 'promote-inbox'; workspace: Workspace; item: WorkspaceInboxItem }
+    | { kind: 'research-handoff'; workspace: Workspace; project: Project }
     | {
         kind: 'confirm';
         title: string;
@@ -31,15 +40,20 @@
   let {
     dialog,
     catalog,
+    inbox = [],
     episodes,
     onclose,
     oncreateworkspace,
     oncreateproject,
     onupdateproject,
     onaddmilestone,
+    onsaveinbox,
+    onpromoteinbox,
+    onresearchhandoff,
   }: {
     dialog: DialogState;
     catalog: CatalogState;
+    inbox?: readonly WorkspaceInboxItem[];
     episodes: EpisodeOption[] | null;
     onclose: () => void;
     oncreateworkspace: (name: string, niche: string, tone: WorkspaceTone) => void;
@@ -63,6 +77,21 @@
       date: string;
       note: string;
     }) => void;
+    onsaveinbox?: (workspaceId: string, story: NewsStory) => void;
+    onpromoteinbox?: (payload: {
+      workspaceId: string;
+      signalId: string;
+      expectedRevision: number;
+      title: string;
+      brief: string;
+      episode?: EpisodeOption | null;
+    }) => void;
+    onresearchhandoff?: (payload: {
+      workspace: Workspace;
+      project: Project;
+      brief: ResearchBrief;
+      reviewer: string;
+    }) => void;
   } = $props();
 
   const initial = untrack(() => dialog);
@@ -79,14 +108,18 @@
       ? initial.project.title
       : initial.kind === 'news-draft'
         ? initial.story.suggestedTitle
-        : '',
+        : initial.kind === 'promote-inbox'
+          ? initial.item.suggestedTitle
+          : '',
   );
   let brief = $state(
     initial.kind === 'edit-project'
       ? initial.project.brief
       : initial.kind === 'news-draft'
         ? initial.story.suggestedBrief
-        : '',
+        : initial.kind === 'promote-inbox'
+          ? initial.item.suggestedBrief
+          : '',
   );
   let targetWorkspaceId = $state('');
   let selectedEpisodeKey = $state('');
@@ -95,15 +128,27 @@
   let milestoneDate = $state('2026-05-20');
   let milestoneNote = $state('');
 
+  let researchPremise = $state(
+    initial.kind === 'research-handoff' ? initial.project.brief || initial.project.title : '',
+  );
+  let researchAudience = $state(
+    initial.kind === 'research-handoff' ? `${initial.workspace.name} viewers` : '',
+  );
+  let researchAngle = $state(initial.kind === 'research-handoff' ? initial.project.title : '');
+  let approvePremise = $state(false);
+  let researchReviewer = $state('');
+
   const capturedRevision =
     initial.kind === 'edit-project' || initial.kind === 'add-milestone'
       ? initial.project.revision
-      : 0;
+      : initial.kind === 'promote-inbox'
+        ? initial.item.revision
+        : 0;
 
   let activeWorkspaces = $derived(catalog.workspaces.filter((ws) => !ws.archived));
 
   let availableEpisodes = $derived.by(() => {
-    if (dialog.kind !== 'new-project' || !episodes) return [];
+    if ((dialog.kind !== 'new-project' && dialog.kind !== 'promote-inbox') || !episodes) return [];
     return episodes.filter(
       (ep) =>
         ep.workspaceId === dialog.workspace.workspaceId &&
@@ -115,7 +160,7 @@
   });
 
   let reservedEpisodeCount = $derived.by(() => {
-    if (dialog.kind !== 'new-project' || !episodes) return 0;
+    if ((dialog.kind !== 'new-project' && dialog.kind !== 'promote-inbox') || !episodes) return 0;
     return episodes.filter(
       (ep) =>
         ep.workspaceId === dialog.workspace.workspaceId &&
@@ -126,6 +171,18 @@
           }),
         ),
     ).length;
+  });
+
+  let researchBriefPreview = $derived.by(() => {
+    if (dialog.kind !== 'research-handoff') return null;
+    return prepareProjectResearchBrief({
+      project: dialog.project,
+      workspaceName: dialog.workspace.name,
+      premise: researchPremise,
+      audience: researchAudience,
+      angle: researchAngle,
+      editorialApproval: approvePremise ? 'approved' : 'pending',
+    });
   });
 
   onMount(() => {
@@ -194,6 +251,46 @@
         });
         return;
       }
+      if (dialog.kind === 'save-inbox') {
+        if (!targetWorkspaceId) {
+          throw new Error('Choose a destination workspace before saving to its inbox.');
+        }
+        onsaveinbox?.(targetWorkspaceId, dialog.story);
+        return;
+      }
+      if (dialog.kind === 'promote-inbox') {
+        const chosen = selectedEpisodeKey
+          ? (availableEpisodes.find(
+              (ep) => `${ep.seriesId}|${ep.seasonId}|${ep.episodeId}` === selectedEpisodeKey,
+            ) ?? null)
+          : null;
+        onpromoteinbox?.({
+          workspaceId: dialog.workspace.workspaceId,
+          signalId: dialog.item.signalId,
+          expectedRevision: capturedRevision,
+          title,
+          brief,
+          episode: chosen,
+        });
+        return;
+      }
+      if (dialog.kind === 'research-handoff') {
+        const prepared = prepareProjectResearchBrief({
+          project: dialog.project,
+          workspaceName: dialog.workspace.name,
+          premise: researchPremise,
+          audience: researchAudience,
+          angle: researchAngle,
+          editorialApproval: approvePremise ? 'approved' : 'pending',
+        });
+        onresearchhandoff?.({
+          workspace: dialog.workspace,
+          project: dialog.project,
+          brief: prepared,
+          reviewer: researchReviewer,
+        });
+        return;
+      }
       if (dialog.kind === 'confirm') {
         dialog.onconfirm();
       }
@@ -225,6 +322,12 @@
           Add project date
         {:else if dialog.kind === 'news-draft'}
           Create draft from sample story
+        {:else if dialog.kind === 'save-inbox'}
+          Save story to workspace inbox
+        {:else if dialog.kind === 'promote-inbox'}
+          Promote signal to project
+        {:else if dialog.kind === 'research-handoff'}
+          Review Research Lab intake
         {:else}
           {dialog.title}
         {/if}
@@ -370,6 +473,128 @@
         Draft brief
         <textarea aria-label="Draft brief" dir="auto" rows="3" bind:value={brief}></textarea>
       </label>
+    {:else if dialog.kind === 'save-inbox'}
+      <p>
+        <strong>Sample story:</strong>
+        <span dir="auto">{dialog.story.title}</span>
+      </p>
+      <p class="vp-dialog-hint">
+        Saves this signal by <code>(workspaceId, signalId, revision)</code> inside the chosen
+        workspace inbox with <strong>no project ID yet</strong>. Promote it later when you are ready
+        to open a Draft project.
+      </p>
+      <label>
+        Destination workspace
+        <select aria-label="Destination workspace" bind:value={targetWorkspaceId}>
+          <option value="">Choose a destination workspace…</option>
+          {#each activeWorkspaces as ws (ws.workspaceId)}
+            {@const existing = findInboxItem(inbox, ws.workspaceId, dialog.story.id)}
+            <option value={ws.workspaceId}>
+              {ws.name} — {ws.niche}{existing
+                ? existing.status === 'promoted'
+                  ? ' (already promoted)'
+                  : ' (already saved in inbox)'
+                : ''}
+            </option>
+          {/each}
+        </select>
+      </label>
+    {:else if dialog.kind === 'promote-inbox'}
+      <p>
+        <strong>Signal:</strong>
+        <code>{dialog.item.signalId}</code> · revision r{capturedRevision} ·
+        <span dir="auto">{dialog.item.title}</span>
+      </p>
+      <p class="vp-dialog-hint">
+        Confirming promotion creates one Draft project bound to
+        <code>{dialog.workspace.workspaceId}</code> and locks this signal against duplicate promotion.
+      </p>
+      <label>
+        Project title
+        <input aria-label="Project title" dir="auto" bind:value={title} />
+      </label>
+      <label>
+        Project brief
+        <textarea aria-label="Project brief" dir="auto" rows="3" bind:value={brief}></textarea>
+      </label>
+      {#if episodes !== null}
+        <label>
+          Optional Series Studio episode
+          <select aria-label="Link Series episode" bind:value={selectedEpisodeKey}>
+            <option value="">Standalone project (no episode)</option>
+            {#each availableEpisodes as ep (`${ep.seriesId}|${ep.seasonId}|${ep.episodeId}`)}
+              <option value={`${ep.seriesId}|${ep.seasonId}|${ep.episodeId}`}>
+                {ep.seriesTitle} · {ep.seasonTitle} · EP{String(ep.order).padStart(2, '0')} — {ep.episodeTitle}
+              </option>
+            {/each}
+          </select>
+        </label>
+        {#if reservedEpisodeCount > 0}
+          <small class="vp-dialog-hint">
+            {reservedEpisodeCount} episode{reservedEpisodeCount === 1 ? '' : 's'} already linked to a
+            project (including archived or cancelled) and hidden to prevent duplicates.
+          </small>
+        {/if}
+      {:else}
+        <small class="vp-dialog-hint">
+          Standalone projects are supported here. Series Studio currently connects to VAS Creative
+          Workspace and Medical Media only.
+        </small>
+      {/if}
+    {:else if dialog.kind === 'research-handoff'}
+      <p>
+        Prepares a versioned <code>ResearchBrief</code> scoped strictly to
+        <code>{dialog.workspace.workspaceId}</code> / <code>{dialog.project.projectId}</code>
+        (revision r{dialog.project.revision}). Premise approval and a named reviewer are required by
+        Research Lab intake guards.
+      </p>
+      <label>
+        Editorial premise
+        <textarea aria-label="Editorial premise" dir="auto" rows="3" bind:value={researchPremise}
+        ></textarea>
+      </label>
+      <label>
+        Target audience
+        <input aria-label="Target audience" dir="auto" bind:value={researchAudience} />
+      </label>
+      <label>
+        Editorial angle
+        <input aria-label="Editorial angle" dir="auto" bind:value={researchAngle} />
+      </label>
+      <label class="vp-dialog-check">
+        <input
+          type="checkbox"
+          aria-label="Approve premise locally for Research Lab"
+          bind:checked={approvePremise}
+        />
+        <span>Approve premise locally for Research Lab (required human gate)</span>
+      </label>
+      <label>
+        Research reviewer
+        <input
+          aria-label="Research reviewer"
+          dir="auto"
+          placeholder="e.g. Editorial Reviewer"
+          bind:value={researchReviewer}
+        />
+      </label>
+      {#if researchBriefPreview}
+        <div class="vp-dialog-preview">
+          <div class="vp-dialog-preview-head">
+            <strong>Questions to send ({researchBriefPreview.researchQuestions.length})</strong>
+            <span>
+              Status: <code>{researchBriefPreview.reviewStatus}</code> ·
+              <code>{researchBriefPreview.source.entityId}</code> @ r{researchBriefPreview.source
+                .revisionId}
+            </span>
+          </div>
+          <ul>
+            {#each researchBriefPreview.researchQuestions as question (question)}
+              <li dir="auto">{question}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     {:else if dialog.kind === 'confirm'}
       <p>{dialog.body}</p>
     {/if}
@@ -391,6 +616,12 @@
           Add date
         {:else if dialog.kind === 'news-draft'}
           Create draft
+        {:else if dialog.kind === 'save-inbox'}
+          Save to inbox
+        {:else if dialog.kind === 'promote-inbox'}
+          Promote to draft project
+        {:else if dialog.kind === 'research-handoff'}
+          Send to Research Lab
         {:else}
           {dialog.cta}
         {/if}
@@ -505,5 +736,45 @@
     border-radius: 8px;
     border: 1px solid #75423d;
     background: #301c1c;
+  }
+  .vp-dialog-check {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #2b4452;
+    background: #0c1d27;
+    cursor: pointer;
+  }
+  .vp-dialog-check input {
+    width: auto;
+    margin-top: 2px;
+    accent-color: #68d6c3;
+  }
+  .vp-dialog-preview {
+    display: grid;
+    gap: 8px;
+    padding: 11px 12px;
+    border-radius: 8px;
+    border: 1px solid #27404d;
+    background: #0b1b24;
+    font-size: 12px;
+    color: #a9c1cd;
+  }
+  .vp-dialog-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    color: #d7ebf0;
+  }
+  .vp-dialog-preview ul {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 5px;
+    line-height: 1.5;
   }
 </style>

@@ -322,6 +322,36 @@ export function evaluateScopedModuleAccess(
     }
   }
 
+  // Research Lab natively supports active session workspaces and scoped portal projects.
+  if (
+    canonicalPath === '/pre-production/research' ||
+    canonicalPath.startsWith('/pre-production/research/')
+  ) {
+    if (!projectId) {
+      return { kind: 'pass' };
+    }
+    const researchProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+    if (!researchProject) {
+      return {
+        kind: 'invalid',
+        title: 'Project unavailable',
+        reason: `Project "${projectId}" does not belong to workspace "${workspace.name}" in this session.`,
+        backHref: portalHref(workspace),
+        backLabel: `Back to ${workspace.name}`,
+      };
+    }
+    if (researchProject.archived) {
+      return {
+        kind: 'invalid',
+        title: 'Project archived',
+        reason: `Project "${researchProject.title}" is archived. Restore it from Archive before opening Research Lab.`,
+        backHref: portalHref(undefined, 'archive'),
+        backLabel: 'Open Archive',
+      };
+    }
+    return { kind: 'pass' };
+  }
+
   const activeView = params.get('view') ?? 'board';
   const trail = findNavTrail(canonicalPath, activeView);
   const destinationLabel = trail.at(-1)?.label ?? 'Module view';

@@ -23,7 +23,24 @@ import {
   portalHref,
   resolvePortalLocation,
 } from '../src/lib/workspaces/navigation.ts';
+import {
+  findInboxItem,
+  prepareProjectResearchBrief,
+  promoteInboxItemToProject,
+  removeInboxItem,
+  saveStoryToInbox,
+  workspaceInboxItems,
+  type WorkspaceInboxItem,
+} from '../src/lib/workspaces/inbox.ts';
 import { createSeriesFixtures } from '../src/lib/series/fixtures.ts';
+import {
+  createResearchFixtures,
+  createSessionResearchState,
+  ensureResearchProject,
+} from '../src/lib/research/fixtures.ts';
+import { acceptIdeaQuestions } from '../src/lib/research/idea-intake.ts';
+import { isStoredResearchState } from '../src/lib/research/domain.ts';
+import { researchSkills } from '../src/lib/ai-system/registry.generated.ts';
 
 function episodesFor(workspaceId: 'vas-workspace' | 'medical-media'): EpisodeOption[] {
   const fixture = createSeriesFixtures(workspaceId);
@@ -901,5 +918,290 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
   assert.equal(
     resolvePortalLocation(seedCatalog(), '?workspace=history-atlas&view=projects').kind,
     'workspace-projects',
+  );
+});
+
+test('11 · News signals save to a workspace pre-project inbox without fabricating a projectId and stay isolated per workspace', () => {
+  let state = seedCatalog();
+  let inbox: WorkspaceInboxItem[] = [];
+  const story = sampleStories[2];
+  const initialProjectCount = state.projects.length;
+
+  // Saving requires a valid active destination workspace
+  assert.throws(() => saveStoryToInbox(state, inbox, '', story), /destination workspace/i);
+  assert.throws(
+    () => saveStoryToInbox(state, inbox, 'missing-ws', story),
+    /destination workspace/i,
+  );
+
+  // Save into history-atlas: no project created and no fake projectId attached
+  const first = saveStoryToInbox(state, inbox, 'history-atlas', story);
+  inbox = first.items;
+  assert.equal(first.alreadySaved, false);
+  assert.equal(state.projects.length, initialProjectCount);
+  assert.equal(first.item.workspaceId, 'history-atlas');
+  assert.equal(first.item.signalId, story.id);
+  assert.equal(first.item.revision, 1);
+  assert.equal(first.item.status, 'saved');
+  assert.equal(first.item.promotedProjectId, undefined);
+  assert.equal('projectId' in first.item, false);
+
+  // Repeat save in the same workspace is idempotent
+  const repeat = saveStoryToInbox(state, inbox, 'history-atlas', story);
+  assert.equal(repeat.alreadySaved, true);
+  assert.equal(workspaceInboxItems(repeat.items, 'history-atlas').length, 1);
+
+  // Saving the same signal into another workspace remains strictly isolated
+  const secondSpace = saveStoryToInbox(state, inbox, 'vas-workspace', story);
+  inbox = secondSpace.items;
+  assert.equal(secondSpace.alreadySaved, false);
+  assert.equal(workspaceInboxItems(inbox, 'history-atlas').length, 1);
+  assert.equal(workspaceInboxItems(inbox, 'vas-workspace').length, 1);
+
+  // Removing an unpromoted item works only in its own workspace
+  inbox = removeInboxItem(inbox, 'vas-workspace', story.id);
+  assert.equal(workspaceInboxItems(inbox, 'vas-workspace').length, 0);
+  assert.equal(workspaceInboxItems(inbox, 'history-atlas').length, 1);
+
+  // Archived workspace rejects saving new signals
+  const ws = findWorkspace(state, 'history-atlas')!;
+  state = applyCommand(state, {
+    type: 'archiveWorkspace',
+    workspaceId: ws.workspaceId,
+    expected: ws.revision,
+  }).state;
+  assert.throws(
+    () => saveStoryToInbox(state, inbox, 'history-atlas', sampleStories[1]),
+    /archived/i,
+  );
+});
+
+test('12 · confirmed promotion creates one Draft project per (workspaceId, sourceSignalId) and blocks duplicate retries even after archive', () => {
+  let state = seedCatalog();
+  let inbox: WorkspaceInboxItem[] = [];
+  const story = sampleStories[2];
+
+  inbox = saveStoryToInbox(state, inbox, 'history-atlas', story).items;
+  inbox = saveStoryToInbox(state, inbox, 'vas-workspace', story).items;
+  const saved = findInboxItem(inbox, 'history-atlas', story.id)!;
+
+  // Stale revision is rejected
+  assert.throws(
+    () =>
+      promoteInboxItemToProject(state, inbox, {
+        workspaceId: 'history-atlas',
+        signalId: story.id,
+        expectedRevision: 99,
+        title: story.suggestedTitle,
+        brief: story.suggestedBrief,
+      }),
+    /Stale inbox signal revision/,
+  );
+
+  // First confirmed promotion succeeds cleanly
+  const promoted = promoteInboxItemToProject(state, inbox, {
+    workspaceId: 'history-atlas',
+    signalId: story.id,
+    expectedRevision: saved.revision,
+    title: 'Editorial Checkpoints Research Cut',
+    brief: story.suggestedBrief,
+  });
+  state = promoted.catalog;
+  inbox = promoted.items;
+
+  assert.equal(promoted.project.workspaceId, 'history-atlas');
+  assert.equal(promoted.project.status, 'Draft');
+  assert.equal(promoted.project.sourceSignalId, story.id);
+  assert.equal(promoted.item.status, 'promoted');
+  assert.equal(promoted.item.revision, saved.revision + 1);
+  assert.equal(promoted.item.promotedProjectId, promoted.project.projectId);
+
+  // Repeated promotion via inbox helper is strictly rejected (both stale and current revision)
+  assert.throws(
+    () =>
+      promoteInboxItemToProject(state, inbox, {
+        workspaceId: 'history-atlas',
+        signalId: story.id,
+        expectedRevision: saved.revision,
+        title: 'Duplicate retry',
+        brief: story.suggestedBrief,
+      }),
+    /already promoted/i,
+  );
+  assert.throws(
+    () =>
+      promoteInboxItemToProject(state, inbox, {
+        workspaceId: 'history-atlas',
+        signalId: story.id,
+        expectedRevision: promoted.item.revision,
+        title: 'Duplicate retry',
+        brief: story.suggestedBrief,
+      }),
+    /already promoted/i,
+  );
+
+  // Promoted provenance items cannot be silently deleted from inbox
+  assert.throws(() => removeInboxItem(inbox, 'history-atlas', story.id), /provenance/i);
+
+  // Catalog-level sourceSignalId guard blocks duplicate creation even after archiving the promoted project
+  state = applyCommand(state, {
+    type: 'archiveProject',
+    ref: { workspaceId: promoted.project.workspaceId, projectId: promoted.project.projectId },
+    expected: promoted.project.revision,
+  }).state;
+  assert.throws(
+    () =>
+      applyCommand(state, {
+        type: 'createProject',
+        workspaceId: 'history-atlas',
+        title: 'Duplicate after archive',
+        brief: 'Should be blocked by sourceSignalId',
+        sourceSignalId: story.id,
+      }),
+    /already promoted/i,
+  );
+
+  // The same signal can still be promoted independently in a DIFFERENT workspace
+  const vasSaved = findInboxItem(inbox, 'vas-workspace', story.id)!;
+  const vasPromoted = promoteInboxItemToProject(state, inbox, {
+    workspaceId: 'vas-workspace',
+    signalId: story.id,
+    expectedRevision: vasSaved.revision,
+    title: 'VAS Checkpoints Cut',
+    brief: story.suggestedBrief,
+  });
+  assert.equal(vasPromoted.project.workspaceId, 'vas-workspace');
+  assert.equal(vasPromoted.project.sourceSignalId, story.id);
+});
+
+test('13 · promoted session project hands off reviewed questions to Research Lab while enforcing sameScope, approval, and revision gates', () => {
+  let state = seedCatalog();
+  const story = sampleStories[2];
+  const saved = saveStoryToInbox(state, [], 'history-atlas', story);
+  const promoted = promoteInboxItemToProject(state, saved.items, {
+    workspaceId: 'history-atlas',
+    signalId: story.id,
+    expectedRevision: saved.item.revision,
+    title: 'Editorial Checkpoints Research Cut',
+    brief: story.suggestedBrief,
+  });
+  state = promoted.catalog;
+  const ws = findWorkspace(state, 'history-atlas')!;
+  const project = promoted.project;
+  const skillIds = researchSkills.map((skill) => skill.id);
+
+  // Create clean session-only Research state for history-atlas with zero foreign VSA/CT fixtures
+  let researchState = createSessionResearchState(
+    { workspaceId: ws.workspaceId, name: ws.name, niche: ws.niche },
+    [],
+  );
+  assert.equal(isStoredResearchState(researchState, skillIds), true);
+  assert.equal(researchState.sources.length, 0);
+  assert.equal(researchState.claims.length, 0);
+
+  // Cross-workspace project injection into ResearchState is strictly rejected
+  assert.throws(
+    () =>
+      ensureResearchProject(researchState, {
+        projectId: 'vsa-ep1-production',
+        workspaceId: 'vas-workspace',
+        title: 'Foreign project',
+      }),
+    /Cross-workspace/,
+  );
+
+  // Bind the promoted project into history-atlas ResearchState (replaces empty workspace shell cleanly)
+  researchState = ensureResearchProject(
+    researchState,
+    {
+      projectId: project.projectId,
+      workspaceId: project.workspaceId,
+      title: project.title,
+      brief: project.brief,
+    },
+    ws.niche,
+  );
+  assert.equal(isStoredResearchState(researchState, skillIds), true);
+  assert.equal(
+    researchState.projects.some((item) => item.id === project.projectId),
+    true,
+  );
+  assert.equal(
+    researchState.projects.some((item) => item.id === 'history-atlas-workspace-shell'),
+    false,
+  );
+
+  // Unapproved brief is rejected by canonical acceptIdeaQuestions
+  const unapprovedBrief = prepareProjectResearchBrief({
+    project,
+    workspaceName: ws.name,
+    premise: project.brief,
+    audience: 'Documentary editors',
+    angle: project.title,
+    editorialApproval: 'pending',
+  });
+  assert.equal(unapprovedBrief.reviewStatus, 'draft');
+  assert.throws(
+    () => acceptIdeaQuestions(researchState, unapprovedBrief, 'Editorial Reviewer'),
+    /Approve the idea premise/,
+  );
+
+  // Approved brief still requires a named reviewer and matching workspace/project scope
+  const approvedBrief = prepareProjectResearchBrief({
+    project,
+    workspaceName: ws.name,
+    premise: project.brief,
+    audience: 'Documentary editors',
+    angle: project.title,
+    editorialApproval: 'approved',
+  });
+  assert.equal(approvedBrief.reviewStatus, 'approved');
+  assert.equal(approvedBrief.source.workspaceId, 'history-atlas');
+  assert.equal(approvedBrief.source.projectId, project.projectId);
+  assert.equal(approvedBrief.source.revisionId, String(project.revision));
+
+  assert.throws(() => acceptIdeaQuestions(researchState, approvedBrief, '   '), /Approve/);
+  assert.throws(
+    () => acceptIdeaQuestions(createResearchFixtures('vas-workspace'), approvedBrief, 'Reviewer'),
+    /workspace and project/,
+  );
+
+  // Valid scoped, approved, reviewed handoff succeeds and blocks duplicate intake of same revision
+  const received = acceptIdeaQuestions(researchState, approvedBrief, 'Editorial Reviewer');
+  assert.equal(received.questions.length, 3);
+  assert.equal(received.claims.length, 0);
+  assert.equal(received.sources.length, 0);
+  assert.deepEqual(received.questions[0].origin, approvedBrief.source);
+  assert.equal(received.questions[0].reviewer, 'Editorial Reviewer');
+  assert.equal(isStoredResearchState(received, skillIds), true);
+  assert.throws(
+    () => acceptIdeaQuestions(received, approvedBrief, 'Editorial Reviewer'),
+    /already received/,
+  );
+
+  // Scoped Research Lab route passes for valid history-atlas scope and rejects mismatches/archives
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/research',
+      `?workspace=history-atlas&project=${project.projectId}`,
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/research/overview',
+      '?workspace=history-atlas',
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/research',
+      `?workspace=medical-media&project=${project.projectId}`,
+    ).kind,
+    'invalid',
   );
 });

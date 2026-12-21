@@ -85,7 +85,10 @@
               claim.id,
             ).length} evidence relationships
           </p>
-        </div>{/each}
+        </div>{:else}<p class="research-empty">
+          No claims recorded in this project yet. Foreign workspace fixtures are never substituted
+          here.
+        </p>{/each}
     </div>
   </section>
 </div>

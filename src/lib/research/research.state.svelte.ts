@@ -1,4 +1,9 @@
-import { createResearchFixtures, ideasResearchScope } from './fixtures';
+import {
+  createResearchFixtures,
+  ensureResearchProject,
+  ideasResearchScope,
+  type SessionResearchProjectSeed,
+} from './fixtures';
 import { acceptIdeaQuestions } from './idea-intake';
 import type { ResearchBrief } from '../types/ideas';
 import { researchSkills, registrySnapshot } from './registry.generated';
@@ -34,12 +39,37 @@ const storageKey = 'vas-research-lab-v3.1';
 export class ResearchStore {
   data = $state<ResearchState>() as ResearchState;
   private readonly key: string;
-  constructor(workspace: 'vas-workspace' | 'medical-media' = 'vas-workspace') {
-    this.data = createResearchFixtures(workspace);
-    this.key =
-      workspace === ideasResearchScope.workspaceId ? storageKey + '-' + workspace : storageKey;
-    if (workspace === ideasResearchScope.workspaceId)
-      this.switchProject(ideasResearchScope.projectId);
+  readonly sessionOnly: boolean;
+  constructor(
+    workspace:
+      | 'vas-workspace'
+      | 'medical-media'
+      | { initialState: ResearchState; sessionOnly: true } = 'vas-workspace',
+  ) {
+    if (typeof workspace === 'string') {
+      this.sessionOnly = false;
+      this.data = createResearchFixtures(workspace);
+      this.key =
+        workspace === ideasResearchScope.workspaceId ? storageKey + '-' + workspace : storageKey;
+      if (workspace === ideasResearchScope.workspaceId)
+        this.switchProject(ideasResearchScope.projectId);
+    } else {
+      this.sessionOnly = true;
+      this.data = workspace.initialState;
+      this.key = `${storageKey}-session-${workspace.initialState.workspace.id}`;
+      this.savingEnabled = false;
+      this.storageAvailable = false;
+      const firstId = this.data.projects[0]?.id ?? '';
+      if (firstId) {
+        this.switchProject(firstId);
+      }
+      this.notice = '';
+    }
+  }
+  ensureProject(project: SessionResearchProjectSeed, workspaceNiche = '') {
+    this.data = ensureResearchProject(this.data, project, workspaceNiche);
+    this.switchProject(project.projectId);
+    this.persist();
   }
   receiveBrief(brief: ResearchBrief, reviewer: string) {
     this.data = acceptIdeaQuestions(this.data, brief, reviewer);
@@ -725,7 +755,7 @@ export class ResearchStore {
   }
   private hydrated = false;
   hydrate() {
-    if (this.hydrated || typeof localStorage === 'undefined') return;
+    if (this.sessionOnly || this.hydrated || typeof localStorage === 'undefined') return;
     this.hydrated = true;
     try {
       const raw = localStorage.getItem(this.key);
@@ -764,7 +794,7 @@ export class ResearchStore {
     }
   }
   persist() {
-    if (!this.savingEnabled) return;
+    if (this.sessionOnly || !this.savingEnabled) return;
     try {
       localStorage.setItem(
         this.key,

@@ -81,6 +81,8 @@ export interface Project extends ProjectRef {
   milestones: MilestoneTarget[];
   origin: EpisodeOrigin | null;
   sourceNewsId?: string;
+  /** Stable inbox signal ID used to block duplicate promotions inside the same workspace. */
+  sourceSignalId?: string;
 }
 
 export interface NewsStory {
@@ -142,6 +144,7 @@ export type Command =
       brief: string;
       origin?: EpisodeOrigin | null;
       sourceNewsId?: string;
+      sourceSignalId?: string;
       projectId?: string;
     }
   | {
@@ -516,6 +519,18 @@ export function applyCommand(
           capturedTitle: match.episodeTitle,
         };
       }
+      const signalId = command.sourceSignalId?.trim();
+      if (signalId) {
+        const existingSignalProject = state.projects.find(
+          (project) =>
+            project.workspaceId === workspace.workspaceId && project.sourceSignalId === signalId,
+        );
+        if (existingSignalProject) {
+          throw new Error(
+            `Signal "${signalId}" was already promoted to "${existingSignalProject.title}"${existingSignalProject.archived ? ' (archived)' : ''}. Repeated promotion is blocked.`,
+          );
+        }
+      }
       const nextId = state.nextId + 1;
       const requestedProjectId = command.projectId?.trim();
       const projectId = requestedProjectId || `proj-${slugify(title, 'project')}-${nextId}`;
@@ -535,6 +550,7 @@ export function applyCommand(
         milestones: [],
         origin,
         ...(command.sourceNewsId ? { sourceNewsId: command.sourceNewsId } : {}),
+        ...(signalId ? { sourceSignalId: signalId } : {}),
       };
       return {
         state: {

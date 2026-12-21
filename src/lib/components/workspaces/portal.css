@@ -575,6 +575,14 @@ button.vp-row:hover strong {
   margin-top: 2px;
 }
 
+.vp-tool-item-stack {
+  flex-wrap: wrap;
+}
+
+.vp-inbox-row {
+  flex-wrap: wrap;
+}
+
 .vp-empty {
   color: #94acb9;
   font-size: 13.5px;
