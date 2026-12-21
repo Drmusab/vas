@@ -15,6 +15,13 @@
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
   import {
+    inspectBundleImport,
+    parseProjectBundle,
+    type BundleConflictResolution,
+    type BundleImportPreview,
+    type ProjectBundleV1,
+  } from '$lib/workspaces/bundle';
+  import {
     findInboxItem,
     prepareProjectResearchBrief,
     type WorkspaceInboxItem,
@@ -29,6 +36,8 @@
     | { kind: 'save-inbox'; story: NewsStory }
     | { kind: 'promote-inbox'; workspace: Workspace; item: WorkspaceInboxItem }
     | { kind: 'research-handoff'; workspace: Workspace; project: Project }
+    | { kind: 'export-bundle'; workspace: Workspace; project: Project; bundle: ProjectBundleV1 }
+    | { kind: 'import-bundle'; workspace: Workspace }
     | {
         kind: 'confirm';
         title: string;
@@ -50,6 +59,7 @@
     onsaveinbox,
     onpromoteinbox,
     onresearchhandoff,
+    onimportbundle,
   }: {
     dialog: DialogState;
     catalog: CatalogState;
@@ -91,6 +101,12 @@
       project: Project;
       brief: ResearchBrief;
       reviewer: string;
+    }) => void;
+    onimportbundle?: (payload: {
+      workspaceId: string;
+      bundle: ProjectBundleV1;
+      resolution: BundleConflictResolution;
+      newTitle?: string;
     }) => void;
   } = $props();
 
@@ -137,6 +153,77 @@
   let researchAngle = $state(initial.kind === 'research-handoff' ? initial.project.title : '');
   let approvePremise = $state(false);
   let researchReviewer = $state('');
+
+  let bundleCopyNote = $state('');
+  let bundleText = $state('');
+  let parsedBundle = $state.raw<ProjectBundleV1 | null>(null);
+  let importPreview = $state.raw<BundleImportPreview | null>(null);
+  let importResolution = $state<BundleConflictResolution>('skip');
+  let importNewTitle = $state('');
+
+  let exportedBundleJson = $derived(
+    dialog.kind === 'export-bundle' ? JSON.stringify(dialog.bundle, null, 2) : '',
+  );
+
+  function clearBundlePreview() {
+    parsedBundle = null;
+    importPreview = null;
+    error = '';
+  }
+
+  function validateBundleInput(): boolean {
+    if (dialog.kind !== 'import-bundle') return false;
+    error = '';
+    const parsed = parseProjectBundle(bundleText);
+    if (!parsed.ok) {
+      parsedBundle = null;
+      importPreview = null;
+      error = parsed.errors.join(' ');
+      return false;
+    }
+    const preview = inspectBundleImport(
+      catalog,
+      parsed.bundle,
+      dialog.workspace.workspaceId,
+      episodes,
+    );
+    parsedBundle = parsed.bundle;
+    importPreview = preview;
+    importResolution = preview.hasBlockingConflict ? 'skip' : 'import';
+    importNewTitle = preview.suggestedTitle;
+    return true;
+  }
+
+  async function handleBundleFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    bundleText = await file.text();
+    validateBundleInput();
+  }
+
+  function downloadExportedBundle() {
+    if (dialog.kind !== 'export-bundle') return;
+    const url = URL.createObjectURL(
+      new Blob([exportedBundleJson], { type: 'application/json;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${dialog.project.projectId}-bundle-v1.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    bundleCopyNote = `Downloaded ${dialog.project.projectId}-bundle-v1.json (schemaVersion: 1).`;
+  }
+
+  async function copyExportedBundle() {
+    if (!exportedBundleJson) return;
+    try {
+      await navigator.clipboard.writeText(exportedBundleJson);
+      bundleCopyNote = 'Copied schemaVersion 1 bundle JSON to clipboard.';
+    } catch {
+      bundleCopyNote = 'Select the JSON block above to copy manually.';
+    }
+  }
 
   const capturedRevision =
     initial.kind === 'edit-project' || initial.kind === 'add-milestone'
@@ -291,6 +378,23 @@
         });
         return;
       }
+      if (dialog.kind === 'export-bundle') {
+        downloadExportedBundle();
+        return;
+      }
+      if (dialog.kind === 'import-bundle') {
+        if (!parsedBundle || !importPreview) {
+          validateBundleInput();
+          return;
+        }
+        onimportbundle?.({
+          workspaceId: dialog.workspace.workspaceId,
+          bundle: parsedBundle,
+          resolution: importResolution,
+          newTitle: importResolution === 'rename-as-new' ? importNewTitle : undefined,
+        });
+        return;
+      }
       if (dialog.kind === 'confirm') {
         dialog.onconfirm();
       }
@@ -328,6 +432,10 @@
           Promote signal to project
         {:else if dialog.kind === 'research-handoff'}
           Review Research Lab intake
+        {:else if dialog.kind === 'export-bundle'}
+          Export project bundle (v1)
+        {:else if dialog.kind === 'import-bundle'}
+          Import project bundle into {dialog.workspace.name}
         {:else}
           {dialog.title}
         {/if}
@@ -595,6 +703,105 @@
           </ul>
         </div>
       {/if}
+    {:else if dialog.kind === 'export-bundle'}
+      <p>
+        Exports a self-contained local JSON bundle (<code>schemaVersion: 1</code>) for
+        <strong dir="auto">{dialog.project.title}</strong> ({dialog.project.status} ·
+        {dialog.project.milestones.length}
+        {dialog.project.milestones.length === 1 ? 'date' : 'dates'} ·
+        {dialog.bundle.script ? 'Script draft included' : 'No Script edits yet'}).
+      </p>
+      <pre
+        class="vp-dialog-json"
+        aria-label="Exported project bundle JSON"
+        dir="ltr">{exportedBundleJson}</pre>
+      <div class="vp-dialog-inline">
+        <button type="button" class="vp-dialog-cancel" onclick={copyExportedBundle}>
+          Copy JSON
+        </button>
+        {#if bundleCopyNote}
+          <small class="vp-dialog-hint">{bundleCopyNote}</small>
+        {/if}
+      </div>
+    {:else if dialog.kind === 'import-bundle'}
+      <p>
+        Import a validated local JSON project bundle (<code>schemaVersion: 1</code>) into
+        <strong dir="auto">{dialog.workspace.name}</strong>. Conflicting IDs, reserved episodes, or
+        duplicate signals are surfaced below — silent overwrite is disabled.
+      </p>
+      <label>
+        Select local JSON file (optional)
+        <input
+          type="file"
+          accept=".json,application/json"
+          aria-label="Upload project bundle JSON"
+          onchange={handleBundleFile}
+        />
+      </label>
+      <label>
+        Project bundle JSON
+        <textarea
+          aria-label="Project bundle JSON"
+          dir="ltr"
+          rows="5"
+          placeholder={'{"schemaVersion": 1, "kind": "vas-project-bundle", ...}'}
+          bind:value={bundleText}
+          oninput={clearBundlePreview}></textarea>
+      </label>
+      <div class="vp-dialog-inline">
+        <button type="button" class="vp-dialog-cancel" onclick={validateBundleInput}>
+          Validate &amp; preview import
+        </button>
+      </div>
+      {#if parsedBundle && importPreview}
+        <div class="vp-dialog-preview" data-bundle-preview="ready">
+          <div class="vp-dialog-preview-head">
+            <strong dir="auto">{parsedBundle.project.title}</strong>
+            <span>
+              <code>schemaVersion: {parsedBundle.schemaVersion}</code> ·
+              <code>{parsedBundle.project.projectId}</code> · {parsedBundle.project.status}
+            </span>
+          </div>
+          <small class="vp-dialog-hint">
+            Source workspace: {parsedBundle.workspace.name} · {parsedBundle.project.milestones
+              .length}
+            {parsedBundle.project.milestones.length === 1 ? 'date' : 'dates'} ·
+            {parsedBundle.script ? 'Script draft included' : 'No Script snapshot'}
+          </small>
+          {#if importPreview.conflicts.length}
+            <div class="vp-dialog-conflicts" role="status">
+              <strong
+                >Conflicts detected ({importPreview.conflicts.length}) — no silent overwrite:</strong
+              >
+              <ul>
+                {#each importPreview.conflicts as conflict (conflict.kind + conflict.message)}
+                  <li>{conflict.message}</li>
+                {/each}
+              </ul>
+            </div>
+          {:else}
+            <small class="vp-dialog-hint"
+              >No ID, title, episode, or signal conflicts detected.</small
+            >
+          {/if}
+          <label>
+            Import resolution
+            <select aria-label="Conflict resolution" bind:value={importResolution}>
+              {#if !importPreview.hasBlockingConflict}
+                <option value="import">Import with original project ID</option>
+              {/if}
+              <option value="rename-as-new">Rename &amp; import as new project</option>
+              <option value="skip">Skip import (keep existing projects untouched)</option>
+            </select>
+          </label>
+          {#if importResolution === 'rename-as-new'}
+            <label>
+              Imported project title
+              <input aria-label="Imported project title" dir="auto" bind:value={importNewTitle} />
+            </label>
+          {/if}
+        </div>
+      {/if}
     {:else if dialog.kind === 'confirm'}
       <p>{dialog.body}</p>
     {/if}
@@ -622,6 +829,10 @@
           Promote to draft project
         {:else if dialog.kind === 'research-handoff'}
           Send to Research Lab
+        {:else if dialog.kind === 'export-bundle'}
+          Download JSON bundle
+        {:else if dialog.kind === 'import-bundle'}
+          {parsedBundle && importPreview ? 'Apply import' : 'Validate & preview'}
         {:else}
           {dialog.cta}
         {/if}
@@ -776,5 +987,34 @@
     display: grid;
     gap: 5px;
     line-height: 1.5;
+  }
+  .vp-dialog-json {
+    margin: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #27404d;
+    background: #08141c;
+    color: #bfe8df;
+    font-size: 11.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .vp-dialog-inline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .vp-dialog-conflicts {
+    padding: 9px 11px;
+    border-radius: 7px;
+    border: 1px solid #6b5431;
+    background: #282218;
+    color: #f3d7a3;
+    display: grid;
+    gap: 6px;
   }
 </style>

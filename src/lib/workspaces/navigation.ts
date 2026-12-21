@@ -26,7 +26,7 @@ export type PortalLocation =
   | { kind: 'workspace-projects'; workspace: Workspace }
   | { kind: 'workspace-agenda'; workspace: Workspace }
   | { kind: 'project'; workspace: Workspace; project: Project }
-  | { kind: 'script'; workspace: Workspace; project: Project }
+  | { kind: 'script'; workspace: Workspace; project: Project; readOnly: boolean }
   | { kind: 'invalid'; title: string; reason: string; backHref: string; backLabel: string };
 
 export type ScopedModuleAccess =
@@ -37,12 +37,15 @@ export type ScopedModuleAccess =
       scope: 'workspace' | 'project';
       workspace: Workspace;
       project?: Project;
+      requestedRevision?: number;
+      revisionStale?: boolean;
       destinationLabel: string;
       moduleAreaLabel: string;
       standaloneHref: string;
       returnHref: string;
       returnLabel: string;
       scriptHref?: string;
+      readOnlyScriptHref?: string;
     };
 
 function isProjectRef(ref: WorkspaceRef | ProjectRef): ref is ProjectRef {
@@ -171,15 +174,7 @@ export function resolvePortalLocation(
         return { kind: 'project', workspace, project };
       }
       if (view === 'script') {
-        if (!canEdit(state, project)) {
-          return invalid(
-            'Script editor locked',
-            `Script editing is only available while "${project.title}" is Draft or Active (current status: ${project.status}). Resume, reopen, or restore the project first.`,
-            portalHref(project),
-            'Return to project',
-          );
-        }
-        return { kind: 'script', workspace, project };
+        return { kind: 'script', workspace, project, readOnly: !canEdit(state, project) };
       }
       return invalid(
         'Destination unavailable',
@@ -223,6 +218,7 @@ function stripScopeQuery(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
   params.delete('workspace');
   params.delete('project');
+  params.delete('revision');
   const next = params.toString();
   return next ? `${pathname}?${next}` : pathname;
 }
@@ -252,7 +248,7 @@ export function evaluateScopedModuleAccess(
     if (parsed.status === 'valid') return { kind: 'pass' };
   }
 
-  for (const key of ['workspace', 'project'] as const) {
+  for (const key of ['workspace', 'project', 'revision'] as const) {
     if (params.getAll(key).length > 1) {
       return {
         kind: 'invalid',
@@ -266,6 +262,26 @@ export function evaluateScopedModuleAccess(
 
   const workspaceId = params.get('workspace')?.trim() ?? '';
   const projectId = params.get('project')?.trim() ?? '';
+  const hasRevisionParam = params.has('revision');
+  const rawRevision = params.get('revision')?.trim() ?? '';
+  let requestedRevision: number | undefined;
+  if (hasRevisionParam) {
+    if (!/^[1-9]\d*$/.test(rawRevision)) {
+      return {
+        kind: 'invalid',
+        title: 'Invalid project revision',
+        reason: `The revision parameter "${rawRevision || '(empty)'}" must be a positive integer.`,
+        backHref:
+          workspaceId && projectId
+            ? portalHref({ workspaceId, projectId })
+            : workspaceId
+              ? portalHref({ workspaceId })
+              : '/home',
+        backLabel: workspaceId && projectId ? 'Return to Project Overview' : 'Return to Home',
+      };
+    }
+    requestedRevision = Number(rawRevision);
+  }
 
   if (hasWorkspaceParam && !workspaceId) {
     return {
@@ -378,17 +394,23 @@ export function evaluateScopedModuleAccess(
         backLabel: 'Open Archive',
       };
     }
+    const editable = canEdit(state, project);
     return {
       kind: 'unsupported',
       scope: 'project',
       workspace,
       project,
+      ...(requestedRevision !== undefined
+        ? { requestedRevision, revisionStale: requestedRevision !== project.revision }
+        : {}),
       destinationLabel,
       moduleAreaLabel,
       standaloneHref,
       returnHref: portalHref(project),
       returnLabel: 'Return to Project Overview',
-      ...(canEdit(state, project) ? { scriptHref: portalHref(project, 'script') } : {}),
+      ...(editable
+        ? { scriptHref: portalHref(project, 'script') }
+        : { readOnlyScriptHref: portalHref(project, 'script') }),
     };
   }
 

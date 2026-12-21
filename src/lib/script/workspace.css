@@ -118,6 +118,24 @@
   gap: 12px;
   margin-bottom: 13px;
 }
+.sc-readonly-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 11px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px solid #6b5431;
+  background: #262017;
+  color: #f3d7a3;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sc-readonly-banner strong {
+  color: #ffe2ac;
+  font-weight: 640;
+}
 .sc-emblem {
   color: var(--sc-mint);
   background: #103239;

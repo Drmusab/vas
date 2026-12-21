@@ -112,8 +112,11 @@
       ? portalHref(linkedProject)
       : undefined,
   );
+  let linkedProjectEditable = $derived(
+    Boolean(linkedProject && canEdit(registry.data, linkedProject)),
+  );
   let linkedProjectScriptHref = $derived(
-    linkedProject && canEdit(registry.data, linkedProject)
+    linkedProject && !linkedProject.archived && !linkedWorkspace?.archived
       ? portalHref(linkedProject, 'script')
       : undefined,
   );
@@ -528,16 +531,13 @@
                   <a
                     class="button"
                     href={linkedProjectScriptHref}
-                    title={`Open isolated Script editor for ${linkedProject.title}`}
-                    ><Icon name="file" size={13} />Open project script</a
+                    title={linkedProjectEditable
+                      ? `Open isolated Script editor for ${linkedProject.title}`
+                      : `Inspect Script draft, revision history, and Export for ${linkedProject.title} in read-only mode (${linkedProject.status})`}
+                    ><Icon name="file" size={13} />{linkedProjectEditable
+                      ? 'Open project script'
+                      : `Inspect project script (read-only · ${linkedProject.status})`}</a
                   >
-                {:else}
-                  <span
-                    class="script-unavailable-note"
-                    title={`Resume, reopen, or restore ${linkedProject.title} to edit its Script`}
-                  >
-                    Project script locked ({linkedProject.status})
-                  </span>
                 {/if}
               {:else if linkedProject}
                 <a class="button" href={portalHref(undefined, 'archive')}

@@ -178,7 +178,7 @@
               href: portalHref(portalLocation.project),
               current: false,
             },
-            { label: 'Script', current: true },
+            { label: portalLocation.readOnly ? 'Script (Read-only)' : 'Script', current: true },
           ];
         case 'invalid':
           return [

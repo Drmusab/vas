@@ -32,6 +32,11 @@
           <span class="scope-pill" dir="auto">
             {access.project.title} · {access.project.status} · r{access.project.revision}
           </span>
+          {#if access.revisionStale && access.requestedRevision !== undefined}
+            <span class="scope-pill warn">
+              Requested r{access.requestedRevision} · live is r{access.project.revision}
+            </span>
+          {/if}
         {/if}
       {/if}
     </div>
@@ -60,9 +65,10 @@
         {#if access.project}
           <strong>{access.destinationLabel}</strong> does not yet bind live records for project
           <strong dir="auto">“{access.project.title}”</strong>
-          (<code>{access.workspace.workspaceId}</code> / <code>{access.project.projectId}</code>).
-          Foreign sample fixtures are intentionally withheld here so another project’s data is never
-          mistaken for your project.
+          (<code>{access.workspace.workspaceId}</code> / <code>{access.project.projectId}</code> /
+          <code>r{access.requestedRevision ?? access.project.revision}</code>). Foreign sample
+          fixtures are intentionally withheld here so another project’s data is never mistaken for
+          your project.
         {:else}
           <strong>{access.destinationLabel}</strong> does not yet connect to workspace
           <strong dir="auto">“{access.workspace.name}”</strong>
@@ -85,6 +91,11 @@
           <a class="button" href={access.scriptHref}>
             <FilePenLine size={14} />
             <span>Open isolated Script</span>
+          </a>
+        {:else if access.readOnlyScriptHref}
+          <a class="button" href={access.readOnlyScriptHref}>
+            <FilePenLine size={14} />
+            <span>Inspect Script (read-only)</span>
           </a>
         {/if}
         <a class="button" href={access.standaloneHref}>

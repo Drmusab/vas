@@ -11,6 +11,7 @@
     Calendar,
     ChevronRight,
     ClipboardCheck,
+    Download,
     ExternalLink,
     FilePenLine,
     Film,
@@ -26,6 +27,7 @@
     Search,
     Send,
     Trash2,
+    Upload,
     X,
   } from 'lucide-svelte';
   import { appendScopeQuery } from '$lib/data/navigation';
@@ -54,6 +56,7 @@
     type Workspace,
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
+  import type { BundleConflictResolution, ProjectBundleV1 } from '$lib/workspaces/bundle';
   import type { WorkspaceInboxItem } from '$lib/workspaces/inbox';
   import {
     episodeHref,
@@ -83,6 +86,7 @@
   let expandedStoryId = $state('');
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
   let projectStatusFilter = $state<'All' | ProjectStatus>('All');
+  let showRunwayOverlay = $state(true);
 
   const episodeLoader = createLatestLoader<string, EpisodeOption[] | null>();
   let loadedEpisodesFor = $state('');
@@ -172,8 +176,16 @@
     calendarAgenda(registry.data, calendarFilterWorkspaceId || undefined),
   );
 
+  let globalRunwayAgenda = $derived(
+    registry.runwayCalendar(calendarFilterWorkspaceId || undefined),
+  );
+
   let workspaceAgenda = $derived(
     activeWorkspace ? calendarAgenda(registry.data, activeWorkspace.workspaceId) : [],
+  );
+
+  let workspaceRunwayAgenda = $derived(
+    activeWorkspace ? registry.runwayCalendar(activeWorkspace.workspaceId) : [],
   );
 
   let workspaceInbox = $derived(
@@ -582,6 +594,50 @@
     );
   }
 
+  function openExportBundleDialog(workspace: Workspace, project: Project) {
+    actionError = '';
+    const bundle = registry.exportBundle(session, {
+      workspaceId: workspace.workspaceId,
+      projectId: project.projectId,
+    });
+    dialog = { kind: 'export-bundle', workspace, project, bundle };
+  }
+
+  function openImportBundleDialog(workspace: Workspace) {
+    actionError = '';
+    episodeLoader.cancel();
+    const items = loadWorkspaceEpisodes(session, workspace.workspaceId);
+    loadedEpisodesFor = workspace.workspaceId;
+    loadedEpisodes = items;
+    dialog = { kind: 'import-bundle', workspace };
+  }
+
+  function handleImportBundle(payload: {
+    workspaceId: string;
+    bundle: ProjectBundleV1;
+    resolution: BundleConflictResolution;
+    newTitle?: string;
+  }) {
+    const freshEpisodes = loadWorkspaceEpisodes(session, payload.workspaceId) ?? [];
+    const result = registry.importBundle(
+      session,
+      payload.bundle,
+      {
+        targetWorkspaceId: payload.workspaceId,
+        resolution: payload.resolution,
+        newTitle: payload.newTitle,
+      },
+      freshEpisodes,
+    );
+    dialog = null;
+    if (result.skipped || !result.importedProject) {
+      showToast('Skipped project bundle import — existing projects were left untouched.');
+      return;
+    }
+    showToast(`Imported project bundle "${result.importedProject.title}" (schemaVersion: 1).`);
+    void navigate(portalHref(result.importedProject));
+  }
+
   function storyInboxLocations(
     storyId: string,
   ): { workspaceName: string; status: 'saved' | 'promoted' }[] {
@@ -950,6 +1006,10 @@
               <Plus size={15} />
               <span>New project</span>
             </button>
+            <button type="button" class="vp-secondary" onclick={() => openImportBundleDialog(ws)}>
+              <Upload size={15} />
+              <span>Import bundle…</span>
+            </button>
             <a class="vp-secondary" href={portalHref(ws, 'agenda')}>
               <Calendar size={15} />
               <span>Workspace calendar</span>
@@ -1211,11 +1271,26 @@
 
         <section class="vp-panel" aria-label="Workspace calendar agenda">
           <div class="vp-head">
-            <h2>Scheduled dates ({workspaceAgenda.length})</h2>
-            <span class="vp-chip">Calendar days · no auto-publishing</span>
+            <h2>
+              Scheduled dates ({workspaceAgenda.length +
+                (showRunwayOverlay ? workspaceRunwayAgenda.length : 0)})
+            </h2>
+            <div class="vp-actions">
+              <button
+                type="button"
+                class="vp-filter-pill"
+                class:active={showRunwayOverlay}
+                aria-pressed={showRunwayOverlay}
+                onclick={() => (showRunwayOverlay = !showRunwayOverlay)}
+              >
+                Runway overlay ({workspaceRunwayAgenda.length})
+              </button>
+              <span class="vp-chip">Calendar days · Runway read-only</span>
+            </div>
           </div>
           <AgendaList
             entries={workspaceAgenda}
+            runwayEntries={showRunwayOverlay ? workspaceRunwayAgenda : []}
             showWorkspace={false}
             emptyText="No active dates in this workspace. Open a Draft or Active project to schedule one."
           />
@@ -1250,7 +1325,20 @@
                 <Pencil size={14} />
                 <span>Edit details</span>
               </button>
+            {:else}
+              <a class="vp-secondary" href={portalHref(proj, 'script')}>
+                <FilePenLine size={15} />
+                <span>Inspect Script (read-only)</span>
+              </a>
             {/if}
+            <button
+              type="button"
+              class="vp-secondary"
+              onclick={() => openExportBundleDialog(ws, proj)}
+            >
+              <Download size={14} />
+              <span>Export bundle</span>
+            </button>
             <button type="button" class="vp-secondary" onclick={() => requestArchiveProject(proj)}>
               <Archive size={14} />
               <span>Archive project</span>
@@ -1261,12 +1349,13 @@
         {#if !projectEditable}
           <div class="vp-banner warn" role="status">
             <span>
-              <strong>Editing locked ({proj.status}):</strong> Brief, Script editor, and dates are
-              editable only while the project is Draft or Active.
+              <strong>Editing locked ({proj.status}):</strong> Brief, dates, and Script edits are
+              locked while the project is {proj.status}. You can still inspect the Script draft,
+              revision history, and Export in read-only mode.
               {#if proj.status === 'Paused'}
                 Resume the project to continue editing.
               {:else if proj.status === 'Completed'}
-                Reopen the project to inspect or edit Script again.
+                Reopen the project to edit Script again.
               {:else}
                 Restore the project to Draft to resume work.
               {/if}
@@ -1598,10 +1687,28 @@
 
         <section class="vp-panel" aria-label="Global calendar agenda">
           <div class="vp-head">
-            <h2>Upcoming dates ({globalAgenda.length})</h2>
-            <span class="vp-chip">Calendar days · no reminders or auto-publish</span>
+            <h2>
+              Upcoming dates ({globalAgenda.length +
+                (showRunwayOverlay ? globalRunwayAgenda.length : 0)})
+            </h2>
+            <div class="vp-actions">
+              <button
+                type="button"
+                class="vp-filter-pill"
+                class:active={showRunwayOverlay}
+                aria-pressed={showRunwayOverlay}
+                onclick={() => (showRunwayOverlay = !showRunwayOverlay)}
+              >
+                Runway overlay ({globalRunwayAgenda.length})
+              </button>
+              <span class="vp-chip">Calendar days · Runway read-only</span>
+            </div>
           </div>
-          <AgendaList entries={globalAgenda} showWorkspace={calendarFilterWorkspaceId === ''} />
+          <AgendaList
+            entries={globalAgenda}
+            runwayEntries={showRunwayOverlay ? globalRunwayAgenda : []}
+            showWorkspace={calendarFilterWorkspaceId === ''}
+          />
         </section>
       {:else if location.kind === 'archive'}
         <header class="vp-title-bar">
@@ -1717,6 +1824,7 @@
       onsaveinbox={handleSaveInbox}
       onpromoteinbox={handlePromoteInbox}
       onresearchhandoff={handleResearchHandoff}
+      onimportbundle={handleImportBundle}
     />
   {/key}
 {/if}

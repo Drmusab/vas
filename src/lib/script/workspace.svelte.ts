@@ -88,9 +88,24 @@ function projectSeed(project: ScriptProjectSeed) {
   };
   return { draft, history: [] as Snapshot[], sources: [] as Source[] };
 }
+const READ_ONLY_DIALOGS = new Set([
+  'Export script',
+  'Revision details',
+  'Source record',
+  'Context inspector',
+  'Sections',
+  'Review history',
+  'Skill descriptor',
+  'Evidence links',
+  'Comments',
+  'Production cues',
+  'Script lexicon',
+]);
 const blankSeed = projectSeed({ workspaceId: '', projectId: '', title: '', brief: '' });
 export class ScriptWorkspace {
   readonly scoped: boolean;
+  readOnly = $state(false);
+  lockReason = $state('');
   initial: ReturnType<typeof fixture>;
   d = $state.raw<Draft>(blankSeed.draft);
   history = $state.raw<Snapshot[]>(blankSeed.history);
@@ -205,11 +220,50 @@ export class ScriptWorkspace {
       ? [c.start, c.end]
       : undefined;
   }
+  setReadOnly(locked: boolean, reason = '') {
+    this.readOnly = locked;
+    this.lockReason = locked ? reason : '';
+    if (locked) {
+      this.stopEdit();
+      if (this.dialog && !READ_ONLY_DIALOGS.has(this.dialog)) {
+        this.close();
+      }
+    }
+  }
+  private guardEditable(): boolean {
+    if (!this.readOnly) return true;
+    this.error =
+      this.lockReason ||
+      'This script is read-only while the project is locked. Revision history and Export remain available.';
+    return false;
+  }
+  exportSnapshot(): { draft: Draft; history: Snapshot[]; sources: Source[] } {
+    return {
+      draft: clone($state.snapshot(this.d)),
+      history: clone($state.snapshot(this.history)),
+      sources: clone($state.snapshot(this.sources)),
+    };
+  }
+  loadSnapshot(snapshotData: { draft: Draft; history: Snapshot[]; sources: Source[] }) {
+    this.d = clone(snapshotData.draft);
+    this.history = clone(snapshotData.history);
+    this.sources = clone(snapshotData.sources);
+    this.past = [];
+    this.future = [];
+    this.saved = this.d.revision;
+    this.clock = Math.max(this.d.revision, ...this.history.map((item) => item.draft.revision), 1);
+    this.sectionId = this.d.sections[0]?.id ?? '';
+    this.blockId = this.d.sections[0]?.blocks[0]?.id ?? '';
+    this.selectedProposal = '';
+    this.stopEdit();
+    this.sync();
+  }
   checkpoint() {
     this.past = [...this.past.slice(-99), this.d];
     this.future = [];
   }
   change(fn: (d: Draft) => void, msg = 'Updated the working draft.') {
+    if (!this.guardEditable()) return false;
     try {
       const next = clone(this.d);
       next.revision = ++this.clock;
@@ -227,6 +281,7 @@ export class ScriptWorkspace {
     }
   }
   type(id: string, text: string) {
+    if (!this.guardEditable()) return;
     const section = sectionFor(this.d, id),
       old = findBlock(this.d, id);
     if (old.text === text) return;
@@ -252,6 +307,7 @@ export class ScriptWorkspace {
     this.error = '';
   }
   undo(redo = false) {
+    if (!this.guardEditable()) return;
     const list = redo ? this.future : this.past;
     if (!list.length) return;
     const next = list.at(-1)!;
@@ -268,6 +324,10 @@ export class ScriptWorkspace {
     this.message = redo ? 'Redid the last edit.' : 'Undid the last edit.';
   }
   open(name: string, detail = '') {
+    if (this.readOnly && !READ_ONLY_DIALOGS.has(name)) {
+      this.guardEditable();
+      return;
+    }
     this.dialog = name;
     this.detail = detail;
     this.typing = '';
@@ -394,6 +454,7 @@ export class ScriptWorkspace {
     }, 'Recorded the editorial decision.');
   }
   saveRevision(mode: 'snapshot' | 'new' | 'restore', name: string, note: string, restoreId = '') {
+    if (!this.guardEditable()) return false;
     if (!name.trim()) {
       this.error = 'Enter a revision name.';
       return false;

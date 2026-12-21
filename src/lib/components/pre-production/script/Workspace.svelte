@@ -73,7 +73,7 @@
     if (hydrated) syncSeriesQuery(page.url.search);
   });
   function keys(e: KeyboardEvent) {
-    if (w.dialog || e.isComposing || !(e.ctrlKey || e.metaKey)) return;
+    if (w.readOnly || w.dialog || e.isComposing || !(e.ctrlKey || e.metaKey)) return;
     if (e.key === 'Enter') {
       e.preventDefault();
       w.open(w.section ? 'Add block' : 'Add section');
@@ -90,7 +90,13 @@
 
 <svelte:head><title>{w.scoped ? `${w.d.title} · Script · VAS` : 'Script · VAS'}</title></svelte:head
 ><svelte:window onkeydown={keys} />
-<div class="sc-workspace" data-hydrated={hydrated} data-scoped={w.scoped} class:focused={w.focus}>
+<div
+  class="sc-workspace"
+  data-hydrated={hydrated}
+  data-scoped={w.scoped}
+  data-readonly={w.readOnly}
+  class:focused={w.focus}
+>
   <header class="sc-heading">
     <div class="sc-emblem"><FilePenLine size={32} /></div>
     <div>
@@ -140,10 +146,8 @@
       }}>Needs review <b>{w.all.filter((b) => w.isPending(b)).length}</b></button
     >
     <div class="sc-actions">
-      <button onclick={() => w.open('New draft')}><Plus />Draft</button><button
-        aria-pressed={w.focus}
-        class:active={w.focus}
-        onclick={() => (w.focus = !w.focus)}
+      <button disabled={w.readOnly} onclick={() => w.open('New draft')}><Plus />Draft</button
+      ><button aria-pressed={w.focus} class:active={w.focus} onclick={() => (w.focus = !w.focus)}
         ><Focus />{w.focus ? 'Exit focus' : 'Focus mode'}</button
       ><button onclick={() => w.open('Export script')}><Download />Export</button>
     </div>
@@ -164,6 +168,15 @@
       onclick={() => w.open('Context inspector')}><PanelRightOpen />Inspector</button
     >
   </div>
+  {#if w.readOnly}
+    <div class="sc-readonly-banner" role="status" data-script-readonly="true">
+      <strong>Read-only script</strong>
+      <span>
+        {w.lockReason ||
+          'Editing, Undo, and Redo are disabled while this project is locked. Draft text, revision history, and Export remain available.'}
+      </span>
+    </div>
+  {/if}
   {#if seriesContextNotice}<p class="sc-error" role="status">{seriesContextNotice}</p>{/if}
   {#if w.error && !w.dialog}<p class="sc-error" role="alert">{w.error}</p>{/if}
   <div class="sc-grid" class:noNav={!w.navOpen || w.focus}>

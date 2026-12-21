@@ -218,7 +218,8 @@
       <summary>Read snapshot</summary>{#each r.draft.sections as s}<h4>{s.title}</h4>
         {#each s.blocks as b}<p dir="auto">{b.text}</p>{/each}{/each}
     </details>
-    <button onclick={() => w.open('Restore revision', r.id)}>Restore as new draft</button
+    <button disabled={w.readOnly} onclick={() => w.open('Restore revision', r.id)}
+      >Restore as new draft</button
     >{#if !w.scoped}<a href="/pre-production/story/compare-versions"
         >Open Compare Versions workspace ↗</a
       >{/if}{/if}

@@ -51,6 +51,7 @@ export interface ScopeNavigationOptions {
   archivedCount?: number;
   activeWorkspaceId?: string;
   activeProjectId?: string;
+  activeProjectRevision?: number;
   currentPathname?: string;
 }
 
@@ -381,10 +382,14 @@ export function detectRouteScope(pathname: string, search = ''): NavScope {
 
 export function appendScopeQuery(
   href: string,
-  scopeRef?: { workspaceId?: string; projectId?: string },
+  scopeRef?: { workspaceId?: string; projectId?: string; revision?: number | string },
 ): string {
   const workspaceId = scopeRef?.workspaceId?.trim();
   const projectId = scopeRef?.projectId?.trim();
+  const revision =
+    scopeRef?.revision !== undefined && scopeRef?.revision !== null
+      ? String(scopeRef.revision).trim()
+      : '';
   if (!workspaceId && !projectId) return href;
   const [base, hash = ''] = href.split('#');
   const [path, query = ''] = base.split('?');
@@ -395,13 +400,16 @@ export function appendScopeQuery(
   if (projectId && workspaceId && !params.has('project')) {
     params.set('project', projectId);
   }
+  if (revision && projectId && workspaceId && !params.has('revision')) {
+    params.set('revision', revision);
+  }
   const nextQuery = params.toString();
   return `${path}${nextQuery ? `?${nextQuery}` : ''}${hash ? `#${hash}` : ''}`;
 }
 
 function cloneWithScope(
   item: NavItem,
-  scopeRef?: { workspaceId?: string; projectId?: string },
+  scopeRef?: { workspaceId?: string; projectId?: string; revision?: number | string },
   rewriteHref?: (item: NavItem, href: string) => string,
 ): NavItem {
   const nextHref = item.href
@@ -502,7 +510,13 @@ export function navigationForScope(
 
   const projectRef =
     activeWorkspaceId && activeProjectId
-      ? { workspaceId: activeWorkspaceId, projectId: activeProjectId }
+      ? {
+          workspaceId: activeWorkspaceId,
+          projectId: activeProjectId,
+          ...(options.activeProjectRevision !== undefined
+            ? { revision: options.activeProjectRevision }
+            : {}),
+        }
       : undefined;
   const projectOverviewHref = projectRef
     ? `/home?workspace=${encodeURIComponent(projectRef.workspaceId)}&project=${encodeURIComponent(projectRef.projectId)}`

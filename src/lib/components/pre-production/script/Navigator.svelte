@@ -17,8 +17,10 @@
 
 <aside class="sc-nav">
   <Panel prefix="sc" title="Script Navigator" icon="list">
-    {#snippet actions()}<button aria-label="Add section" onclick={() => w.open('Add section')}
-        ><Plus /></button
+    {#snippet actions()}<button
+        aria-label="Add section"
+        disabled={w.readOnly}
+        onclick={() => w.open('Add section')}><Plus /></button
       >{/snippet}
     <div class="sc-nav-list">
       {#each w.d.sections as s (s.id)}
@@ -37,6 +39,7 @@
             >{/if}<button
             class="sc-quiet"
             aria-label={'Section actions for ' + s.title}
+            disabled={w.readOnly}
             onclick={() => {
               w.select(s.id);
               w.open('Section actions');
@@ -58,15 +61,18 @@
           <dd>{row[1]}</dd>
         </div>{/each}
     </dl>
-    <button onclick={() => w.open('Document context')}>Edit context</button></Panel
+    <button disabled={w.readOnly} onclick={() => w.open('Document context')}>Edit context</button
+    ></Panel
   >
   <Panel prefix="sc" title="Revision History" icon="clock" collapsible
-    ><strong class="sc-current">{w.d.label} · working</strong
+    ><strong class="sc-current">{w.d.label} · {w.readOnly ? 'read-only' : 'working'}</strong
     >{#each [...w.history].reverse() as r}<button
         class="sc-revision"
         onclick={() => w.open('Revision details', r.id)}
         ><b>v{r.draft.number}</b><span>{r.draft.label}</span><small>{r.created.slice(5, 10)}</small
         ></button
-      >{/each}<button onclick={() => w.open('Snapshot')}>Create snapshot</button></Panel
+      >{/each}<button disabled={w.readOnly} onclick={() => w.open('Snapshot')}
+      >Create snapshot</button
+    ></Panel
   >
 </aside>

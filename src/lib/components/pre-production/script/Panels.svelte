@@ -32,9 +32,9 @@
       </div>
     </dl>
     <div class="sc-actions">
-      <button onclick={() => w.open('Delivery settings')}>Adjust delivery</button><button
-        onclick={() => w.open('Script lexicon')}>Lexicon ({w.d.terms.length})</button
-      >
+      <button disabled={w.readOnly} onclick={() => w.open('Delivery settings')}
+        >Adjust delivery</button
+      ><button onclick={() => w.open('Script lexicon')}>Lexicon ({w.d.terms.length})</button>
     </div>
   </Panel>
   <Panel prefix="sc" title="Rewrite Sandbox" icon="sparkles" collapsible>
@@ -52,25 +52,28 @@
       <div class="sc-actions">
         <small
           >{p.outcome} {stale(w.d, p) && p.outcome !== 'Accepted' ? '· source changed' : ''}</small
-        ><button onclick={() => w.open('Rewrite proposal')}>Inspect patch</button>
+        ><button disabled={w.readOnly} onclick={() => w.open('Rewrite proposal')}
+          >Inspect patch</button
+        >
       </div>
     {:else}<p>Select a passage to compare a proposed rewrite.</p>
-      <button disabled={!w.block} onclick={() => w.open('Rewrite proposal')}
+      <button disabled={w.readOnly || !w.block} onclick={() => w.open('Rewrite proposal')}
         >Prepare proposal</button
       >{/if}</Panel
   >
   <Panel prefix="sc" title="Production Cue Drawer" icon="clapperboard" collapsible>
     {#if w.lenses.cues}{#each w.block?.cues ?? [] as c}<button
           class="sc-cue"
+          disabled={w.readOnly}
           onclick={() => w.open('Edit cue', c.id)}
           ><b>{c.destination}</b><span>{c.description}</span></button
         >{:else}<small>No cues for this block.</small>{/each}{:else}<small
         >The production cue lens is off.</small
       >{/if}
     <div class="sc-actions">
-      <button disabled={!w.block} onclick={() => w.open('Add cue')}>Add cue</button><button
-        disabled={!w.all.length}
-        onclick={() => w.open('Handoff preview')}>Prepare handoff</button
+      <button disabled={w.readOnly || !w.block} onclick={() => w.open('Add cue')}>Add cue</button
+      ><button disabled={w.readOnly || !w.all.length} onclick={() => w.open('Handoff preview')}
+        >Prepare handoff</button
       >
     </div>
   </Panel>

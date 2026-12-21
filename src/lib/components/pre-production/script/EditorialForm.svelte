@@ -148,6 +148,7 @@
       ><strong>{l.target} · {l.relation}</strong><small>{l.revision} · {fresh(l, w.sources)}</small
       ></button
     >{:else}<p>No evidence linked to this block.</p>{/each}<button
+    disabled={w.readOnly}
     onclick={() => w.open('Link evidence')}>Link a reference</button
   >
 {:else if w.dialog === 'Source record'}{@const s = w.sources.find(
@@ -237,25 +238,31 @@
   {#each w.d.comments.filter((c) => c.target === w.detail) as c}<div class="sc-record">
       <p dir="auto">{c.text}</p>
       <button
+        disabled={w.readOnly}
         onclick={() =>
           w.change((d) => {
             const comment = d.comments.find((v) => v.id === c.id)!;
             comment.resolved = !comment.resolved;
           })}>{c.resolved ? 'Reopen comment' : 'Resolve comment'}</button
       >
-    </div>{:else}<small>No comments yet.</small>{/each}<label
-    >New comment<textarea aria-label="New comment" bind:value={note}></textarea></label
-  ><button
-    onclick={() => {
-      if (
-        w.change((d) => {
-          if (!note.trim()) throw Error('Enter a comment.');
-          d.comments.push({ id: uid('COM'), target: w.detail, text: note.trim(), resolved: false });
-        })
-      )
-        note = '';
-    }}>Add comment</button
-  ><button onclick={() => w.open('Review history', w.detail)}>Decision history</button>
+    </div>{:else}<small>No comments yet.</small>{/each}{#if !w.readOnly}<label
+      >New comment<textarea aria-label="New comment" bind:value={note}></textarea></label
+    ><button
+      onclick={() => {
+        if (
+          w.change((d) => {
+            if (!note.trim()) throw Error('Enter a comment.');
+            d.comments.push({
+              id: uid('COM'),
+              target: w.detail,
+              text: note.trim(),
+              resolved: false,
+            });
+          })
+        )
+          note = '';
+      }}>Add comment</button
+    >{/if}<button onclick={() => w.open('Review history', w.detail)}>Decision history</button>
 {:else if w.dialog === 'Review history'}{#each w.d.events.filter((e) => e.target === w.detail) as event}<article
       class="sc-record"
     >

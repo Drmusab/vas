@@ -69,15 +69,20 @@
     </div>
     <div class="sc-two">
       <button onclick={() => w.open('Evidence links')}>Inspect source</button><button
+        disabled={w.readOnly}
         onclick={() => w.open('Rewrite proposal')}>Propose rewrite</button
-      ><button onclick={() => w.open('Editorial review', b.id)}>Review block</button><button
-        onclick={() => w.open('Handoff preview')}>Preview handoff</button
+      ><button disabled={w.readOnly} onclick={() => w.open('Editorial review', b.id)}
+        >Review block</button
+      ><button disabled={w.readOnly} onclick={() => w.open('Handoff preview')}
+        >Preview handoff</button
       ><button onclick={() => w.open('Comments', b.id)}>Comments</button><button
+        disabled={w.readOnly}
         onclick={() => w.open('Link evidence')}>Link evidence</button
       >
     </div>
   {:else}<p>{w.section?.title ?? w.d.title}</p>
     <small>{w.section ? 'This section is empty.' : 'Add a section to start writing.'}</small><button
+      disabled={w.readOnly}
       onclick={() => w.open(w.section ? 'Section actions' : 'Document context')}
       >{w.section ? 'Section actions' : 'Document context'}</button
     >{/if}

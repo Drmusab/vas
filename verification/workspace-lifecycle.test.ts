@@ -24,6 +24,18 @@ import {
   resolvePortalLocation,
 } from '../src/lib/workspaces/navigation.ts';
 import {
+  applyBundleImport,
+  exportProjectBundle,
+  inspectBundleImport,
+  parseProjectBundle,
+} from '../src/lib/workspaces/bundle.ts';
+import {
+  createSeededScopedRunwaySchedules,
+  projectRunwayCalendarEntries,
+} from '../src/lib/workspaces/runway-calendar.ts';
+import { appendScopeQuery, navigationForScope } from '../src/lib/data/navigation.ts';
+import { newBlock, snapshot as makeScriptSnapshot, type Draft } from '../src/lib/script/models.ts';
+import {
   findInboxItem,
   prepareProjectResearchBrief,
   promoteInboxItemToProject,
@@ -150,14 +162,14 @@ test('2 · route resolver rejects cross-workspace mismatches, missing IDs, archi
   // Unknown view
   assert.equal(resolvePortalLocation(state, '?view=unknown').kind, 'invalid');
 
-  // Script view on Paused project is rejected even via direct URL
+  // Script view on Paused project resolves in read-only mode (edits blocked, draft/export readable)
   const paused = state.projects.find((p) => p.status === 'Paused')!;
   const lockedScript = resolvePortalLocation(
     state,
     `?workspace=${paused.workspaceId}&project=${paused.projectId}&view=script`,
   );
-  assert.equal(lockedScript.kind, 'invalid');
-  assert.match(lockedScript.title, /locked/i);
+  assert.equal(lockedScript.kind, 'script');
+  assert.equal(lockedScript.readOnly, true);
 
   // Archived project URL rejected
   state = applyCommand(state, {
@@ -807,16 +819,18 @@ test('9 · two episodes in the same Medical Media season bind to distinct isolat
 
   assert.equal(canEdit(state, p1Res.createdProject!), true);
   assert.equal(canEdit(state, p2Res.createdProject!), false);
-  assert.equal(
-    resolvePortalLocation(state, `?workspace=medical-media&project=${p1.projectId}&view=script`)
-      .kind,
-    'script',
+  const p1Loc = resolvePortalLocation(
+    state,
+    `?workspace=medical-media&project=${p1.projectId}&view=script`,
   );
-  assert.equal(
-    resolvePortalLocation(state, `?workspace=medical-media&project=${p2.projectId}&view=script`)
-      .kind,
-    'invalid',
+  assert.equal(p1Loc.kind, 'script');
+  assert.equal(p1Loc.readOnly, false);
+  const p2Loc = resolvePortalLocation(
+    state,
+    `?workspace=medical-media&project=${p2.projectId}&view=script`,
   );
+  assert.equal(p2Loc.kind, 'script');
+  assert.equal(p2Loc.readOnly, true);
 });
 
 test('10 · scoped module access withholds foreign demo fixtures and validates workspace/project bindings', () => {
@@ -1203,5 +1217,380 @@ test('13 · promoted session project hands off reviewed questions to Research La
       `?workspace=medical-media&project=${project.projectId}`,
     ).kind,
     'invalid',
+  );
+});
+
+test('14 · locked Paused, Completed, and Cancelled projects open Script in read-only mode while mutations remain blocked', () => {
+  let state = seedCatalog();
+  const ref = { workspaceId: 'history-atlas', projectId: 'medieval-trade-maps' };
+  let proj = findProject(state, ref)!;
+
+  // Draft -> editable script
+  const draftLoc = resolvePortalLocation(
+    state,
+    `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+  );
+  assert.equal(draftLoc.kind, 'script');
+  assert.equal(draftLoc.readOnly, false);
+
+  // Active -> editable script
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Active',
+  }).state;
+  proj = findProject(state, ref)!;
+  const activeLoc = resolvePortalLocation(
+    state,
+    `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+  );
+  assert.equal(activeLoc.kind, 'script');
+  assert.equal(activeLoc.readOnly, false);
+
+  // Paused -> read-only script, domain mutations still blocked
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Paused',
+  }).state;
+  proj = findProject(state, ref)!;
+  assert.equal(canEdit(state, ref), false);
+  const pausedLoc = resolvePortalLocation(
+    state,
+    `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+  );
+  assert.equal(pausedLoc.kind, 'script');
+  assert.equal(pausedLoc.readOnly, true);
+
+  // Completed -> read-only script
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Active',
+  }).state;
+  proj = findProject(state, ref)!;
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Completed',
+  }).state;
+  proj = findProject(state, ref)!;
+  const completedLoc = resolvePortalLocation(
+    state,
+    `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+  );
+  assert.equal(completedLoc.kind, 'script');
+  assert.equal(completedLoc.readOnly, true);
+
+  // Cancelled -> read-only script
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Active',
+  }).state;
+  proj = findProject(state, ref)!;
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref,
+    expected: proj.revision,
+    to: 'Cancelled',
+  }).state;
+  proj = findProject(state, ref)!;
+  const cancelledLoc = resolvePortalLocation(
+    state,
+    `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+  );
+  assert.equal(cancelledLoc.kind, 'script');
+  assert.equal(cancelledLoc.readOnly, true);
+
+  // Archived project still blocked as invalid
+  state = applyCommand(state, {
+    type: 'archiveProject',
+    ref,
+    expected: proj.revision,
+  }).state;
+  assert.equal(
+    resolvePortalLocation(
+      state,
+      `?workspace=${ref.workspaceId}&project=${ref.projectId}&view=script`,
+    ).kind,
+    'invalid',
+  );
+});
+
+test('15 · Project Bundle v1 export/import validates schema strictly and blocks silent overwrites via conflict preview', () => {
+  const state = seedCatalog();
+  const ws = findWorkspace(state, 'history-atlas')!;
+  const project = findProject(state, {
+    workspaceId: 'history-atlas',
+    projectId: 'medieval-trade-maps',
+  })!;
+
+  const sampleDraft: Draft = {
+    id: 'DRAFT-1',
+    documentId: JSON.stringify([ws.workspaceId, project.projectId, 'script']),
+    project: project.projectId,
+    workspace: ws.workspaceId,
+    title: project.title,
+    number: 1,
+    label: 'Draft v1',
+    parent: null,
+    revision: 2,
+    context: {
+      format: 'Video essay',
+      genre: 'History',
+      audience: 'Documentary viewers',
+      language: 'Auto',
+      style: '',
+      voice: '',
+      objective: project.brief,
+      promise: '',
+      series: '',
+      structure: '',
+      budget: 480,
+      wpm: 145,
+      rates: {},
+    },
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Opening',
+        status: 'Draft',
+        beats: [],
+        blocks: [newBlock('SB-001', 'Narration', 'Caravan routes connected river ports.')],
+      },
+    ],
+    terms: [],
+    proposals: [],
+    events: [],
+    comments: [],
+  };
+  const snap = makeScriptSnapshot(sampleDraft, 'SNAP-1', 'Export checkpoint');
+
+  // Export and round-trip parse
+  const exported = exportProjectBundle(ws, project, {
+    draft: sampleDraft,
+    history: [snap],
+    sources: [],
+  });
+  assert.equal(exported.schemaVersion, 1);
+  assert.equal(exported.kind, 'vas-project-bundle');
+
+  const parsed = parseProjectBundle(JSON.stringify(exported));
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) throw new Error('Expected valid bundle');
+
+  // Schema rejection cases
+  assert.equal(parseProjectBundle('{invalid json').ok, false);
+  assert.equal(parseProjectBundle({ ...exported, schemaVersion: 2 }).ok, false);
+  assert.equal(parseProjectBundle({ ...exported, kind: 'wrong-kind' }).ok, false);
+  assert.equal(
+    parseProjectBundle({
+      ...exported,
+      project: {
+        ...exported.project,
+        milestones: [{ id: 'm1', kind: 'Review', date: '2026-02-30', note: 'Bad date' }],
+      },
+    }).ok,
+    false,
+  );
+  assert.equal(
+    parseProjectBundle({
+      ...exported,
+      script: { draft: { id: 'bad' }, history: [], sources: [] },
+    }).ok,
+    false,
+  );
+
+  // Conflict preview inside the same workspace blocks silent overwrite
+  const conflictPreview = inspectBundleImport(state, parsed.bundle, 'history-atlas');
+  assert.equal(conflictPreview.hasBlockingConflict, true);
+  assert.ok(conflictPreview.conflicts.some((c) => c.kind === 'project-id' && c.blocking));
+  assert.deepEqual(conflictPreview.allowedResolutions, ['skip', 'rename-as-new']);
+  assert.throws(
+    () =>
+      applyBundleImport(state, parsed.bundle, {
+        targetWorkspaceId: 'history-atlas',
+        resolution: 'import',
+      }),
+    /silent overwrite is disabled/i,
+  );
+
+  // Skip leaves catalog untouched
+  const skipped = applyBundleImport(state, parsed.bundle, {
+    targetWorkspaceId: 'history-atlas',
+    resolution: 'skip',
+  });
+  assert.equal(skipped.skipped, true);
+  assert.equal(skipped.catalog.projects.length, state.projects.length);
+
+  // Rename-as-new creates distinct projectId and re-scopes script draft cleanly
+  const renamed = applyBundleImport(state, parsed.bundle, {
+    targetWorkspaceId: 'history-atlas',
+    resolution: 'rename-as-new',
+    newTitle: 'Trade Routes — Imported Copy',
+  });
+  assert.equal(renamed.skipped, false);
+  assert.ok(renamed.importedProject);
+  assert.notEqual(renamed.importedProject!.projectId, project.projectId);
+  assert.equal(renamed.importedProject!.title, 'Trade Routes — Imported Copy');
+  assert.equal(renamed.importedProject!.milestones.length, project.milestones.length);
+  assert.ok(renamed.importedScript);
+  assert.equal(renamed.importedScript!.draft.workspace, 'history-atlas');
+  assert.equal(renamed.importedScript!.draft.project, renamed.importedProject!.projectId);
+  assert.equal(renamed.importedScript!.history.length, 1);
+
+  // Clean workspace import with no conflicts preserves original projectId
+  const cleanPreview = inspectBundleImport(state, parsed.bundle, 'medical-media');
+  assert.equal(cleanPreview.hasBlockingConflict, false);
+  assert.ok(cleanPreview.allowedResolutions.includes('import'));
+  const cleanImported = applyBundleImport(state, parsed.bundle, {
+    targetWorkspaceId: 'medical-media',
+    resolution: 'import',
+  });
+  assert.equal(cleanImported.importedProject?.workspaceId, 'medical-media');
+  assert.equal(cleanImported.importedProject?.projectId, project.projectId);
+  assert.equal(cleanImported.importedScript?.draft.workspace, 'medical-media');
+});
+
+test('16 · Calendar projects read-only Runway schedule items strictly by (workspaceId, projectId)', () => {
+  let state = seedCatalog();
+  const schedules = createSeededScopedRunwaySchedules();
+
+  const globalEntries = projectRunwayCalendarEntries(state, schedules);
+  assert.ok(globalEntries.length > 0);
+  assert.ok(globalEntries.every((entry) => entry.source === 'runway' && entry.readOnly === true));
+  assert.ok(
+    globalEntries.every(
+      (entry) =>
+        entry.workspaceId === 'vas-workspace' &&
+        entry.projectId === 'vsa-ep1-production' &&
+        isCalendarDay(entry.date) &&
+        entry.runwayHref === '/pre-production/production-plan/runway',
+    ),
+  );
+  assert.ok(globalEntries.some((entry) => entry.itemKind === 'Runway milestone'));
+
+  // Workspace filtering isolates Runway overlays strictly to matching workspace
+  assert.equal(
+    projectRunwayCalendarEntries(state, schedules, 'vas-workspace').length,
+    globalEntries.length,
+  );
+  assert.equal(projectRunwayCalendarEntries(state, schedules, 'medical-media').length, 0);
+  assert.equal(projectRunwayCalendarEntries(state, schedules, 'history-atlas').length, 0);
+
+  // Foreign unmatched schedule never leaks into Calendar
+  const foreignSchedule = {
+    ...schedules[0],
+    workspaceId: 'history-atlas',
+    projectId: 'non-existent-project',
+  };
+  assert.equal(projectRunwayCalendarEntries(state, [foreignSchedule]).length, 0);
+
+  // Completing the bound project hides its Runway overlay from active Calendar
+  const boundRef = { workspaceId: 'vas-workspace', projectId: 'vsa-ep1-production' };
+  const bound = findProject(state, boundRef)!;
+  state = applyCommand(state, {
+    type: 'transitionProject',
+    ref: boundRef,
+    expected: bound.revision,
+    to: 'Completed',
+  }).state;
+  assert.equal(projectRunwayCalendarEntries(state, schedules).length, 0);
+});
+
+test('17 · scoped Review, Publishing, and Performance entry points pass (workspaceId, projectId, revision) and render honest ScopeSupportBanner gates', () => {
+  let state = seedCatalog();
+  const ref = { workspaceId: 'history-atlas', projectId: 'medieval-trade-maps' };
+  const initialProj = findProject(state, ref)!;
+  state = applyCommand(state, {
+    type: 'updateProject',
+    ref,
+    expected: initialProj.revision,
+    title: initialProj.title,
+    brief: 'Updated brief for revision 2',
+  }).state;
+  const proj = findProject(state, ref)!;
+  assert.equal(proj.revision, 2);
+
+  // appendScopeQuery & Project-scope sidebar include workspace, project, and revision
+  assert.equal(
+    appendScopeQuery('/studio/review-compare', proj),
+    '/studio/review-compare?workspace=history-atlas&project=medieval-trade-maps&revision=2',
+  );
+  const projectNav = navigationForScope('project', {
+    activeWorkspaceId: proj.workspaceId,
+    activeProjectId: proj.projectId,
+    activeProjectRevision: proj.revision,
+  });
+  for (const [label, expectedPath] of [
+    ['Review', '/studio/review-compare'],
+    ['Publishing', '/channels/publishing'],
+    ['Performance', '/analyze/overview'],
+  ] as const) {
+    const item = projectNav.find((entry) => entry.label === label);
+    assert.ok(item?.href, `Missing ${label} project nav item`);
+    assert.equal(
+      item.href,
+      `${expectedPath}?workspace=history-atlas&project=medieval-trade-maps&revision=2`,
+    );
+
+    const access = evaluateScopedModuleAccess(state, expectedPath, item.href.split('?')[1]!);
+    assert.equal(access.kind, 'unsupported');
+    assert.equal(access.scope, 'project');
+    assert.equal(access.requestedRevision, 2);
+    assert.equal(access.revisionStale, false);
+    assert.equal(access.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
+    assert.equal(access.standaloneHref, expectedPath);
+    assert.equal(
+      access.scriptHref,
+      '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
+    );
+  }
+
+  // Stale revision is flagged honestly without breaking return navigation
+  const staleAccess = evaluateScopedModuleAccess(
+    state,
+    '/channels/publishing',
+    '?workspace=history-atlas&project=medieval-trade-maps&revision=1',
+  );
+  assert.equal(staleAccess.kind, 'unsupported');
+  assert.equal(staleAccess.requestedRevision, 1);
+  assert.equal(staleAccess.revisionStale, true);
+
+  // Malformed or repeated revision parameters are rejected as invalid
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/analyze/overview',
+      '?workspace=history-atlas&project=medieval-trade-maps&revision=abc',
+    ).kind,
+    'invalid',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/studio/review-compare',
+      '?workspace=history-atlas&project=medieval-trade-maps&revision=1&revision=2',
+    ).kind,
+    'invalid',
+  );
+
+  // Paused project exposes readOnlyScriptHref while keeping editable scriptHref undefined
+  const pausedAccess = evaluateScopedModuleAccess(
+    state,
+    '/channels/publishing',
+    '?workspace=medical-media&project=ecg-rhythm-primer&revision=1',
+  );
+  assert.equal(pausedAccess.kind, 'unsupported');
+  assert.equal(pausedAccess.scriptHref, undefined);
+  assert.equal(
+    pausedAccess.readOnlyScriptHref,
+    '/home?workspace=medical-media&project=ecg-rhythm-primer&view=script',
   );
 });

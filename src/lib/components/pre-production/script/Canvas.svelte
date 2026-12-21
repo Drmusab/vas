@@ -35,7 +35,9 @@
   });
   function begin(sid: string, b: Block) {
     w.select(sid, b.id);
-    w.editing = b.id;
+    if (!w.readOnly) {
+      w.editing = b.id;
+    }
   }
   function focusEditor(el: HTMLTextAreaElement) {
     el.focus({ preventScroll: true });
@@ -84,21 +86,29 @@
 <section class="sc-canvas">
   <Panel prefix="sc" icon="file" title="Main Writing Canvas">
     {#snippet actions()}<span class="sc-session-tag"
-        >{w.dirty ? 'Edited · session only' : 'Session draft'}</span
+        >{w.readOnly
+          ? 'Read-only · locked'
+          : w.dirty
+            ? 'Edited · session only'
+            : 'Session draft'}</span
       >{/snippet}
     <div class="sc-canvas-bar">
       <b>{w.d.label}</b><span>{w.d.sections.length} sections</span>{#if w.lenses.timing}<span
           ><Clock3 />Est. {time(w.total)}</span
         >{/if}
       <div class="sc-grow"></div>
-      <button aria-label="Undo script edit" disabled={!w.past.length} onclick={() => w.undo()}
-        ><Undo2 /></button
+      <button
+        aria-label="Undo script edit"
+        disabled={w.readOnly || !w.past.length}
+        onclick={() => w.undo()}><Undo2 /></button
       ><button
         aria-label="Redo script edit"
-        disabled={!w.future.length}
+        disabled={w.readOnly || !w.future.length}
         onclick={() => w.undo(true)}><Redo2 /></button
-      ><button class="sc-primary" onclick={() => w.open(w.section ? 'Add block' : 'Add section')}
-        ><Plus />Block</button
+      ><button
+        class="sc-primary"
+        disabled={w.readOnly}
+        onclick={() => w.open(w.section ? 'Add block' : 'Add section')}><Plus />Block</button
       >
     </div>
     <div class="sc-pages" aria-label="Script blocks" bind:this={pages}>
@@ -130,13 +140,14 @@
                   >{/each}{/if}<button
                 class="sc-quiet"
                 aria-label={'Actions for ' + b.id}
+                disabled={w.readOnly}
                 onclick={() => {
                   w.select(s.id, b.id);
                   w.open('Block actions');
                 }}><MoreHorizontal /></button
               >
             </header>
-            {#if isEdit}<textarea
+            {#if isEdit && !w.readOnly}<textarea
                 aria-label={'Edit ' + b.id}
                 dir="auto"
                 use:focusEditor
@@ -166,13 +177,15 @@
                 dir="auto"
                 class="sc-text"
                 class:production={b.type === 'Production Note'}
-                aria-label={'Edit text of ' + b.id}
+                aria-label={(w.readOnly ? 'Inspect text of ' : 'Edit text of ') + b.id}
                 id={'script-text-' + b.id}
                 onclick={() => begin(s.id, b)}
                 onkeydown={(e) => navigate(e, b.id)}
                 >{#each spans(b) as part}{#if w.lenses.sources && part.id}<mark>{part.text}</mark
                     >{:else}{part.text}{/if}{/each}{#if !b.text}<span class="sc-dim"
-                    >Write this {b.type.toLowerCase()}…</span
+                    >{w.readOnly
+                      ? `Empty ${b.type.toLowerCase()} block (read-only).`
+                      : `Write this ${b.type.toLowerCase()}…`}</span
                   >{/if}</button
               >{/if}
             {#if w.block?.id === b.id && (w.lenses.reviews || w.lenses.cues)}<div class="sc-foot">
@@ -193,6 +206,7 @@
                 ? 'Write your first block'
                 : 'Start a script'}</strong
           ><button
+            disabled={!w.all.length && w.readOnly}
             onclick={() => {
               if (w.all.length) w.resetFilters();
               else w.open(w.section ? 'Add block' : 'Add section');

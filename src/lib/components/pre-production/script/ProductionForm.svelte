@@ -117,10 +117,12 @@
 
 {#if w.dialog === 'Production cues' && w.block}{#each w.block.cues as c}<button
       class="sc-record"
+      disabled={w.readOnly}
       onclick={() => w.open('Edit cue', c.id)}
       >{c.destination} · {c.description}<small>{c.status}</small></button
-    >{:else}<p>No production cues attached.</p>{/each}<button onclick={() => w.open('Add cue')}
-    >Add cue</button
+    >{:else}<p>No production cues attached.</p>{/each}<button
+    disabled={w.readOnly}
+    onclick={() => w.open('Add cue')}>Add cue</button
   >
 {:else if ['Add cue', 'Edit cue'].includes(w.dialog) && w.block}<small>Block {w.block.id}</small>
   <div class="sc-two">
@@ -233,8 +235,13 @@
     .sort((a, b) => b.estimate - a.estimate) as row}<div class="sc-record">
       {row.title} · {time(row.estimate)}
     </div>{/each}
-{:else if w.dialog === 'Script lexicon'}<button onclick={() => w.open('Edit term')}>Add term</button
-  >{#each w.d.terms as t}<button class="sc-record" onclick={() => w.open('Edit term', t.id)}
+{:else if w.dialog === 'Script lexicon'}<button
+    disabled={w.readOnly}
+    onclick={() => w.open('Edit term')}>Add term</button
+  >{#each w.d.terms as t}<button
+      class="sc-record"
+      disabled={w.readOnly}
+      onclick={() => w.open('Edit term', t.id)}
       ><strong>{t.text} · {t.protected ? 'Protected' : 'Unprotected'}</strong><small
         >{t.hint} · {w.all.reduce((n, b) => n + b.text.split(t.text).length - 1, 0)} exact occurrences</small
       ></button

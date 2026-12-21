@@ -131,21 +131,32 @@ await browserSuite(
     );
     const firstProjectUrl = await evaluate('location.pathname + location.search');
 
-    // Scoped Project Review entry point withholds foreign demo fixtures and returns safely to Project Overview
-    await press('Review', 'aside.sidebar');
-    await waitForSelector('.scope-gate');
-    await check(
-      'Scoped Review entry withholds foreign Studio fixtures and offers Return to Project Overview',
-      () =>
-        evaluate(
-          `location.pathname==='/studio/review-compare'
-            && document.querySelector('.scope-gate')?.innerText.includes('بغداد عبر الخرائط')
-            && !document.body.innerText.includes('The Departure')
-            && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
-        ),
-    );
-    await press('Return to Project Overview', '.scope-gate');
-    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    // Scoped Project Review, Publishing & Performance entry points pass (workspace, project, revision), withhold foreign demo fixtures, and return safely to Project Overview
+    for (const [label, path] of [
+      ['Review', '/studio/review-compare'],
+      ['Publishing', '/channels/publishing'],
+      ['Performance', '/analyze/overview'],
+    ]) {
+      await press(label, 'aside.sidebar');
+      await waitForSelector('.scope-gate');
+      await check(
+        `Scoped ${label} entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview`,
+        () =>
+          evaluate(
+            `location.pathname===${q(path)}
+              && location.search.includes('workspace=')
+              && location.search.includes('project=')
+              && location.search.includes('revision=1')
+              && document.querySelector('.scope-gate')?.innerText.includes('بغداد عبر الخرائط')
+              && document.querySelector('.scope-gate')?.innerText.includes('r1')
+              && !document.body.innerText.includes('The Departure')
+              && document.querySelector('.scope-gate a[href=${q(path)}]') !== null
+              && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
+          ),
+      );
+      await press('Return to Project Overview', '.scope-gate');
+      await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    }
     await check('Return to Project Overview restores exact project context', () =>
       shows('بغداد عبر الخرائط', '.vp-main'),
     );
@@ -228,15 +239,45 @@ await browserSuite(
       shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
     );
 
-    // 4. Pause -> Archive -> Restore keeps Paused status; Calendar shows Paused badge; Complete hides from Calendar without deleting
+    // 4. Pause -> Read-only Script inspection -> Archive -> Restore keeps Paused status; Calendar shows Paused badge; Complete hides from Calendar without deleting
     await press('Back to project', 'header.topbar');
     await press('Pause project', '.vp-main');
-    await check('Paused project locks Script editor', () =>
-      evaluate(
-        `document.querySelector('.vp-main').innerText.includes('Editing locked (Paused)')
-          && ![...document.querySelectorAll('.vp-main a')].some(a=>a.textContent.trim()==='Open Script')`,
-      ),
+    await check(
+      'Paused project locks editing and offers Inspect Script (read-only) instead of Open Script',
+      () =>
+        evaluate(
+          `document.querySelector('.vp-main').innerText.includes('Editing locked (Paused)')
+            && ![...document.querySelectorAll('.vp-main a')].some(a=>a.textContent.trim()==='Open Script')
+            && [...document.querySelectorAll('.vp-main a')].some(a=>a.textContent.trim()==='Inspect Script (read-only)')`,
+        ),
     );
+
+    // Open locked Paused project script in read-only mode: text & Export readable, edits/Undo/Redo disabled
+    await press('Inspect Script (read-only)', '.vp-main');
+    await waitForSelector(
+      '.sc-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check(
+      'Paused project Script opens read-only with saved text readable and mutation controls disabled',
+      () =>
+        evaluate(
+          `document.querySelector('[data-script-readonly="true"]')?.innerText.includes('Read-only script')
+            && document.querySelector('.sc-pages').innerText.includes('بدأت بغداد كمدينة دائرية على ضفة دجلة.')
+            && document.querySelector('button[aria-label="Undo script edit"]').disabled === true
+            && document.querySelector('button[aria-label="Redo script edit"]').disabled === true
+            && document.querySelector('button[aria-label="Add section"]').disabled === true`,
+        ),
+    );
+    await ariaClick('Inspect text of SB-001');
+    await check('Clicking a block in read-only Script does not open an editable textarea', () =>
+      evaluate(`!document.querySelector('.sc-pages textarea')`),
+    );
+    await press('Export', '.sc-workspace');
+    await check('Export dialog remains readable inside read-only locked Script', () =>
+      shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', 'dialog pre'),
+    );
+    await ariaClick('Close script dialog');
+    await press('Back to project', 'header.topbar');
 
     // Check workspace Calendar AND global Calendar both show Paused badge for this project
     await switchWorkspace('تاريخ المدن');
@@ -295,10 +336,112 @@ await browserSuite(
         (await shows('Completed', '.vp-main')) &&
         (await shows('مراجعة نهائية قبل النشر', '.vp-main')),
     );
+
+    // 4b. AUD-07: Project Bundle v1 Export & Import with schema rejection and conflict preview (skip + rename-as-new)
+    await press('Export bundle', '.vp-main');
+    const exportedBundleRaw = await evaluate(
+      `document.querySelector('dialog pre[aria-label="Exported project bundle JSON"]')?.textContent ?? ''`,
+    );
+    await check(
+      'Export bundle produces schemaVersion 1 JSON with preserved Script text and milestones',
+      () => {
+        const parsed = JSON.parse(exportedBundleRaw);
+        return (
+          parsed.schemaVersion === 1 &&
+          parsed.kind === 'vas-project-bundle' &&
+          parsed.project.status === 'Completed' &&
+          parsed.project.milestones.some((m) => m.note.includes('مراجعة نهائية قبل النشر')) &&
+          parsed.script?.draft?.sections?.[0]?.blocks?.[0]?.text?.includes('بدأت بغداد')
+        );
+      },
+    );
+    await press('Cancel', 'dialog');
+
+    // Switch to تاريخ المدن workspace and exercise Import bundle validation + conflict resolution
+    await switchWorkspace('تاريخ المدن');
+    await press('Import bundle…', '.vp-main');
+    await input('Project bundle JSON', '{"schemaVersion": 2, "kind": "vas-project-bundle"}');
+    await press('Validate & preview import', 'dialog');
+    await check('Import bundle rejects unsupported schemaVersion with explicit alert', () =>
+      shows('Unsupported schemaVersion', 'dialog [role="alert"]'),
+    );
+    await input('Project bundle JSON', exportedBundleRaw);
+    await press('Validate & preview import', 'dialog');
+    await check(
+      'Import bundle conflict preview detects duplicate projectId and removes silent overwrite option',
+      () =>
+        evaluate(
+          `document.querySelector('dialog [data-bundle-preview="ready"]')?.innerText.includes('Conflicts detected')
+            && document.querySelector('dialog [data-bundle-preview="ready"]')?.innerText.includes('Silent overwrite is blocked')
+            && ![...document.querySelectorAll('select[aria-label="Conflict resolution"] option')].some((o) => o.value === 'import')`,
+        ),
+    );
+    await select('Conflict resolution', 'skip');
+    await press('Apply import', 'dialog');
+    await check('Skip resolution leaves existing workspace projects untouched', () =>
+      shows('Skipped project bundle import', '.vp-toast'),
+    );
+
+    // Re-open Import bundle and choose Rename as new project
+    await press('Import bundle…', '.vp-main');
+    await input('Project bundle JSON', exportedBundleRaw);
+    await press('Validate & preview import', 'dialog');
+    await select('Conflict resolution', 'rename-as-new');
+    await input('Imported project title', 'بغداد عبر الخرائط — نسخة مستوردة');
+    await press('Apply import', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check(
+      'Rename-as-new bundle import creates a distinct project preserving milestones and read-only Script text',
+      async () =>
+        (await shows('بغداد عبر الخرائط — نسخة مستوردة', '.vp-main')) &&
+        (await shows('Completed', '.vp-main')) &&
+        (await shows('مراجعة نهائية قبل النشر', '.vp-main')),
+    );
+    await press('Inspect Script (read-only)', '.vp-main');
+    await waitForSelector(
+      '.sc-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check('Imported Completed project preserves its Script draft in read-only mode', () =>
+      shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
+    );
+    await press('Back to project', 'header.topbar');
+
+    // Return to original Completed project so Back/Forward + Calendar checks continue cleanly
+    await switchWorkspace('تاريخ المدن');
+    await openItem('بغداد عبر الخرائط', '.vp-main');
     await pressGlobalNav('Calendar');
     await check('Completed project date is hidden from global Calendar', () =>
       evaluate(`!document.querySelector('.vp-main').innerText.includes('مراجعة نهائية قبل النشر')`),
     );
+
+    // 4c. AUD-08: Read-only Runway overlay in Global & Workspace Calendar (no mutation controls, strict workspace filtering)
+    await check(
+      'Global Calendar displays read-only Runway overlay badges without mutation controls',
+      () =>
+        evaluate(
+          `document.querySelectorAll('[data-agenda-source="runway"][data-readonly="true"]').length > 0
+            && document.querySelector('[data-agenda-source="runway"]')?.innerText.includes('Runway')
+            && document.querySelector('[data-agenda-source="runway"]')?.innerText.includes('Read-only')
+            && document.querySelectorAll('[data-agenda-source="runway"] button').length === 0`,
+        ),
+    );
+    await press('History', '[aria-label="Filter calendar by workspace"]');
+    await check('Runway overlay does not leak VAS Runway items into History calendar filter', () =>
+      evaluate(`document.querySelectorAll('[data-agenda-source="runway"]').length === 0`),
+    );
+    await press('All workspaces', '[aria-label="Filter calendar by workspace"]');
+    await evaluate(
+      `[...document.querySelectorAll('.vp-head button')].find((b) => b.textContent.includes('Runway overlay')).click()`,
+    );
+    await delay(140);
+    await check('Toggling Runway overlay off hides read-only Runway rows cleanly', () =>
+      evaluate(`document.querySelectorAll('[data-agenda-source="runway"]').length === 0`),
+    );
+    await evaluate(
+      `[...document.querySelectorAll('.vp-head button')].find((b) => b.textContent.includes('Runway overlay')).click()`,
+    );
+    await delay(140);
+    await screenshot('calendar-runway-overlay-1440');
 
     // Verify browser Back & Forward across portal routes
     await evaluate('history.back()');
@@ -650,21 +793,33 @@ await browserSuite(
         ),
     );
 
-    // Pause EP02 project -> verify EpisodePlanner locks its script link honestly
+    // Pause EP02 project -> verify EpisodePlanner offers read-only Script inspection link and opens locked Script safely
     await press('Back to project', 'header.topbar');
     await press('Start project', '.vp-main');
     await press('Pause project', '.vp-main');
     await press('Open episode', '.vp-main');
     await waitForSelector('.series-studio[data-hydrated="true"]');
     await check(
-      'EpisodePlanner shows Project script locked (Paused) for paused linked project',
+      'EpisodePlanner shows Inspect project script (read-only · Paused) for paused linked project',
       () =>
         evaluate(
-          `document.querySelector('.episode-plan-detail').innerText.includes('Project script locked (Paused)')
+          `!![...document.querySelectorAll('.episode-plan-detail a')].find((a) => a.textContent.replace(/\\s+/g, ' ').trim() === 'Inspect project script (read-only · Paused)')
           && ![...document.querySelectorAll('.episode-plan-detail a')].some((a) => a.textContent.trim() === 'Open project script')`,
         ),
     );
-    await press('Open project', '.episode-plan-detail');
+    await press('Inspect project script (read-only · Paused)', '.episode-plan-detail');
+    await waitForSelector(
+      '.sc-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check(
+      'Opening paused EP02 Script from EpisodePlanner preserves text in read-only mode with Undo disabled',
+      () =>
+        evaluate(
+          `document.querySelector('.sc-pages').innerText.includes('EP02 mediastinal window note for artifact separation.')
+          && document.querySelector('button[aria-label="Undo script edit"]').disabled === true`,
+        ),
+    );
+    await press('Back to project', 'header.topbar');
     await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety

@@ -78,6 +78,7 @@
       archivedCount,
       activeWorkspaceId: resolvedWorkspace?.workspaceId,
       activeProjectId: resolvedProject?.projectId,
+      activeProjectRevision: resolvedProject?.revision,
       currentPathname: page.url.pathname,
     }),
   );

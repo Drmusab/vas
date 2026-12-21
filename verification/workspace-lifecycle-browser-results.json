@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T02:46:42.092Z",
+  "checkedAt": "2026-12-21T03:19:07.644Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -19,7 +19,15 @@
       "passed": true
     },
     {
-      "name": "Scoped Review entry withholds foreign Studio fixtures and offers Return to Project Overview",
+      "name": "Scoped Review entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview",
+      "passed": true
+    },
+    {
+      "name": "Scoped Publishing entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview",
+      "passed": true
+    },
+    {
+      "name": "Scoped Performance entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview",
       "passed": true
     },
     {
@@ -63,7 +71,19 @@
       "passed": true
     },
     {
-      "name": "Paused project locks Script editor",
+      "name": "Paused project locks editing and offers Inspect Script (read-only) instead of Open Script",
+      "passed": true
+    },
+    {
+      "name": "Paused project Script opens read-only with saved text readable and mutation controls disabled",
+      "passed": true
+    },
+    {
+      "name": "Clicking a block in read-only Script does not open an editable textarea",
+      "passed": true
+    },
+    {
+      "name": "Export dialog remains readable inside read-only locked Script",
       "passed": true
     },
     {
@@ -87,7 +107,43 @@
       "passed": true
     },
     {
+      "name": "Export bundle produces schemaVersion 1 JSON with preserved Script text and milestones",
+      "passed": true
+    },
+    {
+      "name": "Import bundle rejects unsupported schemaVersion with explicit alert",
+      "passed": true
+    },
+    {
+      "name": "Import bundle conflict preview detects duplicate projectId and removes silent overwrite option",
+      "passed": true
+    },
+    {
+      "name": "Skip resolution leaves existing workspace projects untouched",
+      "passed": true
+    },
+    {
+      "name": "Rename-as-new bundle import creates a distinct project preserving milestones and read-only Script text",
+      "passed": true
+    },
+    {
+      "name": "Imported Completed project preserves its Script draft in read-only mode",
+      "passed": true
+    },
+    {
       "name": "Completed project date is hidden from global Calendar",
+      "passed": true
+    },
+    {
+      "name": "Global Calendar displays read-only Runway overlay badges without mutation controls",
+      "passed": true
+    },
+    {
+      "name": "Runway overlay does not leak VAS Runway items into History calendar filter",
+      "passed": true
+    },
+    {
+      "name": "Toggling Runway overlay off hides read-only Runway rows cleanly",
       "passed": true
     },
     {
@@ -227,7 +283,11 @@
       "passed": true
     },
     {
-      "name": "EpisodePlanner shows Project script locked (Paused) for paused linked project",
+      "name": "EpisodePlanner shows Inspect project script (read-only · Paused) for paused linked project",
+      "passed": true
+    },
+    {
+      "name": "Opening paused EP02 Script from EpisodePlanner preserves text in read-only mode with Undo disabled",
       "passed": true
     },
     {

@@ -5,6 +5,8 @@ import { ScriptWorkspace } from '../script/workspace.svelte';
 import { isSeriesWorkspaceId } from '../series/context';
 import {
   applyCommand,
+  findProject,
+  findWorkspace,
   projectKey,
   sameScope,
   seedCatalog,
@@ -17,6 +19,13 @@ import {
   type ProjectRef,
 } from './catalog';
 import {
+  applyBundleImport,
+  exportProjectBundle,
+  type ApplyBundleImportOptions,
+  type ApplyBundleImportResult,
+  type ProjectBundleV1,
+} from './bundle';
+import {
   promoteInboxItemToProject,
   removeInboxItem,
   saveStoryToInbox,
@@ -26,16 +35,27 @@ import {
   type SaveInboxResult,
   type WorkspaceInboxItem,
 } from './inbox';
+import {
+  createSeededScopedRunwaySchedules,
+  projectRunwayCalendarEntries,
+  type RunwayCalendarEntry,
+  type ScopedRunwaySchedule,
+} from './runway-calendar';
 
 export class WorkspaceRegistry {
   data = $state.raw<CatalogState>(seedCatalog());
   inbox = $state.raw<WorkspaceInboxItem[]>([]);
+  runwaySchedules = $state.raw<ScopedRunwaySchedule[]>(createSeededScopedRunwaySchedules());
   recent = $state.raw<ProjectRef[]>([
     { workspaceId: 'vas-workspace', projectId: 'vsa-ep1-production' },
     { workspaceId: 'medical-media', projectId: 'ct-windowing-guide' },
   ]);
   changed = $state(false);
   private scriptKeys = new Map<string, object>();
+
+  runwayCalendar(workspaceId?: string): RunwayCalendarEntry[] {
+    return projectRunwayCalendarEntries(this.data, this.runwaySchedules, workspaceId);
+  }
 
   inboxFor(workspaceId: string): WorkspaceInboxItem[] {
     return workspaceInboxItems(this.inbox, workspaceId);
@@ -99,6 +119,46 @@ export class WorkspaceRegistry {
         }),
       this.scriptKey(project),
     );
+  }
+
+  peekScript(session: ProductionSession, project: Project): ScriptWorkspace | null {
+    const composite = projectKey(project);
+    if (!this.scriptKeys.has(composite)) return null;
+    return this.scriptFor(session, project);
+  }
+
+  exportBundle(session: ProductionSession, ref: ProjectRef): ProjectBundleV1 {
+    const workspace = findWorkspace(this.data, ref.workspaceId);
+    const project = findProject(this.data, ref);
+    if (!workspace || !project) {
+      throw new Error('Unable to locate workspace or project for bundle export.');
+    }
+    const existingScript = this.peekScript(session, project);
+    return exportProjectBundle(
+      workspace,
+      project,
+      existingScript ? existingScript.exportSnapshot() : null,
+    );
+  }
+
+  importBundle(
+    session: ProductionSession,
+    bundle: ProjectBundleV1,
+    options: ApplyBundleImportOptions,
+    episodes: readonly EpisodeOption[] = [],
+  ): ApplyBundleImportResult {
+    const result = applyBundleImport(this.data, bundle, options, episodes);
+    if (result.skipped || !result.importedProject) {
+      return result;
+    }
+    this.data = result.catalog;
+    this.changed = true;
+    this.visit(result.importedProject);
+    if (result.importedScript) {
+      const script = this.scriptFor(session, result.importedProject);
+      script.loadSnapshot(result.importedScript);
+    }
+    return result;
   }
 
   dispatch(command: Command, episodes: readonly EpisodeOption[] = []): CommandResult {

@@ -386,6 +386,12 @@ button.vp-row:hover strong {
   background: #2b2419;
 }
 
+.vp-chip.runway {
+  color: #9be8ff;
+  border-color: #2f6579;
+  background: #13313d;
+}
+
 .vp-search {
   display: flex;
   align-items: center;
