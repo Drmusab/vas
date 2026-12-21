@@ -27,16 +27,27 @@
   import '$lib/script/workspace.css';
   import { productionSession } from '$lib/integration/session';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  let {
+    scoped,
+    workspaceName,
+  }: {
+    scoped?: ScriptWorkspace;
+    workspaceName?: string;
+  } = $props();
   const session = productionSession();
-  const w = session.owner(ScriptWorkspace);
-  showWorkspace(session.workspaceLabel, () =>
-    w.d.workspace === 'vas-workspace' ? 'VAS Creative Workspace' : w.d.workspace,
+  const w = $derived(scoped ?? session.owner(ScriptWorkspace));
+  showWorkspace(
+    session.workspaceLabel,
+    () =>
+      workspaceName ||
+      (w.d.workspace === 'vas-workspace' ? 'VAS Creative Workspace' : w.d.workspace),
   );
   let hydrated = $state(false);
   let appliedQuery = $state('');
   let seriesContext = $state<ProjectSeriesContext | undefined>(undefined);
   let seriesContextNotice = $state('');
   function syncSeriesQuery(search: string) {
+    if (w.scoped) return;
     if (search === appliedQuery) return;
     appliedQuery = search;
     const parsed = parseScriptSeriesContext(new URLSearchParams(search));
@@ -77,22 +88,29 @@
   }
 </script>
 
-<svelte:head><title>Script · VAS</title></svelte:head><svelte:window onkeydown={keys} />
-<div class="sc-workspace" data-hydrated={hydrated} class:focused={w.focus}>
+<svelte:head><title>{w.scoped ? `${w.d.title} · Script · VAS` : 'Script · VAS'}</title></svelte:head
+><svelte:window onkeydown={keys} />
+<div class="sc-workspace" data-hydrated={hydrated} data-scoped={w.scoped} class:focused={w.focus}>
   <header class="sc-heading">
     <div class="sc-emblem"><FilePenLine size={32} /></div>
     <div>
       <h1>Script</h1>
-      <p>Write, refine, and prepare evidence-linked passages for production.</p>
+      <p>
+        {w.scoped
+          ? 'Project-scoped draft · session-only storage · export text to save a copy.'
+          : 'Write, refine, and prepare evidence-linked passages for production.'}
+      </p>
     </div>
-    <label class="sc-project"
-      >Demo document<select
-        aria-label="Script project"
-        value={w.d.project}
-        onchange={(e) => w.switchProject(e.currentTarget.value)}
-        >{#each projects as p}<option value={p[0]}>{p[1]}</option>{/each}</select
-      ></label
-    >
+    {#if !w.scoped}
+      <label class="sc-project"
+        >Demo document<select
+          aria-label="Script project"
+          value={w.d.project}
+          onchange={(e) => w.switchProject(e.currentTarget.value)}
+          >{#each projects as p}<option value={p[0]}>{p[1]}</option>{/each}</select
+        ></label
+      >
+    {/if}
   </header>
   <div class="sc-toolbar">
     <label class="sc-search"
@@ -133,8 +151,9 @@
   <div class="sc-contextbar">
     {#if !w.focus}<button aria-pressed={w.navOpen} onclick={() => (w.navOpen = !w.navOpen)}
         ><PanelLeftClose />{w.navOpen ? 'Hide navigator' : 'Show navigator'}</button
-      >{/if}<strong>{w.d.title}</strong><span>{w.d.context.format} · {w.d.context.language}</span
-    >{#if seriesContext?.seriesId && seriesContext.projectId === w.d.project}<span
+      >{/if}<strong dir="auto">{w.d.title}</strong><span
+      >{w.d.context.format} · {w.d.context.language}</span
+    >{#if !w.scoped && seriesContext?.seriesId && seriesContext.projectId === w.d.project}<span
         class="sc-series-context"
         data-series-context={seriesContext.episodeId ?? seriesContext.seriesId}
         >Series: {seriesContext.seriesId}{#if seriesContext.episodeId}
@@ -164,5 +183,5 @@
     >{w.message || 'Session-only draft · Export to keep a copy.'}</small
   >
   {#if w.dialog}{#key w.dialog + '|' + w.detail}<Dialog {w} />{/key}{/if}
-  <ProductionLinks kind="block" />
+  {#if !w.scoped}<ProductionLinks kind="block" />{/if}
 </div>

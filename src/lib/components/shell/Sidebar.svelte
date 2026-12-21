@@ -119,7 +119,7 @@
     onclick={() => (mobileOpen = false)}
   ></button>{/if}
 <aside class:collapsed class:mobile-open={mobileOpen} class="sidebar">
-  <a class="brand" href="/pre-production/ideas" aria-label="VAS Ideas home">
+  <a class="brand" href="/home" aria-label="VAS Home">
     <span class="brand-mark"><Icon name="bot" size={25} /></span>
     {#if !collapsed}<span
         ><strong>VAS<span class="brand-period">.</span></strong><small>VIDEO AGENT STUDIO</small

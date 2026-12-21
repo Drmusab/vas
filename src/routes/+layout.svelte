@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../app.css';
+  import { page } from '$app/state';
   import ReferenceTarget from '$lib/components/shared/ReferenceTarget.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { provideSession } from '$lib/integration/session';
@@ -15,6 +16,7 @@
   let collapsed = $state(false);
   let mobileOpen = $state(false);
   let hydrated = $state(false);
+  let portalRoute = $derived(page.url.pathname === '/home' || page.url.pathname === '/calendar');
   onMount(() => {
     try {
       collapsed = localStorage.getItem('vas-sidebar-collapsed-v1') === 'true';
@@ -34,15 +36,19 @@
   });
 </script>
 
-<div class="app-shell" class:sidebar-collapsed={collapsed}>
-  <Sidebar bind:collapsed bind:mobileOpen />
-  <div class="app-main">
-    <Topbar
-      onmenu={() => {
-        if (!mobileOpen) collapsed = false;
-        mobileOpen = !mobileOpen;
-      }}
-    />
-    <main id="main-content"><ReferenceTarget />{@render children()}</main>
+{#if portalRoute}
+  <ReferenceTarget />{@render children()}
+{:else}
+  <div class="app-shell" class:sidebar-collapsed={collapsed}>
+    <Sidebar bind:collapsed bind:mobileOpen />
+    <div class="app-main">
+      <Topbar
+        onmenu={() => {
+          if (!mobileOpen) collapsed = false;
+          mobileOpen = !mobileOpen;
+        }}
+      />
+      <main id="main-content"><ReferenceTarget />{@render children()}</main>
+    </div>
   </div>
-</div>
+{/if}

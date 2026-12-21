@@ -1,0 +1,171 @@
+{
+  "checkedAt": "2026-12-21T00:01:03.233Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Root / redirects to /home with Workspaces first and no duplicate navbars",
+      "passed": true
+    },
+    {
+      "name": "New workspace opens with honest standalone Series Studio disclosure",
+      "passed": true
+    },
+    {
+      "name": "New project starts in Draft inside تاريخ المدن",
+      "passed": true
+    },
+    {
+      "name": "Start project transitions Draft to Active",
+      "passed": true
+    },
+    {
+      "name": "Invalid or blank calendar date is rejected in dialog",
+      "passed": true
+    },
+    {
+      "name": "Valid Publication target date and note appear on the project",
+      "passed": true
+    },
+    {
+      "name": "Project Script opens empty without demo document selector or left rail",
+      "passed": true
+    },
+    {
+      "name": "Script text saved inside project draft",
+      "passed": true
+    },
+    {
+      "name": "Duplicate-title project in second workspace starts empty and Undo stays disabled",
+      "passed": true
+    },
+    {
+      "name": "Returning to first project restores exact Script text",
+      "passed": true
+    },
+    {
+      "name": "Undo works on returning to first project",
+      "passed": true
+    },
+    {
+      "name": "Redo restores first project sentence",
+      "passed": true
+    },
+    {
+      "name": "Paused project locks Script editor",
+      "passed": true
+    },
+    {
+      "name": "Workspace Calendar displays the same Paused project date and note",
+      "passed": true
+    },
+    {
+      "name": "Global Calendar displays Paused project date with Paused badge",
+      "passed": true
+    },
+    {
+      "name": "Archived paused project appears in Archive with Paused status",
+      "passed": true
+    },
+    {
+      "name": "Restored project retains Paused status",
+      "passed": true
+    },
+    {
+      "name": "Completed project keeps its recorded date on project page",
+      "passed": true
+    },
+    {
+      "name": "Completed project date is hidden from global Calendar",
+      "passed": true
+    },
+    {
+      "name": "Browser Back returns to completed project page",
+      "passed": true
+    },
+    {
+      "name": "Browser Forward returns to Calendar",
+      "passed": true
+    },
+    {
+      "name": "Dirty session activates beforeunload reload warning",
+      "passed": true
+    },
+    {
+      "name": "Legacy /calendar route shows unified Calendar with no duplicate navbars",
+      "passed": true
+    },
+    {
+      "name": "Cross-workspace URL mismatch shows Project unavailable and blocks editing",
+      "passed": true
+    },
+    {
+      "name": "Inspecting a sample story previews angle without creating a project",
+      "passed": true
+    },
+    {
+      "name": "News draft dialog blocks creation until destination workspace is chosen",
+      "passed": true
+    },
+    {
+      "name": "News draft creates a Draft project inside chosen History workspace",
+      "passed": true
+    },
+    {
+      "name": "Linked project displays Series Studio reference and Open episode button",
+      "passed": true
+    },
+    {
+      "name": "Open episode selects EP02 and exposes Open project back-link",
+      "passed": true
+    },
+    {
+      "name": "Manually selecting EP01 updates EpisodePlanner selection",
+      "passed": true
+    },
+    {
+      "name": "Returning to Open episode re-selects EP02 even after manually picking EP01 earlier",
+      "passed": true
+    },
+    {
+      "name": "Open project returns to the exact EP02 project in VAS Creative Workspace",
+      "passed": true
+    },
+    {
+      "name": "Archived linked episode remains hidden from episode selector",
+      "passed": true
+    },
+    {
+      "name": "Escape closes portal dialog cleanly",
+      "passed": true
+    },
+    {
+      "name": "960x640 Home portal has zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "480x844 narrow portal has zero horizontal overflow",
+      "passed": true
+    },
+    {
+      "name": "Reloading a session-only workspace URL renders Workspace unavailable cleanly",
+      "passed": true
+    },
+    {
+      "name": "Legacy /pre-production/script retains Demo document selector",
+      "passed": true
+    },
+    {
+      "name": "Legacy /series-studio/builder renders cleanly",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

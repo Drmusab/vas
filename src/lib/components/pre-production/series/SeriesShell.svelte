@@ -35,7 +35,11 @@
   let impact = $derived(store.impacts.find((i) => i.id === store.selectedImpactId));
   let previewOpen = $derived(Boolean(store.draftPreview || proposal || impact));
   function applyRouteContext(search: string) {
-    if (!search || search === spaces.appliedQuery) return;
+    if (!search) {
+      spaces.appliedQuery = '';
+      return;
+    }
+    if (search === spaces.appliedQuery) return;
     const params = new URLSearchParams(search);
     const workspace = params.get('workspace')?.trim();
     if (workspace && isSeriesWorkspaceId(workspace) && workspace !== store.data.workspace.id) {

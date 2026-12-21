@@ -1,6 +1,10 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import { page } from '$app/state';
+  import { productionSession } from '$lib/integration/session';
+  import { episodeProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { portalHref } from '$lib/workspaces/navigation';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import { buildEpisodeScriptHref, resolveEpisodeProjectContext } from '$lib/series/context';
   import { primaryEpisodeAction } from '$lib/series/validators';
   import EpisodePlanOptionsPanel from './EpisodePlanOptionsPanel.svelte';
@@ -12,6 +16,7 @@
     SeriesPatch,
   } from '$lib/series/models';
   let { store }: { store: SeriesStore } = $props();
+  const registry = workspaceRegistry(productionSession());
   const views = [
     'Episode Plan',
     'Planning Board',
@@ -92,6 +97,20 @@
   );
   let episodeScriptHref = $derived(
     episodeProjectContext ? buildEpisodeScriptHref(episodeProjectContext) : undefined,
+  );
+  let linkedWorkspace = $derived(findWorkspace(registry.data, store.data.workspace.id));
+  let linkedProject = $derived(
+    episode
+      ? episodeProject(registry.data, store.data.workspace.id, {
+          seriesId: store.seriesId,
+          episodeId: episode.id,
+        })
+      : undefined,
+  );
+  let linkedProjectHref = $derived(
+    linkedProject && !linkedProject.archived && !linkedWorkspace?.archived
+      ? portalHref(linkedProject)
+      : undefined,
   );
   let visible = $derived(
     store.episodes.filter((item) =>
@@ -496,6 +515,15 @@
               <button class="button" onclick={() => store.prepareHandoff(episode.id)}
                 ><Icon name="send" size={13} />Preview Script handoff</button
               >
+              {#if linkedProjectHref && linkedProject}
+                <a class="button" href={linkedProjectHref}
+                  ><Icon name="folder" size={13} />Open project</a
+                >
+              {:else if linkedProject}
+                <a class="button" href={portalHref(undefined, 'archive')}
+                  ><Icon name="folder" size={13} />Linked project archived</a
+                >
+              {/if}
               {#if episodeScriptHref}
                 <a class="button" href={episodeScriptHref}
                   ><Icon name="external" size={13} />Open Script</a

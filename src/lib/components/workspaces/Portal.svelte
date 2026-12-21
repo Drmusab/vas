@@ -1,0 +1,1401 @@
+<script lang="ts">
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { onMount, untrack } from 'svelte';
+  import {
+    AlertTriangle,
+    Archive,
+    ArchiveRestore,
+    ArrowLeft,
+    ArrowRight,
+    Bot,
+    Calendar,
+    ChevronRight,
+    ExternalLink,
+    FilePenLine,
+    FolderKanban,
+    Home,
+    Layers,
+    Newspaper,
+    Pencil,
+    Plus,
+    Search,
+    Trash2,
+    X,
+  } from 'lucide-svelte';
+  import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { productionSession } from '$lib/integration/session';
+  import { isSeriesWorkspaceId } from '$lib/series/context';
+  import {
+    calendarAgenda,
+    canEdit,
+    episodeLinkHealth,
+    findProject,
+    findWorkspace,
+    formatCalendarDay,
+    sampleStories,
+    transitionAction,
+    transitions,
+    type EpisodeOption,
+    type MilestoneKind,
+    type NewsStory,
+    type Project,
+    type ProjectStatus,
+    type Workspace,
+    type WorkspaceTone,
+  } from '$lib/workspaces/catalog';
+  import {
+    episodeHref,
+    portalHref,
+    resolvePortalLocation,
+    seriesWorkspaceHref,
+  } from '$lib/workspaces/navigation';
+  import { loadWorkspaceEpisodes, workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import AgendaList from './AgendaList.svelte';
+  import PortalDialog, { type DialogState } from './PortalDialog.svelte';
+  import ProjectScript from './ProjectScript.svelte';
+  import WorkspaceBadge from './WorkspaceBadge.svelte';
+  import './portal.css';
+
+  let { defaultView }: { defaultView?: 'agenda' } = $props();
+
+  const session = productionSession();
+  const registry = workspaceRegistry(session);
+
+  let hydrated = $state(false);
+  let search = $state('');
+  let dialog = $state<DialogState | null>(null);
+  let toast = $state('');
+  let actionError = $state('');
+  let calendarFilterWorkspaceId = $state('');
+  let expandedStoryId = $state('');
+
+  let episodeLoadId = 0;
+  let loadedEpisodesFor = $state('');
+  let loadedEpisodes = $state.raw<EpisodeOption[] | null>(null);
+
+  let location = $derived(
+    resolvePortalLocation(registry.data, hydrated ? page.url.search : '', defaultView),
+  );
+
+  let activeWorkspace = $derived(
+    location.kind === 'workspace' ||
+      location.kind === 'workspace-agenda' ||
+      location.kind === 'project' ||
+      location.kind === 'script'
+      ? location.workspace
+      : undefined,
+  );
+
+  let activeProject = $derived(
+    location.kind === 'project' || location.kind === 'script' ? location.project : undefined,
+  );
+
+  let locationKey = $derived(
+    `${location.kind}|${activeWorkspace?.workspaceId ?? ''}|${activeProject?.projectId ?? ''}`,
+  );
+
+  let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
+  let archivedWorkspaces = $derived(registry.data.workspaces.filter((ws) => ws.archived));
+
+  let archivedProjects = $derived(
+    registry.data.projects
+      .filter((project) => {
+        if (!project.archived) return false;
+        const ws = findWorkspace(registry.data, project.workspaceId);
+        return Boolean(ws && !ws.archived);
+      })
+      .map((project) => ({
+        project,
+        workspace: findWorkspace(registry.data, project.workspaceId)!,
+      })),
+  );
+
+  let recentProjects = $derived.by(() => {
+    const out: { workspace: Workspace; project: Project }[] = [];
+    for (const ref of registry.recent) {
+      const ws = findWorkspace(registry.data, ref.workspaceId);
+      const proj = findProject(registry.data, ref);
+      if (ws && !ws.archived && proj && !proj.archived) {
+        out.push({ workspace: ws, project: proj });
+      }
+    }
+    return out;
+  });
+
+  let workspaceProjects = $derived.by(() => {
+    if (!activeWorkspace) return [];
+    const term = search.trim().toLowerCase();
+    return registry.data.projects.filter((project) => {
+      if (project.workspaceId !== activeWorkspace.workspaceId || project.archived) return false;
+      if (!term) return true;
+      return `${project.title} ${project.brief} ${project.status}`.toLowerCase().includes(term);
+    });
+  });
+
+  let globalAgenda = $derived(
+    calendarAgenda(registry.data, calendarFilterWorkspaceId || undefined),
+  );
+
+  let workspaceAgenda = $derived(
+    activeWorkspace ? calendarAgenda(registry.data, activeWorkspace.workspaceId) : [],
+  );
+
+  let currentWorkspaceEpisodes = $derived(
+    activeWorkspace && loadedEpisodesFor === activeWorkspace.workspaceId ? loadedEpisodes : null,
+  );
+
+  let projectEditable = $derived(activeProject ? canEdit(registry.data, activeProject) : false);
+
+  let projectLinkStatus = $derived(
+    activeProject ? episodeLinkHealth(activeProject, currentWorkspaceEpisodes) : null,
+  );
+
+  let pageTitle = $derived.by(() => {
+    switch (location.kind) {
+      case 'home':
+        return 'Home · VAS';
+      case 'news':
+        return 'News · VAS';
+      case 'agenda':
+        return 'Calendar · VAS';
+      case 'archive':
+        return 'Archive · VAS';
+      case 'workspace':
+        return `${location.workspace.name} · VAS`;
+      case 'workspace-agenda':
+        return `${location.workspace.name} Calendar · VAS`;
+      case 'project':
+        return `${location.project.title} · VAS`;
+      case 'script':
+        return `${location.project.title} · Script · VAS`;
+      case 'invalid':
+        return `${location.title} · VAS`;
+    }
+  });
+
+  showWorkspace(session.workspaceLabel, () => activeWorkspace?.name ?? 'Home');
+
+  onMount(() => {
+    hydrated = true;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!registry.changed) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  });
+
+  $effect(() => {
+    void locationKey;
+    search = '';
+    dialog = null;
+    actionError = '';
+    calendarFilterWorkspaceId = '';
+    expandedStoryId = '';
+  });
+
+  $effect(() => {
+    const project = activeProject;
+    if (hydrated && project) {
+      untrack(() =>
+        registry.visit({
+          workspaceId: project.workspaceId,
+          projectId: project.projectId,
+        }),
+      );
+    }
+  });
+
+  $effect(() => {
+    const wsId = activeWorkspace?.workspaceId ?? '';
+    if (!hydrated || !wsId) {
+      episodeLoadId += 1;
+      loadedEpisodesFor = '';
+      loadedEpisodes = null;
+      return;
+    }
+    const requestId = ++episodeLoadId;
+    void Promise.resolve().then(() => {
+      const items = loadWorkspaceEpisodes(session, wsId);
+      if (requestId !== episodeLoadId) return;
+      loadedEpisodesFor = wsId;
+      loadedEpisodes = items;
+    });
+  });
+
+  function nonArchivedCount(workspaceId: string): number {
+    return registry.data.projects.filter(
+      (project) => project.workspaceId === workspaceId && !project.archived,
+    ).length;
+  }
+
+  function showToast(message: string) {
+    toast = message;
+  }
+
+  function statusClass(status: ProjectStatus): string {
+    return status.toLowerCase();
+  }
+
+  async function navigate(href: string) {
+    await goto(href);
+  }
+
+  function handleCreateWorkspace(name: string, niche: string, tone: WorkspaceTone) {
+    const result = registry.dispatch({ type: 'createWorkspace', name, niche, tone });
+    dialog = null;
+    if (result.createdWorkspace) {
+      showToast(`Created workspace "${name.trim()}".`);
+      void navigate(portalHref(result.createdWorkspace));
+    }
+  }
+
+  function handleCreateProject(payload: {
+    workspaceId: string;
+    title: string;
+    brief: string;
+    episode?: EpisodeOption | null;
+    sourceNewsId?: string;
+  }) {
+    const freshEpisodes = loadWorkspaceEpisodes(session, payload.workspaceId) ?? [];
+    const result = registry.dispatch(
+      {
+        type: 'createProject',
+        workspaceId: payload.workspaceId,
+        title: payload.title,
+        brief: payload.brief,
+        origin: payload.episode
+          ? {
+              seriesId: payload.episode.seriesId,
+              seasonId: payload.episode.seasonId,
+              episodeId: payload.episode.episodeId,
+              capturedTitle: payload.episode.episodeTitle,
+            }
+          : null,
+        sourceNewsId: payload.sourceNewsId,
+      },
+      freshEpisodes,
+    );
+    dialog = null;
+    if (result.createdProject) {
+      showToast(`Created draft "${payload.title.trim()}".`);
+      void navigate(portalHref(result.createdProject));
+    }
+  }
+
+  function handleUpdateProject(payload: {
+    project: Project;
+    expected: number;
+    title: string;
+    brief: string;
+  }) {
+    registry.dispatch({
+      type: 'updateProject',
+      ref: { workspaceId: payload.project.workspaceId, projectId: payload.project.projectId },
+      expected: payload.expected,
+      title: payload.title,
+      brief: payload.brief,
+    });
+    dialog = null;
+    showToast('Saved project details.');
+  }
+
+  function handleAddMilestone(payload: {
+    project: Project;
+    expected: number;
+    kind: MilestoneKind;
+    date: string;
+    note: string;
+  }) {
+    registry.dispatch({
+      type: 'addMilestone',
+      ref: { workspaceId: payload.project.workspaceId, projectId: payload.project.projectId },
+      expected: payload.expected,
+      kind: payload.kind,
+      date: payload.date,
+      note: payload.note,
+    });
+    dialog = null;
+    showToast(`Added ${payload.kind} date (${payload.date}).`);
+  }
+
+  function handleRemoveMilestone(project: Project, milestoneId: string) {
+    actionError = '';
+    try {
+      registry.dispatch({
+        type: 'removeMilestone',
+        ref: { workspaceId: project.workspaceId, projectId: project.projectId },
+        expected: project.revision,
+        milestoneId,
+      });
+      showToast('Removed project date.');
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to remove date.';
+    }
+  }
+
+  function requestTransition(project: Project, to: ProjectStatus) {
+    actionError = '';
+    const spec = transitionAction(project.status, to);
+    const run = () => {
+      registry.dispatch({
+        type: 'transitionProject',
+        ref: { workspaceId: project.workspaceId, projectId: project.projectId },
+        expected: project.revision,
+        to,
+      });
+      dialog = null;
+      showToast(`Project status updated to ${to}.`);
+    };
+    if (spec.confirm) {
+      dialog = {
+        kind: 'confirm',
+        title: spec.confirm.title,
+        body: spec.confirm.body,
+        cta: spec.confirm.cta,
+        onconfirm: run,
+      };
+    } else {
+      try {
+        run();
+      } catch (err) {
+        actionError = err instanceof Error ? err.message : 'Unable to change project status.';
+      }
+    }
+  }
+
+  function requestArchiveProject(project: Project) {
+    actionError = '';
+    dialog = {
+      kind: 'confirm',
+      title: `Archive "${project.title}"?`,
+      body: `Archiving hides this project and its calendar dates without changing its ${project.status} status or deleting any data. Any linked Series episode stays reserved. You can restore it from Archive.`,
+      cta: 'Archive project',
+      onconfirm: () => {
+        registry.dispatch({
+          type: 'archiveProject',
+          ref: { workspaceId: project.workspaceId, projectId: project.projectId },
+          expected: project.revision,
+        });
+        dialog = null;
+        showToast(`Archived "${project.title}".`);
+        void navigate(portalHref({ workspaceId: project.workspaceId }));
+      },
+    };
+  }
+
+  function requestArchiveWorkspace(workspace: Workspace) {
+    actionError = '';
+    dialog = {
+      kind: 'confirm',
+      title: `Archive "${workspace.name}"?`,
+      body: 'Archiving this workspace hides all of its projects and calendar dates and blocks edits through the portal. Restoring the workspace later preserves each project’s individual archive state and status.',
+      cta: 'Archive workspace',
+      onconfirm: () => {
+        registry.dispatch({
+          type: 'archiveWorkspace',
+          workspaceId: workspace.workspaceId,
+          expected: workspace.revision,
+        });
+        dialog = null;
+        showToast(`Archived workspace "${workspace.name}".`);
+        void navigate(portalHref());
+      },
+    };
+  }
+
+  function restoreWorkspace(workspace: Workspace) {
+    actionError = '';
+    try {
+      registry.dispatch({
+        type: 'restoreWorkspace',
+        workspaceId: workspace.workspaceId,
+        expected: workspace.revision,
+      });
+      showToast(`Restored workspace "${workspace.name}".`);
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to restore workspace.';
+    }
+  }
+
+  function restoreProject(project: Project) {
+    actionError = '';
+    try {
+      registry.dispatch({
+        type: 'restoreProject',
+        ref: { workspaceId: project.workspaceId, projectId: project.projectId },
+        expected: project.revision,
+      });
+      showToast(`Restored "${project.title}" (${project.status}).`);
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to restore project.';
+    }
+  }
+
+  function openNewProjectDialog(workspace: Workspace) {
+    actionError = '';
+    const items = loadWorkspaceEpisodes(session, workspace.workspaceId);
+    loadedEpisodesFor = workspace.workspaceId;
+    loadedEpisodes = items;
+    dialog = { kind: 'new-project', workspace };
+  }
+
+  function openNewsDraftDialog(story: NewsStory) {
+    actionError = '';
+    dialog = { kind: 'news-draft', story };
+  }
+
+  const previewModuleLinks = [
+    { label: 'Pre-Production · Ideas Lab', href: '/pre-production/ideas', note: 'Sample board' },
+    {
+      label: 'Pre-Production · Script (Demo)',
+      href: '/pre-production/script',
+      note: 'Demo fixtures',
+    },
+    { label: 'Media · Library', href: '/library', note: 'Sample assets' },
+    { label: 'Studio · Execution Hub', href: '/studio/execution-hub', note: 'Preview hub' },
+    { label: 'Analyze · Overview', href: '/analyze/overview', note: 'Sample analytics' },
+    {
+      label: 'AI System · Command Center',
+      href: '/ai-system/command-center',
+      note: 'Control plane',
+    },
+    { label: 'Channels · Overview', href: '/channels/overview', note: 'Publishing owner' },
+    {
+      label: 'Strategy · Doctrine',
+      href: '/strategy/doctrine-positioning',
+      note: 'Sample strategy',
+    },
+  ] as const;
+</script>
+
+<svelte:head><title>{pageTitle}</title></svelte:head>
+
+<div
+  class="vp"
+  class:vp-editor={location.kind === 'script'}
+  data-hydrated={hydrated}
+  data-portal-view={location.kind}
+>
+  {#if location.kind !== 'script'}
+    <aside class="vp-rail" aria-label="Workspace portal navigation">
+      <a class="vp-logo" href={portalHref()}>
+        <span class="vp-logo-mark"><Bot size={19} /></span>
+        <span>VAS<span class="vp-period">.</span></span>
+      </a>
+
+      <nav class="vp-nav" aria-label="Portal sections">
+        <a
+          class="vp-nav-item"
+          class:current={location.kind === 'home'}
+          aria-current={location.kind === 'home' ? 'page' : undefined}
+          href={portalHref()}
+        >
+          <Home size={16} />
+          <span>Home</span>
+        </a>
+        <a
+          class="vp-nav-item"
+          class:current={location.kind === 'news'}
+          aria-current={location.kind === 'news' ? 'page' : undefined}
+          href={portalHref(undefined, 'news')}
+        >
+          <Newspaper size={16} />
+          <span>News</span>
+        </a>
+        <a
+          class="vp-nav-item"
+          class:current={location.kind === 'agenda'}
+          aria-current={location.kind === 'agenda' ? 'page' : undefined}
+          href={portalHref(undefined, 'agenda')}
+        >
+          <Calendar size={16} />
+          <span>Calendar</span>
+        </a>
+        <a
+          class="vp-nav-item"
+          class:current={location.kind === 'archive'}
+          aria-current={location.kind === 'archive' ? 'page' : undefined}
+          href={portalHref(undefined, 'archive')}
+        >
+          <Archive size={16} />
+          <span>Archive</span>
+        </a>
+      </nav>
+
+      <div class="vp-rail-section">
+        <span>Workspaces</span>
+        <button
+          type="button"
+          class="vp-rail-add"
+          aria-label="New workspace"
+          title="New workspace"
+          onclick={() => (dialog = { kind: 'new-workspace' })}
+        >
+          <Plus size={15} />
+        </button>
+      </div>
+
+      <nav class="vp-switch" aria-label="Active workspaces">
+        {#each activeWorkspaces as ws (ws.workspaceId)}
+          <a
+            class="vp-nav-item"
+            class:current={activeWorkspace?.workspaceId === ws.workspaceId}
+            aria-current={location.kind === 'workspace' &&
+            activeWorkspace?.workspaceId === ws.workspaceId
+              ? 'page'
+              : undefined}
+            href={portalHref(ws)}
+          >
+            <WorkspaceBadge tone={ws.tone} />
+            <span dir="auto">{ws.name}</span>
+          </a>
+        {/each}
+      </nav>
+
+      <div class="vp-rail-footer">
+        <div class="vp-legacy-links">
+          <a class="vp-legacy-link" href="/series-studio/builder">
+            <Layers size={14} />
+            <span>Series Studio</span>
+          </a>
+          <a class="vp-legacy-link" href="/pre-production/ideas">
+            <ExternalLink size={14} />
+            <span>Demo modules</span>
+          </a>
+        </div>
+        <span class="vp-session-line">
+          <span class="vp-session-dot" aria-hidden="true"></span>
+          <span>Session only</span>
+        </span>
+        <small
+          >New workspaces and projects stay in this browser session. Reloading resets them.</small
+        >
+      </div>
+    </aside>
+  {/if}
+
+  <div class="vp-body">
+    <header class="vp-trail" aria-label="Active context">
+      {#if location.kind === 'script'}
+        <a class="vp-back" href={portalHref(location.project)}>
+          <ArrowLeft size={15} />
+          <span>Back to project</span>
+        </a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" dir="auto" href={portalHref(location.workspace)}
+          >{location.workspace.name}</a
+        >
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" dir="auto" href={portalHref(location.project)}
+          >{location.project.title}</a
+        >
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">Script</strong>
+      {:else if location.kind === 'project'}
+        <a class="vp-back" href={portalHref(location.workspace)}>
+          <ArrowLeft size={15} />
+          <span dir="auto">{location.workspace.name}</span>
+        </a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" dir="auto" href={portalHref(location.workspace)}
+          >{location.workspace.name}</a
+        >
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong dir="auto" aria-current="page">{location.project.title}</strong>
+      {:else if location.kind === 'workspace-agenda'}
+        <a class="vp-back" href={portalHref(location.workspace)}>
+          <ArrowLeft size={15} />
+          <span dir="auto">{location.workspace.name}</span>
+        </a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <a class="vp-trail-item" dir="auto" href={portalHref(location.workspace)}
+          >{location.workspace.name}</a
+        >
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">Calendar</strong>
+      {:else if location.kind === 'workspace'}
+        <a class="vp-back" href={portalHref()}>
+          <ArrowLeft size={15} />
+          <span>Home</span>
+        </a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong dir="auto" aria-current="page">{location.workspace.name}</strong>
+      {:else if location.kind === 'news'}
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">News</strong>
+      {:else if location.kind === 'agenda'}
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">Calendar</strong>
+      {:else if location.kind === 'archive'}
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">Archive</strong>
+      {:else if location.kind === 'invalid'}
+        <a class="vp-trail-item" href={portalHref()}>Home</a>
+        <ChevronRight size={13} aria-hidden="true" />
+        <strong aria-current="page">Unavailable</strong>
+      {:else}
+        <strong aria-current="page">Home</strong>
+      {/if}
+
+      <span class="vp-spacer"></span>
+      <span class="vp-session-pill" title="New workspaces and projects stay in session memory only">
+        Session only · reload resets new work
+      </span>
+    </header>
+
+    {#if location.kind === 'script'}
+      <main id="main-content" class="vp-script-host">
+        <ProjectScript workspace={location.workspace} project={location.project} />
+      </main>
+    {:else}
+      <main id="main-content" class="vp-main">
+        {#if actionError}
+          <div class="vp-banner error" role="alert">
+            <span>{actionError}</span>
+            <button
+              type="button"
+              class="vp-icon-btn"
+              aria-label="Dismiss error"
+              onclick={() => (actionError = '')}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        {/if}
+
+        {#if location.kind === 'home'}
+          <header class="vp-title-bar">
+            <div>
+              <h1>Workspaces</h1>
+              <p class="vp-sub">
+                Choose a long-lived editorial workspace, resume a project, or review active dates.
+                Changes live in this session only.
+              </p>
+            </div>
+            <div class="vp-actions">
+              <button
+                type="button"
+                class="vp-primary"
+                onclick={() => (dialog = { kind: 'new-workspace' })}
+              >
+                <Plus size={15} />
+                <span>New workspace</span>
+              </button>
+            </div>
+          </header>
+
+          {#if activeWorkspaces.length}
+            <section class="vp-cards" aria-label="Active workspaces">
+              {#each activeWorkspaces as ws (ws.workspaceId)}
+                {@const count = nonArchivedCount(ws.workspaceId)}
+                <a class="vp-space" data-tone={ws.tone} href={portalHref(ws)}>
+                  <WorkspaceBadge tone={ws.tone} large />
+                  <h2 dir="auto">{ws.name}</h2>
+                  <p class="vp-niche" dir="auto">{ws.niche}</p>
+                  <div class="vp-cardfoot">
+                    <span class="vp-cardfoot-meta">
+                      <span>{count} {count === 1 ? 'project' : 'projects'}</span>
+                      {#if isSeriesWorkspaceId(ws.workspaceId)}
+                        <span class="vp-chip">Series Studio</span>
+                      {:else}
+                        <span class="vp-chip">Standalone</span>
+                      {/if}
+                    </span>
+                    <ArrowRight size={15} />
+                  </div>
+                </a>
+              {/each}
+            </section>
+          {:else}
+            <section class="vp-panel">
+              <p class="vp-empty">
+                All workspaces are archived. Create a new workspace or restore one from
+                <a class="vp-link" href={portalHref(undefined, 'archive')}>Archive</a>.
+              </p>
+            </section>
+          {/if}
+
+          <div class="vp-grid">
+            <section class="vp-panel" aria-label="Continue working">
+              <div class="vp-head">
+                <h2>Continue working</h2>
+                <span class="vp-chip">{recentProjects.length} recent</span>
+              </div>
+              {#if recentProjects.length}
+                {#each recentProjects as item (`${item.workspace.workspaceId}:${item.project.projectId}`)}
+                  <a class="vp-row" href={portalHref(item.project)}>
+                    <WorkspaceBadge tone={item.workspace.tone} />
+                    <span class="vp-grow">
+                      <strong dir="auto">{item.project.title}</strong>
+                      <small dir="auto">
+                        {item.workspace.name} · {item.project.milestones.length}
+                        {item.project.milestones.length === 1 ? 'date' : 'dates'}
+                      </small>
+                    </span>
+                    <span class={`vp-badge ${statusClass(item.project.status)}`}>
+                      {item.project.status}
+                    </span>
+                    <ChevronRight size={15} />
+                  </a>
+                {/each}
+              {:else}
+                <p class="vp-empty">
+                  Open or create a project inside any workspace to return to it quickly here.
+                </p>
+              {/if}
+            </section>
+
+            <section class="vp-panel" aria-label="Upcoming dates">
+              <div class="vp-head">
+                <h2>Upcoming dates</h2>
+                <a class="vp-link" href={portalHref(undefined, 'agenda')}>
+                  <span>Open calendar</span>
+                  <ArrowRight size={14} />
+                </a>
+              </div>
+              <AgendaList entries={calendarAgenda(registry.data).slice(0, 6)} showWorkspace />
+            </section>
+          </div>
+        {:else if location.kind === 'workspace'}
+          {@const ws = location.workspace}
+          <header class="vp-title-bar">
+            <div class="vp-title-main">
+              <WorkspaceBadge tone={ws.tone} large />
+              <div>
+                <h1 dir="auto">{ws.name}</h1>
+                <p class="vp-sub" dir="auto">
+                  {ws.niche} · {nonArchivedCount(ws.workspaceId)} active
+                  {nonArchivedCount(ws.workspaceId) === 1 ? 'project' : 'projects'}
+                </p>
+              </div>
+            </div>
+            <div class="vp-actions">
+              <button type="button" class="vp-primary" onclick={() => openNewProjectDialog(ws)}>
+                <Plus size={15} />
+                <span>New project</span>
+              </button>
+              <a class="vp-secondary" href={portalHref(ws, 'agenda')}>
+                <Calendar size={15} />
+                <span>Workspace calendar</span>
+              </a>
+              <button
+                type="button"
+                class="vp-secondary"
+                onclick={() => requestArchiveWorkspace(ws)}
+              >
+                <Archive size={15} />
+                <span>Archive workspace</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="vp-grid">
+            <section class="vp-panel" aria-label="Workspace projects">
+              <div class="vp-head">
+                <h2>Projects</h2>
+                <label class="vp-search">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    aria-label="Search workspace projects"
+                    dir="auto"
+                    placeholder="Filter projects…"
+                    bind:value={search}
+                  />
+                </label>
+              </div>
+              {#if workspaceProjects.length}
+                {#each workspaceProjects as proj (proj.projectId)}
+                  <a class="vp-row" href={portalHref(proj)}>
+                    <span class="vp-grow">
+                      <strong dir="auto">{proj.title}</strong>
+                      <small dir="auto">
+                        {#if proj.origin}
+                          Linked episode · {proj.origin.episodeId}
+                        {:else}
+                          Standalone project
+                        {/if}
+                        {#if proj.milestones.length}
+                          · {proj.milestones.length}
+                          {proj.milestones.length === 1 ? 'date' : 'dates'}
+                        {/if}
+                      </small>
+                    </span>
+                    <span class={`vp-badge ${statusClass(proj.status)}`}>{proj.status}</span>
+                    <ChevronRight size={15} />
+                  </a>
+                {/each}
+              {:else}
+                <p class="vp-empty">
+                  {search.trim()
+                    ? 'No matching projects in this workspace.'
+                    : 'No active projects yet. Create a standalone video project or link an episode.'}
+                </p>
+              {/if}
+            </section>
+
+            <div class="vp-stack">
+              <section class="vp-panel vp-panel-body" aria-label="Workspace tools">
+                <div class="vp-head">
+                  <h2>Workspace tools</h2>
+                  <span class="vp-chip">Capability scope</span>
+                </div>
+                <div class="vp-tools-list">
+                  <div class="vp-tool-item">
+                    <div>
+                      <strong>Series Studio</strong>
+                      <small>
+                        {#if isSeriesWorkspaceId(ws.workspaceId)}
+                          Independent workspace module · manages seasons, canon, and episodes for
+                          {ws.name}.
+                        {:else}
+                          Currently supports VAS Creative Workspace and Medical Media only.
+                          Standalone projects and Script drafts work fully here without borrowing
+                          foreign episodes.
+                        {/if}
+                      </small>
+                    </div>
+                    {#if isSeriesWorkspaceId(ws.workspaceId)}
+                      <a class="vp-secondary" href={seriesWorkspaceHref(ws.workspaceId)}>
+                        <Layers size={14} />
+                        <span>Open</span>
+                      </a>
+                    {:else}
+                      <span class="vp-chip">Standalone only</span>
+                    {/if}
+                  </div>
+                  <div class="vp-tool-item">
+                    <div>
+                      <strong>Script Editor</strong>
+                      <small>
+                        Isolated per project (workspaceId + projectId). Open from any Draft or
+                        Active project.
+                      </small>
+                    </div>
+                    <span class="vp-chip">Project-scoped</span>
+                  </div>
+                  <div class="vp-tool-item">
+                    <div>
+                      <strong>Calendar</strong>
+                      <small>Reads the same project dates in workspace and global views.</small>
+                    </div>
+                    <a class="vp-secondary" href={portalHref(ws, 'agenda')}>
+                      <Calendar size={14} />
+                      <span>Open</span>
+                    </a>
+                  </div>
+                </div>
+                <details style="margin-top: 14px;">
+                  <summary class="vp-link">Preview modules (sample fixtures)</summary>
+                  <p class="vp-note">
+                    These VAS modules still load illustrative demo fixtures and do not receive your
+                    project automatically.
+                  </p>
+                  <div class="vp-tools-list" style="margin-top: 10px;">
+                    {#each previewModuleLinks as mod (mod.href)}
+                      <a class="vp-tool-item" href={mod.href}>
+                        <div>
+                          <strong>{mod.label}</strong>
+                          <small>{mod.note}</small>
+                        </div>
+                        <ExternalLink size={14} />
+                      </a>
+                    {/each}
+                  </div>
+                </details>
+              </section>
+
+              <section class="vp-panel" aria-label="Workspace upcoming dates">
+                <div class="vp-head">
+                  <h2>Workspace dates</h2>
+                  <a class="vp-link" href={portalHref(ws, 'agenda')}>
+                    <span>Full agenda</span>
+                    <ArrowRight size={14} />
+                  </a>
+                </div>
+                <AgendaList
+                  entries={workspaceAgenda.slice(0, 4)}
+                  showWorkspace={false}
+                  emptyText="No active dates in this workspace yet."
+                />
+              </section>
+            </div>
+          </div>
+        {:else if location.kind === 'workspace-agenda'}
+          {@const ws = location.workspace}
+          <header class="vp-title-bar">
+            <div class="vp-title-main">
+              <WorkspaceBadge tone={ws.tone} large />
+              <div>
+                <h1 dir="auto">{ws.name} · Calendar</h1>
+                <p class="vp-sub">
+                  Workspace perspective reading directly from active project dates. Completed,
+                  cancelled, and archived projects stay hidden here without losing their dates.
+                </p>
+              </div>
+            </div>
+            <div class="vp-actions">
+              <a class="vp-secondary" href={portalHref(undefined, 'agenda')}>
+                <Calendar size={15} />
+                <span>All workspaces calendar</span>
+              </a>
+              <a class="vp-secondary" href={portalHref(ws)}>
+                <FolderKanban size={15} />
+                <span>Back to workspace</span>
+              </a>
+            </div>
+          </header>
+
+          <section class="vp-panel" aria-label="Workspace calendar agenda">
+            <div class="vp-head">
+              <h2>Scheduled dates ({workspaceAgenda.length})</h2>
+              <span class="vp-chip">Calendar days · no auto-publishing</span>
+            </div>
+            <AgendaList
+              entries={workspaceAgenda}
+              showWorkspace={false}
+              emptyText="No active dates in this workspace. Open a Draft or Active project to schedule one."
+            />
+          </section>
+        {:else if location.kind === 'project'}
+          {@const ws = location.workspace}
+          {@const proj = location.project}
+          {@const allowedTransitions = transitions[proj.status]}
+          <header class="vp-title-bar">
+            <div>
+              <div class="vp-actions" style="margin-bottom: 8px;">
+                <span class={`vp-badge ${statusClass(proj.status)}`}>{proj.status}</span>
+                <span class="vp-chip">Revision r{proj.revision}</span>
+                <span class="vp-chip" dir="auto">{ws.name}</span>
+              </div>
+              <h1 dir="auto">{proj.title}</h1>
+            </div>
+            <div class="vp-actions">
+              {#if projectEditable}
+                <a class="vp-primary" href={portalHref(proj, 'script')}>
+                  <FilePenLine size={15} />
+                  <span>Open Script</span>
+                </a>
+                <button
+                  type="button"
+                  class="vp-secondary"
+                  onclick={() => (dialog = { kind: 'edit-project', project: proj })}
+                >
+                  <Pencil size={14} />
+                  <span>Edit details</span>
+                </button>
+              {/if}
+              <button
+                type="button"
+                class="vp-secondary"
+                onclick={() => requestArchiveProject(proj)}
+              >
+                <Archive size={14} />
+                <span>Archive project</span>
+              </button>
+            </div>
+          </header>
+
+          {#if !projectEditable}
+            <div class="vp-banner warn" role="status">
+              <span>
+                <strong>Editing locked ({proj.status}):</strong> Brief, Script editor, and dates are
+                editable only while the project is Draft or Active.
+                {#if proj.status === 'Paused'}
+                  Resume the project to continue editing.
+                {:else if proj.status === 'Completed'}
+                  Reopen the project to inspect or edit Script again.
+                {:else}
+                  Restore the project to Draft to resume work.
+                {/if}
+              </span>
+            </div>
+          {/if}
+
+          <section class="vp-actions vp-actions-strip" aria-label="Project lifecycle actions">
+            {#each allowedTransitions as target (target)}
+              {@const spec = transitionAction(proj.status, target)}
+              <button
+                type="button"
+                class={target === 'Cancelled' ? 'vp-danger-ghost' : 'vp-secondary'}
+                onclick={() => requestTransition(proj, target)}
+              >
+                <span>{spec.label}</span>
+              </button>
+            {/each}
+          </section>
+
+          <div class="vp-grid">
+            <div class="vp-stack">
+              <section class="vp-panel vp-panel-body" aria-label="Project brief">
+                <div class="vp-head">
+                  <h2>Brief &amp; intent</h2>
+                  <span class="vp-chip">
+                    {projectEditable ? 'Editable' : 'Locked'}
+                  </span>
+                </div>
+                <p class="vp-copy" dir="auto">
+                  {proj.brief ||
+                    'No brief recorded yet. Add a brief to clarify the video objective.'}
+                </p>
+                <p class="vp-note">
+                  Project status tracks editorial work state only. Marking a project Completed is a
+                  manual decision and does not verify Readiness gates, episode approval, or channel
+                  publication. Opening Script does not create an editorial approval or production
+                  handoff.
+                </p>
+              </section>
+
+              <section class="vp-panel vp-panel-body" aria-label="Series Studio episode link">
+                <div class="vp-head">
+                  <h2>Series Studio reference</h2>
+                  <span class="vp-chip">
+                    {proj.origin ? 'Linked episode' : 'Standalone'}
+                  </span>
+                </div>
+                {#if proj.origin}
+                  {#if projectLinkStatus?.kind === 'missing' || projectLinkStatus?.kind === 'changed'}
+                    <div class="vp-banner warn" role="status">
+                      <span style="display: flex; align-items: flex-start; gap: 8px;">
+                        <AlertTriangle size={16} style="flex: none; margin-top: 2px;" />
+                        <span>{projectLinkStatus.message}</span>
+                      </span>
+                    </div>
+                  {:else if projectLinkStatus?.kind === 'unsupported'}
+                    <p class="vp-note">{projectLinkStatus.message}</p>
+                  {/if}
+                  <p class="vp-copy" dir="auto">
+                    <strong>
+                      {#if projectLinkStatus?.kind === 'valid'}
+                        EP{String(projectLinkStatus.episode.order).padStart(2, '0')} ·
+                        {projectLinkStatus.episode.episodeTitle}
+                      {:else}
+                        {proj.origin.capturedTitle ?? proj.origin.episodeId}
+                      {/if}
+                    </strong>
+                  </p>
+                  <p class="vp-note">
+                    Series: <code>{proj.origin.seriesId}</code> · Season:
+                    <code>{proj.origin.seasonId}</code> · Episode:
+                    <code>{proj.origin.episodeId}</code>
+                  </p>
+                  {#if isSeriesWorkspaceId(ws.workspaceId)}
+                    <div class="vp-actions" style="margin-top: 14px;">
+                      <a class="vp-secondary" href={episodeHref(ws.workspaceId, proj.origin)}>
+                        <Layers size={14} />
+                        <span>Open episode</span>
+                      </a>
+                    </div>
+                  {/if}
+                  <p class="vp-note">
+                    Series Studio remains the canonical owner of episode plans, ordering, and
+                    approvals. This project stores an immutable reference only.
+                  </p>
+                {:else}
+                  <p class="vp-copy">
+                    Standalone video project — not bound to any Series Studio episode.
+                  </p>
+                {/if}
+              </section>
+            </div>
+
+            <section class="vp-panel vp-panel-body" aria-label="Project dates and milestones">
+              <div class="vp-head">
+                <h2>Dates &amp; milestones</h2>
+                {#if projectEditable}
+                  <button
+                    type="button"
+                    class="vp-secondary"
+                    onclick={() => (dialog = { kind: 'add-milestone', project: proj })}
+                  >
+                    <Plus size={14} />
+                    <span>Add date</span>
+                  </button>
+                {/if}
+              </div>
+
+              {#if proj.status === 'Completed' || proj.status === 'Cancelled'}
+                <p class="vp-note" style="margin-top: 0; margin-bottom: 12px;">
+                  Because this project is {proj.status}, these dates are hidden from the active
+                  Calendar but preserved here.
+                </p>
+              {/if}
+
+              {#if proj.milestones.length}
+                {#each proj.milestones as ms (ms.id)}
+                  {@const day = formatCalendarDay(ms.date)}
+                  <div class="vp-milestone-row">
+                    <time class="vp-date-tile" datetime={ms.date} title={day.full}>
+                      <span>{day.month}</span>
+                      <b>{day.day}</b>
+                    </time>
+                    <span class="vp-grow">
+                      <strong>{ms.kind}</strong>
+                      <small dir="auto">{ms.note || day.full}</small>
+                    </span>
+                    {#if projectEditable}
+                      <button
+                        type="button"
+                        class="vp-icon-btn"
+                        aria-label={`Remove ${ms.kind} on ${ms.date}`}
+                        onclick={() => handleRemoveMilestone(proj, ms.id)}
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    {/if}
+                  </div>
+                {/each}
+              {:else}
+                <p class="vp-empty">
+                  No dates scheduled yet. Add a Review, Recording, Deadline, or Publication target.
+                </p>
+              {/if}
+
+              <p class="vp-note">
+                Stored as calendar days (YYYY-MM-DD). Changing a publication target never publishes
+                to any channel or triggers external reminders.
+              </p>
+            </section>
+          </div>
+        {:else if location.kind === 'news'}
+          <header class="vp-title-bar">
+            <div>
+              <div class="vp-actions" style="margin-bottom: 8px;">
+                <span class="vp-chip sample">Sample news · illustrative local feed</span>
+              </div>
+              <h1>News</h1>
+              <p class="vp-sub">
+                Inspect sample stories without creating projects. Converting a story into a Draft
+                requires choosing the destination workspace and confirming the title and brief.
+              </p>
+            </div>
+          </header>
+
+          <div class="vp-stack">
+            {#each sampleStories as story (story.id)}
+              <article class="vp-story">
+                <div class="vp-story-meta">
+                  <span class="vp-chip sample">{story.sampleLabel}</span>
+                  <span>{story.category}</span>
+                  <span>·</span>
+                  <time datetime={story.date}>{formatCalendarDay(story.date).full}</time>
+                </div>
+                <h2 dir="auto">{story.title}</h2>
+                <p class="vp-copy" dir="auto">{story.summary}</p>
+                {#if expandedStoryId === story.id}
+                  <div class="vp-banner" style="margin: 4px 0 0;">
+                    <div>
+                      <strong>Suggested angle (preview only — no project created yet):</strong>
+                      <p class="vp-note" dir="auto" style="margin-top: 6px;">
+                        {story.suggestedTitle} — {story.suggestedBrief}
+                      </p>
+                    </div>
+                  </div>
+                {/if}
+                <div class="vp-actions" style="margin-top: 4px;">
+                  <button
+                    type="button"
+                    class="vp-secondary"
+                    aria-expanded={expandedStoryId === story.id}
+                    onclick={() => (expandedStoryId = expandedStoryId === story.id ? '' : story.id)}
+                  >
+                    <span
+                      >{expandedStoryId === story.id ? 'Hide story notes' : 'Inspect story'}</span
+                    >
+                  </button>
+                  <button
+                    type="button"
+                    class="vp-primary"
+                    disabled={activeWorkspaces.length === 0}
+                    onclick={() => openNewsDraftDialog(story)}
+                  >
+                    <Plus size={14} />
+                    <span>Create draft…</span>
+                  </button>
+                </div>
+              </article>
+            {/each}
+          </div>
+        {:else if location.kind === 'agenda'}
+          <header class="vp-title-bar">
+            <div>
+              <h1>Calendar</h1>
+              <p class="vp-sub">
+                Unified agenda reading directly from active project dates across workspaces. Paused
+                projects stay visible with a clear badge; completed, cancelled, and archived items
+                are hidden without deleting their dates.
+              </p>
+            </div>
+          </header>
+
+          <div class="vp-filter-bar" role="group" aria-label="Filter calendar by workspace">
+            <button
+              type="button"
+              class="vp-filter-pill"
+              class:active={calendarFilterWorkspaceId === ''}
+              aria-pressed={calendarFilterWorkspaceId === ''}
+              onclick={() => (calendarFilterWorkspaceId = '')}
+            >
+              All workspaces
+            </button>
+            {#each activeWorkspaces as ws (ws.workspaceId)}
+              <button
+                type="button"
+                class="vp-filter-pill"
+                class:active={calendarFilterWorkspaceId === ws.workspaceId}
+                aria-pressed={calendarFilterWorkspaceId === ws.workspaceId}
+                dir="auto"
+                onclick={() => (calendarFilterWorkspaceId = ws.workspaceId)}
+              >
+                {ws.name}
+              </button>
+            {/each}
+          </div>
+
+          <section class="vp-panel" aria-label="Global calendar agenda">
+            <div class="vp-head">
+              <h2>Upcoming dates ({globalAgenda.length})</h2>
+              <span class="vp-chip">Calendar days · no reminders or auto-publish</span>
+            </div>
+            <AgendaList entries={globalAgenda} showWorkspace={calendarFilterWorkspaceId === ''} />
+          </section>
+        {:else if location.kind === 'archive'}
+          <header class="vp-title-bar">
+            <div>
+              <h1>Archive</h1>
+              <p class="vp-sub">
+                Archiving is separate from project status and never deletes data. Restoring a
+                workspace preserves each project’s individual archive state and lifecycle status.
+              </p>
+            </div>
+          </header>
+
+          <div class="vp-grid">
+            <section class="vp-panel vp-panel-body" aria-label="Archived workspaces">
+              <div class="vp-head">
+                <h2>Archived workspaces ({archivedWorkspaces.length})</h2>
+              </div>
+              {#if archivedWorkspaces.length}
+                {#each archivedWorkspaces as ws (ws.workspaceId)}
+                  {@const totalProjects = registry.data.projects.filter(
+                    (p) => p.workspaceId === ws.workspaceId,
+                  ).length}
+                  <div class="vp-row">
+                    <WorkspaceBadge tone={ws.tone} />
+                    <span class="vp-grow">
+                      <strong dir="auto">{ws.name}</strong>
+                      <small dir="auto">
+                        {ws.niche} · {totalProjects}
+                        {totalProjects === 1 ? 'project' : 'projects'} inside
+                      </small>
+                    </span>
+                    <button type="button" class="vp-secondary" onclick={() => restoreWorkspace(ws)}>
+                      <ArchiveRestore size={14} />
+                      <span>Restore workspace</span>
+                    </button>
+                  </div>
+                {/each}
+              {:else}
+                <p class="vp-empty">No archived workspaces.</p>
+              {/if}
+            </section>
+
+            <section class="vp-panel vp-panel-body" aria-label="Archived projects">
+              <div class="vp-head">
+                <h2>Archived projects ({archivedProjects.length})</h2>
+              </div>
+              {#if archivedProjects.length}
+                {#each archivedProjects as item (`${item.project.workspaceId}:${item.project.projectId}`)}
+                  <div class="vp-row">
+                    <span class="vp-grow">
+                      <strong dir="auto">{item.project.title}</strong>
+                      <small dir="auto">
+                        {item.workspace.name}{#if item.project.origin}
+                          · Episode {item.project.origin.episodeId} reserved{/if}
+                      </small>
+                    </span>
+                    <span class={`vp-badge ${statusClass(item.project.status)}`}>
+                      {item.project.status}
+                    </span>
+                    <button
+                      type="button"
+                      class="vp-secondary"
+                      onclick={() => restoreProject(item.project)}
+                    >
+                      <ArchiveRestore size={14} />
+                      <span>Restore project</span>
+                    </button>
+                  </div>
+                {/each}
+              {:else}
+                <p class="vp-empty">No archived projects in active workspaces.</p>
+              {/if}
+            </section>
+          </div>
+        {:else if location.kind === 'invalid'}
+          <section class="vp-invalid-card" role="alert">
+            <div class="vp-actions">
+              <span class="vp-chip">Destination unavailable</span>
+            </div>
+            <h1>{location.title}</h1>
+            <p class="vp-copy">{location.reason}</p>
+            <div class="vp-actions">
+              <a class="vp-primary" href={location.backHref}>
+                <ArrowLeft size={15} />
+                <span>{location.backLabel}</span>
+              </a>
+              {#if location.backHref !== '/home'}
+                <a class="vp-secondary" href={portalHref()}>
+                  <Home size={15} />
+                  <span>Return to Home</span>
+                </a>
+              {/if}
+            </div>
+          </section>
+        {/if}
+      </main>
+    {/if}
+  </div>
+</div>
+
+{#if dialog}
+  {#key dialog.kind}
+    <PortalDialog
+      {dialog}
+      catalog={registry.data}
+      episodes={currentWorkspaceEpisodes}
+      onclose={() => (dialog = null)}
+      oncreateworkspace={handleCreateWorkspace}
+      oncreateproject={handleCreateProject}
+      onupdateproject={handleUpdateProject}
+      onaddmilestone={handleAddMilestone}
+    />
+  {/key}
+{/if}
+
+{#if toast}
+  <div class="vp-toast" role="status" aria-live="polite">
+    <span>{toast}</span>
+    <button
+      type="button"
+      class="vp-icon-btn"
+      aria-label="Dismiss notification"
+      onclick={() => (toast = '')}
+    >
+      <X size={14} />
+    </button>
+  </div>
+{/if}

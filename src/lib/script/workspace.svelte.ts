@@ -39,22 +39,73 @@ type Session = {
   block: string;
   selectedProposal: string;
 };
+export interface ScriptProjectSeed {
+  workspaceId: string;
+  projectId: string;
+  title: string;
+  brief: string;
+  seriesId?: string | null;
+}
+function projectSeed(project: ScriptProjectSeed) {
+  const draft: Draft = {
+    id: 'DRAFT-1',
+    documentId: JSON.stringify([project.workspaceId, project.projectId, 'script']),
+    project: project.projectId,
+    workspace: project.workspaceId,
+    title: project.title,
+    number: 1,
+    label: 'Draft v1',
+    parent: null,
+    revision: 1,
+    context: {
+      format: 'Video essay',
+      genre: '',
+      audience: '',
+      language: 'Auto',
+      style: '',
+      voice: '',
+      objective: project.brief,
+      promise: '',
+      series: project.seriesId ?? '',
+      structure: '',
+      budget: 480,
+      wpm: 145,
+      rates: {},
+    },
+    sections: [
+      {
+        id: 'SEC-1',
+        title: 'Opening',
+        status: 'Draft',
+        beats: [],
+        blocks: [newBlock('SB-001', 'Narration', '')],
+      },
+    ],
+    terms: [],
+    proposals: [],
+    events: [],
+    comments: [],
+  };
+  return { draft, history: [] as Snapshot[], sources: [] as Source[] };
+}
+const blankSeed = projectSeed({ workspaceId: '', projectId: '', title: '', brief: '' });
 export class ScriptWorkspace {
-  initial = fixture('valley');
-  d = $state.raw(this.initial.draft);
-  history = $state.raw<Snapshot[]>(this.initial.history);
-  sources = $state.raw<Source[]>(this.initial.sources);
+  readonly scoped: boolean;
+  initial: ReturnType<typeof fixture>;
+  d = $state.raw<Draft>(blankSeed.draft);
+  history = $state.raw<Snapshot[]>(blankSeed.history);
+  sources = $state.raw<Source[]>(blankSeed.sources);
   past = $state.raw<Draft[]>([]);
   future = $state.raw<Draft[]>([]);
   handoffs = $state.raw<Handoff[]>([]);
   cache = new Map<string, Session>();
-  saved = $state(3);
-  clock = 3;
-  sectionId = $state('SEC-3');
-  blockId = $state('SB-042');
+  saved = $state(1);
+  clock = 1;
+  sectionId = $state('SEC-1');
+  blockId = $state('SB-001');
   editing = $state('');
   cursor = $state({ start: 0, end: 0, id: '', revision: 0 });
-  selectedProposal = $state('RW-01');
+  selectedProposal = $state('');
   dialog = $state('');
   detail = $state('');
   error = $state('');
@@ -67,6 +118,18 @@ export class ScriptWorkspace {
   lenses = $state({ sources: true, timing: true, cues: true, reviews: true });
   chosen = $state<string[]>([]);
   typing = '';
+  constructor(project?: ScriptProjectSeed) {
+    this.scoped = Boolean(project);
+    this.initial = project ? projectSeed(project) : fixture('valley');
+    this.d = this.initial.draft;
+    this.history = this.initial.history;
+    this.sources = this.initial.sources;
+    this.saved = this.initial.draft.revision;
+    this.clock = this.initial.draft.revision;
+    this.sectionId = project ? 'SEC-1' : 'SEC-3';
+    this.blockId = project ? 'SB-001' : 'SB-042';
+    this.selectedProposal = project ? '' : 'RW-01';
+  }
   section = $derived(this.d.sections.find((s) => s.id === this.sectionId) ?? this.d.sections[0]);
   block = $derived(
     this.section?.blocks.find((b) => b.id === this.blockId) ?? this.section?.blocks[0],
@@ -374,6 +437,9 @@ export class ScriptWorkspace {
     return true;
   }
   switchProject(key: string) {
+    if (this.scoped) {
+      throw Error('Demo document switching is disabled inside a scoped project script.');
+    }
     if (key === this.d.project) return;
     this.cache.set(this.d.project, {
       d: this.d,

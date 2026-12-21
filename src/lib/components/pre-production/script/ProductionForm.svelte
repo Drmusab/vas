@@ -337,7 +337,10 @@
           >{h.destination} · r{h.sourceRevision} · {h.readiness}</button
         >{/each}
     </details>{/if}
-{:else if w.dialog === 'Export script'}<label
+{:else if w.dialog === 'Export script'}
+  {#if w.scoped}<small
+      >Exports this script draft only — not the full project brief, workspace, or calendar dates.</small
+    >{/if}<label
     >Export format<select aria-label="Export format" bind:value={format}
       ><option>Markdown</option><option>Plain text</option><option>JSON</option></select
     ></label

@@ -1,0 +1,420 @@
+// Isolated headless Chrome QA for VAS Workspace Architecture & Project Lifecycle.
+import { browserSuite } from './workspace-browser-harness.mjs';
+
+await browserSuite(
+  {
+    name: 'workspace-lifecycle',
+    version: 'v1',
+    route: '/',
+    selector: '.vp[data-hydrated="true"]',
+    port: 5212,
+    debugPort: 9258,
+    height: 900,
+  },
+  async ({ navigate, command, evaluate, check, ariaClick, select, input, delay, screenshot }) => {
+    const q = JSON.stringify;
+    const shows = (text, scope = 'body') =>
+      evaluate(`document.querySelector(${q(scope)})?.innerText.includes(${q(text)}) ?? false`);
+
+    async function press(text, scope = 'body') {
+      await evaluate(
+        `(()=>{const el=[...document.querySelectorAll(${q(scope + ' button, ' + scope + ' a')})].find(b=>b.getClientRects().length && b.textContent.replace(/\\s+/g,' ').trim()===${q(text)});if(!el)throw Error('Missing control: '+${q(text)});if(el.disabled)throw Error('Disabled control: '+${q(text)});el.click();})()`,
+      );
+      await delay(220);
+    }
+
+    async function openItem(title, scope = '.vp-main') {
+      await evaluate(
+        `(()=>{const el=[...document.querySelectorAll(${q(scope + ' a, ' + scope + ' button')})].find(b=>b.getClientRects().length && [...b.querySelectorAll('h2,strong')].some(h=>h.textContent.trim()===${q(title)}));if(!el)throw Error('Missing item: '+${q(title)});el.click();})()`,
+      );
+      await delay(220);
+    }
+
+    async function waitForSelector(selector, label = selector) {
+      const start = Date.now();
+      while (Date.now() - start < 15000) {
+        if (await evaluate(`!!document.querySelector(${q(selector)})`)) return;
+        await delay(100);
+      }
+      throw new Error(`Timed out waiting for ${label}`);
+    }
+
+    async function key(k, code, keyCode) {
+      const data = { key: k, code, windowsVirtualKeyCode: keyCode };
+      await command('Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        ...data,
+        ...(k === 'Enter' ? { text: '\r' } : {}),
+      });
+      await command('Input.dispatchKeyEvent', { type: 'keyUp', ...data });
+      await delay(140);
+    }
+
+    // 1. Root '/' redirects to '/home' with single nav (no double navbars)
+    await navigate('/');
+    await check('Root / redirects to /home with Workspaces first and no duplicate navbars', () =>
+      evaluate(
+        `location.pathname==='/home'
+          && document.querySelector('h1')?.textContent.trim()==='Workspaces'
+          && !!document.querySelector('.vp-rail')
+          && !document.querySelector('aside.sidebar')
+          && !document.querySelector('header.topbar')
+          && document.documentElement.scrollWidth<=innerWidth`,
+      ),
+    );
+    await screenshot('home-1440');
+
+    // 2. Create Arabic workspace "تاريخ المدن" and standalone project "بغداد عبر الخرائط"
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'تاريخ المدن');
+    await input('Niche description', 'التاريخ الحضري والخرائط');
+    await press('Create workspace', 'dialog');
+    await check(
+      'New workspace opens with honest standalone Series Studio disclosure',
+      async () =>
+        (await shows('تاريخ المدن', '.vp-main')) &&
+        (await shows('Standalone only', '.vp-main')) &&
+        (await evaluate(`location.pathname==='/home' && location.search.includes('workspace=')`)),
+    );
+    const arabicWsUrl = await evaluate('location.pathname + location.search');
+
+    await press('New project', '.vp-main');
+    await input('Project title', 'بغداد عبر الخرائط');
+    await input('Project brief', 'مقارنة خرائط دجلة التاريخية مع الامتداد الحديث.');
+    await press('Create draft project', 'dialog');
+    await check(
+      'New project starts in Draft inside تاريخ المدن',
+      async () =>
+        (await shows('بغداد عبر الخرائط', '.vp-main')) &&
+        (await shows('Draft', '.vp-main')) &&
+        (await shows('تاريخ المدن', '.vp-trail')),
+    );
+    const firstProjectUrl = await evaluate('location.pathname + location.search');
+
+    // Start project (Draft -> Active) and add Publication target date + note (also verify invalid date rejected)
+    await press('Start project', '.vp-main');
+    await check('Start project transitions Draft to Active', () => shows('Active', '.vp-main'));
+
+    await press('Add date', '.vp-main');
+    await select('Date type', 'Publication target');
+    await input('Calendar day', '');
+    await press('Add date', 'dialog');
+    await check('Invalid or blank calendar date is rejected in dialog', () =>
+      shows('valid calendar date', 'dialog [role="alert"]'),
+    );
+    await input('Calendar day', '2026-06-21');
+    await input('Date note', 'مراجعة نهائية قبل النشر');
+    await press('Add date', 'dialog');
+    await check(
+      'Valid Publication target date and note appear on the project',
+      async () =>
+        (await shows('Publication target', '.vp-main')) &&
+        (await shows('مراجعة نهائية قبل النشر', '.vp-main')),
+    );
+
+    // 3. Open Script in first project, write Arabic + English text, verify no demo selector, test Undo/Redo isolation
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check('Project Script opens empty without demo document selector or left rail', () =>
+      evaluate(
+        `!document.querySelector('select[aria-label="Script project"]')
+          && !document.querySelector('.vp-rail')
+          && document.querySelector('.sc-workspace').innerText.includes('Write this narration')`,
+      ),
+    );
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'بدأت بغداد كمدينة دائرية على ضفة دجلة.');
+    await press('Done', '.sc-workspace');
+    await check('Script text saved inside project draft', () =>
+      shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
+    );
+    await screenshot('project-script-1440');
+
+    // Return to Home, open History workspace, create project with EXACT SAME TITLE "بغداد عبر الخرائط"
+    await press('Home', '.vp-trail');
+    await openItem('History', '.vp-cards');
+    await press('New project', '.vp-main');
+    await input('Project title', 'بغداد عبر الخرائط');
+    await input('Project brief', 'نسخة ثانية منفصلة في مساحة History.');
+    await press('Create draft project', 'dialog');
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Duplicate-title project in second workspace starts empty and Undo stays disabled',
+      () =>
+        evaluate(
+          `!document.querySelector('.sc-pages').innerText.includes('بدأت بغداد')
+            && document.querySelector('button[aria-label="Undo script edit"]').disabled === true`,
+        ),
+    );
+
+    // Return to first project via Home -> workspace -> project, verify text + Undo + Redo persisted!
+    await press('Home', '.vp-trail');
+    await openItem('تاريخ المدن', '.vp-cards');
+    await openItem('بغداد عبر الخرائط', '.vp-main');
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check('Returning to first project restores exact Script text', () =>
+      shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
+    );
+    await ariaClick('Undo script edit');
+    await check('Undo works on returning to first project', () =>
+      evaluate(`!document.querySelector('.sc-pages').innerText.includes('بدأت بغداد')`),
+    );
+    await ariaClick('Redo script edit');
+    await check('Redo restores first project sentence', () =>
+      shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
+    );
+
+    // 4. Pause -> Archive -> Restore keeps Paused status; Calendar shows Paused badge; Complete hides from Calendar without deleting
+    await press('Back to project', '.vp-trail');
+    await press('Pause project', '.vp-main');
+    await check('Paused project locks Script editor', () =>
+      evaluate(
+        `document.querySelector('.vp-main').innerText.includes('Editing locked (Paused)')
+          && ![...document.querySelectorAll('.vp-main a')].some(a=>a.textContent.trim()==='Open Script')`,
+      ),
+    );
+
+    // Check workspace Calendar AND global Calendar both show Paused badge for this project
+    await press('تاريخ المدن', '.vp-rail');
+    await press('Workspace calendar', '.vp-main');
+    await check('Workspace Calendar displays the same Paused project date and note', () =>
+      evaluate(
+        `document.querySelector('.vp-main').innerText.includes('بغداد عبر الخرائط')
+          && document.querySelector('.vp-main').innerText.includes('مراجعة نهائية قبل النشر')
+          && !!document.querySelector('.vp-agenda-list .vp-badge.paused')`,
+      ),
+    );
+    await press('All workspaces calendar', '.vp-main');
+    await check('Global Calendar displays Paused project date with Paused badge', () =>
+      evaluate(
+        `document.querySelector('.vp-main').innerText.includes('بغداد عبر الخرائط')
+          && document.querySelector('.vp-main').innerText.includes('مراجعة نهائية قبل النشر')
+          && !!document.querySelector('.vp-agenda-list .vp-badge.paused')`,
+      ),
+    );
+    await screenshot('calendar-1440');
+
+    // Click milestone in Calendar -> opens exact project -> Archive -> Restore from Archive -> stays Paused!
+    await evaluate(
+      `[...document.querySelectorAll('.vp-agenda-row')].find(a=>a.innerText.includes('بغداد عبر الخرائط')).click()`,
+    );
+    await delay(220);
+    await press('Archive project', '.vp-main');
+    await press('Archive project', 'dialog');
+    await press('Archive', '.vp-rail');
+    await check(
+      'Archived paused project appears in Archive with Paused status',
+      async () =>
+        (await shows('بغداد عبر الخرائط', '.vp-main')) && (await shows('Paused', '.vp-main')),
+    );
+    await evaluate(
+      `[...document.querySelectorAll('.vp-row')].find(r=>r.innerText.includes('بغداد عبر الخرائط')).querySelector('button').click()`,
+    );
+    await delay(220);
+    await press('تاريخ المدن', '.vp-rail');
+    await openItem('بغداد عبر الخرائط', '.vp-main');
+    await check('Restored project retains Paused status', () =>
+      shows('Editing locked (Paused)', '.vp-main'),
+    );
+
+    // Resume -> Complete -> verify hidden from both workspace Calendar and global Calendar, but preserved on project!
+    await press('Resume project', '.vp-main');
+    await press('Mark completed', '.vp-main');
+    await press('Mark completed', 'dialog');
+    await check(
+      'Completed project keeps its recorded date on project page',
+      async () =>
+        (await shows('Completed', '.vp-main')) &&
+        (await shows('مراجعة نهائية قبل النشر', '.vp-main')),
+    );
+    await press('Calendar', '.vp-rail');
+    await check('Completed project date is hidden from global Calendar', () =>
+      evaluate(`!document.querySelector('.vp-main').innerText.includes('مراجعة نهائية قبل النشر')`),
+    );
+
+    // Verify browser Back & Forward across portal routes
+    await evaluate('history.back()');
+    await delay(220);
+    await check('Browser Back returns to completed project page', () =>
+      shows('بغداد عبر الخرائط', '.vp-main'),
+    );
+    await evaluate('history.forward()');
+    await delay(220);
+    await check('Browser Forward returns to Calendar', () => shows('Calendar', 'h1'));
+
+    // Verify beforeunload guard warns when session has unsaved changes
+    await check('Dirty session activates beforeunload reload warning', () =>
+      evaluate(
+        `(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented;})()`,
+      ),
+    );
+
+    // Verify legacy /calendar route renders unified Calendar with no duplicate navbars
+    await navigate('/calendar');
+    await check('Legacy /calendar route shows unified Calendar with no duplicate navbars', () =>
+      evaluate(
+        `location.pathname==='/calendar'
+          && document.querySelector('h1')?.textContent.trim()==='Calendar'
+          && !document.querySelector('aside.sidebar')
+          && document.querySelector('.vp-main').innerText.includes('Foundations of VSA')`,
+      ),
+    );
+
+    // 5. Direct cross-workspace URL mismatch rejected without showing any document
+    await navigate('/home?workspace=medical-media&project=vsa-ep1-production');
+    await check('Cross-workspace URL mismatch shows Project unavailable and blocks editing', () =>
+      evaluate(
+        `document.querySelector('.vp-invalid-card')?.innerText.includes('Project unavailable')
+          && !document.querySelector('.sc-workspace')`,
+      ),
+    );
+
+    // 6. News -> inspect story (no project created) -> require destination workspace -> create draft
+    await press('Return to Home', '.vp-main');
+    await press('News', '.vp-rail');
+    const countBeforeNews = await evaluate(`document.querySelectorAll('.vp-switch a').length`);
+    await press('Inspect story', '.vp-main');
+    await check(
+      'Inspecting a sample story previews angle without creating a project',
+      async () =>
+        (await shows('preview only — no project created yet', '.vp-main')) && countBeforeNews >= 3,
+    );
+    await press('Create draft…', '.vp-main');
+    await press('Create draft', 'dialog');
+    await check('News draft dialog blocks creation until destination workspace is chosen', () =>
+      shows('Choose a destination workspace', 'dialog [role="alert"]'),
+    );
+    await select('Destination workspace', 'history-atlas');
+    await press('Create draft', 'dialog');
+    await check(
+      'News draft creates a Draft project inside chosen History workspace',
+      async () => (await shows('History', '.vp-trail')) && (await shows('Draft', '.vp-main')),
+    );
+
+    // 7. Series Studio EP02 linking -> Open episode -> select EP01 -> return -> Open episode re-selects EP02 + Open project + duplicate hidden
+    await press('VAS Creative Workspace', '.vp-rail');
+    await press('New project', '.vp-main');
+    await select('Link Series episode', 'vsa|vsa-season1|vsa-s1-e02');
+    await input('Project title', 'EP02 Productivity Evidence Cut');
+    await input('Project brief', 'Linked production unit for EP02.');
+    await press('Create draft project', 'dialog');
+    await check(
+      'Linked project displays Series Studio reference and Open episode button',
+      async () =>
+        (await shows('vsa-s1-e02', '.vp-main')) && (await shows('Open episode', '.vp-main')),
+    );
+
+    // Open episode -> lands on EP02 in Series Studio with Open project button
+    await press('Open episode', '.vp-main');
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check('Open episode selects EP02 and exposes Open project back-link', () =>
+      evaluate(
+        `location.pathname==='/series-studio/episodes'
+          && document.querySelector('.episode-plan-detail h3')?.textContent.includes('Productivity Evidence')
+          && !![...document.querySelectorAll('.episode-plan-detail a')].find(a=>a.textContent.trim()==='Open project')`,
+      ),
+    );
+
+    // Select EP01 inside EpisodePlanner, return to EP02 project via browser Back, then Open episode again -> MUST select EP02!
+    await evaluate(`document.querySelectorAll('.episode-selector button')[0].click()`);
+    await delay(200);
+    await check('Manually selecting EP01 updates EpisodePlanner selection', () =>
+      evaluate(
+        `document.querySelector('.episode-plan-detail h3')?.textContent.includes('Foundations of VSA')`,
+      ),
+    );
+    await evaluate('history.back()');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await press('Open episode', '.vp-main');
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check(
+      'Returning to Open episode re-selects EP02 even after manually picking EP01 earlier',
+      () =>
+        evaluate(
+          `document.querySelector('.episode-plan-detail h3')?.textContent.includes('Productivity Evidence')`,
+        ),
+    );
+
+    // Click Open project from EpisodePlanner -> returns to EP02 project!
+    await press('Open project', '.episode-plan-detail');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check('Open project returns to the exact EP02 project in VAS Creative Workspace', () =>
+      shows('EP02 Productivity Evidence Cut', '.vp-main'),
+    );
+
+    // Archive EP02 project -> verify EP02 is STILL hidden from New project episode selector!
+    await press('Archive project', '.vp-main');
+    await press('Archive project', 'dialog');
+    await press('New project', '.vp-main');
+    await check('Archived linked episode remains hidden from episode selector', () =>
+      evaluate(
+        `![...document.querySelectorAll('select[aria-label="Link Series episode"] option')].some(o=>o.value.includes('vsa-s1-e02'))`,
+      ),
+    );
+
+    // Keyboard Escape closes dialog and restores focus
+    await key('Escape', 'Escape', 27);
+    await check('Escape closes portal dialog cleanly', () =>
+      evaluate(`!document.querySelector('dialog[open]')`),
+    );
+
+    // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 960,
+      height: 640,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await press('Home', '.vp-rail');
+    await check('960x640 Home portal has zero horizontal overflow', () =>
+      evaluate(`document.documentElement.scrollWidth<=innerWidth`),
+    );
+    await screenshot('home-960');
+
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 480,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await delay(180);
+    await check('480x844 narrow portal has zero horizontal overflow', () =>
+      evaluate(`document.documentElement.scrollWidth<=innerWidth`),
+    );
+    await screenshot('home-480');
+
+    await command('Emulation.setDeviceMetricsOverride', {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+
+    // Browser reload of session-only workspace URL returns cleanly with Workspace unavailable (no crash, no demo fallback)
+    await navigate(arabicWsUrl);
+    await check(
+      'Reloading a session-only workspace URL renders Workspace unavailable cleanly',
+      () =>
+        evaluate(
+          `document.querySelector('.vp-invalid-card')?.innerText.includes('Workspace unavailable')`,
+        ),
+    );
+    void firstProjectUrl;
+
+    // Legacy /pre-production/script still works with Demo document selector
+    await command('Page.navigate', { url: 'http://127.0.0.1:5212/pre-production/script' });
+    await waitForSelector('.sc-workspace[data-hydrated="true"]');
+    await check('Legacy /pre-production/script retains Demo document selector', () =>
+      evaluate(`!!document.querySelector('select[aria-label="Script project"]')`),
+    );
+
+    // Legacy /series-studio/builder still works
+    await command('Page.navigate', { url: 'http://127.0.0.1:5212/series-studio/builder' });
+    await waitForSelector('.series-studio[data-hydrated="true"]');
+    await check('Legacy /series-studio/builder renders cleanly', () =>
+      shows('Series Builder', 'h1'),
+    );
+  },
+);
