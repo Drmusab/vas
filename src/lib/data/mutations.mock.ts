@@ -9,11 +9,14 @@ export function simulateMutations(
   const frames: Record<MutationDimension, string[]> = {
     angle: ['Case walkthrough', 'Common pitfalls', 'Compare two approaches'],
     format: ['60-second visual summary', 'Step-by-step carousel', 'Long-form teaching review'],
-    audience: [
-      'For residents and trainees',
-      'For interdisciplinary learners',
-      'For general radiology',
-    ],
+    audience:
+      seed.workspaceId === 'medical-media'
+        ? ['For residents and trainees', 'For interdisciplinary learners', 'For general radiology']
+        : [
+            'For first-time viewers',
+            'For interdisciplinary learners',
+            'For experienced practitioners',
+          ],
     depth: ['A beginner introduction', 'An advanced focused review', 'One finding in detail'],
     style: ['Question-led teaching', 'An analogy-led explanation', 'A practical checklist'],
     series: ['Episode 1: foundations', 'Episode 2: interpretation', 'Episode 3: application'],

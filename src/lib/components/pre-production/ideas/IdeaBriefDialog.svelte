@@ -1,32 +1,76 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { sources } from '$lib/data/ideas.mock';
-  import type { Idea } from '$lib/types/ideas';
+  import { sources as demoSources } from '$lib/data/ideas.mock';
+  import type { Idea, Source } from '$lib/types/ideas';
   import { prepareResearchBrief, prepareSeriesProposal } from '$lib/data/ideas.handoff';
   import { productionSession } from '$lib/integration/session';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { ref, type HandoffManifest } from '$lib/types/production';
+  import { canEdit, findProject } from '$lib/workspaces/catalog';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import { goto } from '$app/navigation';
   let {
     idea,
+    sources = demoSources,
+    scoped = false,
+    workspaceName = '',
+    onpromote,
     onclose,
     kind = 'research',
     ideas = [],
-  }: { idea: Idea; onclose: () => void; kind?: 'research' | 'series'; ideas?: Idea[] } = $props();
+  }: {
+    idea: Idea;
+    sources?: Source[];
+    scoped?: boolean;
+    workspaceName?: string;
+    onpromote?: (idea: Idea) => void;
+    onclose: () => void;
+    kind?: 'research' | 'series';
+    ideas?: Idea[];
+  } = $props();
   let dialog: HTMLDialogElement;
   onMount(() => dialog.showModal());
   let linkedSources = $derived(sources.filter((source) => idea.sourceRefs.includes(source.id)));
-  let research = $derived(prepareResearchBrief(idea));
-  let series = $derived(prepareSeriesProposal(idea, ideas));
+  let hasProjectScope = $derived(Boolean(idea.workspaceId.trim() && idea.projectId.trim()));
+  let research = $derived(hasProjectScope ? prepareResearchBrief(idea) : null);
+  let series = $derived(hasProjectScope ? prepareSeriesProposal(idea, ideas) : null);
   let payload = $derived(kind === 'research' ? research : series);
   const session = productionSession(),
-    spaces = researchSpaces(session);
+    spaces = researchSpaces(session),
+    registry = workspaceRegistry(session);
   let receipt = $state.raw<HandoffManifest | null>(null),
     reviewer = $state(''),
     intakeError = $state('');
   function reviewBrief(decision?: 'Approve' | 'Reject' | 'Cancel') {
+    if (!research) {
+      intakeError =
+        'Promote this idea into a Draft project in its workspace before sending questions to Research Lab.';
+      return;
+    }
     try {
+      const portalProject = findProject(registry.data, {
+        workspaceId: idea.workspaceId,
+        projectId: idea.projectId,
+      });
+      if (portalProject) {
+        if (portalProject.archived) {
+          throw Error(
+            'This project is archived. Restore it from Archive before sending questions to Research Lab.',
+          );
+        }
+        if (!canEdit(registry.data, portalProject)) {
+          throw Error(
+            `Project "${portalProject.title}" is ${portalProject.status}. Resume or reopen it before sending new questions to Research Lab.`,
+          );
+        }
+        spaces.ensureProject(idea.workspaceId, {
+          projectId: portalProject.projectId,
+          workspaceId: portalProject.workspaceId,
+          title: portalProject.title,
+          brief: portalProject.brief,
+        });
+      }
       const target = spaces.find(idea.workspaceId);
       target.hydrate();
       const project = target.data.projects.find((p) => p.id === idea.projectId);
@@ -59,6 +103,7 @@
       else if (receipt)
         receipt = session.reviews.decide(receipt.id, decision, reviewer, rows, () => {
           target.receiveBrief(research, reviewer);
+          if (portalProject) registry.markChanged();
           return String(target.data.projects.find((p) => p.id === project.id)!.revision);
         });
       intakeError = '';
@@ -67,6 +112,7 @@
     }
   }
   function download() {
+    if (!payload) return;
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
     );
@@ -103,7 +149,23 @@
       : 'Download the proposed episode structure for editorial review in Series Studio.'} References and
     examples are illustrative.
   </p>
-  {#if kind === 'research'}
+  {#if !hasProjectScope}
+    <div class="handoff-status">
+      <Icon name="warning" size={15} />
+      <span>
+        This idea is still a workspace-level concept in {workspaceName || idea.workspaceId} with no project
+        ID yet. Promote it into a Draft project first so Research Lab receives an exact
+        <code>(workspaceId, projectId)</code> reference.
+      </span>
+    </div>
+    {#if onpromote}
+      <div style="margin: 12px 0;">
+        <button class="button primary" onclick={() => onpromote?.(idea)}>
+          <Icon name="plus" size={14} />Promote to Draft project
+        </button>
+      </div>
+    {/if}
+  {:else if kind === 'research' && research}
     <div class="handoff-status">
       <Icon name={idea.editorialApproval === 'approved' ? 'checks' : 'warning'} size={15} /><span
         >{idea.editorialApproval === 'approved'
@@ -147,7 +209,7 @@
           No additional constraints recorded.
         </p>{/each}
     </div>
-  {:else}
+  {:else if series}
     <span class="tag">Pending editorial review</span>
     <div class="inspector-section">
       <h4>Series premise</h4>
@@ -179,11 +241,13 @@
       </ul>
     </div>
   {/if}
-  <details class="payload-preview">
-    <summary>Inspect structured payload</summary>
-    <pre>{JSON.stringify(payload, null, 2)}</pre>
-  </details>
-  {#if kind === 'research'}
+  {#if payload}
+    <details class="payload-preview">
+      <summary>Inspect structured payload</summary>
+      <pre>{JSON.stringify(payload, null, 2)}</pre>
+    </details>
+  {/if}
+  {#if kind === 'research' && research}
     {#if receipt?.status === 'Preview'}
       <p>{receipt.preview}</p>
       <label>Reviewer <input aria-label="Idea brief reviewer" bind:value={reviewer} /></label>
@@ -199,8 +263,14 @@
       <button
         class="button"
         onclick={() => {
-          spaces.open(research.source.workspaceId);
-          void goto('/pre-production/research');
+          spaces.open(research.source.workspaceId, research.source.projectId);
+          if (scoped) {
+            void goto(
+              `/pre-production/research?workspace=${encodeURIComponent(research.source.workspaceId)}&project=${encodeURIComponent(research.source.projectId)}`,
+            );
+          } else {
+            void goto('/pre-production/research');
+          }
         }}>Open received questions</button
       >
     {:else}
@@ -216,6 +286,7 @@
   <footer>
     <span class="tiny muted">Idea {idea.id} · revision {idea.revision}</span><button
       class="button primary"
+      disabled={!payload}
       onclick={download}><Icon name="download" size={14} />Download JSON draft</button
     >
   </footer>

@@ -1,9 +1,12 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
-  import { sources } from '$lib/data/ideas.mock';
+  import { sources as demoSources } from '$lib/data/ideas.mock';
   import { imagePath, type Idea, type Source, type SourceType } from '$lib/types/ideas';
   let {
     idea,
+    sources = demoSources,
+    vaultHref = '?view=vault',
+    scopedWorkspace = null,
     addedIds,
     savedIds,
     revealed = false,
@@ -13,6 +16,9 @@
     onclose,
   }: {
     idea?: Idea;
+    sources?: Source[];
+    vaultHref?: string;
+    scopedWorkspace?: { name: string; portalHref: string } | null;
     addedIds: string[];
     savedIds: string[];
     revealed?: boolean;
@@ -24,6 +30,7 @@
   let search = $state('');
   let type = $state<SourceType | 'All'>('All');
   let topic = $state('All topics');
+  let topics = $derived(['All topics', ...new Set(sources.map((source) => source.topic))]);
   const filters: { label: SourceType | 'All'; icon: string }[] = [
     { label: 'All', icon: 'layers' },
     { label: 'Web', icon: 'web' },
@@ -81,9 +88,7 @@
     </div>
     <div class="flex items-center justify-between gap-2">
       <select aria-label="Filter sources by topic" bind:value={topic} class="topic-select"
-        ><option>All topics</option><option>Subdural hematoma</option><option
-          >CT interpretation</option
-        ><option>Head trauma</option><option>Comparison</option><option>Anatomy</option></select
+        >{#each topics as item (item)}<option value={item}>{item}</option>{/each}</select
       ><span class="tiny muted">{filtered.length} sources</span>
     </div>
   </div>
@@ -132,21 +137,33 @@
         </div>
       </article>
     {:else}<div class="empty-state source-empty">
-        <Icon name="search" size={26} /><strong>No sources found</strong>
-        <p>Try a different topic or source type.</p>
-        <button
-          class="text-button"
-          onclick={() => {
-            search = '';
-            type = 'All';
-            topic = 'All topics';
-          }}>Clear filters</button
+        <Icon name="search" size={26} /><strong
+          >{sources.length ? 'No sources found' : 'No workspace sources yet'}</strong
         >
+        {#if sources.length}
+          <p>Try a different topic or source type.</p>
+          <button
+            class="text-button"
+            onclick={() => {
+              search = '';
+              type = 'All';
+              topic = 'All topics';
+            }}>Clear filters</button
+          >
+        {:else if scopedWorkspace}
+          <p>
+            {scopedWorkspace.name} starts without sample demo sources. Create an original idea on the
+            Board or save signals via News → Pre-project inbox.
+          </p>
+          <a class="text-button" href={scopedWorkspace.portalHref}>Open workspace overview</a>
+        {:else}
+          <p>No local sources available.</p>
+        {/if}
       </div>{/each}
   </div>
   <footer class="inbox-footer">
     <Icon name="bookmark" size={14} /><span>{savedIds.length} saved references</span><a
-      href="?view=vault"
+      href={vaultHref}
       aria-label="Open idea vault"><Icon name="arrow" size={14} /></a
     >
   </footer>

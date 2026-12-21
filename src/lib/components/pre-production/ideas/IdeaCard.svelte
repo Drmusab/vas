@@ -5,12 +5,14 @@
     idea,
     selected = false,
     compact = false,
+    scoped = false,
     onselect,
     onsave,
   }: {
     idea: Idea;
     selected?: boolean;
     compact?: boolean;
+    scoped?: boolean;
     onselect: (idea: Idea) => void;
     onsave: (id: string) => void;
   } = $props();
@@ -23,9 +25,16 @@
     aria-pressed={selected}
     onclick={() => onselect(idea)}
   >
-    <div class="idea-card-image">
-      <img src={imagePath(idea.image)} alt="" loading="lazy" />{#if idea.priority === 'High'}<span
-          class="image-priority"><Icon name="flame" size={10} />High priority</span
+    <div class="idea-card-image" class:scoped-placeholder={scoped}>
+      {#if scoped}
+        <div class="idea-card-emblem" aria-hidden="true">
+          <Icon name="bulb" size={22} />
+          <span>{idea.projectId ? 'Promoted idea' : 'Workspace concept'}</span>
+        </div>
+      {:else}
+        <img src={imagePath(idea.image)} alt="" loading="lazy" />
+      {/if}{#if idea.priority === 'High'}<span class="image-priority"
+          ><Icon name="flame" size={10} />High priority</span
         >{/if}
     </div>
     <div class="idea-card-body">
@@ -79,5 +88,23 @@
     color: var(--muted);
     padding: 0 10px 10px;
     line-height: 1.6;
+  }
+  .idea-card-image.scoped-placeholder {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #10242e 0%, #15343c 100%);
+    border-bottom: 1px solid var(--border);
+  }
+  .idea-card-emblem {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--teal);
+    font-size: 10px;
+    letter-spacing: 0.3px;
+  }
+  .idea-card-emblem span {
+    color: #93b7c2;
   }
 </style>

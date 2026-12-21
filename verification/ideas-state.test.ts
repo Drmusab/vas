@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { prepareResearchBrief, prepareSeriesProposal } from '../src/lib/data/ideas.handoff.ts';
+import { simulateMutations } from '../src/lib/data/mutations.mock.ts';
 import assert from 'node:assert/strict';
 import {
   acceptSkillProposal,
@@ -420,4 +421,22 @@ test('series handoff retains every selected episode without duplication or autom
   assert.equal(series.reviewStatus, 'pending');
   assert.deepEqual(candidates, before);
   assert.equal(series.sourceIdeaId, seed.id);
+});
+
+test('scoped normalization keeps empty projectId and non-medical mutations stay domain-neutral', () => {
+  const unpromoted = normalizeIdeas(
+    [idea({ workspaceId: 'history-ws', projectId: '' })],
+    [cluster()],
+    { workspaceId: 'history-ws', projectId: '' },
+  )[0];
+  assert.equal(unpromoted.workspaceId, 'history-ws');
+  assert.equal(unpromoted.projectId, '');
+
+  const variations = simulateMutations(
+    idea({ workspaceId: 'history-ws', projectId: '' }),
+    ['audience'],
+    3,
+  );
+  assert.equal(variations.length, 3);
+  assert.ok(variations.every((item) => !item.title.toLowerCase().includes('radiology')));
 });

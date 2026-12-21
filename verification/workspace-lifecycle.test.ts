@@ -53,6 +53,16 @@ import {
 import { acceptIdeaQuestions } from '../src/lib/research/idea-intake.ts';
 import { isStoredResearchState } from '../src/lib/research/domain.ts';
 import { researchSkills } from '../src/lib/ai-system/registry.generated.ts';
+import {
+  assertIdeaInWorkspace,
+  createDemoIdeasState,
+  createIdeaRecord,
+  createScopedIdeasState,
+  promoteIdeaToProject,
+  reconcileIdeasSnapshotWithPromotions,
+} from '../src/lib/data/ideas.scoped.ts';
+import { prepareResearchBrief } from '../src/lib/data/ideas.handoff.ts';
+import { reviseIdea } from '../src/lib/data/ideas.state.ts';
 
 function episodesFor(workspaceId: 'vas-workspace' | 'medical-media'): EpisodeOption[] {
   const fixture = createSeriesFixtures(workspaceId);
@@ -1593,4 +1603,523 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
     pausedAccess.readOnlyScriptHref,
     '/home?workspace=medical-media&project=ecg-rhythm-primer&view=script',
   );
+});
+
+test('18 · WPI-01 Slice 1: scoped Ideas Lab starts empty with zero demo leakage and isolates newly created workspaces and same-ID projects', () => {
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'تاريخ المدن',
+    niche: 'Urban History & Maps',
+  });
+  state = wsARes.state;
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'مختبر الفلك',
+    niche: 'Astronomy & Visual Science',
+  });
+  state = wsBRes.state;
+
+  const wsA = findWorkspace(state, wsARes.createdWorkspace!.workspaceId)!;
+  const wsB = findWorkspace(state, wsBRes.createdWorkspace!.workspaceId)!;
+
+  const demo = createDemoIdeasState();
+  assert.equal(demo.scoped, false);
+  assert.ok(demo.ideas.length > 0);
+  assert.ok(demo.sources.length > 0);
+
+  const ideasStateA = createScopedIdeasState(wsA);
+  const ideasStateB = createScopedIdeasState(wsB);
+
+  // Honest empty initial state with zero Medical Media / CT demo leakage
+  for (const scopedState of [ideasStateA, ideasStateB]) {
+    assert.equal(scopedState.scoped, true);
+    assert.equal(scopedState.sessionOnly, true);
+    assert.deepEqual(scopedState.ideas, []);
+    assert.deepEqual(scopedState.sources, []);
+    assert.deepEqual(scopedState.recommendations, []);
+    assert.equal(scopedState.clusterRecords.length, 1);
+    assert.equal(scopedState.clusterRecords[0].memberIdeaIds.length, 0);
+    const serialized = JSON.stringify(scopedState);
+    assert.ok(!serialized.includes('CT Interpretation'));
+    assert.ok(!serialized.includes('Subdural'));
+    assert.ok(!serialized.includes('medical-media'));
+  }
+
+  // Create same-title ideas in two arbitrary workspaces with NO phantom projectId
+  const ideaA = createIdeaRecord({
+    workspaceId: wsA.workspaceId,
+    defaultAudience: `${wsA.niche} audience`,
+    clusters: ideasStateA.clusterRecords,
+    fields: {
+      title: 'بغداد عبر الخرائط',
+      description: 'مقارنة خرائط دجلة التاريخية مع الأحياء الحديثة.',
+    },
+    id: 'idea-shared-local-id',
+  });
+  const ideaB = createIdeaRecord({
+    workspaceId: wsB.workspaceId,
+    defaultAudience: `${wsB.niche} audience`,
+    clusters: ideasStateB.clusterRecords,
+    fields: {
+      title: 'بغداد عبر الخرائط',
+      description: 'رصد الفلك في بغداد العباسية عبر خرائط السماء.',
+    },
+    id: 'idea-shared-local-id',
+  });
+
+  assert.equal(ideaA.workspaceId, wsA.workspaceId);
+  assert.equal(ideaA.projectId, '');
+  assert.equal(ideaB.workspaceId, wsB.workspaceId);
+  assert.equal(ideaB.projectId, '');
+
+  // Cross-workspace mutation boundary fails closed
+  assert.throws(() => assertIdeaInWorkspace(ideaA, wsB.workspaceId), /Cross-workspace/);
+
+  // Unpromoted idea with empty projectId cannot produce a ResearchBrief (no phantom projectId)
+  assert.throws(
+    () => prepareResearchBrief({ ...ideaA, editorialApproval: 'approved' }),
+    /scoped identifier and exact revision/i,
+  );
+
+  // Promote both ideas into projects sharing the exact same projectId in separate workspaces
+  const promotedA = promoteIdeaToProject(state, [ideaA], {
+    workspaceId: wsA.workspaceId,
+    ideaId: ideaA.id,
+    expectedIdeaRevision: ideaA.revision,
+    projectId: 'shared-pilot-cut',
+  });
+  state = promotedA.catalog;
+  const promotedB = promoteIdeaToProject(state, [ideaB], {
+    workspaceId: wsB.workspaceId,
+    ideaId: ideaB.id,
+    expectedIdeaRevision: ideaB.revision,
+    projectId: 'shared-pilot-cut',
+  });
+  state = promotedB.catalog;
+
+  assert.equal(findProject(state, promotedA.project)?.title, ideaA.title);
+  assert.equal(findProject(state, promotedB.project)?.title, ideaB.title);
+  assert.equal(promotedA.project.workspaceId, wsA.workspaceId);
+  assert.equal(promotedB.project.workspaceId, wsB.workspaceId);
+  assert.equal(promotedA.project.projectId, 'shared-pilot-cut');
+  assert.equal(promotedB.project.projectId, 'shared-pilot-cut');
+  assert.notEqual(projectKey(promotedA.project), projectKey(promotedB.project));
+  assert.equal(promotedA.project.sourceIdeaId, ideaA.id);
+  assert.equal(promotedB.project.sourceIdeaId, ideaB.id);
+  assert.equal(promotedA.idea.projectId, 'shared-pilot-cut');
+  assert.equal(promotedB.idea.projectId, 'shared-pilot-cut');
+});
+
+test('19 · WPI-01 Slice 1: Idea-to-Project promotion is strictly idempotent per (workspaceId, sourceIdeaId) and honors revisions and archive locks', () => {
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Cities Atlas',
+    niche: 'Urban History',
+  });
+  state = wsARes.state;
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Cosmos Lab',
+    niche: 'Astronomy',
+  });
+  state = wsBRes.state;
+  const wsA = findWorkspace(state, wsARes.createdWorkspace!.workspaceId)!;
+  const wsB = findWorkspace(state, wsBRes.createdWorkspace!.workspaceId)!;
+
+  const scopedA = createScopedIdeasState(wsA);
+  const idea1 = createIdeaRecord({
+    workspaceId: wsA.workspaceId,
+    defaultAudience: 'History readers',
+    clusters: scopedA.clusterRecords,
+    fields: {
+      title: 'Tigris Flood Canals',
+      description: 'How 19th-century canal maps explain Baghdad neighborhoods.',
+      editorialApproval: 'approved',
+    },
+    id: 'idea-canals-1',
+  });
+  const idea2 = createIdeaRecord({
+    workspaceId: wsA.workspaceId,
+    defaultAudience: 'History readers',
+    clusters: scopedA.clusterRecords,
+    fields: {
+      title: 'Ottoman Bridges Survey',
+      description: 'Tracing pontoon bridges across river bends.',
+    },
+    id: 'idea-bridges-2',
+  });
+
+  // Stale revision rejected
+  assert.throws(
+    () =>
+      promoteIdeaToProject(state, [idea1, idea2], {
+        workspaceId: wsA.workspaceId,
+        ideaId: idea1.id,
+        expectedIdeaRevision: 99,
+      }),
+    /Stale idea revision/i,
+  );
+
+  // Cross-workspace promotion rejected
+  assert.throws(
+    () =>
+      promoteIdeaToProject(state, [idea1], {
+        workspaceId: wsB.workspaceId,
+        ideaId: idea1.id,
+        expectedIdeaRevision: idea1.revision,
+      }),
+    /Cross-workspace/i,
+  );
+
+  // First promotion succeeds cleanly and preserves editorialApproval
+  const first = promoteIdeaToProject(state, [idea1, idea2], {
+    workspaceId: wsA.workspaceId,
+    ideaId: idea1.id,
+    expectedIdeaRevision: idea1.revision,
+  });
+  state = first.catalog;
+  assert.equal(first.project.status, 'Draft');
+  assert.equal(first.project.sourceIdeaId, idea1.id);
+  assert.equal(first.idea.projectId, first.project.projectId);
+  assert.equal(first.idea.revision, 2);
+  assert.equal(first.idea.editorialApproval, 'approved');
+
+  // Repeat promotion on updated idea list is blocked
+  assert.throws(
+    () =>
+      promoteIdeaToProject(state, first.ideas, {
+        workspaceId: wsA.workspaceId,
+        ideaId: idea1.id,
+        expectedIdeaRevision: first.idea.revision,
+      }),
+    /already promoted/i,
+  );
+
+  // Catalog-level sourceIdeaId guard blocks duplicate creation even after archiving promoted project
+  state = applyCommand(state, {
+    type: 'archiveProject',
+    ref: { workspaceId: first.project.workspaceId, projectId: first.project.projectId },
+    expected: first.project.revision,
+  }).state;
+  assert.throws(
+    () =>
+      applyCommand(state, {
+        type: 'createProject',
+        workspaceId: wsA.workspaceId,
+        title: 'Duplicate after archive',
+        brief: 'Must be blocked by sourceIdeaId',
+        sourceIdeaId: idea1.id,
+      }),
+    /already promoted/i,
+  );
+
+  // Archiving workspace blocks promoting remaining unpromoted ideas
+  const latestWsA = findWorkspace(state, wsA.workspaceId)!;
+  state = applyCommand(state, {
+    type: 'archiveWorkspace',
+    workspaceId: latestWsA.workspaceId,
+    expected: latestWsA.revision,
+  }).state;
+  assert.throws(
+    () =>
+      promoteIdeaToProject(state, first.ideas, {
+        workspaceId: wsA.workspaceId,
+        ideaId: idea2.id,
+        expectedIdeaRevision: idea2.revision,
+      }),
+    /archived/i,
+  );
+});
+
+test('20 · WPI-01 Slice 1: scoped Ideas Lab routes validate workspace/project access and hand off approved promoted briefs to Research Lab', () => {
+  let state = seedCatalog();
+  const wsRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Cartography Studio',
+    niche: 'Historical Maps',
+  });
+  state = wsRes.state;
+  const ws = findWorkspace(state, wsRes.createdWorkspace!.workspaceId)!;
+  const scoped = createScopedIdeasState(ws);
+
+  // Route access checks: standalone + valid scoped workspace pass; invalid/archived/foreign fail
+  assert.equal(evaluateScopedModuleAccess(state, '/pre-production/ideas', '').kind, 'pass');
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/ideas',
+      `?workspace=${ws.workspaceId}&view=board`,
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(state, '/pre-production/ideas', '?workspace=non-existent').kind,
+    'invalid',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/ideas',
+      `?workspace=${ws.workspaceId}&workspace=history-atlas`,
+    ).kind,
+    'invalid',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/ideas',
+      `?workspace=${ws.workspaceId}&project=vsa-ep1-production`,
+    ).kind,
+    'invalid',
+  );
+
+  // Create idea, promote once, approve premise, deliver reviewed brief to isolated Research Lab
+  const draftIdea = createIdeaRecord({
+    workspaceId: ws.workspaceId,
+    defaultAudience: 'Map enthusiasts',
+    clusters: scoped.clusterRecords,
+    fields: {
+      title: 'Baghdad River Bend Maps',
+      description: 'Compare 19th-century archival river surveys with modern districts.',
+      outcome: 'Trace how seasonal flood canals shaped bridge crossings.',
+    },
+    id: 'idea-baghdad-river',
+  });
+  const promoted = promoteIdeaToProject(state, [draftIdea], {
+    workspaceId: ws.workspaceId,
+    ideaId: draftIdea.id,
+    expectedIdeaRevision: draftIdea.revision,
+  });
+  state = promoted.catalog;
+
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/ideas',
+      `?workspace=${ws.workspaceId}&project=${promoted.project.projectId}`,
+    ).kind,
+    'pass',
+  );
+
+  const skillIds = researchSkills.map((skill) => skill.id);
+  let researchState = createSessionResearchState(
+    { workspaceId: ws.workspaceId, name: ws.name, niche: ws.niche },
+    [],
+  );
+  researchState = ensureResearchProject(
+    researchState,
+    {
+      projectId: promoted.project.projectId,
+      workspaceId: promoted.project.workspaceId,
+      title: promoted.project.title,
+      brief: promoted.project.brief,
+    },
+    ws.niche,
+  );
+
+  // Unapproved promoted idea is rejected by acceptIdeaQuestions
+  const unapprovedBrief = prepareResearchBrief(promoted.idea);
+  assert.equal(unapprovedBrief.reviewStatus, 'draft');
+  assert.ok(!unapprovedBrief.evidenceGaps.join(' ').includes('Clinical claims'));
+  assert.throws(
+    () => acceptIdeaQuestions(researchState, unapprovedBrief, 'Lead Editor'),
+    /Approve the idea premise/,
+  );
+
+  // Approve premise locally -> handoff succeeds with exact revision ref and zero foreign fixtures
+  const approvedIdea = reviseIdea(
+    promoted.idea,
+    { editorialApproval: 'approved' },
+    'Approved premise locally',
+  );
+  const approvedBrief = prepareResearchBrief(approvedIdea);
+  assert.equal(approvedBrief.source.workspaceId, ws.workspaceId);
+  assert.equal(approvedBrief.source.projectId, promoted.project.projectId);
+  assert.equal(approvedBrief.source.entityId, approvedIdea.id);
+  assert.equal(approvedBrief.source.revisionId, String(approvedIdea.revision));
+
+  const received = acceptIdeaQuestions(researchState, approvedBrief, 'Lead Editor');
+  assert.equal(received.questions.length, 3);
+  assert.equal(received.sources.length, 0);
+  assert.equal(received.claims.length, 0);
+  assert.deepEqual(received.questions[0].origin, approvedBrief.source);
+  assert.equal(received.questions[0].reviewer, 'Lead Editor');
+  assert.equal(isStoredResearchState(received, skillIds), true);
+
+  // Duplicate intake of exact same revision is blocked
+  assert.throws(
+    () => acceptIdeaQuestions(received, approvedBrief, 'Lead Editor'),
+    /already received/,
+  );
+
+  // Editing idea text afterwards revokes approval and bumps revision (stale-approval safety)
+  const editedIdea = reviseIdea(
+    approvedIdea,
+    { description: 'Updated premise focusing on Ottoman pontoon bridges.' },
+    'Edited premise',
+  );
+  assert.equal(editedIdea.revision, approvedIdea.revision + 1);
+  assert.equal(editedIdea.editorialApproval, 'pending');
+  assert.equal(prepareResearchBrief(editedIdea).reviewStatus, 'draft');
+});
+
+test('21 · WPI-01 Slice 1 hardening: ProjectBundleV1 preserves sourceIdeaId, Undo/Redo & Archive/Restore keep promotion idempotent, and cross-workspace identities stay isolated', () => {
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Rivers Archive',
+    niche: 'Urban History',
+  });
+  state = wsARes.state;
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'Sky Atlas',
+    niche: 'Astronomy',
+  });
+  state = wsBRes.state;
+  const wsA = findWorkspace(state, wsARes.createdWorkspace!.workspaceId)!;
+  const wsB = findWorkspace(state, wsBRes.createdWorkspace!.workspaceId)!;
+
+  const scopedA = createScopedIdeasState(wsA);
+  const rawIdeaA = createIdeaRecord({
+    workspaceId: wsA.workspaceId,
+    defaultAudience: 'History readers',
+    clusters: scopedA.clusterRecords,
+    fields: {
+      title: 'Tigris Canals Cut',
+      description: 'Comparing archival flood canal surveys.',
+    },
+    id: 'idea-canals-provenance',
+  });
+
+  // Promote once inside wsA
+  const promoted = promoteIdeaToProject(state, [rawIdeaA], {
+    workspaceId: wsA.workspaceId,
+    ideaId: rawIdeaA.id,
+    expectedIdeaRevision: rawIdeaA.revision,
+    projectId: 'canals-cut',
+  });
+  state = promoted.catalog;
+  assert.equal(promoted.project.sourceIdeaId, rawIdeaA.id);
+
+  // 1. Undo/Redo reconciliation preserves promoted projectId even when snapshot predates promotion or creation
+  const promotedMap = new Map<string, string>([[promoted.idea.id, promoted.project.projectId]]);
+  const editedPromoted = reviseIdea(
+    promoted.idea,
+    { notes: 'Added map source citation note' },
+    'Updated notes',
+  );
+  // Undo to pre-promotion snapshot (where rawIdeaA had projectId: '')
+  const afterUndoToPrePromotion = reconcileIdeasSnapshotWithPromotions(
+    [editedPromoted],
+    [rawIdeaA],
+    promotedMap,
+  );
+  assert.equal(afterUndoToPrePromotion.length, 1);
+  assert.equal(afterUndoToPrePromotion[0].projectId, promoted.project.projectId);
+  assert.throws(
+    () =>
+      promoteIdeaToProject(state, afterUndoToPrePromotion, {
+        workspaceId: wsA.workspaceId,
+        ideaId: rawIdeaA.id,
+        expectedIdeaRevision: afterUndoToPrePromotion[0].revision,
+      }),
+    /already promoted/i,
+  );
+  // Undo all the way back to empty snapshot before creation -> promoted idea stays preserved & locked
+  const afterUndoToEmpty = reconcileIdeasSnapshotWithPromotions(
+    afterUndoToPrePromotion,
+    [],
+    promotedMap,
+  );
+  assert.equal(afterUndoToEmpty.length, 1);
+  assert.equal(afterUndoToEmpty[0].projectId, promoted.project.projectId);
+  // Redo back to edited snapshot -> keeps notes AND projectId
+  const afterRedo = reconcileIdeasSnapshotWithPromotions(
+    afterUndoToEmpty,
+    [editedPromoted],
+    promotedMap,
+  );
+  assert.equal(afterRedo[0].notes, 'Added map source citation note');
+  assert.equal(afterRedo[0].projectId, promoted.project.projectId);
+
+  // 2. Archive and restore promoted project -> sourceIdeaId preserved and duplicate promotion still blocked
+  state = applyCommand(state, {
+    type: 'archiveProject',
+    ref: { workspaceId: wsA.workspaceId, projectId: promoted.project.projectId },
+    expected: promoted.project.revision,
+  }).state;
+  const archivedProj = findProject(state, promoted.project)!;
+  assert.equal(archivedProj.archived, true);
+  assert.equal(archivedProj.sourceIdeaId, rawIdeaA.id);
+  state = applyCommand(state, {
+    type: 'restoreProject',
+    ref: { workspaceId: wsA.workspaceId, projectId: promoted.project.projectId },
+    expected: archivedProj.revision,
+  }).state;
+  const restoredProj = findProject(state, promoted.project)!;
+  assert.equal(restoredProj.archived, false);
+  assert.equal(restoredProj.sourceIdeaId, rawIdeaA.id);
+  assert.throws(
+    () =>
+      applyCommand(state, {
+        type: 'createProject',
+        workspaceId: wsA.workspaceId,
+        title: 'Retry after restore',
+        brief: 'Must stay blocked',
+        sourceIdeaId: rawIdeaA.id,
+      }),
+    /already promoted/i,
+  );
+
+  // 3. ProjectBundleV1 preserves sourceIdeaId on export/parse, blocks duplicate in same workspace, clears on rename-as-new, and isolates cross-workspace import
+  const exported = exportProjectBundle(wsA, restoredProj, null);
+  assert.equal(exported.project.sourceIdeaId, rawIdeaA.id);
+
+  const parsed = parseProjectBundle(JSON.stringify(exported));
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) throw new Error('Expected valid bundle with sourceIdeaId');
+  assert.equal(parsed.bundle.project.sourceIdeaId, rawIdeaA.id);
+
+  // Reject malformed non-string sourceIdeaId
+  assert.equal(
+    parseProjectBundle({
+      ...exported,
+      project: { ...exported.project, sourceIdeaId: 12345 },
+    }).ok,
+    false,
+  );
+
+  // Importing back into wsA flags blocking project-id AND source-idea conflicts
+  const sameWsPreview = inspectBundleImport(state, parsed.bundle, wsA.workspaceId);
+  assert.equal(sameWsPreview.hasBlockingConflict, true);
+  assert.equal(sameWsPreview.willDropIdeaOnRename, true);
+  assert.ok(sameWsPreview.conflicts.some((c) => c.kind === 'source-idea' && c.blocking));
+
+  // Rename-as-new inside wsA clears duplicate sourceIdeaId so provenance uniqueness holds
+  const renamedInWsA = applyBundleImport(state, parsed.bundle, {
+    targetWorkspaceId: wsA.workspaceId,
+    resolution: 'rename-as-new',
+    newTitle: 'Tigris Canals Cut — Copy',
+  });
+  state = renamedInWsA.catalog;
+  assert.equal(renamedInWsA.droppedIdea, true);
+  assert.equal(renamedInWsA.importedProject?.sourceIdeaId, undefined);
+
+  // Importing the same bundle into separate workspace wsB succeeds cleanly with exact sourceIdeaId & projectId preserved (cross-workspace isolation!)
+  const otherWsPreview = inspectBundleImport(state, parsed.bundle, wsB.workspaceId);
+  assert.equal(otherWsPreview.hasBlockingConflict, false);
+  assert.equal(otherWsPreview.willDropIdeaOnRename, false);
+  const importedInWsB = applyBundleImport(state, parsed.bundle, {
+    targetWorkspaceId: wsB.workspaceId,
+    resolution: 'import',
+  });
+  state = importedInWsB.catalog;
+  assert.equal(importedInWsB.droppedIdea, false);
+  assert.equal(importedInWsB.importedProject?.workspaceId, wsB.workspaceId);
+  assert.equal(importedInWsB.importedProject?.projectId, restoredProj.projectId);
+  assert.equal(importedInWsB.importedProject?.sourceIdeaId, rawIdeaA.id);
+  assert.notEqual(projectKey(restoredProj), projectKey(importedInWsB.importedProject!));
 });

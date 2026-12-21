@@ -10,6 +10,7 @@
     seed,
     ideas,
     mutations,
+    scoped = false,
     onseed,
     ongenerate,
     onsave,
@@ -22,6 +23,7 @@
     seed: Idea;
     ideas: Idea[];
     mutations: IdeaMutation[];
+    scoped?: boolean;
     onseed: (idea: Idea) => void;
     ongenerate: (dimensions: MutationDimension[], count: number) => void;
     onsave: (mutation: IdeaMutation) => void;
@@ -102,9 +104,9 @@
             >{/each}</select
         ></label
       >
-      <img class="seed-image" src={imagePath(seed.image)} alt="Illustrative seed reference" /><span
-        class="tag teal-tag">ORIGINAL · REVISION {seed.revision}</span
-      >
+      {#if !scoped}
+        <img class="seed-image" src={imagePath(seed.image)} alt="Illustrative seed reference" />
+      {/if}<span class="tag teal-tag">ORIGINAL · REVISION {seed.revision}</span>
       <h3>{seed.title}</h3>
       <p>{seed.description}</p>
       <dl>
@@ -230,8 +232,8 @@
             style:--dimension-color={dimension.color}
           >
             <div class="variation-image">
-              <img src={imagePath(seed.image)} alt="" loading="lazy" /><span class="tag"
-                >{mutation.dimension}</span
+              {#if !scoped}<img src={imagePath(seed.image)} alt="" loading="lazy" />{/if}<span
+                class="tag">{mutation.dimension}</span
               ><label
                 ><input
                   type="checkbox"

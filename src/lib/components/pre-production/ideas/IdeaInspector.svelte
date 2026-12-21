@@ -1,11 +1,16 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
-  import { boardColumns, sources, timelineStages } from '$lib/data/ideas.mock';
-  import { imagePath, type Idea } from '$lib/types/ideas';
+  import { boardColumns, sources as demoSources, timelineStages } from '$lib/data/ideas.mock';
+  import type { LinkedProjectSummary } from '$lib/data/ideas.scoped';
+  import { imagePath, type Idea, type Source } from '$lib/types/ideas';
   let {
     idea,
     ideas,
+    sources = demoSources,
+    scoped = false,
+    linkedProject = null,
+    onpromote,
     onedit,
     onupdate,
     onselect,
@@ -16,6 +21,10 @@
   }: {
     idea: Idea;
     ideas: Idea[];
+    sources?: Source[];
+    scoped?: boolean;
+    linkedProject?: LinkedProjectSummary | null;
+    onpromote?: (idea: Idea) => void;
     onedit: (idea: Idea) => void;
     onupdate: (idea: Idea) => void;
     onselect: (idea: Idea) => void;
@@ -80,8 +89,8 @@
       status: 'Needs review',
       basis:
         idea.constraints.join(' ') ||
-        'Rights, consent, privacy, and clinical accuracy are not verified.',
-      action: 'Review licensing, case privacy, and clinical statements.',
+        'Rights, attribution, privacy, and factual accuracy are not verified.',
+      action: 'Review licensing, source attribution, and factual statements.',
     },
   ]);
   function attachSource() {
@@ -100,10 +109,15 @@
   {/each}
 </div>
 <div class="inspector-content inspector-v3">
-  <div class="inspector-hero">
-    <img src={imagePath(idea.image)} alt={`Illustrative visual for ${idea.title}`} /><span
-      class="tag teal-tag">{idea.priority} priority</span
-    >
+  <div class="inspector-hero" class:scoped-hero={scoped}>
+    {#if scoped}
+      <div class="inspector-hero-empty" aria-hidden="true">
+        <Icon name="bulb" size={24} />
+        <span>No visual reference attached</span>
+      </div>
+    {:else}
+      <img src={imagePath(idea.image)} alt={`Illustrative visual for ${idea.title}`} />
+    {/if}<span class="tag teal-tag">{idea.priority} priority</span>
   </div>
   <div class="identity">
     <span class="eyebrow">IDEA · REVISION {idea.revision}</span>
@@ -175,14 +189,55 @@
         ></span
       ></label
     >
+    {#if scoped}
+      <div class="inspector-section promotion-box">
+        <h4>Project promotion</h4>
+        {#if linkedProject}
+          {#if linkedProject.archived}
+            <p class="promotion-note">
+              Promoted to <strong>{linkedProject.title}</strong> ({linkedProject.projectId}), which
+              is currently archived. Restore it from Archive to continue editing or Research intake.
+            </p>
+          {:else}
+            <p class="promotion-note">
+              Promoted to Draft/production project <strong dir="auto">{linkedProject.title}</strong>
+              ({linkedProject.status} · {linkedProject.projectId}). Repeated promotion is blocked.
+            </p>
+            <div class="inspector-actions">
+              <a class="button" href={linkedProject.overviewHref}
+                ><Icon name="folder" size={13} />Open project</a
+              ><a class="button" href={linkedProject.scriptHref}
+                ><Icon name="file" size={13} />{linkedProject.editable
+                  ? 'Open Script'
+                  : 'Inspect Script'}</a
+              >
+            </div>
+          {/if}
+        {:else if idea.projectId.trim()}
+          <p class="promotion-note">
+            Linked project ID: <code>{idea.projectId}</code> (unavailable in this session).
+          </p>
+        {:else}
+          <p class="promotion-note">
+            Workspace-level concept with no project ID yet. Confirm promotion once to create a Draft
+            project in this workspace.
+          </p>
+          {#if onpromote}
+            <button class="button primary full-width" onclick={() => onpromote?.(idea)}
+              ><Icon name="plus" size={13} />Promote to Draft project</button
+            >
+          {/if}
+        {/if}
+      </div>
+    {/if}
     {#if related.length}<div class="inspector-section">
         <h4>Related ideas and variations</h4>
         <div class="related-ideas">
           {#each related as item (item.id)}<button onclick={() => onselect(item)}
-              ><img src={imagePath(item.image)} alt="" /><span>{item.title}</span><Icon
-                name="right"
-                size={12}
-              /></button
+              >{#if scoped}<Icon name="bulb" size={14} />{:else}<img
+                  src={imagePath(item.image)}
+                  alt=""
+                />{/if}<span>{item.title}</span><Icon name="right" size={12} /></button
             >{/each}
         </div>
       </div>{/if}
@@ -265,11 +320,15 @@
     >
     <div class="inspector-section">
       <h4>Visual reference</h4>
-      <img
-        class="media-preview"
-        src={imagePath(idea.image)}
-        alt={`Illustrative visual reference for ${idea.title}`}
-      />
+      {#if scoped}
+        <p class="section-copy">No visual reference is attached to this workspace idea yet.</p>
+      {:else}
+        <img
+          class="media-preview"
+          src={imagePath(idea.image)}
+          alt={`Illustrative visual reference for ${idea.title}`}
+        />
+      {/if}
     </div>
   {:else if tab === 'Notes'}
     <label class="note-label" for="idea-notes">Development notes</label><textarea
@@ -278,7 +337,9 @@
       placeholder="A question, constraint, or connection worth keeping…"
       value={idea.notes}
       oninput={(event) => onupdate({ ...idea, notes: event.currentTarget.value })}></textarea>
-    <p class="tiny muted">Saved in this browser as you type.</p>
+    <p class="tiny muted">
+      {scoped ? 'Saved in current workspace session only.' : 'Saved in this browser as you type.'}
+    </p>
     <div class="inspector-section">
       <h4>Constraints</h4>
       {#each idea.constraints as constraint}<p>{constraint}</p>{:else}<p>
@@ -323,6 +384,24 @@
   }
   .inspector-v3 .inspector-hero {
     height: 130px;
+  }
+  .inspector-v3 .inspector-hero.scoped-hero {
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #10242e 0%, #15343c 100%);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .inspector-hero-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--teal);
+    font-size: 11px;
+  }
+  .inspector-hero-empty span {
+    color: #90b1bc;
   }
   .inspector-v3 .inspector-description,
   .inspector-v3 .inspector-section p {
@@ -475,6 +554,22 @@
     min-height: 220px;
     font-size: 12px;
     line-height: 1.7;
+  }
+  .promotion-box {
+    border: 1px solid #2b4c52;
+    border-radius: 8px;
+    padding: 11px;
+    background: #0f242c;
+  }
+  .promotion-note {
+    font-size: 11px;
+    line-height: 1.65;
+    color: var(--muted);
+    margin: 6px 0 10px;
+  }
+  .promotion-note code {
+    color: var(--teal);
+    font-size: 10px;
   }
   @media (max-width: 1400px) {
     .inspector-v3 {

@@ -7,12 +7,16 @@
     idea,
     clusters,
     status = 'candidate',
+    defaultAudience = 'Junior doctors and medical students',
+    sessionOnly = false,
     onsave,
     onclose,
   }: {
     idea: Idea | null;
     clusters: Cluster[];
     status?: IdeaStatus;
+    defaultAudience?: string;
+    sessionOnly?: boolean;
     onsave: (fields: Partial<Idea> & { title: string }) => void;
     onclose: () => void;
   } = $props();
@@ -23,7 +27,7 @@
   let ideaStatus = $state<IdeaStatus>(
     untrack(() => idea?.status ?? (status === 'ready' ? 'candidate' : status)),
   );
-  let audience = $state(untrack(() => idea?.audience ?? 'Junior doctors and medical students'));
+  let audience = $state(untrack(() => idea?.audience ?? defaultAudience));
   let dialog: HTMLDialogElement;
   onMount(() => {
     dialog.showModal();
@@ -78,6 +82,7 @@
     <label class="form-label"
       >Idea title<input
         required
+        aria-label="Idea title"
         maxlength="160"
         placeholder="What’s the idea?"
         bind:value={title}
@@ -85,6 +90,7 @@
     ><label class="form-label"
       >Description <span>optional</span><textarea
         rows="3"
+        aria-label="Idea description"
         placeholder="A fresh angle, a question to answer, a story to tell..."
         bind:value={description}></textarea></label
     >
@@ -100,7 +106,12 @@
       >
     </div>
     <label class="form-label"
-      >Target audience<input required maxlength="250" bind:value={audience} /></label
+      >Target audience<input
+        required
+        aria-label="Idea audience"
+        maxlength="250"
+        bind:value={audience}
+      /></label
     ><label class="form-label"
       >Board status<select bind:value={ideaStatus}
         >{#each boardColumns as column}<option
@@ -110,11 +121,14 @@
       ></label
     >
     <footer>
-      <span><Icon name="shield" size={13} />Saved locally in this browser</span><button
-        type="button"
-        class="button"
-        onclick={onclose}>Cancel</button
-      ><button type="submit" class="button primary" disabled={!title.trim()}
+      <span>
+        <Icon name="shield" size={13} />{sessionOnly
+          ? 'Saved in current workspace session only'
+          : 'Saved locally in this browser'}
+      </span><button type="button" class="button" onclick={onclose}>Cancel</button><button
+        type="submit"
+        class="button primary"
+        disabled={!title.trim()}
         ><Icon name={idea ? 'check' : 'plus'} size={15} />{idea
           ? 'Save changes'
           : 'Create idea'}</button

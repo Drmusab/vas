@@ -6,6 +6,7 @@
   let {
     ideas,
     selectedId,
+    scoped = false,
     onselect,
     onsave,
     onadd,
@@ -13,6 +14,7 @@
   }: {
     ideas: Idea[];
     selectedId: string;
+    scoped?: boolean;
     onselect: (idea: Idea) => void;
     onsave: (id: string) => void;
     onadd: (status: IdeaStatus) => void;
@@ -38,6 +40,7 @@
           {#each columnIdeas as idea (idea.id)}<div class="board-card-wrapper">
               <IdeaCard
                 {idea}
+                {scoped}
                 selected={selectedId === idea.id}
                 {onselect}
                 {onsave}

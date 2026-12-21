@@ -223,9 +223,15 @@
     return breadcrumbsForLocation(page.url.pathname, activeView, urlSearch);
   });
 
-  let newIdeaHref = $derived(
-    `/pre-production/ideas?view=${inIdeasLab && ideaViews.has(activeView) ? activeView : 'board'}&new=1`,
-  );
+  let newIdeaHref = $derived.by(() => {
+    const params = new URLSearchParams();
+    if (scopedWorkspace) {
+      params.set('workspace', scopedWorkspace.workspaceId);
+    }
+    params.set('view', inIdeasLab && ideaViews.has(activeView) ? activeView : 'board');
+    params.set('new', '1');
+    return `/pre-production/ideas?${params.toString()}`;
+  });
 
   let searchMatches = $derived(searchCommandDestinations(search));
 </script>

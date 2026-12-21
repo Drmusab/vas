@@ -642,6 +642,229 @@ await browserSuite(
       shows('Editorial Checkpoints Research Cut', '.vp-main'),
     );
 
+    // 6c. WPI-01 Slice 1: Scoped Ideas Lab across two arbitrary newly created workspaces -> zero demo leakage -> Undo/Redo -> idempotent Idea -> Project promotion -> reviewed Research Lab intake -> isolated Script
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'خرائط المدن');
+    await input('Niche description', 'التاريخ الحضري والخرائط');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'مختبر الفلك');
+    await input('Niche description', 'Astronomy & Visual Science');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+
+    // Open Ideas Lab in newly created workspace "خرائط المدن": starts honest empty with ZERO CT/Medical Media demo leakage
+    await switchWorkspace('خرائط المدن');
+    await evaluate(
+      `(() => {
+        const card = [...document.querySelectorAll('[aria-label="Workspace tools"] .vp-tool-item')].find((el) => el.innerText.includes('Ideas Lab'));
+        const link = card?.querySelector('a');
+        if (!link) throw Error('Missing Ideas Lab link in Workspace tools');
+        link.click();
+      })()`,
+    );
+    await waitForSelector('.ideas-page[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Scoped Ideas Lab in newly created workspace starts empty with zero Medical Media / CT demo leakage',
+      () =>
+        evaluate(
+          `location.pathname === '/pre-production/ideas'
+            && location.search.includes('workspace=')
+            && document.querySelector('.ideas-page')?.innerText.includes('خرائط المدن')
+            && document.querySelector('.ideas-page')?.innerText.includes('SESSION WORKSPACE')
+            && document.querySelector('.ideas-page')?.innerText.includes('0 ideas')
+            && !document.querySelector('.ideas-page')?.innerText.includes('CT Interpretation Ep. 2')
+            && !document.querySelector('.ideas-page')?.innerText.includes('Subdural Hematoma')
+            && !document.querySelector('.ideas-page')?.innerText.includes('MEDICAL MEDIA WORKSPACE')`,
+        ),
+    );
+
+    // Create an original idea inside خرائط المدن
+    await ariaClick('Add new idea');
+    await input('Idea title', 'قنوات بغداد التاريخية');
+    await input(
+      'Idea description',
+      'كيف شكّلت قنوات دجلة والفيضانات حدود أحياء بغداد في القرن التاسع عشر.',
+    );
+    await input('Idea audience', 'مهتمو تاريخ المدن والخرائط');
+    await press('Create idea', 'dialog');
+    await check('Original idea is created inside scoped workspace with Undo enabled', () =>
+      evaluate(
+        `document.querySelector('.ideas-page')?.innerText.includes('قنوات بغداد التاريخية')
+          && document.querySelector('.ideas-page')?.innerText.includes('1 ideas')
+          && document.querySelector('button[aria-label="Undo idea edit"]')?.disabled === false
+          && document.querySelectorAll('.ideas-page img[src*="/images/reference-"]').length === 0`,
+      ),
+    );
+
+    // Exercise local Undo & Redo inside the scoped workspace Ideas Lab
+    await ariaClick('Undo idea edit');
+    await check('Undo reverts newly created idea inside scoped Ideas Lab', () =>
+      evaluate(`document.querySelector('.ideas-page')?.innerText.includes('0 ideas')`),
+    );
+    await ariaClick('Redo idea edit');
+    await check('Redo restores newly created idea inside scoped Ideas Lab', () =>
+      evaluate(
+        `document.querySelector('.ideas-page')?.innerText.includes('قنوات بغداد التاريخية')
+          && document.querySelector('.ideas-page')?.innerText.includes('1 ideas')`,
+      ),
+    );
+
+    // Switch to the second brand-new workspace "مختبر الفلك" -> open Ideas Lab -> verify strict isolation (0 ideas, zero leakage)
+    await switchWorkspace('مختبر الفلك');
+    await evaluate(
+      `(() => {
+        const card = [...document.querySelectorAll('[aria-label="Workspace tools"] .vp-tool-item')].find((el) => el.innerText.includes('Ideas Lab'));
+        const link = card?.querySelector('a');
+        if (!link) throw Error('Missing Ideas Lab link in second workspace');
+        link.click();
+      })()`,
+    );
+    await waitForSelector('.ideas-page[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Second newly created workspace has completely isolated empty Ideas Lab state',
+      () =>
+        evaluate(
+          `document.querySelector('.ideas-page')?.innerText.includes('مختبر الفلك')
+            && document.querySelector('.ideas-page')?.innerText.includes('0 ideas')
+            && !document.querySelector('.ideas-page')?.innerText.includes('قنوات بغداد التاريخية')
+            && !document.querySelector('.ideas-page')?.innerText.includes('CT Interpretation')`,
+        ),
+    );
+
+    // Return to خرائط المدن -> Ideas Lab -> verify original idea persisted across workspace switching
+    await switchWorkspace('خرائط المدن');
+    await check('Workspace overview displays live Ideas Lab count for session workspace', () =>
+      shows('1 workspace idea in this session', '[aria-label="Workspace tools"]'),
+    );
+    await evaluate(
+      `(() => {
+        const card = [...document.querySelectorAll('[aria-label="Workspace tools"] .vp-tool-item')].find((el) => el.innerText.includes('Ideas Lab'));
+        card?.querySelector('a')?.click();
+      })()`,
+    );
+    await waitForSelector('.ideas-page[data-hydrated="true"][data-scoped="true"]');
+    await check('Returning to first workspace restores its exact Ideas Lab state', () =>
+      shows('قنوات بغداد التاريخية', '.ideas-page'),
+    );
+
+    // Open Inspector -> verify unpromoted concept has no project ID yet -> Research brief blocks until promoted -> promote ONCE!
+    await evaluate(`document.querySelector('.idea-card-main')?.click()`);
+    await delay(220);
+    await check('Inspector shows unpromoted workspace idea with no project ID yet', () =>
+      shows('no project ID yet', '.agent-panel'),
+    );
+    await press('Research brief', '.agent-panel');
+    await check(
+      'Unpromoted workspace idea blocks Research brief preview until explicitly promoted to a project',
+      () =>
+        evaluate(
+          `document.querySelector('dialog')?.innerText.includes('Promote it into a Draft project first')
+            && ![...document.querySelectorAll('dialog button')].some((b) => b.textContent.trim() === 'Preview research intake')`,
+        ),
+    );
+    await press('Promote to Draft project', 'dialog');
+    await check(
+      'Explicit promotion inside dialog binds idea to a real Draft project and unlocks Research brief preview',
+      () =>
+        evaluate(
+          `document.querySelector('.toast')?.innerText.includes('Promoted')
+            && [...document.querySelectorAll('dialog button')].some((b) => b.textContent.trim() === 'Preview research intake')`,
+        ),
+    );
+    await ariaClick('Close research brief');
+    await check(
+      'Promoted idea locks against repeat promotion and exposes Open project and Open Script links',
+      () =>
+        evaluate(
+          `![...document.querySelectorAll('.agent-panel button')].some((b) => b.textContent.includes('Promote to Draft project'))
+            && !![...document.querySelectorAll('.agent-panel a')].find((a) => a.textContent.includes('Open project'))
+            && !![...document.querySelectorAll('.agent-panel a')].find((a) => a.textContent.includes('Open Script'))`,
+        ),
+    );
+    // Verify Undo & Redo after promotion NEVER strips the promoted project link or re-enables Promote
+    await ariaClick('Undo idea edit');
+    await check('Undo after promotion keeps promoted idea bound and repeat promotion locked', () =>
+      evaluate(
+        `document.querySelector('.ideas-page')?.innerText.includes('قنوات بغداد التاريخية')
+          && ![...document.querySelectorAll('.agent-panel button')].some((b) => b.textContent.includes('Promote to Draft project'))
+          && !![...document.querySelectorAll('.agent-panel a')].find((a) => a.textContent.includes('Open project'))`,
+      ),
+    );
+    await ariaClick('Redo idea edit');
+    await check('Redo after promotion preserves promoted project link cleanly', () =>
+      evaluate(
+        `![...document.querySelectorAll('.agent-panel button')].some((b) => b.textContent.includes('Promote to Draft project'))
+          && !![...document.querySelectorAll('.agent-panel a')].find((a) => a.textContent.includes('Open project'))`,
+      ),
+    );
+    await screenshot('ideas-scoped-slice1-1440');
+
+    // Approve premise locally -> send reviewed questions to Research Lab -> inspect isolated Research Lab & Script!
+    await evaluate(`document.querySelector('.approval-control input')?.click()`);
+    await delay(180);
+    await press('Research brief', '.agent-panel');
+    await press('Preview research intake', 'dialog');
+    await input('Idea brief reviewer', 'WPI Reviewer');
+    await press('Approve research intake', 'dialog');
+    await press('Open received questions', 'dialog');
+    await waitForSelector('.research-lab');
+    await check(
+      'Promoted idea delivers reviewed questions to newly created workspace Research Lab with zero foreign fixtures',
+      () =>
+        evaluate(
+          `location.pathname === '/pre-production/research'
+            && location.search.includes('workspace=')
+            && location.search.includes('project=')
+            && document.querySelector('.research-disclosure')?.innerText.includes('SESSION ONLY · SIMULATED BOUNDARY')
+            && document.querySelector('select[aria-label="Active research project"]')?.selectedOptions[0]?.textContent?.includes('قنوات بغداد التاريخية')
+            && document.querySelector('.research-main')?.innerText.includes('Questions received from Ideas Lab')
+            && document.querySelector('.research-main')?.innerText.includes('Reviewed by WPI Reviewer')
+            && !document.querySelector('.research-main')?.innerText.includes('Support workflow field study')
+            && !document.querySelector('.research-main')?.innerText.includes('CT teaching reference')`,
+        ),
+    );
+
+    // Return to Portal -> verify Promoted idea provenance badge -> open isolated Script editor and save text
+    await press('Return to Portal', '.research-disclosure');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check(
+      'Promoted idea project shows sourceIdeaId provenance badge on Project Overview',
+      () => shows('Promoted idea ·', '.vp-main'),
+    );
+    await press('Open Script', '.vp-main');
+    await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
+    await ariaClick('Edit text of SB-001');
+    await input('Edit SB-001', 'مقدمة وثائقية عن قنوات بغداد التاريخية.');
+    await press('Done', '.sc-workspace');
+    await check(
+      'Promoted idea project opens its own isolated Script editor and preserves draft text',
+      () => shows('مقدمة وثائقية عن قنوات بغداد التاريخية.', '.sc-pages'),
+    );
+    await press('Back to project', 'header.topbar');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await press('Export bundle', '.vp-main');
+    const promotedBundleRaw = await evaluate(
+      `document.querySelector('dialog pre[aria-label="Exported project bundle JSON"]')?.textContent ?? ''`,
+    );
+    await check(
+      'Exported Project Bundle v1 preserves sourceIdeaId provenance for promoted Ideas Lab project',
+      () => {
+        const parsed = JSON.parse(promotedBundleRaw);
+        return (
+          parsed.schemaVersion === 1 &&
+          typeof parsed.project?.sourceIdeaId === 'string' &&
+          parsed.project.sourceIdeaId.length > 0 &&
+          parsed.script?.draft?.sections?.[0]?.blocks?.[0]?.text?.includes('قنوات بغداد')
+        );
+      },
+    );
+    await press('Cancel', 'dialog');
+
     // 7. Series Studio EP02 linking -> Open episode -> select EP01 -> return -> Open episode re-selects EP02 + Open project + duplicate hidden
     await switchWorkspace('VAS Creative Workspace');
     await press('New project', '.vp-main');

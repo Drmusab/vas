@@ -6,12 +6,20 @@
     ideas,
     clusterCount,
     runCount,
+    workspace = null,
     onexport,
   }: {
     view: IdeaView;
     ideas: Idea[];
     clusterCount: number;
     runCount: number;
+    workspace?: {
+      workspaceId: string;
+      name: string;
+      niche: string;
+      projectCount: number;
+      backHref: string;
+    } | null;
     onexport: () => void;
   } = $props();
   const labels: Record<IdeaView, string> = {
@@ -55,27 +63,56 @@
 
 <div class="page-heading">
   <div>
-    <div class="eyebrow">PRE-PRODUCTION · CREATIVE WORKSPACE</div>
+    <div class="eyebrow">
+      {workspace ? 'WORKSPACE · IDEAS LAB · SESSION ONLY' : 'PRE-PRODUCTION · CREATIVE WORKSPACE'}
+    </div>
     <div class="flex items-center gap-3"><h1>Ideas Lab <span> / {labels[view]}</span></h1></div>
-    <p>Discover, connect, and develop ideas with reusable creative capabilities.</p>
+    <p>
+      {workspace
+        ? `Develop workspace-level concepts for ${workspace.name}, promote selected ideas into Draft projects, and send reviewed briefs to Research Lab.`
+        : 'Discover, connect, and develop ideas with reusable creative capabilities.'}
+    </p>
   </div>
-  <button class="button" onclick={onexport}
-    ><Icon name="download" size={15} />Export workspace</button
-  >
+  <div class="heading-actions">
+    {#if workspace}
+      <a class="button" href={workspace.backHref}><Icon name="left" size={14} />Back to workspace</a
+      >
+    {/if}
+    <button class="button" onclick={onexport}
+      ><Icon name="download" size={15} />Export workspace</button
+    >
+  </div>
 </div>
 <section class="project-header panel" aria-label="Project context">
   <div class="project-identity">
-    <img src={imagePath(0)} alt="Illustrative head CT project thumbnail" />
-    <div>
-      <span class="project-overline">MEDICAL MEDIA WORKSPACE · EPISODE 02</span>
-      <h2>CT Interpretation Ep. 2</h2>
-      <p>Subdural Hematoma — Case Review</p>
-      <div class="flex flex-wrap gap-1.5">
-        <span class="tag">Neurosurgery</span><span class="tag">Educational</span><span class="tag"
-          >Long-form</span
-        ><span class="tag teal-tag">In ideation</span>
+    {#if workspace}
+      <span class="workspace-emblem" aria-hidden="true"><Icon name="bulb" size={24} /></span>
+      <div>
+        <span class="project-overline">WORKSPACE CONTEXT · SESSION MEMORY ONLY</span>
+        <h2 dir="auto">{workspace.name}</h2>
+        <p dir="auto">{workspace.niche}</p>
+        <div class="flex flex-wrap gap-1.5">
+          <span class="tag teal-tag">Workspace scope</span><span class="tag"
+            >{workspace.projectCount}
+            {workspace.projectCount === 1 ? 'project' : 'projects'}</span
+          ><span class="tag"
+            >{ideas.filter((idea) => Boolean(idea.projectId.trim())).length} promoted</span
+          >
+        </div>
       </div>
-    </div>
+    {:else}
+      <img src={imagePath(0)} alt="Illustrative head CT project thumbnail" />
+      <div>
+        <span class="project-overline">MEDICAL MEDIA WORKSPACE · EPISODE 02</span>
+        <h2>CT Interpretation Ep. 2</h2>
+        <p>Subdural Hematoma — Case Review</p>
+        <div class="flex flex-wrap gap-1.5">
+          <span class="tag">Neurosurgery</span><span class="tag">Educational</span><span class="tag"
+            >Long-form</span
+          ><span class="tag teal-tag">In ideation</span>
+        </div>
+      </div>
+    {/if}
   </div>
   <ol class="production-pipeline" aria-label="Project production status">
     {#each stages as stage, index (stage.name)}<li
@@ -108,7 +145,22 @@
   .page-heading {
     margin-bottom: 18px;
   }
-  .page-heading > .button {
+  .heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .workspace-emblem {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 10px;
+    border: 1px solid #2b5450;
+    background: #133036;
+    color: var(--teal);
     flex-shrink: 0;
   }
   .project-header {

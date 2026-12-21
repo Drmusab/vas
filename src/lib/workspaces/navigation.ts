@@ -338,6 +338,33 @@ export function evaluateScopedModuleAccess(
     }
   }
 
+  // Ideas Lab natively supports active session workspaces (and optional same-workspace project context).
+  if (canonicalPath === '/pre-production/ideas') {
+    if (!projectId) {
+      return { kind: 'pass' };
+    }
+    const ideasProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+    if (!ideasProject) {
+      return {
+        kind: 'invalid',
+        title: 'Project unavailable',
+        reason: `Project "${projectId}" does not belong to workspace "${workspace.name}" in this session.`,
+        backHref: portalHref(workspace),
+        backLabel: `Back to ${workspace.name}`,
+      };
+    }
+    if (ideasProject.archived) {
+      return {
+        kind: 'invalid',
+        title: 'Project archived',
+        reason: `Project "${ideasProject.title}" is archived. Restore it from Archive before opening Ideas Lab.`,
+        backHref: portalHref(undefined, 'archive'),
+        backLabel: 'Open Archive',
+      };
+    }
+    return { kind: 'pass' };
+  }
+
   // Research Lab natively supports active session workspaces and scoped portal projects.
   if (
     canonicalPath === '/pre-production/research' ||

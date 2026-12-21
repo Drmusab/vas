@@ -5,6 +5,7 @@
   let {
     ideas,
     selectedId,
+    scoped = false,
     onselect,
     taskChecks = {},
     ontaskchange,
@@ -12,6 +13,7 @@
   }: {
     ideas: Idea[];
     selectedId: string;
+    scoped?: boolean;
     onselect: (idea: Idea) => void;
     taskChecks?: Record<string, boolean>;
     ontaskchange?: (id: string, checked: boolean) => void;
@@ -112,8 +114,10 @@
               class:selected={selectedId === idea.id}
               aria-pressed={selectedId === idea.id}
               onclick={() => onselect(idea)}
-              ><span>{idea.title}</span><img src={imagePath(idea.image)} alt="" /><small
-                ><Icon name="camera" size={11} />{idea.shots} estimated shots</small
+              ><span>{idea.title}</span>{#if !scoped}<img
+                  src={imagePath(idea.image)}
+                  alt=""
+                />{/if}<small><Icon name="camera" size={11} />{idea.shots} estimated shots</small
               ></button
             >{:else}<span class="timeline-empty">No matching ideas</span>{/each}
         </div>{/each}
@@ -132,13 +136,17 @@
         <div>Visual references<small>Project thumbnails</small></div>
       </div>
       {#each stages as stage (stage.id)}<div class="timeline-cell timeline-references">
-          {#each ideas
-            .filter((idea) => idea.phase === stage.id)
-            .slice(0, 3) as idea (idea.id)}<button
-              aria-label={`Inspect reference for ${idea.title}`}
-              onclick={() => onselect(idea)}
-              ><img src={imagePath(idea.image)} alt={idea.title} /></button
-            >{:else}<span class="timeline-empty">No linked visuals</span>{/each}
+          {#if scoped}
+            <span class="timeline-empty">No linked visuals</span>
+          {:else}
+            {#each ideas
+              .filter((idea) => idea.phase === stage.id)
+              .slice(0, 3) as idea (idea.id)}<button
+                aria-label={`Inspect reference for ${idea.title}`}
+                onclick={() => onselect(idea)}
+                ><img src={imagePath(idea.image)} alt={idea.title} /></button
+              >{:else}<span class="timeline-empty">No linked visuals</span>{/each}
+          {/if}
         </div>{/each}
       <div class="timeline-row-label">
         <Icon name="warning" size={16} />

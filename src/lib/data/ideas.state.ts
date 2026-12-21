@@ -42,7 +42,14 @@ export function isStoredIdea(value: unknown): value is Idea {
 }
 
 /** Migrate V1 records without losing user-authored fields or inventing evidence. */
-export function normalizeIdeas(records: Idea[], clusters: Cluster[]): Idea[] {
+export function normalizeIdeas(
+  records: Idea[],
+  clusters: Cluster[],
+  defaults: { workspaceId?: string; projectId?: string } = {
+    workspaceId: 'medical-media',
+    projectId: 'ct-interpretation-ep2',
+  },
+): Idea[] {
   const knownClusters = new Set(clusters.map((cluster) => cluster.id));
   return records.map((idea) => {
     const memberships = strings(idea.clusterIds)
@@ -50,8 +57,8 @@ export function normalizeIdeas(records: Idea[], clusters: Cluster[]): Idea[] {
       : [];
     const result: Idea = {
       ...idea,
-      workspaceId: nonempty(idea.workspaceId) ? idea.workspaceId : 'medical-media',
-      projectId: nonempty(idea.projectId) ? idea.projectId : 'ct-interpretation-ep2',
+      workspaceId: nonempty(idea.workspaceId) ? idea.workspaceId : (defaults.workspaceId ?? ''),
+      projectId: nonempty(idea.projectId) ? idea.projectId : (defaults.projectId ?? ''),
       revision: positiveRevision(idea.revision) ? idea.revision : 1,
       sourceId: nonempty(idea.sourceId) ? idea.sourceId : undefined,
       parentIdeaId: nonempty(idea.parentIdeaId) ? idea.parentIdeaId : undefined,

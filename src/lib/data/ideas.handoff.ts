@@ -21,7 +21,9 @@ export function prepareResearchBrief(idea: Idea): ResearchBrief {
       idea.sourceRefs.length
         ? 'Linked source records are illustrative and require verification.'
         : 'No source references have been linked.',
-      'Clinical claims, image rights, consent, and privacy require review.',
+      idea.workspaceId === 'medical-media'
+        ? 'Clinical claims, image rights, consent, and privacy require review.'
+        : 'Source claims, visual rights, attribution, and accuracy require review.',
     ],
     constraints: [...idea.constraints],
     reviewStatus: idea.editorialApproval === 'approved' ? 'approved' : 'draft',

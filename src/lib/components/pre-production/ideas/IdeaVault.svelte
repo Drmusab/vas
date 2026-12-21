@@ -1,11 +1,13 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import IdeaCard from './IdeaCard.svelte';
-  import { sources } from '$lib/data/ideas.mock';
+  import { sources as demoSources } from '$lib/data/ideas.mock';
   import { imagePath, type Idea, type Source } from '$lib/types/ideas';
   let {
     ideas,
     idea,
+    sources = demoSources,
+    scoped = false,
     savedSourceIds,
     selectedId,
     search = '',
@@ -17,6 +19,8 @@
   }: {
     ideas: Idea[];
     idea?: Idea;
+    sources?: Source[];
+    scoped?: boolean;
     savedSourceIds: string[];
     selectedId: string;
     search?: string;
@@ -38,9 +42,13 @@
           .includes(search.toLowerCase()),
     ),
   );
-  const collections = ['All saved', 'Teaching cases', 'Visual references', 'Reading list'];
+  let collections = $derived(
+    scoped
+      ? ['All saved', 'Saved ideas', 'Visual references', 'Reading list']
+      : ['All saved', 'Teaching cases', 'Visual references', 'Reading list'],
+  );
   let visibleIdeas = $derived(
-    collection === 'All saved'
+    collection === 'All saved' || collection === 'Saved ideas'
       ? savedIdeas
       : collection === 'Teaching cases'
         ? savedIdeas.filter(
@@ -123,6 +131,7 @@
   <div class="vault-grid" class:list-presentation={presentation === 'list'}>
     {#each visibleIdeas as savedIdea (savedIdea.id)}<IdeaCard
         idea={savedIdea}
+        {scoped}
         compact
         selected={selectedId === savedIdea.id}
         {onselect}

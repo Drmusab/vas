@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-21T03:19:07.644Z",
+  "checkedAt": "2026-12-21T13:05:26.351Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -224,6 +224,74 @@
     },
     {
       "name": "Return to Portal from Research Lab restores exact promoted project",
+      "passed": true
+    },
+    {
+      "name": "Scoped Ideas Lab in newly created workspace starts empty with zero Medical Media / CT demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Original idea is created inside scoped workspace with Undo enabled",
+      "passed": true
+    },
+    {
+      "name": "Undo reverts newly created idea inside scoped Ideas Lab",
+      "passed": true
+    },
+    {
+      "name": "Redo restores newly created idea inside scoped Ideas Lab",
+      "passed": true
+    },
+    {
+      "name": "Second newly created workspace has completely isolated empty Ideas Lab state",
+      "passed": true
+    },
+    {
+      "name": "Workspace overview displays live Ideas Lab count for session workspace",
+      "passed": true
+    },
+    {
+      "name": "Returning to first workspace restores its exact Ideas Lab state",
+      "passed": true
+    },
+    {
+      "name": "Inspector shows unpromoted workspace idea with no project ID yet",
+      "passed": true
+    },
+    {
+      "name": "Unpromoted workspace idea blocks Research brief preview until explicitly promoted to a project",
+      "passed": true
+    },
+    {
+      "name": "Explicit promotion inside dialog binds idea to a real Draft project and unlocks Research brief preview",
+      "passed": true
+    },
+    {
+      "name": "Promoted idea locks against repeat promotion and exposes Open project and Open Script links",
+      "passed": true
+    },
+    {
+      "name": "Undo after promotion keeps promoted idea bound and repeat promotion locked",
+      "passed": true
+    },
+    {
+      "name": "Redo after promotion preserves promoted project link cleanly",
+      "passed": true
+    },
+    {
+      "name": "Promoted idea delivers reviewed questions to newly created workspace Research Lab with zero foreign fixtures",
+      "passed": true
+    },
+    {
+      "name": "Promoted idea project shows sourceIdeaId provenance badge on Project Overview",
+      "passed": true
+    },
+    {
+      "name": "Promoted idea project opens its own isolated Script editor and preserves draft text",
+      "passed": true
+    },
+    {
+      "name": "Exported Project Bundle v1 preserves sourceIdeaId provenance for promoted Ideas Lab project",
       "passed": true
     },
     {

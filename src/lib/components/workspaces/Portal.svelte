@@ -20,6 +20,7 @@
     Home,
     Inbox,
     Layers,
+    Lightbulb,
     LineChart,
     Pencil,
     Plus,
@@ -32,6 +33,7 @@
   } from 'lucide-svelte';
   import { appendScopeQuery } from '$lib/data/navigation';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
   import { isSeriesWorkspaceId } from '$lib/series/context';
@@ -75,6 +77,7 @@
 
   const session = productionSession();
   const registry = workspaceRegistry(session);
+  const ideas = ideasSpaces(session);
   const research = researchSpaces(session);
 
   let hydrated = $state(false);
@@ -652,7 +655,11 @@
   }
 
   const previewModuleLinks = [
-    { label: 'Workspace · Ideas Lab', href: '/pre-production/ideas', note: 'Sample board' },
+    {
+      label: 'Workspace · Ideas Lab (Demo)',
+      href: '/pre-production/ideas',
+      note: 'Standalone sample board',
+    },
     {
       label: 'Pre-Production · Script (Demo)',
       href: '/pre-production/script',
@@ -1149,6 +1156,23 @@
               <div class="vp-tools-list">
                 <div class="vp-tool-item">
                   <div>
+                    <strong>Ideas Lab</strong>
+                    <small>
+                      {ideas.peekCount(ws.workspaceId) > 0
+                        ? `${ideas.peekCount(ws.workspaceId)} workspace ${ideas.peekCount(ws.workspaceId) === 1 ? 'idea' : 'ideas'} in this session · promote ideas once into Draft projects.`
+                        : `Session-only Ideas Lab for ${ws.name} (starts empty; promote ideas once into Draft projects).`}
+                    </small>
+                  </div>
+                  <a
+                    class="vp-secondary"
+                    href={appendScopeQuery('/pre-production/ideas?view=board', ws)}
+                  >
+                    <Lightbulb size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
                     <strong>Series Studio</strong>
                     <small>
                       {#if isSeriesWorkspaceId(ws.workspaceId)}
@@ -1307,6 +1331,9 @@
               <span class="vp-chip" dir="auto">{ws.name}</span>
               {#if proj.sourceSignalId}
                 <span class="vp-chip sample">Promoted signal · {proj.sourceSignalId}</span>
+              {/if}
+              {#if proj.sourceIdeaId}
+                <span class="vp-chip sample">Promoted idea · {proj.sourceIdeaId}</span>
               {/if}
             </div>
             <h1 dir="auto">{proj.title}</h1>

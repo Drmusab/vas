@@ -83,6 +83,8 @@ export interface Project extends ProjectRef {
   sourceNewsId?: string;
   /** Stable inbox signal ID used to block duplicate promotions inside the same workspace. */
   sourceSignalId?: string;
+  /** Stable Ideas Lab idea ID used to block duplicate promotions inside the same workspace. */
+  sourceIdeaId?: string;
 }
 
 export interface NewsStory {
@@ -145,6 +147,7 @@ export type Command =
       origin?: EpisodeOrigin | null;
       sourceNewsId?: string;
       sourceSignalId?: string;
+      sourceIdeaId?: string;
       projectId?: string;
     }
   | {
@@ -531,6 +534,18 @@ export function applyCommand(
           );
         }
       }
+      const ideaId = command.sourceIdeaId?.trim();
+      if (ideaId) {
+        const existingIdeaProject = state.projects.find(
+          (project) =>
+            project.workspaceId === workspace.workspaceId && project.sourceIdeaId === ideaId,
+        );
+        if (existingIdeaProject) {
+          throw new Error(
+            `Idea "${ideaId}" was already promoted to "${existingIdeaProject.title}"${existingIdeaProject.archived ? ' (archived)' : ''}. Repeated promotion is blocked.`,
+          );
+        }
+      }
       const nextId = state.nextId + 1;
       const requestedProjectId = command.projectId?.trim();
       const projectId = requestedProjectId || `proj-${slugify(title, 'project')}-${nextId}`;
@@ -551,6 +566,7 @@ export function applyCommand(
         origin,
         ...(command.sourceNewsId ? { sourceNewsId: command.sourceNewsId } : {}),
         ...(signalId ? { sourceSignalId: signalId } : {}),
+        ...(ideaId ? { sourceIdeaId: ideaId } : {}),
       };
       return {
         state: {

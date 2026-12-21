@@ -1,7 +1,11 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import IdeaInspector from './IdeaInspector.svelte';
-  import { recommendations, sources } from '$lib/data/ideas.mock';
+  import {
+    recommendations as demoRecommendations,
+    sources as demoSources,
+  } from '$lib/data/ideas.mock';
+  import type { LinkedProjectSummary } from '$lib/data/ideas.scoped';
   import { availabilityLabel, skillCatalog } from '$lib/data/skills.adapter';
   import {
     imagePath,
@@ -11,10 +15,16 @@
     type Recommendation,
     type SkillProposal,
     type SkillRun,
+    type Source,
   } from '$lib/types/ideas';
   let {
     idea,
     ideas,
+    sources = demoSources,
+    recommendations = demoRecommendations,
+    scoped = false,
+    linkedProject = null,
+    onpromote,
     mode = $bindable('agent'),
     usedRecommendations,
     onclose,
@@ -34,8 +44,13 @@
     cluster,
     mutation,
   }: {
-    idea: Idea;
+    idea?: Idea;
     ideas: Idea[];
+    sources?: Source[];
+    recommendations?: Recommendation[];
+    scoped?: boolean;
+    linkedProject?: LinkedProjectSummary | null;
+    onpromote?: (idea: Idea) => void;
     mode?: 'agent' | 'inspector';
     usedRecommendations: string[];
     onclose: () => void;
@@ -99,9 +114,13 @@
   ];
   let activeAgent = $derived(agents.find((item) => item.name === agent) ?? agents[0]);
   let shownRecommendations = $derived(
-    [...recommendations.slice(offset), ...recommendations.slice(0, offset)].slice(0, 3),
+    recommendations.length
+      ? [...recommendations.slice(offset), ...recommendations.slice(0, offset)].slice(0, 3)
+      : [],
   );
-  let contextualProposals = $derived(proposals.filter((proposal) => proposal.targetId === idea.id));
+  let contextualProposals = $derived(
+    idea ? proposals.filter((proposal) => proposal.targetId === idea.id) : [],
+  );
   let pendingCount = $derived(
     contextualProposals.filter((proposal) => proposal.reviewStatus === 'pending').length,
   );
@@ -180,10 +199,10 @@
         <h4>Included ideas</h4>
         <div class="entity-members">
           {#each clusterMembers as member (member.id)}<button onclick={() => onselect(member)}
-              ><img src={imagePath(member.image)} alt="" /><span>{member.title}</span><Icon
-                name="right"
-                size={12}
-              /></button
+              >{#if scoped}<Icon name="bulb" size={14} />{:else}<img
+                  src={imagePath(member.image)}
+                  alt=""
+                />{/if}<span>{member.title}</span><Icon name="right" size={12} /></button
             >{:else}<p>No ideas in this cluster.</p>{/each}
         </div>
         <h4>Related concepts</h4>
@@ -263,10 +282,14 @@
           Use the variation workspace to compare, refine, accept, or reject this proposal.
         </p>
       </section>
-    {:else}
+    {:else if idea}
       <IdeaInspector
         {idea}
         {ideas}
+        {sources}
+        {scoped}
+        {linkedProject}
+        {onpromote}
         {onedit}
         {onupdate}
         {onselect}
@@ -275,6 +298,20 @@
         onbrief={() => onbrief('research')}
         onoperation={onrun ? run : undefined}
       />
+    {:else}
+      <div class="entity-inspector">
+        <div class="empty-state">
+          <Icon name="bulb" size={26} />
+          <strong>No idea selected yet</strong>
+          <p>
+            Create an original idea in this workspace to inspect details, approve its premise, or
+            promote it to a Draft project.
+          </p>
+          <button class="button primary" onclick={onnew}
+            ><Icon name="plus" size={14} />New idea</button
+          >
+        </div>
+      </div>
     {/if}
   {:else}
     <div class="studio-tabs" aria-label="Agent Studio sections">
@@ -294,9 +331,9 @@
         templates and require your review.
       </p>
       <div class="context-label">
-        <span>SELECTED IDEA</span><button onclick={() => (mode = 'inspector')}
-          >{idea.title}<Icon name="right" size={12} /></button
-        >
+        <span>SELECTED IDEA</span>{#if idea}<button onclick={() => (mode = 'inspector')}
+            >{idea.title}<Icon name="right" size={12} /></button
+          >{:else}<p class="section-copy">No idea created in this workspace yet.</p>{/if}
       </div>
       {#if tab === 'Agents'}
         <div class="role-list">
@@ -316,7 +353,8 @@
           <p>{activeAgent.description}</p>
           <button
             class="button full-width"
-            disabled={!activeAgent.skill ||
+            disabled={!idea ||
+              !activeAgent.skill ||
               !onrun ||
               runs.some((item) => item.status === 'running' && item.targetId === idea.id)}
             onclick={() => run(activeAgent.skill)}
@@ -328,9 +366,9 @@
           >
         </article>
         <div class="handoff-actions">
-          <button class="button primary" onclick={() => onbrief('research')}
+          <button class="button primary" disabled={!idea} onclick={() => onbrief('research')}
             ><Icon name="flask" size={13} />Research brief</button
-          ><button class="button" onclick={() => onbrief('series')}
+          ><button class="button" disabled={!idea} onclick={() => onbrief('series')}
             ><Icon name="layers" size={13} />Series proposal</button
           ><button class="button" onclick={onnew}><Icon name="plus" size={13} />New idea</button>
         </div>
@@ -352,7 +390,7 @@
                 <p>{skill.description}</p>
                 <small>Inputs: {skill.inputs.join(' · ')}</small><button
                   class="button"
-                  disabled={!skill.canSimulate || !onrun || running}
+                  disabled={!idea || !skill.canSimulate || !onrun || running}
                   onclick={() => run(skill.id)}
                   >{skill.canSimulate
                     ? 'Simulate'
@@ -444,38 +482,48 @@
           </article>{:else}<p class="section-copy">
             No proposals for the selected idea. Run a simulation to preview changes.
           </p>{/each}
-        <div class="section-heading">
-          <h3>Illustrative directions</h3>
-          <button
-            class="icon-button"
-            aria-label="Rotate demo directions"
-            onclick={() => (offset = (offset + 1) % recommendations.length)}
-            ><Icon name="refresh" size={13} /></button
-          >
-        </div>
-        <p class="section-copy">
-          Fixed sample concepts, not measured demand or live recommendations.
-        </p>
-        {#each shownRecommendations as recommendation (recommendation.id)}<article
-            class="direction-card"
-          >
-            <img src={imagePath(recommendation.image)} alt="" />
-            <div>
-              <strong>{recommendation.title}</strong><small
-                >Editorial hypothesis · {recommendation.cluster}</small
-              >
-            </div>
+        {#if recommendations.length}
+          <div class="section-heading">
+            <h3>Illustrative directions</h3>
             <button
               class="icon-button"
-              disabled={usedRecommendations.includes(recommendation.id)}
-              aria-label={`Add demo idea: ${recommendation.title}`}
-              onclick={() => onuse(recommendation)}
-              ><Icon
-                name={usedRecommendations.includes(recommendation.id) ? 'check' : 'plus'}
-                size={14}
-              /></button
+              aria-label="Rotate demo directions"
+              onclick={() => (offset = (offset + 1) % recommendations.length)}
+              ><Icon name="refresh" size={13} /></button
             >
-          </article>{/each}
+          </div>
+          <p class="section-copy">
+            Fixed sample concepts, not measured demand or live recommendations.
+          </p>
+          {#each shownRecommendations as recommendation (recommendation.id)}<article
+              class="direction-card"
+            >
+              <img src={imagePath(recommendation.image)} alt="" />
+              <div>
+                <strong>{recommendation.title}</strong><small
+                  >Editorial hypothesis · {recommendation.cluster}</small
+                >
+              </div>
+              <button
+                class="icon-button"
+                disabled={usedRecommendations.includes(recommendation.id)}
+                aria-label={`Add demo idea: ${recommendation.title}`}
+                onclick={() => onuse(recommendation)}
+                ><Icon
+                  name={usedRecommendations.includes(recommendation.id) ? 'check' : 'plus'}
+                  size={14}
+                /></button
+              >
+            </article>{/each}
+        {:else}
+          <div class="section-heading">
+            <h3>Workspace suggestions</h3>
+          </div>
+          <p class="section-copy">
+            No sample recommendations are injected into this workspace. Create original ideas or run
+            a local demo proposal on your selected idea.
+          </p>
+        {/if}
       {/if}
     </div>
   {/if}

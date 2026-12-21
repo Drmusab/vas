@@ -52,6 +52,7 @@ export interface ProjectBundleV1 {
     origin: EpisodeOrigin | null;
     sourceNewsId?: string;
     sourceSignalId?: string;
+    sourceIdeaId?: string;
   };
   script: ProjectBundleScriptSnapshot | null;
 }
@@ -60,7 +61,7 @@ export type ParseProjectBundleResult =
   { ok: true; bundle: ProjectBundleV1 } | { ok: false; errors: string[] };
 
 export type BundleConflictKind =
-  'project-id' | 'project-title' | 'episode-origin' | 'source-signal';
+  'project-id' | 'project-title' | 'episode-origin' | 'source-signal' | 'source-idea';
 
 export interface BundleImportConflict {
   readonly kind: BundleConflictKind;
@@ -78,6 +79,7 @@ export interface BundleImportPreview {
   readonly allowedResolutions: readonly BundleConflictResolution[];
   readonly willDropOriginOnRename: boolean;
   readonly willDropSignalOnRename: boolean;
+  readonly willDropIdeaOnRename: boolean;
 }
 
 export interface ApplyBundleImportOptions {
@@ -93,6 +95,7 @@ export interface ApplyBundleImportResult {
   skipped: boolean;
   droppedOrigin: boolean;
   droppedSignal: boolean;
+  droppedIdea: boolean;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -194,6 +197,7 @@ export function exportProjectBundle(
       origin: project.origin ? { ...project.origin } : null,
       ...(project.sourceNewsId ? { sourceNewsId: project.sourceNewsId } : {}),
       ...(project.sourceSignalId ? { sourceSignalId: project.sourceSignalId } : {}),
+      ...(project.sourceIdeaId ? { sourceIdeaId: project.sourceIdeaId } : {}),
     },
     script: script
       ? {
@@ -343,6 +347,9 @@ export function parseProjectBundle(raw: string | unknown): ParseProjectBundleRes
     if (proj.sourceSignalId !== undefined && typeof proj.sourceSignalId !== 'string') {
       errors.push('project.sourceSignalId must be a string when present.');
     }
+    if (proj.sourceIdeaId !== undefined && typeof proj.sourceIdeaId !== 'string') {
+      errors.push('project.sourceIdeaId must be a string when present.');
+    }
   }
 
   let validatedScript: ProjectBundleScriptSnapshot | null = null;
@@ -403,6 +410,9 @@ export function parseProjectBundle(raw: string | unknown): ParseProjectBundleRes
         ...(isNonEmptyString(projObj.sourceSignalId)
           ? { sourceSignalId: projObj.sourceSignalId.trim() }
           : {}),
+        ...(isNonEmptyString(projObj.sourceIdeaId)
+          ? { sourceIdeaId: projObj.sourceIdeaId.trim() }
+          : {}),
       },
       script: validatedScript,
     },
@@ -447,6 +457,7 @@ export function inspectBundleImport(
   const conflicts: BundleImportConflict[] = [];
   let willDropOriginOnRename = false;
   let willDropSignalOnRename = false;
+  let willDropIdeaOnRename = false;
 
   const sameId = findProject(catalog, {
     workspaceId: targetWorkspace.workspaceId,
@@ -531,6 +542,22 @@ export function inspectBundleImport(
     }
   }
 
+  if (bundle.project.sourceIdeaId) {
+    const existingIdea = catalog.projects.find(
+      (proj) =>
+        proj.workspaceId === targetWorkspace.workspaceId &&
+        proj.sourceIdeaId === bundle.project.sourceIdeaId,
+    );
+    if (existingIdea) {
+      willDropIdeaOnRename = true;
+      conflicts.push({
+        kind: 'source-idea',
+        blocking: true,
+        message: `Idea "${bundle.project.sourceIdeaId}" was already promoted to "${existingIdea.title}" in this workspace; importing as a new copy will clear sourceIdeaId so duplicate provenance is not violated.`,
+      });
+    }
+  }
+
   const hasBlockingConflict = conflicts.some((item) => item.blocking);
   const suggestedTitle =
     conflicts.length > 0
@@ -547,6 +574,7 @@ export function inspectBundleImport(
       : ['import', 'rename-as-new', 'skip'],
     willDropOriginOnRename,
     willDropSignalOnRename,
+    willDropIdeaOnRename,
   };
 }
 
@@ -594,6 +622,7 @@ export function applyBundleImport(
       skipped: true,
       droppedOrigin: false,
       droppedSignal: false,
+      droppedIdea: false,
     };
   }
 
@@ -613,6 +642,7 @@ export function applyBundleImport(
 
   const dropOrigin = renameMode ? preview.willDropOriginOnRename : false;
   const dropSignal = renameMode ? preview.willDropSignalOnRename : false;
+  const dropIdea = renameMode ? preview.willDropIdeaOnRename : false;
 
   const created = applyCommand(
     catalog,
@@ -625,6 +655,7 @@ export function applyBundleImport(
       origin: dropOrigin ? null : bundle.project.origin,
       sourceNewsId: bundle.project.sourceNewsId,
       sourceSignalId: dropSignal ? undefined : bundle.project.sourceSignalId,
+      sourceIdeaId: dropIdea ? undefined : bundle.project.sourceIdeaId,
     },
     episodes,
   );
@@ -665,5 +696,6 @@ export function applyBundleImport(
     skipped: false,
     droppedOrigin: dropOrigin && Boolean(bundle.project.origin),
     droppedSignal: dropSignal && Boolean(bundle.project.sourceSignalId),
+    droppedIdea: dropIdea && Boolean(bundle.project.sourceIdeaId),
   };
 }

@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 1 — Canonical Scope Foundation & Scoped Ideas Lab · 2026-12-21
+
+[Integration gate record](pre-production-integration-gate.md) · [Ideas Lab notes](ideas-lab-v3.md) · `/pre-production/ideas?workspace=<workspaceId>`
+
+Connects workspace-level `Ideas Lab` to arbitrary newly created and active session workspaces via `ProductionSession`-retained `IdeasWorkspaceStore` (`src/lib/integration/ideas-spaces.svelte.ts`) and pure promotion contracts (`src/lib/data/ideas.scoped.ts`, `sourceIdeaId` uniqueness in `src/lib/workspaces/catalog.ts`), starting from an honest empty workspace state (zero `Medical Media` / `CT` copy, sources, recommendations, or reference thumbnails), preserving standalone `/pre-production/ideas` (`vas-svelte-ideas-workspace-v3`), adding per-workspace Undo/Redo, enforcing single-use Idea → Draft Project promotion, and routing approved briefs through canonical `ReviewQueue` + `acceptIdeaQuestions` into scoped `Research Lab` and isolated `Script`. Overall `WPI-01` gate remains **PARTIAL** pending Slices 2–7.
+
 ## Monetization & Economics V5
 
 [Ownership audit, implementation and verification](monetization-v5.md) · Strategy → Growth & Monetization → Monetization & Economics

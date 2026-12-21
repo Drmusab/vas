@@ -14,65 +14,36 @@
   import IdeaAgentPanel from '$lib/components/pre-production/ideas/IdeaAgentPanel.svelte';
   import IdeaDialog from '$lib/components/pre-production/ideas/IdeaDialog.svelte';
   import IdeaBriefDialog from '$lib/components/pre-production/ideas/IdeaBriefDialog.svelte';
-  import { clusters as initialClusters, initialIdeas, boardColumns } from '$lib/data/ideas.mock';
-  import {
-    isStoredIdea,
-    isStoredCluster,
-    isStoredMutation,
-    isStoredRun,
-    isStoredProposal,
-    normalizeIdeas,
-    syncClusters,
-    reviseIdea,
-    mutationToIdea,
-    acceptSkillProposal,
-  } from '$lib/data/ideas.state';
-  import { simulateMutations } from '$lib/data/mutations.mock';
-  import { simulateSkill } from '$lib/data/skills.adapter';
+  import { mutationToIdea } from '$lib/data/ideas.state';
+  import type { LinkedProjectSummary } from '$lib/data/ideas.scoped';
+  import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
+  import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { productionSession } from '$lib/integration/session';
+  import { canEdit, findProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { portalHref } from '$lib/workspaces/navigation';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import type {
-    Cluster,
     Idea,
     IdeaStatus,
     IdeaView,
     IdeaMutation,
     MutationDimension,
     Recommendation,
-    SkillRun,
-    SkillProposal,
     Source,
   } from '$lib/types/ideas';
 
   const views: IdeaView[] = ['board', 'timeline', 'clusters', 'mutation', 'vault'];
+  const session = productionSession();
+  const registry = workspaceRegistry(session);
+  const spaces = ideasSpaces(session);
+
   let hydrated = $state(false);
   let studioToggle = $state<HTMLButtonElement>();
   let sourceToggle = $state<HTMLButtonElement>();
-  let ideas = $state<Idea[]>(normalizeIdeas(structuredClone(initialIdeas), initialClusters));
-  let clusterRecords = $state<Cluster[]>(structuredClone(initialClusters));
-  let clusters = $derived(syncClusters(clusterRecords, ideas));
-  let view = $derived<IdeaView>(
-    hydrated && browser && views.includes(page.url.searchParams.get('view') as IdeaView)
-      ? (page.url.searchParams.get('view') as IdeaView)
-      : 'board',
-  );
-  let selectedId = $state('acute-sdh');
-  let selectedIdea = $derived(ideas.find((idea) => idea.id === selectedId) ?? ideas[0]);
-  let selectedClusterId = $state('');
-  let selectedMutationId = $state('');
-  let entityKind = $state<'idea' | 'cluster' | 'mutation'>('idea');
-  let mutations = $state<IdeaMutation[]>([]);
-  let runs = $state<SkillRun[]>([]);
-  let proposals = $state<SkillProposal[]>([]);
-  let taskChecks = $state<Record<string, boolean>>({});
   let agentOpen = $state(true);
   let inboxOpen = $state(false);
   let panelMode = $state<'agent' | 'inspector'>('agent');
-  let search = $state('');
-  let priority = $state('All priorities');
-  let clusterFilter = $state('');
-  let sort = $state('Priority');
   let filtersOpen = $state(false);
-  let savedSourceIds = $state(['s1', 's3', 's5']);
-  let usedRecommendations = $state<string[]>([]);
   let dialogOpen = $state(false);
   let briefOpen = $state(false);
   let briefKind = $state<'research' | 'series'>('research');
@@ -80,125 +51,100 @@
   let editingIdea = $state<Idea | null>(null);
   let newStatus = $state<IdeaStatus>('candidate');
   let toast = $state('');
-  let storageAvailable = $state(true);
   let toastTimer: ReturnType<typeof setTimeout>;
-  const runTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const storageKey = 'vas-svelte-ideas-workspace-v3';
-  const stringArray = (value: unknown): value is string[] =>
-    Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+  let urlSearch = $derived(hydrated && browser ? page.url.search : '');
+  let urlParams = $derived(new URLSearchParams(urlSearch));
+  let queryWorkspaceId = $derived(urlParams.get('workspace')?.trim() ?? '');
+  let queryProjectId = $derived(urlParams.get('project')?.trim() ?? '');
+
+  let activeWorkspace = $derived.by(() => {
+    if (!queryWorkspaceId) return undefined;
+    const ws = findWorkspace(registry.data, queryWorkspaceId);
+    return ws && !ws.archived ? ws : undefined;
+  });
+
+  let store = $derived(
+    activeWorkspace ? spaces.forWorkspace(activeWorkspace.workspaceId) : spaces.standalone,
+  );
+
+  let view = $derived<IdeaView>(
+    hydrated && browser && views.includes(urlParams.get('view') as IdeaView)
+      ? (urlParams.get('view') as IdeaView)
+      : 'board',
+  );
+
+  let ideas = $derived(store.ideas);
+  let clusters = $derived(store.clusters);
+  let selectedIdea = $derived(store.selectedIdea);
+  let filteredIdeas = $derived(store.filteredIdeas);
+  let addedSourceIds = $derived(store.addedSourceIds);
+
+  let headerWorkspace = $derived.by(() => {
+    if (!activeWorkspace) return null;
+    const projectCount = registry.data.projects.filter(
+      (project) => project.workspaceId === activeWorkspace.workspaceId && !project.archived,
+    ).length;
+    return {
+      workspaceId: activeWorkspace.workspaceId,
+      name: activeWorkspace.name,
+      niche: activeWorkspace.niche,
+      projectCount,
+      backHref: portalHref(activeWorkspace),
+    };
+  });
+
+  let linkedProject = $derived.by<LinkedProjectSummary | null>(() => {
+    if (!activeWorkspace || !selectedIdea?.projectId.trim()) return null;
+    const project = findProject(registry.data, {
+      workspaceId: activeWorkspace.workspaceId,
+      projectId: selectedIdea.projectId,
+    });
+    if (!project) return null;
+    return {
+      projectId: project.projectId,
+      title: project.title,
+      status: project.status,
+      archived: project.archived,
+      editable: canEdit(registry.data, project),
+      overviewHref: portalHref(project),
+      scriptHref: portalHref(project, 'script'),
+    };
+  });
+
+  showWorkspace(session.workspaceLabel, () =>
+    activeWorkspace ? activeWorkspace.name : 'Medical Media',
+  );
+
+  function viewHref(nextView: IdeaView): string {
+    const params = new URLSearchParams();
+    if (activeWorkspace) {
+      params.set('workspace', activeWorkspace.workspaceId);
+      if (queryProjectId) params.set('project', queryProjectId);
+    }
+    params.set('view', nextView);
+    return `/pre-production/ideas?${params.toString()}`;
+  }
+
   onMount(() => {
     agentOpen = window.matchMedia('(min-width: 1401px)').matches;
     inboxOpen = agentOpen;
-    try {
-      const raw =
-        localStorage.getItem(storageKey) ?? localStorage.getItem('vas-svelte-ideas-workspace-v1');
-      if (raw) {
-        const saved: unknown = JSON.parse(raw);
-        if (saved && typeof saved === 'object') {
-          const data = saved as Record<string, unknown>;
-          if (
-            Array.isArray(data.clusters) &&
-            data.clusters.length &&
-            data.clusters.every(isStoredCluster)
-          )
-            clusterRecords = data.clusters;
-          if (Array.isArray(data.ideas) && data.ideas.length && data.ideas.every(isStoredIdea))
-            ideas = normalizeIdeas(data.ideas, clusterRecords);
-          if (stringArray(data.savedSourceIds)) savedSourceIds = data.savedSourceIds;
-          if (stringArray(data.usedRecommendations)) usedRecommendations = data.usedRecommendations;
-          if (
-            typeof data.selectedId === 'string' &&
-            ideas.some((idea) => idea.id === data.selectedId)
-          )
-            selectedId = data.selectedId;
-          if (typeof data.selectedClusterId === 'string')
-            selectedClusterId = data.selectedClusterId;
-          if (
-            data.taskChecks &&
-            typeof data.taskChecks === 'object' &&
-            Object.values(data.taskChecks).every((value) => typeof value === 'boolean')
-          )
-            taskChecks = data.taskChecks as Record<string, boolean>;
-          if (Array.isArray(data.mutations) && data.mutations.every(isStoredMutation))
-            mutations = data.mutations;
-          if (Array.isArray(data.runs) && data.runs.every(isStoredRun))
-            runs = data.runs.map((run) =>
-              run.status === 'running'
-                ? {
-                    ...run,
-                    status: 'cancelled',
-                    warnings: [...run.warnings, 'Simulation interrupted by navigation or reload.'],
-                  }
-                : run,
-            );
-          if (Array.isArray(data.proposals) && data.proposals.every(isStoredProposal))
-            proposals = data.proposals;
-        }
-      }
-    } catch {
-      storageAvailable = false;
-    }
+    spaces.standalone.hydrate();
     hydrated = true;
     return () => {
       clearTimeout(toastTimer);
-      for (const timer of runTimers.values()) clearTimeout(timer);
     };
   });
+
   $effect(() => {
-    if (hydrated) {
-      const snapshot = JSON.stringify({
-        ideas,
-        clusters,
-        mutations,
-        runs,
-        proposals,
-        taskChecks,
-        selectedId,
-        selectedClusterId,
-        savedSourceIds,
-        usedRecommendations,
-      });
-      try {
-        localStorage.setItem(storageKey, snapshot);
-        storageAvailable = true;
-      } catch {
-        storageAvailable = false;
-      }
-    }
-  });
-  $effect(() => {
-    if (browser && page.url.searchParams.get('new') === '1') {
+    if (browser && hydrated && page.url.searchParams.get('new') === '1') {
       untrack(() => newIdea());
       const url = new URL(page.url);
       url.searchParams.delete('new');
       void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
     }
   });
-  let filteredIdeas = $derived(
-    ideas
-      .filter(
-        (idea) =>
-          `${idea.title} ${idea.description} ${idea.cluster} ${idea.tags.join(' ')}`
-            .toLowerCase()
-            .includes(search.toLowerCase()) &&
-          (priority === 'All priorities' || idea.priority === priority) &&
-          (!clusterFilter ||
-            idea.clusterIds.includes(
-              clusters.find((cluster) => cluster.name === clusterFilter)?.id ?? '',
-            )),
-      )
-      .toSorted((a, b) =>
-        sort === 'Title'
-          ? a.title.localeCompare(b.title)
-          : sort === 'Newest first'
-            ? ideas.indexOf(b) - ideas.indexOf(a)
-            : ['High', 'Medium', 'Low'].indexOf(a.priority) -
-              ['High', 'Medium', 'Low'].indexOf(b.priority),
-      ),
-  );
-  let addedSourceIds = $derived(
-    ideas.map((idea) => idea.sourceId).filter((id): id is string => Boolean(id)),
-  );
+
   function notify(message: string) {
     toast = message;
     clearTimeout(toastTimer);
@@ -210,11 +156,11 @@
     dialogOpen = true;
   }
   function selectIdea(idea: Idea) {
-    selectedId = idea.id;
+    store.selectedId = idea.id;
     showInspector('idea');
   }
   function showInspector(kind: 'idea' | 'cluster' | 'mutation') {
-    entityKind = kind;
+    store.entityKind = kind;
     panelMode = 'inspector';
     agentOpen = true;
     if (window.matchMedia('(max-width: 1400px)').matches) {
@@ -253,362 +199,180 @@
     sourceToggle?.focus({ preventScroll: true });
   }
   function updateIdea(idea: Idea) {
-    const current = ideas.find((item) => item.id === idea.id);
-    if (!current) return;
     try {
-      const clusterIds =
-        current.cluster === idea.cluster
-          ? idea.clusterIds
-          : clusters
-              .filter((cluster) => cluster.name === idea.cluster)
-              .map((cluster) => cluster.id);
-      const changes = { ...idea, clusterIds };
-      if (
-        current.status === 'ready' &&
-        current.editorialApproval === 'approved' &&
-        idea.editorialApproval !== 'approved'
-      ) {
-        changes.status = 'selected';
-        changes.phase = 'approval';
-      }
-      const next = reviseIdea(current, changes, 'Updated idea details');
-      ideas = ideas.map((item) => (item.id === next.id ? next : item));
+      store.updateIdea(idea);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to update idea.');
     }
   }
   function saveIdea(id: string) {
-    const item = ideas.find((idea) => idea.id === id);
-    if (item) updateIdea({ ...item, saved: !item.saved });
+    try {
+      store.toggleSaveIdea(id);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to save idea.');
+    }
   }
   function saveSource(id: string) {
-    savedSourceIds = savedSourceIds.includes(id)
-      ? savedSourceIds.filter((value) => value !== id)
-      : [...savedSourceIds, id];
+    store.toggleSaveSource(id);
   }
   function attachSource(id: string) {
-    if (selectedIdea.sourceRefs.includes(id)) {
+    const outcome = store.attachSource(id);
+    if (outcome === 'no-idea') {
+      notify('Create or select an idea before linking a reference.');
+    } else if (outcome === 'already-linked') {
       notify('This reference is already linked.');
-      return;
+    } else {
+      notify('Illustrative reference linked to the selected idea.');
     }
-    updateIdea({ ...selectedIdea, sourceRefs: [...selectedIdea.sourceRefs, id] });
-    notify('Illustrative reference linked to the selected idea.');
-  }
-  function makeIdea(fields: Partial<Idea> & { title: string }): Idea {
-    const cluster = clusters.find((item) => item.name === fields.cluster) ?? clusters[0];
-    return {
-      workspaceId: 'medical-media',
-      projectId: 'ct-interpretation-ep2',
-      revision: 1,
-      sourceRefs: [],
-      clusterIds: cluster ? [cluster.id] : [],
-      constraints: ['Verify evidence, image rights and privacy before publication.'],
-      editorialApproval: 'pending',
-      history: [{ revision: 1, summary: 'Local idea created', at: new Date().toISOString() }],
-      id: crypto.randomUUID(),
-      description: '',
-      status: 'candidate',
-      phase: 'inspiration',
-      cluster: cluster?.name ?? '',
-      priority: 'Medium',
-      tags: ['New idea'],
-      image: 0,
-      impact: 0,
-      saved: false,
-      audience: 'Junior doctors and medical students',
-      hook: 'Define one clear editorial question.',
-      outcome: 'Define the learning objective.',
-      duration: '5–10 min',
-      shots: 4,
-      notes: '',
-      ...fields,
-    };
   }
   function submitIdea(fields: Partial<Idea> & { title: string }) {
     if (!editingIdea && fields.status === 'ready') {
       notify('Create the idea first, then approve its premise in the inspector.');
       return;
     }
-    if (editingIdea) {
-      const previous = ideas.find((item) => item.id === editingIdea?.id)?.revision;
-      updateIdea({ ...editingIdea, ...fields });
-      if (ideas.find((item) => item.id === editingIdea?.id)?.revision === previous) return;
-      notify('Idea updated locally.');
-    } else {
-      const idea = makeIdea(fields);
-      ideas = [...ideas, idea];
-      selectedId = idea.id;
-      notify('Idea created locally.');
+    try {
+      if (editingIdea) {
+        const previous = store.ideas.find((item) => item.id === editingIdea?.id)?.revision;
+        store.updateIdea({ ...editingIdea, ...fields });
+        if (store.ideas.find((item) => item.id === editingIdea?.id)?.revision === previous) return;
+        notify('Idea updated locally.');
+      } else {
+        store.createIdea(fields);
+        notify(
+          store.sessionOnly
+            ? `Idea created in ${activeWorkspace?.name ?? store.workspaceName} (session only).`
+            : 'Idea created locally.',
+        );
+      }
+      dialogOpen = false;
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to save idea.');
     }
-    dialogOpen = false;
+  }
+  function promoteIdea(idea: Idea) {
+    try {
+      const result = store.promoteIdea(registry, idea.id, {
+        title: idea.title,
+        brief: idea.description.trim() || idea.hook.trim(),
+      });
+      notify(`Promoted "${result.project.title}" to Draft project (${result.project.projectId}).`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to promote idea.');
+    }
   }
   function addSource(source: Source) {
-    const existing = ideas.find((idea) => idea.sourceId === source.id);
-    if (existing) {
-      selectIdea(existing);
+    const result = store.addSource(source);
+    if (!result.created) {
+      selectIdea(result.idea);
       notify('This reference already has a linked signal.');
       return;
     }
-    ideas = [
-      ...ideas,
-      makeIdea({
-        title: source.title,
-        description: `Inspired by the illustrative ${source.publisher} record. Verify the source before using its claims.`,
-        sourceId: source.id,
-        sourceRefs: [source.id],
-        image: source.image,
-        status: 'signal',
-        tags: source.tags,
-      }),
-    ];
     notify('Reference added to Signals.');
   }
   function useRecommendation(rec: Recommendation) {
-    if (usedRecommendations.includes(rec.id)) return;
-    ideas = [
-      ...ideas,
-      makeIdea({
-        title: rec.title,
-        description: `Demo editorial hypothesis: ${rec.reason}`,
-        image: rec.image,
-        tags: rec.tags,
-        cluster: rec.cluster,
-      }),
-    ];
-    usedRecommendations = [...usedRecommendations, rec.id];
+    if (!store.useRecommendation(rec)) return;
     notify('Demo recommendation added to Candidate ideas.');
   }
   function moveIdea(id: string, status: IdeaStatus) {
-    const idea = ideas.find((item) => item.id === id);
-    if (idea) {
-      updateIdea({ ...idea, status });
-      if (ideas.find((item) => item.id === id)?.status === status)
-        notify(`Moved to ${boardColumns.find((column) => column.id === status)?.label}.`);
+    try {
+      const label = store.moveIdea(id, status);
+      if (label) notify(`Moved to ${label}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to move idea.');
     }
   }
   function focusCluster(cluster: string) {
-    clusterFilter = cluster;
-    void goto('?view=board', { noScroll: true, keepFocus: true });
+    store.clusterFilter = cluster;
+    void goto(viewHref('board'), { noScroll: true, keepFocus: true });
   }
   function renameCluster(id: string, name: string) {
-    if (
-      !name.trim() ||
-      clusters.some(
-        (cluster) => cluster.id !== id && cluster.name.toLowerCase() === name.toLowerCase(),
-      )
-    ) {
+    if (!store.renameCluster(id, name)) {
       notify('Choose a unique cluster name.');
       return;
     }
-    const previousName = clusters.find((cluster) => cluster.id === id)?.name;
-    clusterRecords = clusterRecords.map((cluster) =>
-      cluster.id === id ? { ...cluster, name, revision: cluster.revision + 1 } : cluster,
-    );
-    ideas = ideas.map((idea) =>
-      idea.cluster === previousName ? reviseIdea(idea, { cluster: name }, 'Renamed cluster') : idea,
-    );
-    if (clusterFilter === previousName) clusterFilter = name;
     notify('Cluster renamed locally.');
   }
   function moveClusterIdea(ideaId: string, clusterName: string) {
-    const idea = ideas.find((item) => item.id === ideaId);
-    if (idea)
-      updateIdea({
-        ...idea,
-        cluster: clusterName,
-        clusterIds: clusters
-          .filter((cluster) => cluster.name === clusterName)
-          .map((cluster) => cluster.id),
-      });
+    try {
+      store.moveClusterIdea(ideaId, clusterName);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to move idea to cluster.');
+    }
   }
   function addClusterMember(ideaId: string, clusterId: string) {
-    const idea = ideas.find((item) => item.id === ideaId);
-    if (idea && !idea.clusterIds.includes(clusterId)) {
-      updateIdea({ ...idea, clusterIds: [...idea.clusterIds, clusterId] });
-      notify('Idea added to this cluster. Existing associations preserved.');
+    try {
+      if (store.addClusterMember(ideaId, clusterId)) {
+        notify('Idea added to this cluster. Existing associations preserved.');
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Unable to add idea to cluster.');
     }
   }
   function mergeClusters(sourceId: string, targetId: string) {
-    const source = clusters.find((item) => item.id === sourceId),
-      target = clusters.find((item) => item.id === targetId);
-    if (!source || !target || sourceId === targetId) return;
-    ideas = ideas.map((idea) =>
-      idea.clusterIds.includes(sourceId)
-        ? reviseIdea(
-            idea,
-            {
-              cluster: target.name,
-              clusterIds: [
-                ...new Set([...idea.clusterIds.filter((id) => id !== sourceId), targetId]),
-              ],
-            },
-            'Applied local cluster merge',
-          )
-        : idea,
-    );
-    clusterRecords = clusterRecords
-      .filter((item) => item.id !== sourceId)
-      .map((item) => (item.id === targetId ? { ...item, revision: item.revision + 1 } : item));
-    selectedClusterId = targetId;
-    if (clusterFilter === source.name) clusterFilter = target.name;
-    notify('Reviewed demo merge applied locally.');
+    if (store.mergeClusters(sourceId, targetId)) {
+      notify('Reviewed demo merge applied locally.');
+    }
   }
   function splitCluster(id: string, memberIds: string[], name: string) {
-    const source = clusters.find((cluster) => cluster.id === id);
-    if (
-      !source ||
-      !memberIds.length ||
-      memberIds.length >= source.memberIdeaIds.length ||
-      clusters.some((cluster) => cluster.name.toLowerCase() === name.toLowerCase())
-    )
-      return;
-    const newId = crypto.randomUUID();
-    clusterRecords = [
-      ...clusterRecords.map((cluster) =>
-        cluster.id === id ? { ...cluster, revision: cluster.revision + 1 } : cluster,
-      ),
-      {
-        ...source,
-        id: newId,
-        name,
-        revision: 1,
-        status: 'draft',
-        memberIdeaIds: memberIds,
-        rationale: 'Editor-selected focused group from a reviewed local split proposal.',
-      },
-    ];
-    ideas = ideas.map((idea) =>
-      memberIds.includes(idea.id)
-        ? reviseIdea(
-            idea,
-            {
-              cluster: name,
-              clusterIds: [...idea.clusterIds.filter((value) => value !== id), newId],
-            },
-            'Applied local cluster split',
-          )
-        : idea,
-    );
-    selectedClusterId = newId;
-    notify('Reviewed demo split applied locally.');
+    if (store.splitCluster(id, memberIds, name)) {
+      notify('Reviewed demo split applied locally.');
+    }
   }
-  function openBrief(
-    kind: 'research' | 'series' = 'research',
-    items: Idea[] = ideas.filter((item) => item.cluster === selectedIdea.cluster),
-  ) {
+  function openBrief(kind: 'research' | 'series' = 'research', items?: Idea[]) {
+    if (!selectedIdea) {
+      notify('Create or select an idea first.');
+      return;
+    }
     briefKind = kind;
-    briefIdeas = items;
+    briefIdeas = items ?? ideas.filter((item) => item.cluster === selectedIdea.cluster);
     briefOpen = true;
   }
-  function runSkill(skillId: string, idea: Idea = selectedIdea) {
-    selectedId = idea.id;
+  function runSkill(skillId: string, idea?: Idea) {
+    const target = idea ?? selectedIdea;
+    if (!target) {
+      notify('Create or select an idea before running a simulation.');
+      return;
+    }
+    store.selectedId = target.id;
     if (skillId === 'research-brief') {
       openBrief('research');
       return;
     }
-    if (runs.some((run) => run.targetId === idea.id && run.status === 'running')) {
-      notify('A demo is already running for this idea.');
-      return;
-    }
-    try {
-      const result = simulateSkill(skillId, idea);
-      runs = [...runs, { ...result.run, status: 'running', progress: 20 }];
-      agentOpen = true;
-      panelMode = 'agent';
-      runTimers.set(
-        result.run.id,
-        setTimeout(() => {
-          runs = runs.map((run) =>
-            run.id === result.run.id && run.status === 'running' ? result.run : run,
-          );
-          if (runs.some((run) => run.id === result.run.id && run.status === 'completed'))
-            proposals = [...proposals, result.proposal];
-          runTimers.delete(result.run.id);
-        }, 1200),
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Demo unavailable.';
-      runs = [
-        ...runs,
-        {
-          id: crypto.randomUUID(),
-          skillId,
-          version: 'frontend-demo-v1',
-          targetId: idea.id,
-          inputRevision: idea.revision,
-          status: 'failed',
-          progress: 0,
-          errors: [message],
-          warnings: ['Simulation only. No Skill Runtime was invoked.'],
-          simulated: true,
-        },
-      ];
-      agentOpen = true;
-      panelMode = 'agent';
-      notify(message);
-    }
+    const outcome = store.runSkill(skillId, target);
+    agentOpen = true;
+    panelMode = 'agent';
+    if (outcome.message) notify(outcome.message);
   }
   function cancelRun(id: string) {
-    clearTimeout(runTimers.get(id));
-    runTimers.delete(id);
-    runs = runs.map((run) =>
-      run.id === id && run.status === 'running' ? { ...run, status: 'cancelled' } : run,
-    );
+    store.cancelRun(id);
   }
   function reviewProposal(id: string, status: 'accepted' | 'rejected') {
-    const proposal = proposals.find((item) => item.id === id);
-    if (!proposal || proposal.reviewStatus !== 'pending') return;
     try {
-      if (status === 'accepted') ideas = acceptSkillProposal(ideas, proposal);
-      proposals = proposals.map((item) =>
-        item.id === id ? { ...item, reviewStatus: status } : item,
-      );
-      notify(`Demo proposal ${status}.`);
+      if (store.reviewProposal(id, status)) {
+        notify(`Demo proposal ${status}.`);
+      }
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to apply proposal.');
     }
   }
   function generateMutations(dimensions: MutationDimension[], count: number) {
-    mutations = [...mutations, ...simulateMutations(selectedIdea, dimensions, count)];
-    notify('Simulated variation proposals created. Review before saving.');
+    if (store.generateMutations(dimensions, count)) {
+      notify('Simulated variation proposals created. Review before saving.');
+    }
   }
   function saveMutation(mutation: IdeaMutation) {
-    const seed = ideas.find((idea) => idea.id === mutation.originalIdeaId);
-    if (!seed) return;
     try {
-      const idea = mutationToIdea(seed, mutation, crypto.randomUUID());
-      ideas = [...ideas, idea];
-      mutations = mutations.map((item) =>
-        item.id === mutation.id
-          ? { ...item, approvalStatus: 'accepted', savedIdeaId: idea.id }
-          : item,
-      );
-      notify('New derived idea saved to Candidate ideas. Original preserved.');
+      if (store.saveMutation(mutation)) {
+        notify('New derived idea saved to Candidate ideas. Original preserved.');
+      }
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Unable to save variation.');
     }
   }
   function combineMutations(items: IdeaMutation[]) {
-    if (
-      items.length < 2 ||
-      items.some(
-        (item) =>
-          item.originalIdeaId !== selectedIdea.id || item.inputRevision !== selectedIdea.revision,
-      )
-    )
-      return;
-    mutations = [
-      ...mutations,
-      {
-        ...items[0],
-        id: crypto.randomUUID(),
-        title: `Combined direction: ${selectedIdea.title}`,
-        proposedChange: items.map((item) => item.proposedChange).join('\n\n'),
-        approvalStatus: 'pending',
-        savedIdeaId: undefined,
-      },
-    ];
-    notify('Combined demo proposal created for review.');
+    if (store.combineMutations(items)) {
+      notify('Combined demo proposal created for review.');
+    }
   }
   function mutationSeries(items: IdeaMutation[]) {
     try {
@@ -625,20 +389,29 @@
       notify(error instanceof Error ? error.message : 'Regenerate stale variations first.');
     }
   }
+  function handleUndo() {
+    if (store.undo()) notify('Undid last Ideas Lab edit.');
+  }
+  function handleRedo() {
+    if (store.redo()) notify('Redid Ideas Lab edit.');
+  }
   function exportIdeas() {
     const blob = new Blob(
       [
         JSON.stringify(
           {
-            project: 'CT Interpretation Ep. 2',
-            illustrative: true,
+            workspaceId: store.workspaceId,
+            workspace: activeWorkspace ? activeWorkspace.name : 'CT Interpretation Ep. 2',
+            project: activeWorkspace ? null : 'CT Interpretation Ep. 2',
+            sessionOnly: store.sessionOnly,
+            illustrative: !store.scoped,
             ideas,
             clusters,
-            mutations,
-            runs,
-            proposals,
-            taskChecks,
-            savedSourceIds,
+            mutations: store.mutations,
+            runs: store.runs,
+            proposals: store.proposals,
+            taskChecks: store.taskChecks,
+            savedSourceIds: store.savedSourceIds,
           },
           null,
           2,
@@ -649,7 +422,9 @@
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'vas-ideas-lab.json';
+    link.download = activeWorkspace
+      ? `vas-ideas-${activeWorkspace.workspaceId}.json`
+      : 'vas-ideas-lab.json';
     link.click();
     URL.revokeObjectURL(url);
     notify('Workspace exported as JSON.');
@@ -657,7 +432,9 @@
 </script>
 
 <svelte:head
-  ><title>Ideas Lab · CT Interpretation Ep. 2 · VAS</title><meta
+  ><title
+    >Ideas Lab · {activeWorkspace ? activeWorkspace.name : 'CT Interpretation Ep. 2'} · VAS</title
+  ><meta
     name="description"
     content="A shared creative workspace for developing, clustering and exploring content ideas."
   /></svelte:head
@@ -670,18 +447,33 @@
     }
   }}
 />
-<div class="ideas-page">
+<div
+  class="ideas-page"
+  data-hydrated={hydrated}
+  data-scoped={store.scoped}
+  data-workspace={store.workspaceId}
+>
   <IdeasHeader
     {view}
     {ideas}
     clusterCount={clusters.filter((cluster) => cluster.memberIdeaIds.length).length}
-    runCount={runs.length}
+    runCount={store.runs.length}
+    workspace={headerWorkspace}
     onexport={exportIdeas}
   />
-  <p class="workspace-disclosure">
-    <span class="demo-badge">LOCAL DEMO</span>Illustrative ideas and reference records. Skill
-    operations are simulated; no AI service is connected.
-  </p>
+  {#if store.scoped && activeWorkspace}
+    <p class="workspace-disclosure">
+      <span class="demo-badge">SESSION WORKSPACE</span>Ideas in
+      <strong dir="auto">{activeWorkspace.name}</strong> stay in current session memory only and start
+      empty with zero sample demo data. Promote an idea once into a Draft project before sending reviewed
+      questions to Research Lab.
+    </p>
+  {:else}
+    <p class="workspace-disclosure">
+      <span class="demo-badge">LOCAL DEMO</span>Illustrative ideas and reference records. Skill
+      operations are simulated; no AI service is connected.
+    </p>
+  {/if}
   <div
     class="workspace-layout v3-layout"
     class:inbox-hidden={!inboxOpen || view !== 'board'}
@@ -689,10 +481,15 @@
   >
     {#if inboxOpen && view === 'board'}<IdeaInbox
         idea={selectedIdea}
+        sources={store.sources}
+        vaultHref={viewHref('vault')}
+        scopedWorkspace={activeWorkspace
+          ? { name: activeWorkspace.name, portalHref: portalHref(activeWorkspace) }
+          : null}
         onattach={attachSource}
         revealed={true}
         addedIds={addedSourceIds}
-        savedIds={savedSourceIds}
+        savedIds={store.savedSourceIds}
         onadd={addSource}
         onsave={saveSource}
         onclose={closeSources}
@@ -722,7 +519,17 @@
           >
         </div>
         <div class="workspace-tools">
-          {#if view === 'board'}<button
+          <button
+            class="button"
+            aria-label="Undo idea edit"
+            disabled={!store.canUndo}
+            onclick={handleUndo}>Undo</button
+          ><button
+            class="button"
+            aria-label="Redo idea edit"
+            disabled={!store.canRedo}
+            onclick={handleRedo}>Redo</button
+          >{#if view === 'board'}<button
               class="button"
               aria-expanded={inboxOpen}
               bind:this={sourceToggle}
@@ -744,19 +551,23 @@
               placeholder={view === 'vault'
                 ? 'Search saved ideas and references…'
                 : 'Search ideas, themes, tags…'}
-              bind:value={search}
-            />{#if search}<button aria-label="Clear idea search" onclick={() => (search = '')}
-                ><Icon name="x" size={12} /></button
+              bind:value={store.search}
+            />{#if store.search}<button
+                aria-label="Clear idea search"
+                onclick={() => (store.search = '')}><Icon name="x" size={12} /></button
               >{/if}</label
           ><span class="idea-total">{filteredIdeas.length} ideas</span>
           <div class="flex items-center gap-2">
             <button
               class="button filter-button"
-              class:filter-active={priority !== 'All priorities' || clusterFilter}
+              class:filter-active={store.priority !== 'All priorities' || store.clusterFilter}
               aria-expanded={filtersOpen}
               onclick={() => (filtersOpen = !filtersOpen)}
               ><Icon name="filter" size={13} />Filter</button
-            ><select class="compact-select sort-select" aria-label="Sort ideas" bind:value={sort}
+            ><select
+              class="compact-select sort-select"
+              aria-label="Sort ideas"
+              bind:value={store.sort}
               ><option>Priority</option><option>Newest first</option><option>Title</option></select
             ><button
               class="icon-button add-idea-button"
@@ -769,36 +580,37 @@
             <select
               class="compact-select"
               aria-label="Filter ideas by priority"
-              bind:value={priority}
+              bind:value={store.priority}
               ><option>All priorities</option><option>High</option><option>Medium</option><option
                 >Low</option
               ></select
             ><select
               class="compact-select"
               aria-label="Filter ideas by cluster"
-              bind:value={clusterFilter}
+              bind:value={store.clusterFilter}
               ><option value="">All clusters</option>{#each clusters as cluster (cluster.id)}<option
                   value={cluster.name}>{cluster.name}</option
                 >{/each}</select
             ><button
               class="text-button"
               onclick={() => {
-                priority = 'All priorities';
-                clusterFilter = '';
-                search = '';
+                store.priority = 'All priorities';
+                store.clusterFilter = '';
+                store.search = '';
               }}>Reset</button
             >
           </div>{/if}
-        {#if clusterFilter}<div class="active-filter">
-            <Icon name="network" size={13} />{clusterFilter}<button
+        {#if store.clusterFilter}<div class="active-filter">
+            <Icon name="network" size={13} />{store.clusterFilter}<button
               aria-label="Clear cluster filter"
-              onclick={() => (clusterFilter = '')}><Icon name="x" size={12} /></button
+              onclick={() => (store.clusterFilter = '')}><Icon name="x" size={12} /></button
             >
           </div>{/if}
       {/if}
       {#if view === 'board'}<IdeasBoard
           ideas={filteredIdeas}
-          {selectedId}
+          selectedId={store.selectedId}
+          scoped={store.scoped}
           onselect={selectIdea}
           onsave={saveIdea}
           onadd={newIdea}
@@ -806,19 +618,21 @@
         />
       {:else if view === 'timeline'}<IdeasTimeline
           ideas={filteredIdeas}
-          {selectedId}
-          {taskChecks}
+          selectedId={store.selectedId}
+          scoped={store.scoped}
+          taskChecks={store.taskChecks}
           onselect={selectIdea}
-          ontaskchange={(id, checked) => (taskChecks = { ...taskChecks, [id]: checked })}
+          ontaskchange={(id, checked) => store.setTaskCheck(id, checked)}
           onoperation={runSkill}
         />
       {:else if view === 'clusters'}<IdeasClusters
           ideas={filteredIdeas}
           allIdeas={ideas}
           {clusters}
-          {selectedClusterId}
+          selectedClusterId={store.selectedClusterId}
+          scoped={store.scoped}
           onclusterselect={(id) => {
-            selectedClusterId = id;
+            store.selectedClusterId = id;
             showInspector('cluster');
           }}
           onselect={selectIdea}
@@ -829,54 +643,61 @@
           onmove={moveClusterIdea}
           onaddmember={addClusterMember}
           onrefine={(id, description) => {
-            clusterRecords = clusterRecords.map((cluster) =>
-              cluster.id === id
-                ? { ...cluster, description, revision: cluster.revision + 1 }
-                : cluster,
-            );
+            store.refineCluster(id, description);
             notify('Cluster description updated locally.');
           }}
           onseries={(cluster) => {
             const members = ideas.filter((idea) => cluster.memberIdeaIds.includes(idea.id));
-            if (members[0]) selectedId = members[0].id;
+            if (members[0]) store.selectedId = members[0].id;
             openBrief('series', members);
           }}
         />
-      {:else if view === 'mutation'}<IdeaMutationCanvas
-          seed={selectedIdea}
-          {ideas}
-          {mutations}
-          onseed={(idea) => {
-            selectedId = idea.id;
-            entityKind = 'idea';
-          }}
-          oninspect={(mutation) => {
-            selectedMutationId = mutation.id;
-            showInspector('mutation');
-          }}
-          ongenerate={generateMutations}
-          onsave={saveMutation}
-          onreject={(id) =>
-            (mutations = mutations.map((item) =>
-              item.id === id ? { ...item, approvalStatus: 'rejected' } : item,
-            ))}
-          onrefine={(id, proposedChange) => {
-            mutations = mutations.map((item) =>
-              item.id === id && item.approvalStatus === 'pending'
-                ? { ...item, proposedChange }
-                : item,
-            );
-            notify('Proposal refined locally.');
-          }}
-          oncombine={combineMutations}
-          onseries={mutationSeries}
-        />
+      {:else if view === 'mutation'}
+        {#if selectedIdea}
+          <IdeaMutationCanvas
+            seed={selectedIdea}
+            {ideas}
+            mutations={store.mutations}
+            scoped={store.scoped}
+            onseed={(idea) => {
+              store.selectedId = idea.id;
+              store.entityKind = 'idea';
+            }}
+            oninspect={(mutation) => {
+              store.selectedMutationId = mutation.id;
+              showInspector('mutation');
+            }}
+            ongenerate={generateMutations}
+            onsave={saveMutation}
+            onreject={(id) => store.rejectMutation(id)}
+            onrefine={(id, proposedChange) => {
+              store.refineMutation(id, proposedChange);
+              notify('Proposal refined locally.');
+            }}
+            oncombine={combineMutations}
+            onseries={mutationSeries}
+          />
+        {:else}
+          <div class="empty-state mutation-empty">
+            <Icon name="sparkles" size={30} />
+            <strong>No seed idea yet</strong>
+            <p>
+              Create an idea in {activeWorkspace?.name ?? store.workspaceName} first before exploring
+              simulated variations.
+            </p>
+            <button class="button primary" onclick={() => newIdea()}
+              ><Icon name="plus" size={14} />Create first idea</button
+            >
+          </div>
+        {/if}
       {:else}<IdeaVault
           ideas={filteredIdeas}
           idea={selectedIdea}
-          {search}
-          {savedSourceIds}
-          {selectedId}
+          sources={store.sources}
+          scoped={store.scoped}
+          search={store.search}
+          savedSourceIds={store.savedSourceIds}
+          selectedId={store.selectedId}
           onselect={selectIdea}
           onsave={saveIdea}
           onsourceadd={addSource}
@@ -885,31 +706,42 @@
         />{/if}
       <div class="workspace-footer">
         <span class="status-dot"></span><span
-          >{storageAvailable
-            ? 'Workspace saved locally'
-            : 'Browser storage unavailable — export to keep changes'}</span
-        ><span class="footer-context">Selected idea · revision {selectedIdea.revision}</span>
+          >{store.sessionOnly
+            ? 'Session workspace · reload resets new work (export JSON to keep a copy)'
+            : store.storageAvailable
+              ? 'Workspace saved locally'
+              : 'Browser storage unavailable — export to keep changes'}</span
+        ><span class="footer-context"
+          >{selectedIdea
+            ? `Selected idea · revision ${selectedIdea.revision}`
+            : 'No ideas in this workspace yet'}</span
+        >
       </div>
     </section>
     {#if agentOpen}<IdeaAgentPanel
         idea={selectedIdea}
-        cluster={view === 'clusters' && entityKind === 'cluster'
-          ? clusters.find((item) => item.id === selectedClusterId)
+        sources={store.sources}
+        recommendations={store.recommendations}
+        scoped={store.scoped}
+        {linkedProject}
+        onpromote={store.scoped ? promoteIdea : undefined}
+        cluster={view === 'clusters' && store.entityKind === 'cluster'
+          ? clusters.find((item) => item.id === store.selectedClusterId)
           : undefined}
-        mutation={view === 'mutation' && entityKind === 'mutation'
-          ? mutations.find((item) => item.id === selectedMutationId)
+        mutation={view === 'mutation' && store.entityKind === 'mutation'
+          ? store.mutations.find((item) => item.id === store.selectedMutationId)
           : undefined}
         {ideas}
         bind:mode={panelMode}
-        {usedRecommendations}
-        {runs}
-        {proposals}
+        usedRecommendations={store.usedRecommendations}
+        runs={store.runs}
+        proposals={store.proposals}
         onrun={runSkill}
         oncancel={cancelRun}
         onreview={reviewProposal}
         onclose={closeStudio}
         onmutation={() => {
-          void goto('?view=mutation', { noScroll: true });
+          void goto(viewHref('mutation'), { noScroll: true });
           if (window.matchMedia('(max-width: 1400px)').matches) closeStudio();
         }}
         onuse={useRecommendation}
@@ -937,8 +769,8 @@
             class="cluster-preview"
             style:--cluster-color={cluster.color}
             onclick={() => {
-              selectedClusterId = cluster.id;
-              void goto('?view=clusters', { noScroll: true });
+              store.selectedClusterId = cluster.id;
+              void goto(viewHref('clusters'), { noScroll: true });
             }}
             ><span><Icon name={cluster.icon} size={19} /></span>
             <div>
@@ -953,11 +785,17 @@
     idea={editingIdea}
     {clusters}
     status={newStatus}
+    defaultAudience={store.defaultAudience}
+    sessionOnly={store.sessionOnly}
     onsave={submitIdea}
     onclose={() => (dialogOpen = false)}
   />{/if}
-{#if briefOpen}<IdeaBriefDialog
+{#if briefOpen && selectedIdea}<IdeaBriefDialog
     idea={selectedIdea}
+    sources={store.sources}
+    scoped={store.scoped}
+    workspaceName={activeWorkspace?.name ?? store.workspaceName}
+    onpromote={store.scoped ? promoteIdea : undefined}
     ideas={briefIdeas}
     kind={briefKind}
     onclose={() => (briefOpen = false)}
@@ -981,6 +819,7 @@
     color: var(--muted);
     margin: 0 0 13px;
     line-height: 1.7;
+    flex-wrap: wrap;
   }
   .workspace-view-label {
     display: flex;
@@ -995,6 +834,7 @@
   .workspace-tools {
     display: flex;
     gap: 6px;
+    flex-wrap: wrap;
   }
   .workspace-toolbar {
     flex-wrap: wrap;
@@ -1005,6 +845,9 @@
   .workspace-search-row > .search-field {
     min-width: 130px;
     flex: 1;
+  }
+  .mutation-empty {
+    padding: 36px 20px;
   }
   .v3-layout {
     grid-template-columns: 225px minmax(0, 1fr) 310px;

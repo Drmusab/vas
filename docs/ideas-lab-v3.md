@@ -96,3 +96,10 @@ Merge and split proposal previews were checked without applying a destructive me
 All clinical teaching content and reference records remain illustrative and unverified. No audience demand, clinical accuracy, licensing or live trend measurement is claimed. Persistence is browser-local and falls back to in-memory state with a visible warning if storage is unavailable. Export is available for retaining data. The last 100 idea revisions are kept locally. Dates on the Timeline are explicitly illustrative. Day/Week/Roadmap alter presentation; this is not a scheduling or Studio editing engine.
 
 The checkout is not a Git repository, so no commit or Git diff was produced. Global theme CSS and unrelated page contents remain outside this change.
+
+## Workspace-Scoped Integration Update · WPI-01 Slice 1 (21 December 2026)
+
+- `/pre-production/ideas?workspace=<workspaceId>` is now backed by a `ProductionSession`-retained per-workspace `IdeasWorkspaceStore` (`src/lib/integration/ideas-spaces.svelte.ts`) using pure domain contracts in `src/lib/data/ideas.scoped.ts`.
+- Arbitrary newly created and active workspaces start with an honest empty state (`0` ideas, `0` sample sources/recommendations, zero `Medical Media` / `CT` fixtures or brain CT thumbnails), independent filters/selection, and local Undo/Redo.
+- Unpromoted workspace ideas hold an empty `projectId` (no fabricated project ID) until explicitly promoted once into a Draft `(workspaceId, projectId)` project carrying `sourceIdeaId` provenance inside `WorkspaceRegistry`.
+- After promotion and local editorial premise approval, `IdeaBriefDialog` delivers reviewed open questions to the exact `(workspaceId, projectId)` project in `Research Lab` via `prepareResearchBrief`, `ReviewQueue`, and `acceptIdeaQuestions`, preserving the standalone unscoped demo route (`/pre-production/ideas`, `vas-svelte-ideas-workspace-v3`) unchanged.

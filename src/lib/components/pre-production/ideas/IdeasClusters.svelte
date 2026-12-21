@@ -6,6 +6,7 @@
     allIdeas,
     clusters,
     selectedClusterId = '',
+    scoped = false,
     onselect,
     onfocus,
     onclusterselect,
@@ -21,6 +22,7 @@
     allIdeas?: Idea[];
     clusters: Cluster[];
     selectedClusterId?: string;
+    scoped?: boolean;
     onselect: (idea: Idea) => void;
     onfocus: (cluster: string) => void;
     onclusterselect?: (id: string) => void;
@@ -191,7 +193,10 @@
         </div>
         <div class="cluster-examples">
           {#each members.slice(0, 3) as idea (idea.id)}<button onclick={() => onselect(idea)}
-              ><img src={imagePath(idea.image)} alt="" /><span
+              >{#if scoped}<Icon name="bulb" size={14} />{:else}<img
+                  src={imagePath(idea.image)}
+                  alt=""
+                />{/if}<span
                 >{idea.title}<small
                   >{idea.tags[0] ?? 'Idea'} · {idea.editorialApproval === 'approved'
                     ? 'Approved'
