@@ -59,17 +59,33 @@ await browserSuite(
       await delay(140);
     }
 
-    // 1. Root '/' redirects to '/home' with single nav (no double navbars)
+    async function switchWorkspace(name) {
+      await ariaClick('Switch workspace or context');
+      await press(name, '.sidebar-switcher-menu');
+      await delay(180);
+    }
+
+    async function pressGlobalNav(label) {
+      await press('Global', '.scope-switcher');
+      await press(label, 'aside.sidebar');
+      await delay(180);
+    }
+
+    // 1. Root '/' redirects to '/home' with ONE unified 3-scope shell (no .vp-rail or duplicate navbars)
     await navigate('/');
-    await check('Root / redirects to /home with Workspaces first and no duplicate navbars', () =>
-      evaluate(
-        `location.pathname==='/home'
+    await check(
+      'Root / redirects to /home inside unified 3-scope shell with no duplicate navbars',
+      () =>
+        evaluate(
+          `location.pathname==='/home'
           && document.querySelector('h1')?.textContent.trim()==='Workspaces'
-          && !!document.querySelector('.vp-rail')
-          && !document.querySelector('aside.sidebar')
-          && !document.querySelector('header.topbar')
+          && !document.querySelector('.vp-rail')
+          && !document.querySelector('.vp-trail')
+          && document.querySelectorAll('aside.sidebar').length===1
+          && document.querySelector('aside.sidebar')?.getAttribute('data-nav-scope')==='global'
+          && document.querySelectorAll('header.topbar').length===1
           && document.documentElement.scrollWidth<=innerWidth`,
-      ),
+        ),
     );
     await check('AgendaList renders clean spacing around metadata separators', () =>
       evaluate(
@@ -87,11 +103,15 @@ await browserSuite(
     await input('Niche description', 'التاريخ الحضري والخرائط');
     await press('Create workspace', 'dialog');
     await check(
-      'New workspace opens with honest standalone Series Studio disclosure',
+      'New workspace opens in Workspace scope with honest standalone Series Studio disclosure',
       async () =>
         (await shows('تاريخ المدن', '.vp-main')) &&
         (await shows('Standalone only', '.vp-main')) &&
-        (await evaluate(`location.pathname==='/home' && location.search.includes('workspace=')`)),
+        (await evaluate(
+          `location.pathname==='/home'
+            && location.search.includes('workspace=')
+            && document.querySelector('aside.sidebar')?.getAttribute('data-nav-scope')==='workspace'`,
+        )),
     );
     const arabicWsUrl = await evaluate('location.pathname + location.search');
 
@@ -100,13 +120,35 @@ await browserSuite(
     await input('Project brief', 'مقارنة خرائط دجلة التاريخية مع الامتداد الحديث.');
     await press('Create draft project', 'dialog');
     await check(
-      'New project starts in Draft inside تاريخ المدن',
+      'New project starts in Draft inside تاريخ المدن in Project scope',
       async () =>
         (await shows('بغداد عبر الخرائط', '.vp-main')) &&
         (await shows('Draft', '.vp-main')) &&
-        (await shows('تاريخ المدن', '.vp-trail')),
+        (await shows('تاريخ المدن', 'header.topbar')) &&
+        (await evaluate(
+          `document.querySelector('aside.sidebar')?.getAttribute('data-nav-scope')==='project'`,
+        )),
     );
     const firstProjectUrl = await evaluate('location.pathname + location.search');
+
+    // Scoped Project Review entry point withholds foreign demo fixtures and returns safely to Project Overview
+    await press('Review', 'aside.sidebar');
+    await waitForSelector('.scope-gate');
+    await check(
+      'Scoped Review entry withholds foreign Studio fixtures and offers Return to Project Overview',
+      () =>
+        evaluate(
+          `location.pathname==='/studio/review-compare'
+            && document.querySelector('.scope-gate')?.innerText.includes('بغداد عبر الخرائط')
+            && !document.body.innerText.includes('The Departure')
+            && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
+        ),
+    );
+    await press('Return to Project Overview', '.scope-gate');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    await check('Return to Project Overview restores exact project context', () =>
+      shows('بغداد عبر الخرائط', '.vp-main'),
+    );
 
     // Start project (Draft -> Active) and add Publication target date + note (also verify invalid date rejected)
     await press('Start project', '.vp-main');
@@ -132,12 +174,15 @@ await browserSuite(
     // 3. Open Script in first project, write Arabic + English text, verify no demo selector, test Undo/Redo isolation
     await press('Open Script', '.vp-main');
     await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
-    await check('Project Script opens empty without demo document selector or left rail', () =>
-      evaluate(
-        `!document.querySelector('select[aria-label="Script project"]')
+    await check(
+      'Project Script opens empty in editor-focus mode without sidebar or demo selector',
+      () =>
+        evaluate(
+          `!document.querySelector('select[aria-label="Script project"]')
+          && !document.querySelector('aside.sidebar')
           && !document.querySelector('.vp-rail')
           && document.querySelector('.sc-workspace').innerText.includes('Write this narration')`,
-      ),
+        ),
     );
     await ariaClick('Edit text of SB-001');
     await input('Edit SB-001', 'بدأت بغداد كمدينة دائرية على ضفة دجلة.');
@@ -148,7 +193,7 @@ await browserSuite(
     await screenshot('project-script-1440');
 
     // Return to Home, open History workspace, create project with EXACT SAME TITLE "بغداد عبر الخرائط"
-    await press('Home', '.vp-trail');
+    await press('Home', 'header.topbar');
     await openItem('History', '.vp-cards');
     await press('New project', '.vp-main');
     await input('Project title', 'بغداد عبر الخرائط');
@@ -166,7 +211,7 @@ await browserSuite(
     );
 
     // Return to first project via Home -> workspace -> project, verify text + Undo + Redo persisted!
-    await press('Home', '.vp-trail');
+    await press('Home', 'header.topbar');
     await openItem('تاريخ المدن', '.vp-cards');
     await openItem('بغداد عبر الخرائط', '.vp-main');
     await press('Open Script', '.vp-main');
@@ -184,7 +229,7 @@ await browserSuite(
     );
 
     // 4. Pause -> Archive -> Restore keeps Paused status; Calendar shows Paused badge; Complete hides from Calendar without deleting
-    await press('Back to project', '.vp-trail');
+    await press('Back to project', 'header.topbar');
     await press('Pause project', '.vp-main');
     await check('Paused project locks Script editor', () =>
       evaluate(
@@ -194,7 +239,7 @@ await browserSuite(
     );
 
     // Check workspace Calendar AND global Calendar both show Paused badge for this project
-    await press('تاريخ المدن', '.vp-rail');
+    await switchWorkspace('تاريخ المدن');
     await press('Workspace calendar', '.vp-main');
     await check('Workspace Calendar displays the same Paused project date and note', () =>
       evaluate(
@@ -220,7 +265,11 @@ await browserSuite(
     await delay(220);
     await press('Archive project', '.vp-main');
     await press('Archive project', 'dialog');
-    await press('Archive', '.vp-rail');
+    await ariaClick('Switch workspace or context');
+    await evaluate(
+      `[...document.querySelectorAll('.sidebar-switcher-menu a')].find(a=>a.getAttribute('href')==='/home?view=archive').click()`,
+    );
+    await delay(220);
     await check(
       'Archived paused project appears in Archive with Paused status',
       async () =>
@@ -230,7 +279,7 @@ await browserSuite(
       `[...document.querySelectorAll('.vp-row')].find(r=>r.innerText.includes('بغداد عبر الخرائط')).querySelector('button').click()`,
     );
     await delay(220);
-    await press('تاريخ المدن', '.vp-rail');
+    await switchWorkspace('تاريخ المدن');
     await openItem('بغداد عبر الخرائط', '.vp-main');
     await check('Restored project retains Paused status', () =>
       shows('Editing locked (Paused)', '.vp-main'),
@@ -246,7 +295,7 @@ await browserSuite(
         (await shows('Completed', '.vp-main')) &&
         (await shows('مراجعة نهائية قبل النشر', '.vp-main')),
     );
-    await press('Calendar', '.vp-rail');
+    await pressGlobalNav('Calendar');
     await check('Completed project date is hidden from global Calendar', () =>
       evaluate(`!document.querySelector('.vp-main').innerText.includes('مراجعة نهائية قبل النشر')`),
     );
@@ -268,13 +317,14 @@ await browserSuite(
       ),
     );
 
-    // Verify legacy /calendar route renders unified Calendar with no duplicate navbars
+    // Verify legacy /calendar route renders unified Calendar inside the single app shell
     await navigate('/calendar');
-    await check('Legacy /calendar route shows unified Calendar with no duplicate navbars', () =>
+    await check('Legacy /calendar route shows unified Calendar inside single app shell', () =>
       evaluate(
         `location.pathname==='/calendar'
           && document.querySelector('h1')?.textContent.trim()==='Calendar'
-          && !document.querySelector('aside.sidebar')
+          && !document.querySelector('.vp-rail')
+          && document.querySelectorAll('aside.sidebar').length===1
           && document.querySelector('.vp-main').innerText.includes('Foundations of VSA')`,
       ),
     );
@@ -290,8 +340,10 @@ await browserSuite(
 
     // 6. News -> inspect story (no project created) -> require destination workspace -> create draft
     await press('Return to Home', '.vp-main');
-    await press('News', '.vp-rail');
-    const countBeforeNews = await evaluate(`document.querySelectorAll('.vp-switch a').length`);
+    await press('News', 'aside.sidebar');
+    const countBeforeNews = await evaluate(
+      `document.querySelectorAll('#navigation-workspaces a[href^="/home?workspace="]').length`,
+    );
     await press('Inspect story', '.vp-main');
     await check(
       'Inspecting a sample story previews angle without creating a project',
@@ -307,11 +359,11 @@ await browserSuite(
     await press('Create draft', 'dialog');
     await check(
       'News draft creates a Draft project inside chosen History workspace',
-      async () => (await shows('History', '.vp-trail')) && (await shows('Draft', '.vp-main')),
+      async () => (await shows('History', 'header.topbar')) && (await shows('Draft', '.vp-main')),
     );
 
     // 7. Series Studio EP02 linking -> Open episode -> select EP01 -> return -> Open episode re-selects EP02 + Open project + duplicate hidden
-    await press('VAS Creative Workspace', '.vp-rail');
+    await switchWorkspace('VAS Creative Workspace');
     await press('New project', '.vp-main');
     await select('Link Series episode', 'vsa|vsa-season1|vsa-s1-e02');
     await input('Project title', 'EP02 Productivity Evidence Cut');
@@ -397,7 +449,7 @@ await browserSuite(
     );
 
     // 7b. Medical Media two-episode journey: EP02 & EP01 get isolated project scripts + direct Open project script round-trip
-    await press('Medical Media', '.vp-rail');
+    await switchWorkspace('Medical Media');
     await press('New project', '.vp-main');
     await select('Link Series episode', 'ct-series|ct-series-season1|ct-series-s1-e02');
     await input('Project title', 'CT EP02 Artifact Cut');
@@ -412,8 +464,8 @@ await browserSuite(
       shows('EP02 mediastinal window note for artifact separation.', '.sc-pages'),
     );
 
-    await press('Back to project', '.vp-trail');
-    await press('Medical Media', '.vp-rail');
+    await press('Back to project', 'header.topbar');
+    await switchWorkspace('Medical Media');
     await press('New project', '.vp-main');
     await select('Link Series episode', 'ct-series|ct-series-season1|ct-series-s1-e01');
     await input('Project title', 'CT EP01 Windowing Cut');
@@ -428,8 +480,8 @@ await browserSuite(
       ),
     );
 
-    // Jump straight to EP01 in EpisodePlanner via Script trail "Open episode", inspect EP01 & EP02 direct script links
-    await press('Open episode', '.vp-trail');
+    // Jump straight to EP01 in EpisodePlanner via Topbar "Open episode", inspect EP01 & EP02 direct script links
+    await press('Open episode', 'header.topbar');
     await waitForSelector('.series-studio[data-hydrated="true"]');
     await check(
       'EpisodePlanner shows Open project script for linked Medical Media EP01 without false unavailable text',
@@ -462,7 +514,7 @@ await browserSuite(
     );
 
     // Pause EP02 project -> verify EpisodePlanner locks its script link honestly
-    await press('Back to project', '.vp-trail');
+    await press('Back to project', 'header.topbar');
     await press('Start project', '.vp-main');
     await press('Pause project', '.vp-main');
     await press('Open episode', '.vp-main');
@@ -485,7 +537,7 @@ await browserSuite(
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await press('Home', '.vp-rail');
+    await pressGlobalNav('Home');
     await check('960x640 Home portal has zero horizontal overflow', () =>
       evaluate(`document.documentElement.scrollWidth<=innerWidth`),
     );
@@ -558,6 +610,7 @@ await browserSuite(
     const studioSidebarLabel = await evaluate(
       `document.querySelector('aside.sidebar .workspace-context-label strong')?.textContent?.trim() ?? ''`,
     );
+    await press('Workspace', '.scope-switcher');
     await evaluate(
       `document.querySelector('aside.sidebar a[href="/pre-production/ideas?view=board"]')?.click()`,
     );

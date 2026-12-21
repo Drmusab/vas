@@ -2,6 +2,7 @@ export interface StudioNavPage {
   id: 'execution-hub' | 'creative-applications' | 'review-compare' | 'operations';
   label: string;
   searchLabel?: string;
+  aliases?: readonly string[];
   icon: string;
   href: string;
   description: string;
@@ -13,8 +14,9 @@ export const STUDIO_DEFAULT_HREF = '/studio/execution-hub';
 export const studioPages: readonly StudioNavPage[] = [
   {
     id: 'execution-hub',
-    label: 'Execution Hub',
-    searchLabel: 'Studio Execution Hub',
+    label: 'Scene Execution',
+    searchLabel: 'Studio Hub Scene Execution',
+    aliases: ['Execution Hub', 'Studio Execution Hub', 'Execution Cockpit', 'Studio'],
     icon: 'film',
     href: '/studio/execution-hub',
     description:
@@ -23,7 +25,8 @@ export const studioPages: readonly StudioNavPage[] = [
   {
     id: 'creative-applications',
     label: 'Creative Applications',
-    searchLabel: 'Studio Creative Applications',
+    searchLabel: 'Studio Hub Creative Applications',
+    aliases: ['Studio Creative Applications', 'Studio'],
     icon: 'layers',
     href: '/studio/creative-applications',
     description:
@@ -32,7 +35,8 @@ export const studioPages: readonly StudioNavPage[] = [
   {
     id: 'review-compare',
     label: 'Review & Compare',
-    searchLabel: 'Studio Review and Compare',
+    searchLabel: 'Studio Hub Review and Compare',
+    aliases: ['Studio Review and Compare', 'Studio Review', 'Review', 'Studio'],
     icon: 'clipboard',
     href: '/studio/review-compare',
     description:
@@ -41,7 +45,8 @@ export const studioPages: readonly StudioNavPage[] = [
   {
     id: 'operations',
     label: 'Operations',
-    searchLabel: 'Studio Operations Monitor',
+    searchLabel: 'Studio Hub Operations Monitor',
+    aliases: ['Studio Operations Monitor', 'Studio Operations', 'Studio'],
     icon: 'workflow',
     href: '/studio/operations',
     description:

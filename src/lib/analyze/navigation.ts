@@ -5,6 +5,7 @@ export interface AnalyzeNavPage {
   id: AnalyzeViewId;
   label: string;
   searchLabel: string;
+  aliases?: readonly string[];
   icon: string;
   href: string;
   description: string;
@@ -17,7 +18,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'overview',
     label: 'Overview',
-    searchLabel: 'Analyze Overview',
+    searchLabel: 'Analytics Overview',
+    aliases: ['Analyze Overview', 'Analyze', 'Performance'],
     icon: 'chart',
     href: '/analyze/overview',
     description:
@@ -26,7 +28,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'content-retention',
     label: 'Content & Retention',
-    searchLabel: 'Analyze Content and Retention',
+    searchLabel: 'Analytics Content and Retention',
+    aliases: ['Analyze Content and Retention', 'Analyze', 'Retention'],
     icon: 'film',
     href: '/analyze/content-retention',
     description:
@@ -35,7 +38,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'audience',
     label: 'Audience',
-    searchLabel: 'Analyze Audience Intelligence',
+    searchLabel: 'Analytics Audience Intelligence',
+    aliases: ['Analyze Audience Intelligence', 'Analyze'],
     icon: 'users',
     href: '/analyze/audience',
     description:
@@ -44,7 +48,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'opportunities',
     label: 'Opportunities',
-    searchLabel: 'Analyze Opportunities',
+    searchLabel: 'Analytics Opportunities',
+    aliases: ['Analyze Opportunities', 'Analyze'],
     icon: 'target',
     href: '/analyze/opportunities',
     description:
@@ -53,7 +58,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'experiments',
     label: 'Experiments',
-    searchLabel: 'Analyze Experiments Lab',
+    searchLabel: 'Analytics Experiments Lab',
+    aliases: ['Analyze Experiments Lab', 'Analyze'],
     icon: 'flask',
     href: '/analyze/experiments',
     description:
@@ -62,7 +68,8 @@ export const analyzePages: readonly AnalyzeNavPage[] = [
   {
     id: 'learning',
     label: 'Learning',
-    searchLabel: 'Analyze Adaptive Learning',
+    searchLabel: 'Analytics Adaptive Learning',
+    aliases: ['Analyze Adaptive Learning', 'Analyze'],
     icon: 'bookmark',
     href: '/analyze/learning',
     description:

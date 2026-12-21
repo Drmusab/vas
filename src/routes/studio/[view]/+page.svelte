@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.viewLabel} · Studio · VAS</title>
+  <title>{data.viewLabel} · Studio Hub · VAS</title>
 </svelte:head>
 
 <StudioShell activeView={data.viewId} />

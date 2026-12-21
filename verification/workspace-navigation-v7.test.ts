@@ -4,10 +4,13 @@ import {
   navigation,
   flattenNavigation,
   defaultExpandedGroups,
+  detectRouteScope,
+  navigationForScope,
   isNavItemActive,
   isNavBranchActive,
   breadcrumbsForLocation,
   commandPaletteLinks,
+  searchCommandDestinations,
   resolveCanonicalPathname,
 } from '../src/lib/data/navigation.ts';
 import {
@@ -30,16 +33,17 @@ import {
 } from '../src/lib/series/context.ts';
 import { owners } from '../src/lib/types/production.ts';
 
-test('V7 top-level navigation places Series Studio at Workspace level and consolidates Media', () => {
+test('3-scope navigation aligns Studio Hub, Analytics, Workspace Ideas Lab, and preserves Series Studio and Media', () => {
   assert.deepEqual(
     navigation.map((item) => item.label),
     [
       'Home',
+      'Ideas Lab',
       'Series Studio',
       'Pre-Production',
       'Media',
-      'Studio',
-      'Analyze',
+      'Studio Hub',
+      'Analytics',
       'AI System',
       'Calendar',
       'Channels',
@@ -47,8 +51,13 @@ test('V7 top-level navigation places Series Studio at Workspace level and consol
       'Settings',
     ],
   );
+  const ideas = navigation.find((item) => item.id === 'ideas')!;
+  assert.equal(ideas.kind, 'group');
+  assert.equal(ideas.scope, 'workspace');
+  assert.equal(ideas.children!.length, 5);
   const series = navigation.find((item) => item.id === 'series')!;
   assert.equal(series.kind, 'group');
+  assert.equal(series.scope, 'workspace');
   assert.deepEqual(
     series.children!.map((item) => [item.label, item.href]),
     [
@@ -59,13 +68,17 @@ test('V7 top-level navigation places Series Studio at Workspace level and consol
     ],
   );
   const pre = navigation.find((item) => item.id === 'pre')!;
+  assert.equal(pre.scope, 'project');
   assert.ok(!pre.children!.some((item) => item.id === 'series' || item.label === 'Series Studio'));
+  assert.ok(!pre.children!.some((item) => item.id === 'ideas' || item.label === 'Ideas Lab'));
   const studio = navigation.find((item) => item.id === 'studio')!;
   assert.equal(studio.kind, 'group');
+  assert.equal(studio.scope, 'project');
+  assert.deepEqual(studio.aliases, ['Studio', 'Execution Hub']);
   assert.deepEqual(
     studio.children!.map((item) => [item.label, item.href]),
     [
-      ['Execution Hub', '/studio/execution-hub'],
+      ['Scene Execution', '/studio/execution-hub'],
       ['Creative Applications', '/studio/creative-applications'],
       ['Review & Compare', '/studio/review-compare'],
       ['Operations', '/studio/operations'],
@@ -73,6 +86,8 @@ test('V7 top-level navigation places Series Studio at Workspace level and consol
   );
   const analyze = navigation.find((item) => item.id === 'analyze')!;
   assert.equal(analyze.kind, 'group');
+  assert.equal(analyze.scope, 'workspace');
+  assert.deepEqual(analyze.aliases, ['Analyze', 'Performance']);
   assert.deepEqual(
     analyze.children!.map((item) => [item.label, item.href]),
     [
@@ -150,12 +165,11 @@ test('V7 Media group organizes Library and Media Intelligence without merging ro
   assert.equal(owners.episode, 'Series Studio');
 });
 
-test('V7 Pre-Production preserves Ideas Lab, Research Lab, Transcript, 6 Story views, Script, Storyboard, Shot List, 3 Production Plan views and 3 Creative Workflows views', () => {
+test('Project Pre-Production preserves Research Lab, Transcript, 6 Story views, Script, Storyboard, Shot List, 3 Production Plan views and 3 Creative Workflows views', () => {
   const pre = navigation.find((item) => item.id === 'pre')!.children!;
   assert.deepEqual(
     pre.map((item) => item.label),
     [
-      'Ideas Lab',
       'Research Lab',
       'Transcript',
       'Story Intelligence',
@@ -234,19 +248,23 @@ test('V7 breadcrumbs and active states reflect relocated Series Studio, Media gr
       'board',
       ['Workspace', 'Pre-Production', 'Creative Workflows', 'Execution History'],
     ],
-    ['/pre-production/ideas', 'timeline', ['Workspace', 'Pre-Production', 'Ideas Lab', 'Timeline']],
-    ['/studio', 'board', ['Workspace', 'Studio', 'Execution Hub']],
-    ['/studio/execution-hub', 'board', ['Workspace', 'Studio', 'Execution Hub']],
-    ['/studio/creative-applications', 'board', ['Workspace', 'Studio', 'Creative Applications']],
-    ['/studio/review-compare', 'board', ['Workspace', 'Studio', 'Review & Compare']],
-    ['/studio/operations', 'board', ['Workspace', 'Studio', 'Operations']],
-    ['/analyze', 'board', ['Workspace', 'Analyze', 'Overview']],
-    ['/analyze/overview', 'board', ['Workspace', 'Analyze', 'Overview']],
-    ['/analyze/content-retention', 'board', ['Workspace', 'Analyze', 'Content & Retention']],
-    ['/analyze/audience', 'board', ['Workspace', 'Analyze', 'Audience']],
-    ['/analyze/opportunities', 'board', ['Workspace', 'Analyze', 'Opportunities']],
-    ['/analyze/experiments', 'board', ['Workspace', 'Analyze', 'Experiments']],
-    ['/analyze/learning', 'board', ['Workspace', 'Analyze', 'Learning']],
+    ['/pre-production/ideas', 'timeline', ['Workspace', 'Ideas Lab', 'Timeline']],
+    ['/studio', 'board', ['Workspace', 'Studio Hub', 'Scene Execution']],
+    ['/studio/execution-hub', 'board', ['Workspace', 'Studio Hub', 'Scene Execution']],
+    [
+      '/studio/creative-applications',
+      'board',
+      ['Workspace', 'Studio Hub', 'Creative Applications'],
+    ],
+    ['/studio/review-compare', 'board', ['Workspace', 'Studio Hub', 'Review & Compare']],
+    ['/studio/operations', 'board', ['Workspace', 'Studio Hub', 'Operations']],
+    ['/analyze', 'board', ['Workspace', 'Analytics', 'Overview']],
+    ['/analyze/overview', 'board', ['Workspace', 'Analytics', 'Overview']],
+    ['/analyze/content-retention', 'board', ['Workspace', 'Analytics', 'Content & Retention']],
+    ['/analyze/audience', 'board', ['Workspace', 'Analytics', 'Audience']],
+    ['/analyze/opportunities', 'board', ['Workspace', 'Analytics', 'Opportunities']],
+    ['/analyze/experiments', 'board', ['Workspace', 'Analytics', 'Experiments']],
+    ['/analyze/learning', 'board', ['Workspace', 'Analytics', 'Learning']],
     ['/ai-system', 'board', ['Workspace', 'AI System', 'Command Center']],
     ['/ai-system/command-center', 'board', ['Workspace', 'AI System', 'Command Center']],
     ['/ai-system/agents', 'board', ['Workspace', 'AI System', 'Agents']],
@@ -296,9 +314,10 @@ test('V7 breadcrumbs and active states reflect relocated Series Studio, Media gr
   );
 });
 
-test('V7 command palette derives canonical unique routes from the navigation registry', () => {
+test('Command palette preserves all 67 canonical destinations and supports alias-aware search', () => {
   const hrefs = commandPaletteLinks.map((item) => item.href);
   assert.equal(new Set(hrefs).size, hrefs.length);
+  assert.equal(hrefs.length, 67);
   for (const expected of [
     '/home',
     '/series-studio/builder',
@@ -346,6 +365,148 @@ test('V7 command palette derives canonical unique routes from the navigation reg
     assert.ok(hrefs.includes(expected), `Expected command palette route: ${expected}`);
   }
   assert.ok(!hrefs.some((href) => href.startsWith('/pre-production/series-studio')));
+
+  assert.deepEqual(
+    searchCommandDestinations('Library').map((item) => item.href),
+    ['/library'],
+  );
+  assert.deepEqual(
+    searchCommandDestinations('Episode Planner').map((item) => item.href),
+    ['/series-studio/episodes'],
+  );
+  assert.equal(
+    searchCommandDestinations('Analyze').filter((item) => item.href.startsWith('/analyze/')).length,
+    6,
+  );
+  assert.equal(
+    searchCommandDestinations('Analytics').filter((item) => item.href.startsWith('/analyze/'))
+      .length,
+    6,
+  );
+  assert.equal(
+    searchCommandDestinations('Studio Hub').filter((item) => item.href.startsWith('/studio/'))
+      .length,
+    4,
+  );
+  assert.ok(
+    searchCommandDestinations('Execution Hub').some(
+      (item) => item.href === '/studio/execution-hub',
+    ),
+  );
+  assert.ok(
+    searchCommandDestinations('Studio').some((item) => item.href === '/studio/execution-hub'),
+  );
+});
+
+test('3-scope projection derives Global, Workspace, and Project menus cleanly with preserved identity', () => {
+  assert.equal(detectRouteScope('/home'), 'global');
+  assert.equal(detectRouteScope('/calendar'), 'global');
+  assert.equal(detectRouteScope('/ai-system/command-center'), 'global');
+  assert.equal(detectRouteScope('/settings'), 'global');
+  assert.equal(detectRouteScope('/home', '?workspace=history-atlas'), 'workspace');
+  assert.equal(detectRouteScope('/series-studio/builder'), 'workspace');
+  assert.equal(detectRouteScope('/pre-production/ideas'), 'workspace');
+  assert.equal(detectRouteScope('/analyze/overview'), 'workspace');
+  assert.equal(detectRouteScope('/channels/overview'), 'workspace');
+  assert.equal(
+    detectRouteScope('/home', '?workspace=history-atlas&project=medieval-trade-maps'),
+    'project',
+  );
+  assert.equal(detectRouteScope('/studio/execution-hub'), 'project');
+  assert.equal(detectRouteScope('/pre-production/production-plan/runway'), 'project');
+  assert.equal(
+    detectRouteScope(
+      '/channels/publishing',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ),
+    'project',
+  );
+  assert.equal(
+    detectRouteScope('/analyze/overview', '?workspace=history-atlas&project=medieval-trade-maps'),
+    'project',
+  );
+
+  const globalNav = navigationForScope('global', {
+    workspaces: [{ workspaceId: 'history-atlas', name: 'History' }],
+    archivedCount: 2,
+  });
+  assert.deepEqual(
+    globalNav.map((item) => item.label),
+    ['Home', 'Workspaces', 'News', 'Calendar', 'AI System', 'Settings'],
+  );
+  const wsGroup = globalNav.find((item) => item.id === 'workspaces')!;
+  assert.ok(wsGroup.children!.some((item) => item.href === '/home?workspace=history-atlas'));
+  assert.ok(wsGroup.children!.some((item) => item.href === '/home?view=archive'));
+
+  const workspaceNav = navigationForScope('workspace', { activeWorkspaceId: 'history-atlas' });
+  assert.deepEqual(
+    workspaceNav.map((item) => item.label),
+    [
+      'Overview',
+      'Projects',
+      'Ideas Lab',
+      'Series Studio',
+      'Media',
+      'Calendar',
+      'Channels',
+      'Analytics',
+      'Strategy',
+      'AI System',
+      'Settings',
+    ],
+  );
+  assert.equal(workspaceNav[0].href, '/home?workspace=history-atlas');
+  assert.equal(workspaceNav[1].href, '/home?workspace=history-atlas&view=projects');
+  assert.equal(
+    workspaceNav.find((item) => item.label === 'Calendar')?.href,
+    '/home?workspace=history-atlas&view=agenda',
+  );
+
+  const boundProjectNav = navigationForScope('project', {
+    activeWorkspaceId: 'history-atlas',
+    activeProjectId: 'medieval-trade-maps',
+    currentPathname: '/home',
+  });
+  assert.deepEqual(
+    boundProjectNav.map((item) => item.label),
+    ['Project Overview', 'Pre-Production', 'Studio Hub', 'Review', 'Publishing', 'Performance'],
+  );
+  assert.equal(
+    boundProjectNav[0].href,
+    '/home?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  const preGroup = boundProjectNav.find((item) => item.id === 'pre')!;
+  assert.equal(
+    preGroup.children!.find((item) => item.label === 'Script')?.href,
+    '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
+  );
+  const studioGroup = boundProjectNav.find((item) => item.id === 'studio')!;
+  assert.ok(
+    studioGroup.children!.some((item) =>
+      item.href?.startsWith('/pre-production/creative-workflows/library'),
+    ),
+  );
+  assert.equal(
+    boundProjectNav.find((item) => item.label === 'Review')?.href,
+    '/studio/review-compare?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(
+    boundProjectNav.find((item) => item.label === 'Publishing')?.href,
+    '/channels/publishing?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(
+    boundProjectNav.find((item) => item.label === 'Performance')?.href,
+    '/analyze/overview?workspace=history-atlas&project=medieval-trade-maps',
+  );
+
+  // Unbound direct visit to /studio/execution-hub keeps strictly 4 /studio/* sidebar links
+  const unboundStudioNav = navigationForScope('project', {
+    currentPathname: '/studio/execution-hub',
+  });
+  const studioLinks = flattenNavigation(unboundStudioNav).filter((item) =>
+    item.href?.startsWith('/studio/'),
+  );
+  assert.equal(studioLinks.length, 4);
 });
 
 test('Legacy Series Studio URLs redirect once with full query and hash preservation and no loops', () => {

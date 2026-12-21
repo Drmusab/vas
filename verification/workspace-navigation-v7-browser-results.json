@@ -1,9 +1,17 @@
 {
-  "checkedAt": "2026-12-21T00:02:09.291Z",
+  "checkedAt": "2026-12-21T01:57:20.131Z",
   "method": "Isolated headless Chrome over loopback against production build",
   "checks": [
     {
-      "name": "Series Studio is top-level after Home and removed from Pre-Production",
+      "name": "Series Studio renders inside Workspace scope with unified 3-scope navigation",
+      "passed": true
+    },
+    {
+      "name": "Global scope switcher reveals Home, Workspaces, News, Calendar, AI System, Settings",
+      "passed": true
+    },
+    {
+      "name": "Project scope switcher reveals Project Overview, Pre-Production, Studio Hub, Review, Publishing, Performance",
       "passed": true
     },
     {
@@ -64,6 +72,18 @@
     },
     {
       "name": "Command palette exposes canonical Series Studio route",
+      "passed": true
+    },
+    {
+      "name": "Command palette alias search keeps Analyze discoverable for all 6 Analytics routes",
+      "passed": true
+    },
+    {
+      "name": "Command palette alias search keeps Execution Hub discoverable for Studio Hub Scene Execution",
+      "passed": true
+    },
+    {
+      "name": "Command palette resolves all 4 Studio Hub routes",
       "passed": true
     },
     {

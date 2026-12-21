@@ -1,9 +1,9 @@
 {
-  "checkedAt": "2026-12-21T01:09:20.987Z",
+  "checkedAt": "2026-12-21T01:57:08.411Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
-      "name": "Root / redirects to /home with Workspaces first and no duplicate navbars",
+      "name": "Root / redirects to /home inside unified 3-scope shell with no duplicate navbars",
       "passed": true
     },
     {
@@ -11,11 +11,19 @@
       "passed": true
     },
     {
-      "name": "New workspace opens with honest standalone Series Studio disclosure",
+      "name": "New workspace opens in Workspace scope with honest standalone Series Studio disclosure",
       "passed": true
     },
     {
-      "name": "New project starts in Draft inside تاريخ المدن",
+      "name": "New project starts in Draft inside تاريخ المدن in Project scope",
+      "passed": true
+    },
+    {
+      "name": "Scoped Review entry withholds foreign Studio fixtures and offers Return to Project Overview",
+      "passed": true
+    },
+    {
+      "name": "Return to Project Overview restores exact project context",
       "passed": true
     },
     {
@@ -31,7 +39,7 @@
       "passed": true
     },
     {
-      "name": "Project Script opens empty without demo document selector or left rail",
+      "name": "Project Script opens empty in editor-focus mode without sidebar or demo selector",
       "passed": true
     },
     {
@@ -95,7 +103,7 @@
       "passed": true
     },
     {
-      "name": "Legacy /calendar route shows unified Calendar with no duplicate navbars",
+      "name": "Legacy /calendar route shows unified Calendar inside single app shell",
       "passed": true
     },
     {

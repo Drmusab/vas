@@ -183,19 +183,44 @@ try {
     mobile: false,
   });
 
-  // 1. Series Studio at Workspace level (not under Pre-Production) + breadcrumbs
+  // 1. Unified 3-scope Sidebar (Global / Workspace / Project) + Series Studio at Workspace scope
   await navigate('/series-studio/builder');
-  await check('Series Studio is top-level after Home and removed from Pre-Production', () =>
+  await check('Series Studio renders inside Workspace scope with unified 3-scope navigation', () =>
     evaluate(
       `(() => {
+        const aside = document.querySelector('aside.sidebar');
         const roots = [...document.querySelectorAll('nav[aria-label="Main navigation"] > .nav-item.root')].map(e => e.textContent.trim());
-        const expected = ['Home','Series Studio','Pre-Production','Media','Studio','Analyze','AI System','Calendar','Channels','Strategy','Settings'];
-        return JSON.stringify(roots) === JSON.stringify(expected)
+        const expected = ['Overview','Projects','Ideas Lab','Series Studio','Media','Calendar','Channels','Analytics','Strategy','AI System','Settings'];
+        return aside?.getAttribute('data-nav-scope') === 'workspace'
+          && JSON.stringify(roots) === JSON.stringify(expected)
           && !document.querySelector('#navigation-pre [aria-controls="navigation-series"]')
           && document.querySelectorAll('#navigation-series > a').length === 4;
       })()`,
     ),
   );
+  await cssClick('.scope-switcher button:nth-child(1)');
+  await check(
+    'Global scope switcher reveals Home, Workspaces, News, Calendar, AI System, Settings',
+    () =>
+      evaluate(
+        `(() => {
+        const roots = [...document.querySelectorAll('nav[aria-label="Main navigation"] > .nav-item.root')].map(e => e.textContent.trim());
+        return JSON.stringify(roots) === JSON.stringify(['Home','Workspaces','News','Calendar','AI System','Settings']);
+      })()`,
+      ),
+  );
+  await cssClick('.scope-switcher button:nth-child(3)');
+  await check(
+    'Project scope switcher reveals Project Overview, Pre-Production, Studio Hub, Review, Publishing, Performance',
+    () =>
+      evaluate(
+        `(() => {
+        const roots = [...document.querySelectorAll('nav[aria-label="Main navigation"] > .nav-item.root')].map(e => e.textContent.trim());
+        return JSON.stringify(roots) === JSON.stringify(['Project Overview','Pre-Production','Studio Hub','Review','Publishing','Performance']);
+      })()`,
+      ),
+  );
+  await cssClick('.scope-switcher button:nth-child(2)');
   await check(
     'Series Studio breadcrumb shows Workspace → Series Studio → Series Builder without Pre-Production',
     () =>
@@ -324,7 +349,7 @@ try {
   );
   await select('Series workspace', 'vas-workspace');
 
-  // 5. Command Palette + Pre-Production preservation (Story Intelligence 6 views, Production Plan 3 views, no Resources)
+  // 5. Command Palette + alias-aware search + Pre-Production preservation (Story Intelligence 6 views, Production Plan 3 views, no Resources)
   await input('Search workspace pages', 'Library');
   await check('Command palette exposes canonical Library route', () =>
     evaluate(
@@ -339,6 +364,29 @@ try {
         && document.querySelector('.command-results a').getAttribute('href')==='/series-studio/episodes'`,
     ),
   );
+  await input('Search workspace pages', 'Analyze');
+  await check(
+    'Command palette alias search keeps Analyze discoverable for all 6 Analytics routes',
+    () =>
+      evaluate(
+        `[...document.querySelectorAll('.command-results a')].filter(a=>a.getAttribute('href')?.startsWith('/analyze/')).length===6`,
+      ),
+  );
+  await input('Search workspace pages', 'Execution Hub');
+  await check(
+    'Command palette alias search keeps Execution Hub discoverable for Studio Hub Scene Execution',
+    () =>
+      evaluate(
+        `[...document.querySelectorAll('.command-results a')].some(a=>a.getAttribute('href')==='/studio/execution-hub' && a.textContent.includes('Scene Execution'))`,
+      ),
+  );
+  await input('Search workspace pages', 'Studio Hub');
+  await check('Command palette resolves all 4 Studio Hub routes', () =>
+    evaluate(
+      `[...document.querySelectorAll('.command-results a')].filter(a=>a.getAttribute('href')?.startsWith('/studio/')).length===4`,
+    ),
+  );
+  await keyboard('Escape', 'Escape', 27);
 
   await navigate('/pre-production/production-plan/runway');
   await check('Production Plan retains exactly 3 views and excludes Resources', () =>

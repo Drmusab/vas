@@ -5,25 +5,83 @@
   import { productionSession } from '$lib/integration/session';
   import Icon from '$lib/components/Icon.svelte';
   import {
-    navigation,
     defaultExpandedGroups,
-    isNavItemActive,
+    detectRouteScope,
     isNavBranchActive,
+    isNavItemActive,
+    navigationForScope,
+    navScopes,
     type NavItem,
+    type NavScope,
   } from '$lib/data/navigation';
   import { seriesPageForPath } from '$lib/data/series-navigation';
   import { storyPageForPath } from '$lib/data/story-navigation';
-  const workspaceLabel = productionSession().workspaceLabel;
+  import { findProject, findWorkspace } from '$lib/workspaces/catalog';
+  import { portalHref } from '$lib/workspaces/navigation';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+
+  const session = productionSession();
+  const workspaceLabel = session.workspaceLabel;
+  const registry = workspaceRegistry(session);
+
   let {
     collapsed = $bindable(false),
     mobileOpen = $bindable(false),
   }: { collapsed?: boolean; mobileOpen?: boolean } = $props();
-  let expanded = $state<Record<string, boolean>>(defaultExpandedGroups());
+
+  let expanded = $state<Record<string, boolean>>({
+    ...defaultExpandedGroups(),
+    workspaces: true,
+  });
   let hydrated = $state(false);
   let lastRoute = $state('');
-  let activeView = $derived(
-    browser && hydrated ? (page.url.searchParams.get('view') ?? 'board') : 'board',
+  let switcherOpen = $state(false);
+
+  let search = $derived(browser && hydrated ? page.url.search : '');
+  let searchParams = $derived(new URLSearchParams(search));
+  let activeView = $derived(browser && hydrated ? (searchParams.get('view') ?? 'board') : 'board');
+  let queryWorkspaceId = $derived(searchParams.get('workspace')?.trim() ?? '');
+  let queryProjectId = $derived(searchParams.get('project')?.trim() ?? '');
+
+  let routeScope = $derived<NavScope>(detectRouteScope(page.url.pathname, search));
+  let scopeOverride = $state<NavScope | null>(null);
+  let activeScope = $derived<NavScope>(scopeOverride ?? routeScope);
+
+  let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
+  let archivedCount = $derived(
+    registry.data.workspaces.filter((ws) => ws.archived).length +
+      registry.data.projects.filter((proj) => {
+        if (!proj.archived) return false;
+        const ws = findWorkspace(registry.data, proj.workspaceId);
+        return Boolean(ws && !ws.archived);
+      }).length,
   );
+
+  let resolvedWorkspace = $derived.by(() => {
+    if (!queryWorkspaceId) return undefined;
+    const ws = findWorkspace(registry.data, queryWorkspaceId);
+    return ws && !ws.archived ? ws : undefined;
+  });
+
+  let resolvedProject = $derived.by(() => {
+    if (!resolvedWorkspace || !queryProjectId) return undefined;
+    const proj = findProject(registry.data, {
+      workspaceId: resolvedWorkspace.workspaceId,
+      projectId: queryProjectId,
+    });
+    return proj && !proj.archived ? proj : undefined;
+  });
+
+  let scopedItems = $derived(
+    navigationForScope(activeScope, {
+      workspaces: activeWorkspaces,
+      archivedCount,
+      activeWorkspaceId: resolvedWorkspace?.workspaceId,
+      activeProjectId: resolvedProject?.projectId,
+      currentPathname: page.url.pathname,
+    }),
+  );
+
   let researchContext = $derived(
     page.url.pathname === '/pre-production/research' ||
       page.url.pathname.startsWith('/pre-production/research/'),
@@ -48,38 +106,101 @@
   let channelsContext = $derived(
     page.url.pathname === '/channels' || page.url.pathname.startsWith('/channels/'),
   );
+
+  let contextHeading = $derived.by(() => {
+    if (resolvedProject) return resolvedProject.title;
+    if (resolvedWorkspace) return resolvedWorkspace.name;
+    if (page.url.pathname === '/home' || page.url.pathname === '/calendar') {
+      return 'All Workspaces';
+    }
+    return (
+      $workspaceLabel ||
+      (researchContext || seriesContext || transcriptContext || storyContext
+        ? 'VAS Creative Workspace'
+        : 'Medical Media')
+    );
+  });
+
+  let contextSubheading = $derived.by(() => {
+    if (resolvedProject && resolvedWorkspace) {
+      return `${resolvedWorkspace.name} · ${resolvedProject.status}`;
+    }
+    if (resolvedWorkspace) {
+      return resolvedWorkspace.niche;
+    }
+    if (page.url.pathname === '/home' || page.url.pathname === '/calendar') {
+      return `${activeWorkspaces.length} active · session only`;
+    }
+    if (storyContext) return 'Story Intelligence';
+    if (transcriptContext) return 'Transcript context';
+    if (seriesContext) return 'Series Studio';
+    if (researchContext) return 'Research context';
+    if (libraryContext) return 'Media · Library';
+    if (mediaIntelligenceContext) return 'Media Intelligence';
+    if (creativeWorkflowsContext) return 'Creative Workflows';
+    if (studioContext) return 'Studio Hub · Execution';
+    if (analyzeContext) return 'Analytics · Intelligence';
+    if (aiSystemContext) return 'AI System · Control Plane';
+    if (channelsContext) return 'Channels · Distribution OS';
+    if (page.url.pathname.startsWith('/strategy/')) return 'Strategy · Decisions';
+    return 'Personal workspace';
+  });
+
+  const scopeLabels: Record<NavScope, string> = {
+    global: 'Global',
+    workspace: 'Workspace',
+    project: 'Project',
+  };
+
+  const scopeSectionLabels: Record<NavScope, string> = {
+    global: 'GLOBAL',
+    workspace: 'WORKSPACE',
+    project: 'PROJECT',
+  };
+
   onMount(() => {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem('vas-sidebar-branches-v1') ?? 'null');
-      if (!saved && page.url.pathname.startsWith('/strategy/')) expanded = { strategy: true };
+      if (!saved && page.url.pathname.startsWith('/strategy/')) {
+        expanded = { ...expanded, strategy: true };
+      }
       if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-        expanded = Object.fromEntries(
-          Object.entries(saved).filter(
-            (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+        expanded = {
+          workspaces: true,
+          ...Object.fromEntries(
+            Object.entries(saved).filter(
+              (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+            ),
           ),
-        );
+        };
       }
     } catch {
       /* Navigation remains usable when local storage is unavailable. */
     }
     hydrated = true;
   });
+
   const toggle = (id: string) => {
     if (collapsed) {
       collapsed = false;
       expanded = { ...expanded, [id]: true };
     } else expanded = { ...expanded, [id]: !expanded[id] };
   };
+
   function active(item: NavItem): boolean {
-    return isNavItemActive(item, page.url.pathname, activeView);
+    return isNavItemActive(item, page.url.pathname, activeView, search);
   }
+
   function descendantActive(item: NavItem): boolean {
-    return isNavBranchActive(item, page.url.pathname, activeView);
+    return isNavBranchActive(item, page.url.pathname, activeView, search);
   }
+
   $effect(() => {
-    const route = `${page.url.pathname}?${activeView}`;
+    const route = `${page.url.pathname}?${search}`;
     if (!hydrated || route === lastRoute) return;
     lastRoute = route;
+    scopeOverride = null;
+    switcherOpen = false;
     const openAncestors = (items: NavItem[]) => {
       for (const item of items) {
         if (item.id && item.children && descendantActive(item)) {
@@ -88,7 +209,7 @@
         }
       }
     };
-    openAncestors(navigation);
+    openAncestors(scopedItems);
     if (page.url.pathname.startsWith('/strategy/')) {
       void tick().then(() => {
         document
@@ -97,6 +218,7 @@
       });
     }
   });
+
   $effect(() => {
     if (hydrated) {
       try {
@@ -110,7 +232,10 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === 'Escape') mobileOpen = false;
+    if (event.key === 'Escape') {
+      mobileOpen = false;
+      switcherOpen = false;
+    }
   }}
 />
 {#if mobileOpen}<button
@@ -118,7 +243,7 @@
     aria-label="Close navigation"
     onclick={() => (mobileOpen = false)}
   ></button>{/if}
-<aside class:collapsed class:mobile-open={mobileOpen} class="sidebar">
+<aside class:collapsed class:mobile-open={mobileOpen} class="sidebar" data-nav-scope={activeScope}>
   <a class="brand" href="/home" aria-label="VAS Home">
     <span class="brand-mark"><Icon name="bot" size={25} /></span>
     {#if !collapsed}<span
@@ -126,49 +251,123 @@
         ></span
       >{/if}
   </a>
-  <div class="sidebar-workspace">
-    {#if !collapsed}<span class="workspace-symbol"><Icon name="brain" size={19} /></span><span
-        class="workspace-context-label"
-        ><strong
-          >{$workspaceLabel ||
-            (researchContext || seriesContext || transcriptContext || storyContext
-              ? 'VAS Creative Workspace'
-              : 'Medical Media')}</strong
-        ><small
-          >{storyContext
-            ? 'Story Intelligence'
-            : transcriptContext
-              ? 'Transcript context'
-              : seriesContext
-                ? 'Series Studio'
-                : researchContext
-                  ? 'Research context'
-                  : libraryContext
-                    ? 'Media · Library'
-                    : mediaIntelligenceContext
-                      ? 'Media Intelligence'
-                      : creativeWorkflowsContext
-                        ? 'Creative Workflows'
-                        : studioContext
-                          ? 'Studio · Execution Hub'
-                          : analyzeContext
-                            ? 'Analyze · Intelligence'
-                            : aiSystemContext
-                              ? 'AI System · Control Plane'
-                              : channelsContext
-                                ? 'Channels · Distribution OS'
-                                : page.url.pathname.startsWith('/strategy/')
-                                  ? 'Strategy · Decisions'
-                                  : 'Personal workspace'}</small
-        ></span
-      ><Icon name="down" size={14} />{:else}<Icon name="brain" size={22} />{/if}
+
+  <div class="sidebar-context-wrap">
+    <button
+      type="button"
+      class="sidebar-workspace sidebar-switcher-trigger"
+      aria-expanded={switcherOpen}
+      aria-label="Switch workspace or context"
+      onclick={() => {
+        if (collapsed) collapsed = false;
+        switcherOpen = !switcherOpen;
+      }}
+    >
+      {#if !collapsed}
+        <span class="workspace-symbol"><Icon name="brain" size={19} /></span>
+        <span class="workspace-context-label">
+          <strong dir="auto">{contextHeading}</strong>
+          <small dir="auto">{contextSubheading}</small>
+        </span>
+        <Icon name={switcherOpen ? 'down' : 'right'} size={14} />
+      {:else}
+        <Icon name="brain" size={22} />
+      {/if}
+    </button>
+
+    {#if switcherOpen && !collapsed}
+      <div class="sidebar-switcher-menu" role="region" aria-label="Workspace switcher">
+        <a
+          class="switcher-row"
+          href={portalHref()}
+          onclick={() => {
+            switcherOpen = false;
+            mobileOpen = false;
+          }}
+        >
+          <Icon name="home" size={14} />
+          <span>All Workspaces (Home)</span>
+        </a>
+        {#if resolvedWorkspace && resolvedProject}
+          <a
+            class="switcher-row"
+            href={portalHref(resolvedWorkspace)}
+            onclick={() => {
+              switcherOpen = false;
+              mobileOpen = false;
+            }}
+          >
+            <Icon name="left" size={14} />
+            <span dir="auto">Back to {resolvedWorkspace.name}</span>
+          </a>
+        {/if}
+        <div class="switcher-divider"></div>
+        {#each activeWorkspaces as ws (ws.workspaceId)}
+          <a
+            class="switcher-row"
+            class:current={resolvedWorkspace?.workspaceId === ws.workspaceId}
+            href={portalHref(ws)}
+            onclick={() => {
+              switcherOpen = false;
+              mobileOpen = false;
+            }}
+          >
+            <Icon name="folder" size={14} />
+            <span dir="auto">{ws.name}</span>
+          </a>
+        {/each}
+        <div class="switcher-divider"></div>
+        <a
+          class="switcher-row"
+          href="/home?new=workspace"
+          onclick={() => {
+            switcherOpen = false;
+            mobileOpen = false;
+          }}
+        >
+          <Icon name="plus" size={14} />
+          <span>New workspace</span>
+        </a>
+        <a
+          class="switcher-row"
+          href={portalHref(undefined, 'archive')}
+          onclick={() => {
+            switcherOpen = false;
+            mobileOpen = false;
+          }}
+        >
+          <Icon name="bookmark" size={14} />
+          <span>Archive{archivedCount > 0 ? ` (${archivedCount})` : ''}</span>
+        </a>
+      </div>
+    {/if}
   </div>
-  <div class="nav-section-label">{collapsed ? '•••' : 'WORKSPACE'}</div>
+
+  {#if !collapsed}
+    <div class="scope-switcher" role="group" aria-label="Navigation scope">
+      {#each navScopes as scope (scope)}
+        <button
+          type="button"
+          class="scope-pill-btn"
+          class:active={activeScope === scope}
+          aria-pressed={activeScope === scope}
+          onclick={() => {
+            scopeOverride = scope === routeScope ? null : scope;
+          }}
+        >
+          {scopeLabels[scope]}
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="nav-section-label">{collapsed ? '•••' : scopeSectionLabels[activeScope]}</div>
   <nav aria-label="Main navigation" class="nav-scroll">
     {#snippet branch(items: NavItem[], depth = 0)}
       {#each items as item (item.id ?? item.href ?? item.label)}
         {#if item.children && item.id}
           <button
+            type="button"
             class="nav-item"
             class:parent-active={descendantActive(item)}
             class:root={depth === 0}
@@ -178,11 +377,9 @@
             aria-controls={`navigation-${item.id}`}
             onclick={() => toggle(item.id!)}
           >
-            <Icon name={item.icon} size={depth === 0 ? 18 : 15} /><span>{item.label}</span><Icon
-              name={expanded[item.id] ? 'down' : 'right'}
-              size={13}
-              class="nav-chevron"
-            />
+            <Icon name={item.icon} size={depth === 0 ? 18 : 15} /><span dir="auto"
+              >{item.label}</span
+            ><Icon name={expanded[item.id] ? 'down' : 'right'} size={13} class="nav-chevron" />
           </button>
           {#if expanded[item.id] && !collapsed}<div class="nav-branch" id={`navigation-${item.id}`}>
               {@render branch(item.children, depth + 1)}
@@ -197,13 +394,14 @@
             title={collapsed ? item.label : undefined}
             onclick={() => (mobileOpen = false)}
           >
-            <Icon name={item.icon} size={depth === 0 ? 18 : 14} /><span>{item.label}</span
+            <Icon name={item.icon} size={depth === 0 ? 18 : 14} /><span dir="auto"
+              >{item.label}</span
             >{#if active(item)}<span class="active-dot"></span>{/if}
           </a>
         {/if}
       {/each}
     {/snippet}
-    {@render branch(navigation)}
+    {@render branch(scopedItems)}
   </nav>
   <div class="sidebar-bottom">
     {#if !collapsed}<div class="workspace-status">
@@ -211,6 +409,7 @@
         >
       </div>{/if}
     <button
+      type="button"
       class="collapse-button"
       onclick={() => (collapsed = !collapsed)}
       aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -223,12 +422,112 @@
 </aside>
 
 <style>
+  .sidebar-context-wrap {
+    position: relative;
+  }
+  .sidebar-switcher-trigger {
+    width: calc(100% - 26px);
+    text-align: left;
+    margin-bottom: 12px;
+  }
+  .sidebar-switcher-trigger:hover {
+    border-color: #3a5c6c;
+    background: #162c38;
+  }
+  .collapsed .sidebar-switcher-trigger {
+    width: calc(100% - 24px);
+    margin-bottom: 18px;
+  }
+  .sidebar-switcher-menu {
+    position: absolute;
+    left: 13px;
+    right: 13px;
+    top: calc(100% - 6px);
+    z-index: 60;
+    background: #12242e;
+    border: 1px solid #32505e;
+    border-radius: 10px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    box-shadow: 0 16px 36px #0008;
+  }
+  .switcher-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    color: #b5cad4;
+    min-width: 0;
+  }
+  .switcher-row span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .switcher-row:hover {
+    background: #1b3642;
+    color: #eef7f9;
+  }
+  .switcher-row.current {
+    background: #163a38;
+    color: #82e2cf;
+    font-weight: 600;
+  }
+  .switcher-divider {
+    height: 1px;
+    background: #243b47;
+    margin: 4px 2px;
+  }
+  .scope-switcher {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0 13px 14px;
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid #223844;
+    background: #0d1d26;
+  }
+  .scope-pill-btn {
+    padding: 5px 4px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 560;
+    color: #8ea5b2;
+    background: transparent;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .scope-pill-btn:hover {
+    color: #dce9ee;
+    background: #142a36;
+  }
+  .scope-pill-btn.active {
+    background: #163b39;
+    color: #84e4d0;
+  }
   .workspace-context-label {
     min-width: 0;
   }
   .workspace-context-label strong {
     display: block;
     white-space: normal;
-    line-height: 1.45;
+    line-height: 1.4;
+  }
+  @media (max-width: 980px) {
+    .sidebar-switcher-trigger {
+      width: calc(100% - 20px);
+    }
+    .scope-switcher {
+      margin: 0 10px 12px;
+    }
+    .scope-pill-btn {
+      font-size: 9px;
+      padding: 4px 2px;
+    }
   }
 </style>

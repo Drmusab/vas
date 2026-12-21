@@ -27,7 +27,7 @@
   let hydrated = $state(false);
 
   let activeViewLabel = $derived(
-    studioPages.find((p) => p.id === activeView)?.label ?? 'Execution Hub',
+    studioPages.find((p) => p.id === activeView)?.label ?? 'Scene Execution',
   );
 
   onMount(() => {

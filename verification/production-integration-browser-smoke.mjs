@@ -58,6 +58,7 @@ await browserSuite(
       await wait(bodyHas('Applied locally'));
     }
     await navigate();
+    await click('Workspace');
     await sidebar('Board', 'Ideas Lab');
     await wait("!!document.querySelector('.idea-card-main')");
     await cssClick('.idea-card-main');

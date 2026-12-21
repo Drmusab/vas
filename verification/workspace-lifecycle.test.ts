@@ -19,6 +19,7 @@ import {
 } from '../src/lib/workspaces/catalog.ts';
 import {
   episodeHref,
+  evaluateScopedModuleAccess,
   portalHref,
   resolvePortalLocation,
 } from '../src/lib/workspaces/navigation.ts';
@@ -798,5 +799,107 @@ test('9 · two episodes in the same Medical Media season bind to distinct isolat
     resolvePortalLocation(state, `?workspace=medical-media&project=${p2.projectId}&view=script`)
       .kind,
     'invalid',
+  );
+});
+
+test('10 · scoped module access withholds foreign demo fixtures and validates workspace/project bindings', () => {
+  let state = seedCatalog();
+
+  // Direct standalone demo routes pass unchanged
+  assert.equal(evaluateScopedModuleAccess(state, '/studio/execution-hub', '').kind, 'pass');
+  assert.equal(evaluateScopedModuleAccess(state, '/channels/publishing', '').kind, 'pass');
+  assert.equal(evaluateScopedModuleAccess(state, '/analyze/overview', '').kind, 'pass');
+
+  // Legacy redirects pass untouched so redirect components execute cleanly
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/series-studio/episodes',
+      '?workspace=vas-workspace&series=vsa',
+    ).kind,
+    'pass',
+  );
+
+  // Supported Series Studio workspaces pass; unsupported workspaces get honest scope boundary
+  assert.equal(
+    evaluateScopedModuleAccess(state, '/series-studio/builder', '?workspace=vas-workspace').kind,
+    'pass',
+  );
+  const unsupportedSeries = evaluateScopedModuleAccess(
+    state,
+    '/series-studio/builder',
+    '?workspace=history-atlas',
+  );
+  assert.equal(unsupportedSeries.kind, 'unsupported');
+  assert.equal(unsupportedSeries.returnHref, '/home?workspace=history-atlas');
+  assert.equal(unsupportedSeries.standaloneHref, '/series-studio/builder');
+
+  // Verified legacy Series -> Script fixture deep-link remains supported
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/pre-production/script',
+      '?workspace=vas-workspace&project=vsa&series=vsa&season=vsa-season1&episode=vsa-s1-e02',
+    ).kind,
+    'pass',
+  );
+
+  // Valid portal project visiting Review / Publishing / Performance receives honest unsupported-binding banner
+  const reviewAccess = evaluateScopedModuleAccess(
+    state,
+    '/studio/review-compare',
+    '?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(reviewAccess.kind, 'unsupported');
+  assert.equal(reviewAccess.scope, 'project');
+  assert.equal(reviewAccess.destinationLabel, 'Review & Compare');
+  assert.equal(
+    reviewAccess.returnHref,
+    '/home?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(
+    reviewAccess.scriptHref,
+    '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
+  );
+  assert.equal(reviewAccess.standaloneHref, '/studio/review-compare');
+
+  // Paused project hides scriptHref on the banner
+  const pausedAccess = evaluateScopedModuleAccess(
+    state,
+    '/channels/publishing',
+    '?workspace=medical-media&project=ecg-rhythm-primer',
+  );
+  assert.equal(pausedAccess.kind, 'unsupported');
+  assert.equal(pausedAccess.scriptHref, undefined);
+
+  // Cross-workspace mismatch and archived targets are blocked as invalid
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/analyze/overview',
+      '?workspace=medical-media&project=vsa-ep1-production',
+    ).kind,
+    'invalid',
+  );
+  const ws = findWorkspace(state, 'history-atlas')!;
+  state = applyCommand(state, {
+    type: 'archiveWorkspace',
+    workspaceId: ws.workspaceId,
+    expected: ws.revision,
+  }).state;
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/studio/review-compare',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'invalid',
+  );
+
+  // Global and workspace Projects portal views resolve cleanly
+  assert.equal(resolvePortalLocation(seedCatalog(), '?view=projects').kind, 'projects');
+  assert.equal(
+    resolvePortalLocation(seedCatalog(), '?workspace=history-atlas&view=projects').kind,
+    'workspace-projects',
   );
 });

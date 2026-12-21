@@ -1,3 +1,7 @@
+import { findNavTrail, resolveCanonicalPathname } from '../data/navigation.ts';
+import { legacySeriesPath } from '../data/series-navigation.ts';
+import { legacyStoryPath } from '../data/story-navigation.ts';
+import { isSeriesWorkspaceId, parseScriptSeriesContext } from '../series/context.ts';
 import {
   canEdit,
   findProject,
@@ -10,18 +14,36 @@ import {
   type WorkspaceRef,
 } from './catalog.ts';
 
-export type PortalViewParam = 'news' | 'agenda' | 'archive' | 'script';
+export type PortalViewParam = 'news' | 'agenda' | 'archive' | 'projects' | 'script';
 
 export type PortalLocation =
   | { kind: 'home' }
   | { kind: 'news' }
   | { kind: 'agenda' }
   | { kind: 'archive' }
+  | { kind: 'projects' }
   | { kind: 'workspace'; workspace: Workspace }
+  | { kind: 'workspace-projects'; workspace: Workspace }
   | { kind: 'workspace-agenda'; workspace: Workspace }
   | { kind: 'project'; workspace: Workspace; project: Project }
   | { kind: 'script'; workspace: Workspace; project: Project }
   | { kind: 'invalid'; title: string; reason: string; backHref: string; backLabel: string };
+
+export type ScopedModuleAccess =
+  | { kind: 'pass' }
+  | { kind: 'invalid'; title: string; reason: string; backHref: string; backLabel: string }
+  | {
+      kind: 'unsupported';
+      scope: 'workspace' | 'project';
+      workspace: Workspace;
+      project?: Project;
+      destinationLabel: string;
+      moduleAreaLabel: string;
+      standaloneHref: string;
+      returnHref: string;
+      returnLabel: string;
+      scriptHref?: string;
+    };
 
 function isProjectRef(ref: WorkspaceRef | ProjectRef): ref is ProjectRef {
   return 'projectId' in ref && typeof ref.projectId === 'string';
@@ -96,7 +118,7 @@ export function resolvePortalLocation(
   if (rawView !== null && !view) {
     return invalid('Destination unavailable', 'The view parameter in this URL is empty.');
   }
-  if (view && !['news', 'agenda', 'archive', 'script'].includes(view)) {
+  if (view && !['news', 'agenda', 'archive', 'projects', 'script'].includes(view)) {
     return invalid(
       'Destination unavailable',
       `Unknown workspace view "${view}". Open Home to choose an available destination.`,
@@ -170,6 +192,9 @@ export function resolvePortalLocation(
     if (!view) {
       return { kind: 'workspace', workspace };
     }
+    if (view === 'projects') {
+      return { kind: 'workspace-projects', workspace };
+    }
     if (view === 'agenda') {
       return { kind: 'workspace-agenda', workspace };
     }
@@ -187,8 +212,164 @@ export function resolvePortalLocation(
   if (view === 'news') return { kind: 'news' };
   if (view === 'agenda') return { kind: 'agenda' };
   if (view === 'archive') return { kind: 'archive' };
+  if (view === 'projects') return { kind: 'projects' };
   return invalid(
     'Destination unavailable',
     'Opening Script requires a valid workspace and project identifier.',
   );
+}
+
+function stripScopeQuery(pathname: string, search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete('workspace');
+  params.delete('project');
+  const next = params.toString();
+  return next ? `${pathname}?${next}` : pathname;
+}
+
+/**
+ * Prevents foreign demo fixtures from silently masquerading as live data when a user
+ * navigates into a non-portal module with an explicit (workspace, project) scope binding.
+ */
+export function evaluateScopedModuleAccess(
+  state: CatalogState,
+  pathname: string,
+  search: string,
+): ScopedModuleAccess {
+  if (pathname === '/home' || pathname === '/calendar') return { kind: 'pass' };
+  if (legacySeriesPath(pathname) || legacyStoryPath(pathname)) return { kind: 'pass' };
+
+  const params = new URLSearchParams(search);
+  const hasWorkspaceParam = params.has('workspace');
+  const hasProjectParam = params.has('project');
+  if (!hasWorkspaceParam && !hasProjectParam) return { kind: 'pass' };
+
+  const canonicalPath = resolveCanonicalPathname(pathname);
+
+  // Preserve verified legacy Series -> Script fixture deep-links (e.g. workspace=vas-workspace&project=vsa).
+  if (canonicalPath === '/pre-production/script') {
+    const parsed = parseScriptSeriesContext(params);
+    if (parsed.status === 'valid') return { kind: 'pass' };
+  }
+
+  for (const key of ['workspace', 'project'] as const) {
+    if (params.getAll(key).length > 1) {
+      return {
+        kind: 'invalid',
+        title: 'Destination unavailable',
+        reason: `The address repeats the "${key}" parameter and cannot be resolved safely.`,
+        backHref: '/home',
+        backLabel: 'Return to Home',
+      };
+    }
+  }
+
+  const workspaceId = params.get('workspace')?.trim() ?? '';
+  const projectId = params.get('project')?.trim() ?? '';
+
+  if (hasWorkspaceParam && !workspaceId) {
+    return {
+      kind: 'invalid',
+      title: 'Workspace unavailable',
+      reason: 'The workspace identifier in this URL is empty.',
+      backHref: '/home',
+      backLabel: 'Return to Home',
+    };
+  }
+  if (hasProjectParam && !projectId) {
+    return {
+      kind: 'invalid',
+      title: 'Project unavailable',
+      reason: 'The project identifier in this URL is empty.',
+      backHref: workspaceId ? portalHref({ workspaceId }) : '/home',
+      backLabel: workspaceId ? 'Return to workspace' : 'Return to Home',
+    };
+  }
+  if (projectId && !workspaceId) {
+    return {
+      kind: 'invalid',
+      title: 'Destination unavailable',
+      reason: 'A project-scoped URL must include its owning workspace identifier.',
+      backHref: '/home',
+      backLabel: 'Return to Home',
+    };
+  }
+
+  const workspace = findWorkspace(state, workspaceId);
+  if (!workspace) {
+    return {
+      kind: 'invalid',
+      title: 'Workspace unavailable',
+      reason: `Workspace "${workspaceId}" does not exist in this session. New workspaces stay in memory for the current session only.`,
+      backHref: '/home',
+      backLabel: 'Return to Home',
+    };
+  }
+  if (workspace.archived) {
+    return {
+      kind: 'invalid',
+      title: 'Workspace archived',
+      reason: `Workspace "${workspace.name}" is archived. Restore it from Archive before opening scoped tools.`,
+      backHref: portalHref(undefined, 'archive'),
+      backLabel: 'Open Archive',
+    };
+  }
+
+  // Series Studio natively supports workspace-scoped state for vas-workspace and medical-media.
+  if (canonicalPath.startsWith('/series-studio/') && !projectId) {
+    if (isSeriesWorkspaceId(workspace.workspaceId)) {
+      return { kind: 'pass' };
+    }
+  }
+
+  const activeView = params.get('view') ?? 'board';
+  const trail = findNavTrail(canonicalPath, activeView);
+  const destinationLabel = trail.at(-1)?.label ?? 'Module view';
+  const moduleAreaLabel = trail[0]?.label ?? 'Workspace module';
+  const standaloneHref = stripScopeQuery(canonicalPath, search);
+
+  if (projectId) {
+    const project = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+    if (!project) {
+      return {
+        kind: 'invalid',
+        title: 'Project unavailable',
+        reason: `Project "${projectId}" does not belong to workspace "${workspace.name}" in this session.`,
+        backHref: portalHref(workspace),
+        backLabel: `Back to ${workspace.name}`,
+      };
+    }
+    if (project.archived) {
+      return {
+        kind: 'invalid',
+        title: 'Project archived',
+        reason: `Project "${project.title}" is archived. Restore it from Archive before opening scoped tools.`,
+        backHref: portalHref(undefined, 'archive'),
+        backLabel: 'Open Archive',
+      };
+    }
+    return {
+      kind: 'unsupported',
+      scope: 'project',
+      workspace,
+      project,
+      destinationLabel,
+      moduleAreaLabel,
+      standaloneHref,
+      returnHref: portalHref(project),
+      returnLabel: 'Return to Project Overview',
+      ...(canEdit(state, project) ? { scriptHref: portalHref(project, 'script') } : {}),
+    };
+  }
+
+  return {
+    kind: 'unsupported',
+    scope: 'workspace',
+    workspace,
+    destinationLabel,
+    moduleAreaLabel,
+    standaloneHref,
+    returnHref: portalHref(workspace),
+    returnLabel: `Return to ${workspace.name}`,
+  };
 }

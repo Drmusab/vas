@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-  <title>{data.viewLabel} · Analyze · VAS</title>
+  <title>{data.viewLabel} · Analytics · VAS</title>
 </svelte:head>
 
 <AnalyzeShell activeView={data.viewId} />
