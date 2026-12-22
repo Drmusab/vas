@@ -120,7 +120,11 @@ export function validateAssetReferences(
         `Asset "${ref.assetId}" belongs to workspace "${canonical.workspaceId}", violating workspace isolation.`,
       );
     }
-    if (canonical.rightsStatus === 'RESTRICTED' || canonical.rightsStatus === 'EXPIRED') {
+    if (
+      canonical.rightsStatus === 'RESTRICTED' ||
+      canonical.rightsStatus === 'EXPIRED' ||
+      canonical.rightsStatus === 'UNKNOWN'
+    ) {
       errors.push(
         `Asset "${ref.assetId}@${ref.assetVersionId}" has rights status "${canonical.rightsStatus}" and is blocked for Studio execution.`,
       );

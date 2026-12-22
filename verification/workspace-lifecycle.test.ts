@@ -4245,3 +4245,198 @@ test('26 · WPI-01 Slice 5: Media to Studio Hub route gates, zero demo leakage, 
   assert.equal(deliveryUnready.readinessSatisfied, false);
   assert.ok(deliveryUnready.blockingReasons.length > 0);
 });
+
+test('27 · WPI-01 Slice 5 closure: restricted & unknown rights enforcement, rights revocation, revision-aware approval invalidation, and duplicate Studio handoff prevention', () => {
+  let state = seedCatalog();
+  const wsRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'إغلاق الشريحة الخامسة',
+    niche: 'Rights & Approval Hardening',
+  });
+  state = wsRes.state;
+  const ws = findWorkspace(state, wsRes.createdWorkspace!.workspaceId)!;
+  const projRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'تدقيق الحقوق والتسليم',
+    brief:
+      'Verify UNKNOWN/RESTRICTED rights, revocation, approval invalidation, and handoff deduplication.',
+  });
+  state = projRes.state;
+  const proj = findProject(state, projRes.createdProject!)!;
+
+  // 1. Restricted AND Unknown asset rights are strictly blocked by CIB validateAssetReferences and delivery eligibility
+  const studioKnown = [
+    {
+      assetId: 'ASSET-OK-1',
+      assetVersionId: 'VER-1-v1',
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      mediaType: 'video' as const,
+      rightsStatus: 'CLEARED_FOR_USE' as const,
+    },
+    {
+      assetId: 'ASSET-RESTR-1',
+      assetVersionId: 'VER-R-v1',
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      mediaType: 'video' as const,
+      rightsStatus: 'RESTRICTED' as const,
+    },
+    {
+      assetId: 'ASSET-UNK-1',
+      assetVersionId: 'VER-U-v1',
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      mediaType: 'video' as const,
+      rightsStatus: 'UNKNOWN' as const,
+    },
+  ];
+  assert.equal(
+    validateAssetReferences([studioKnown[0]], ws.workspaceId, proj.projectId, studioKnown).valid,
+    true,
+  );
+  assert.equal(
+    validateAssetReferences([studioKnown[1]], ws.workspaceId, proj.projectId, studioKnown).valid,
+    false,
+  );
+  const unkCheck = validateAssetReferences(
+    [studioKnown[2]],
+    ws.workspaceId,
+    proj.projectId,
+    studioKnown,
+  );
+  assert.equal(unkCheck.valid, false);
+  assert.ok(unkCheck.errors.some((e) => e.includes('UNKNOWN')));
+
+  // 2. Rights revocation degrades delivery eligibility even when Readiness & Creative Approval were previously approved
+  const studioSeed = createSessionStudioDataset({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: proj.projectId,
+    projectTitle: proj.title,
+  });
+  const baseCandidate = {
+    id: 'art-closure-v01',
+    versionLabel: 'V01',
+    title: 'Closure Cut V01',
+    summary: 'Simulated',
+    workspaceId: ws.workspaceId,
+    projectId: proj.projectId,
+    sceneRef: { entityId: studioSeed.data.scenes[0].id, revisionId: 'sc01-rev-1' },
+    sourceCommandId: 'cmd-1',
+    sourceDocumentRevisionRef: {
+      entityId: studioSeed.data.documentBindings[0].id,
+      revisionId: 'v0.2',
+    },
+    sourceAssetRefs: [studioKnown[0]],
+    mediaType: 'video' as const,
+    stagingRef: 'stage://closure',
+    previewSource: { kind: 'local-poster' as const, src: '/images/moment-reference.png' },
+    technicalMeta: {
+      resolution: '3840×2160',
+      aspectRatio: '16:9' as const,
+      durationFrames: 720,
+      frameRate: { numerator: 24, denominator: 1 },
+      codec: 'ProRes',
+      hasOfflineMedia: false,
+      hasPlaceholders: false,
+      hasCaptionsTrack: true,
+    },
+    reviewState: 'approved' as const,
+    registrationState: 'simulated-registered' as const,
+    registeredAssetRef: studioKnown[0],
+    createdAt: '2026-12-22T01:00:00Z',
+    simulation: true as const,
+  };
+  const passingQc = [
+    {
+      id: 'qc-1',
+      label: 'Technical Spec',
+      artifactRevisionRef: { entityId: baseCandidate.id, revisionId: 'V01' },
+      requirementRef: { entityId: 'REQ-1', revisionId: 'rev-1' },
+      outcome: 'pass' as const,
+      evidenceRefs: ['ev-1'],
+      verification: 'fixture-only' as const,
+      findings: ['Passed'],
+    },
+  ];
+  const creativeAuth = [
+    {
+      id: 'auth-c-1',
+      stage: 'artifact-creative-approval' as const,
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      proposalRevisionId: `${baseCandidate.id}@V01`,
+      documentBindingId: studioSeed.data.documentBindings[0].id,
+      expectedDocumentRevisionId: 'v0.2',
+      capabilitySnapshotId: 'capsnap-fc-01',
+      allowedOperationIds: ['export-preview' as const],
+      policyRevisionId: 'pol-studio-v13',
+      reviewer: 'Lead',
+      rationale: 'Approved',
+      decidedAt: '2026-12-22T01:00:00Z',
+      state: 'approved' as const,
+      simulation: true as const,
+    },
+  ];
+  const clearedDelivery = evaluateDeliveryEligibility({
+    candidate: baseCandidate,
+    qualityChecks: passingQc,
+    reviewFindings: [],
+    authorizations: creativeAuth,
+    readinessGateApproved: true,
+  });
+  assert.equal(clearedDelivery.eligible, true);
+  assert.equal(clearedDelivery.rightsCleared, true);
+
+  // Revoke rights -> UNKNOWN or RESTRICTED immediately blocks delivery eligibility!
+  for (const revokedStatus of ['RESTRICTED', 'UNKNOWN'] as const) {
+    const revokedDelivery = evaluateDeliveryEligibility({
+      candidate: {
+        ...baseCandidate,
+        sourceAssetRefs: [{ ...studioKnown[0], rightsStatus: revokedStatus }],
+      },
+      qualityChecks: passingQc,
+      reviewFindings: [],
+      authorizations: creativeAuth,
+      readinessGateApproved: true,
+    });
+    assert.equal(revokedDelivery.eligible, false);
+    assert.equal(revokedDelivery.rightsCleared, false);
+  }
+
+  // 3. Revision-aware approval invalidation in Creative Workflows when upstream Library/Scene ref changes
+  const cwSeed = createSessionCreativeWorkflowsDataset({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: proj.projectId,
+    projectTitle: proj.title,
+  });
+  const rev = cwSeed.data.revisions[0];
+  const approval = {
+    id: 'app-exec-1',
+    kind: 'execution' as const,
+    workspaceId: ws.workspaceId,
+    projectId: proj.projectId,
+    subjectId: 'plan-1',
+    subjectRevisionId: rev.id,
+    contextSnapshotId: 'ctx-1',
+    policyRevisionId: cwSeed.data.policy.revisionId,
+    decision: 'approved' as const,
+    reviewer: 'Producer',
+    rationale: 'Approved v1',
+    decidedAt: '2026-12-22T01:00:00Z',
+    simulation: true as const,
+  };
+  const propStale = propagateStaleState(
+    { ...cwSeed.data.entities[0].ref, revisionId: 'rev-2#rights-revoked' },
+    rev,
+    NODE_DEFINITIONS,
+    [],
+    [],
+    [],
+    [approval],
+  );
+  assert.equal(propStale.approvals[0].decision, 'stale');
+});

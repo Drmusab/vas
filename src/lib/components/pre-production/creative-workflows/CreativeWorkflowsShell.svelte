@@ -135,12 +135,12 @@
             ? 'RESTRICTED'
             : live?.rights.status === 'EXPIRED'
               ? 'EXPIRED'
-              : 'CLEARED_FOR_USE') as 'CLEARED_FOR_USE' | 'RESTRICTED' | 'EXPIRED' | 'UNKNOWN',
+              : 'UNKNOWN') as 'CLEARED_FOR_USE' | 'RESTRICTED' | 'EXPIRED' | 'UNKNOWN',
       };
     });
 
     scopedStudio.syncKnownLibraryAssets(scopedLibrary);
-    scopedStudio.receiveApprovedHandoff({
+    const res = scopedStudio.receiveApprovedHandoff({
       sourceModule: 'Creative Workflows',
       title: `${store.activeWorkflow.name} · Gate 3 Handoff`,
       rationale: latestPreview.reviewNotes,
@@ -151,6 +151,17 @@
       },
       handoffKey: latestPreview.id,
     });
+    if (res.duplicate) {
+      store.notify(
+        'warning',
+        `Duplicate Studio handoff prevented: "${latestPreview.id}" is already staged in Studio Hub.`,
+      );
+      return;
+    }
+    if (!res.accepted) {
+      store.notify('error', res.reason ?? 'Studio Hub rejected handoff.');
+      return;
+    }
     store.notify(
       'success',
       `Sent reviewed handoff "${latestPreview.id}" to Studio Hub as a pending proposal (human execution authorization required in Studio).`,

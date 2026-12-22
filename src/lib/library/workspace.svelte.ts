@@ -2037,6 +2037,48 @@ export class LibraryStore {
     return { assetId, assetVersionId: versionId, versionLabel: 'v1' };
   }
 
+  revokeAssetRights(
+    assetId: ID,
+    mode: 'restrict' | 'clear-to-unknown' = 'restrict',
+    reason = 'Clearance revoked in canonical Library rights record.',
+  ): boolean {
+    const asset = this.workspaceAssets.find((a) => a.id === assetId);
+    if (!asset) return false;
+    const withoutExisting = this.dataset.licenses.filter((l) => l.assetId !== assetId);
+    if (mode === 'clear-to-unknown') {
+      this.dataset.licenses = withoutExisting;
+    } else {
+      this.dataset.licenses = [
+        {
+          id: `LIC-REVOKED-${++this.serial}`,
+          assetId,
+          provenanceSource: 'Library Rights Revocation',
+          licenseType: 'Revoked / Restricted Clearance (Blocked for Production)',
+          allowedScopes: ['internal-audit-only'],
+          allowedPlatforms: ['internal'],
+          allowedTerritories: ['internal'],
+          commercialAllowed: false,
+          restrictions: [reason],
+          validFrom: '2026-01-01',
+          expiresAt: '2030-12-31',
+          proofRef: `REV-${this.serial}`,
+        },
+        ...withoutExisting,
+      ];
+    }
+    this.dataset.assets = this.dataset.assets.map((a) =>
+      a.id === assetId ? { ...a, updatedAt: '2026-12-22T01:00:00Z' } : a,
+    );
+    this.logActivity(
+      `Revoked clearance on ${asset.id} (${mode === 'clear-to-unknown' ? 'UNKNOWN' : 'RESTRICTED'}): ${reason}`,
+      'rights',
+      asset.id,
+      true,
+    );
+    this.notice = `Rights revoked on "${asset.displayName}" (${mode === 'clear-to-unknown' ? 'UNKNOWN' : 'RESTRICTED'}). Downstream approvals and handoffs must re-verify.`;
+    return true;
+  }
+
   recordDownstreamUsage(input: {
     assetId: ID;
     projectId: ID;

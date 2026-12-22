@@ -1355,9 +1355,12 @@ export class StudioWorkspaceStore {
       }
     }
 
-    // Detect stale Library asset versions pinned inside Studio proposals & candidates
+    // Detect stale Library asset versions AND revoked/unresolved rights pinned inside Studio proposals, candidates, and authorizations
     const latestByAsset = new Map(nextKnown.map((a) => [a.assetId, a]));
     const warnings: string[] = [];
+    const staleProposalIds = new Set<ID>();
+    const staleCandidateIds = new Set<ID>();
+
     let proposalsChanged = false;
     const nextProposals = this.data.proposals.map((p) => {
       let staleHere = false;
@@ -1365,18 +1368,28 @@ export class StudioWorkspaceStore {
         if (op.kind === 'import-media') {
           for (const assetRef of op.assetRefs) {
             const live = latestByAsset.get(assetRef.assetId);
-            if (live && live.assetVersionId !== assetRef.assetVersionId) {
+            if (!live) continue;
+            if (live.assetVersionId !== assetRef.assetVersionId) {
               staleHere = true;
               warnings.push(
                 `Proposal "${p.title}" pins ${assetRef.assetId}@${assetRef.assetVersionId}, but Library is now at ${live.assetVersionId}.`,
               );
             }
+            if (live.rightsStatus !== 'CLEARED_FOR_USE') {
+              staleHere = true;
+              warnings.push(
+                `Proposal "${p.title}" references ${assetRef.assetId} whose rights are now "${live.rightsStatus}".`,
+              );
+            }
           }
         }
       }
-      if (staleHere && p.status !== 'stale' && p.status !== 'rejected') {
-        proposalsChanged = true;
-        return { ...p, status: 'stale' as const };
+      if (staleHere) {
+        staleProposalIds.add(p.id);
+        if (p.status !== 'stale' && p.status !== 'rejected') {
+          proposalsChanged = true;
+          return { ...p, status: 'stale' as const };
+        }
       }
       return p;
     });
@@ -1384,20 +1397,52 @@ export class StudioWorkspaceStore {
     let candidatesChanged = false;
     const nextCandidates = this.data.artifactCandidates.map((c) => {
       let staleHere = false;
-      for (const ref of c.sourceAssetRefs) {
+      let refsUpdated = false;
+      const updatedSourceRefs = c.sourceAssetRefs.map((ref) => {
         const live = latestByAsset.get(ref.assetId);
-        if (live && live.assetVersionId !== ref.assetVersionId) {
+        if (!live) return ref;
+        if (live.assetVersionId !== ref.assetVersionId) {
           staleHere = true;
           warnings.push(
             `Candidate "${c.versionLabel}" references ${ref.assetId}@${ref.assetVersionId}, but Library advanced to ${live.assetVersionId}.`,
           );
         }
+        if (live.rightsStatus !== 'CLEARED_FOR_USE') {
+          staleHere = true;
+          warnings.push(
+            `Candidate "${c.versionLabel}" references ${ref.assetId} whose Library rights are now "${live.rightsStatus}".`,
+          );
+        }
+        if (live.rightsStatus !== ref.rightsStatus) {
+          refsUpdated = true;
+          return { ...ref, rightsStatus: live.rightsStatus };
+        }
+        return ref;
+      });
+      if (staleHere) {
+        staleCandidateIds.add(c.id);
       }
-      if (staleHere && c.reviewState !== 'stale' && c.reviewState !== 'rejected') {
+      if (refsUpdated || (staleHere && c.reviewState !== 'stale' && c.reviewState !== 'rejected')) {
         candidatesChanged = true;
-        return { ...c, reviewState: 'stale' as const };
+        return {
+          ...c,
+          sourceAssetRefs: updatedSourceRefs,
+          ...(staleHere && c.reviewState !== 'rejected' ? { reviewState: 'stale' as const } : {}),
+        };
       }
       return c;
+    });
+
+    // Invalidate prior StudioAuthorization records pinned to stale/revoked proposals or candidates
+    let authsChanged = false;
+    const nextAuthorizations = this.data.authorizations.map((auth) => {
+      if (auth.state !== 'approved') return auth;
+      const targetId = auth.proposalRevisionId.split('@')[0];
+      if (staleProposalIds.has(targetId) || staleCandidateIds.has(targetId)) {
+        authsChanged = true;
+        return { ...auth, state: 'stale' as const };
+      }
+      return auth;
     });
 
     const uniqueWarnings = [...new Set(warnings)];
@@ -1413,6 +1458,9 @@ export class StudioWorkspaceStore {
     if (candidatesChanged) {
       this.data.artifactCandidates = nextCandidates;
     }
+    if (authsChanged) {
+      this.data.authorizations = nextAuthorizations;
+    }
   }
 
   receiveApprovedHandoff(input: {
@@ -1423,12 +1471,53 @@ export class StudioWorkspaceStore {
     workflowRef?: { entityId: ID; revisionId: ID };
     templateRef?: { entityId: ID; revisionId: ID };
     handoffKey?: string;
-  }): { accepted: boolean; proposalId?: ID; manifestId?: ID } {
-    if (!this.guardWritable('receiving handoffs into Studio Hub')) return { accepted: false };
-    if (!this.activeScene || !this.activeBinding) return { accepted: false };
-    if (input.handoffKey && this.receivedHandoffKeys.has(input.handoffKey)) {
+  }): {
+    accepted: boolean;
+    duplicate?: boolean;
+    reason?: string;
+    proposalId?: ID;
+    manifestId?: ID;
+  } {
+    if (!this.guardWritable('receiving handoffs into Studio Hub')) {
+      return { accepted: false, reason: 'Project is read-only.' };
+    }
+    if (!this.activeScene || !this.activeBinding) {
+      return { accepted: false, reason: 'No active scene or document binding in Studio Hub.' };
+    }
+
+    // Enforce restricted & unknown asset rights before staging any handoff proposal
+    for (const ref of input.assetRefs) {
+      const live = this.data.knownAssets.find(
+        (a) => a.assetId === ref.assetId && a.assetVersionId === ref.assetVersionId,
+      );
+      const effectiveRights = live?.rightsStatus ?? ref.rightsStatus ?? 'UNKNOWN';
+      if (effectiveRights !== 'CLEARED_FOR_USE') {
+        const msg = `Handoff blocked: asset "${ref.assetId}@${ref.assetVersionId}" has rights status "${effectiveRights}" (must be CLEARED_FOR_USE).`;
+        this.notify('error', msg);
+        return { accepted: false, reason: msg };
+      }
+    }
+
+    // Deterministic semantic deduplication key prevents duplicate proposals even across repeated clicks or new preview IDs
+    const assetSig = [...input.assetRefs]
+      .map((a) => `${a.assetId}@${a.assetVersionId}`)
+      .sort()
+      .join(',');
+    const semanticKey = [
+      input.sourceModule,
+      input.workflowRef ? `${input.workflowRef.entityId}@${input.workflowRef.revisionId}` : '',
+      input.templateRef ? `${input.templateRef.entityId}@${input.templateRef.revisionId}` : '',
+      assetSig,
+    ].join('|');
+
+    if (
+      (input.handoffKey && this.receivedHandoffKeys.has(input.handoffKey)) ||
+      this.receivedHandoffKeys.has(semanticKey)
+    ) {
       const existing = this.data.proposals.find((p) => p.title === input.title);
-      return { accepted: true, proposalId: existing?.id };
+      const msg = `Duplicate Studio handoff blocked: "${input.title}" is already staged for this revision.`;
+      this.notify('warning', msg);
+      return { accepted: false, duplicate: true, reason: msg, proposalId: existing?.id };
     }
 
     const seq = ++this.seqCounter;
@@ -1529,6 +1618,7 @@ export class StudioWorkspaceStore {
     if (input.handoffKey) {
       this.receivedHandoffKeys.add(input.handoffKey);
     }
+    this.receivedHandoffKeys.add(semanticKey);
     this.data.handoffManifests = [manifest, ...this.data.handoffManifests];
     this.data.proposals = [proposal, ...this.data.proposals];
     this.selectedProposalId = propId;

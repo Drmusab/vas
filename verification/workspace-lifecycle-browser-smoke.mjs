@@ -2269,6 +2269,17 @@ await browserSuite(
           `document.querySelector('.cw-notice-bar')?.innerText.includes('Sent reviewed handoff')`,
         ),
     );
+    await press(
+      'Send Reviewed Handoff to Studio Hub',
+      '[aria-label="Scoped Creative Workflows handoff bridge"]',
+    );
+    await check(
+      'Duplicate Studio handoff attempt is prevented cleanly without duplicating proposals',
+      () =>
+        evaluate(
+          `document.querySelector('.cw-notice-bar')?.innerText.includes('Duplicate Studio handoff prevented')`,
+        ),
+    );
     await screenshot('cw-scoped-slice5-1440');
 
     // Step 5: Scoped Studio Hub -> zero SC-03/The Departure leakage -> pending handoff awaits explicit authorization -> Authorize & Execute -> Review & Compare shows V01
@@ -2325,6 +2336,14 @@ await browserSuite(
       `(() => {
         const btn = [...document.querySelectorAll('form[aria-label="Register canonical session asset"] button')].find((b) => b.textContent.includes('Advance'));
         if (!btn) throw Error('Missing Advance Version button for registered output');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('form[aria-label="Register canonical session asset"] button')].find((b) => b.textContent.includes('Revoke'));
+        if (!btn) throw Error('Missing Revoke Rights button for registered output');
         btn.click();
       })()`,
     );

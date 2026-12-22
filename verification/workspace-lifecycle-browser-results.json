@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22T00:05:13.818Z",
+  "checkedAt": "2026-12-22T00:28:20.802Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -652,6 +652,10 @@
     },
     {
       "name": "Scoped Creative Workflows completes Gate 2, Gate 3, and sends Studio handoff",
+      "passed": true
+    },
+    {
+      "name": "Duplicate Studio handoff attempt is prevented cleanly without duplicating proposals",
       "passed": true
     },
     {

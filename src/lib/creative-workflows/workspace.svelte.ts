@@ -1519,6 +1519,24 @@ export class CreativeWorkflowsStore {
   ) {
     if (!this.guardWritable('preparing a Studio handoff')) return false;
     const candidate = this.selectedCandidate;
+    if (candidate) {
+      const blockedSource = candidate.sourceAssetRefs.find((ref) => {
+        const ent = this.data.entities.find(
+          (e) =>
+            e.ref.entityId === ref.entityId &&
+            e.workspaceId === this.activeWorkspace.id &&
+            e.projectId === this.activeWorkspace.projectId,
+        );
+        return ent?.entityType === 'asset' && ent.rightsCleared === false;
+      });
+      if (blockedSource) {
+        this.notify(
+          'error',
+          `Studio handoff blocked: source asset "${blockedSource.entityId}" is restricted or has unresolved rights.`,
+        );
+        return false;
+      }
+    }
     const asset = candidate?.registeredAssetRef;
     const approvedAssets =
       candidate &&
@@ -2079,6 +2097,9 @@ export class CreativeWorkflowsStore {
         continue;
       }
 
+      const rightsRevoked = entity.rightsCleared !== false && !liveRightsCleared;
+      const versionChanged = entity.ref.revisionId !== liveVersionId;
+
       const changedRef: RevisionRef = {
         ...entity.ref,
         revisionId: liveVersionId,
@@ -2097,10 +2118,14 @@ export class CreativeWorkflowsStore {
       );
 
       this.contextSnapshots[this.activeWorkflow.id] =
-        `context-${this.activeWorkflow.id}-lib-${liveVersionId}`;
+        `context-${this.activeWorkflow.id}-lib-${liveVersionId}-${liveRightsCleared ? 'ok' : 'revoked'}`;
+
+      const effectiveChangedRef: RevisionRef = rightsRevoked
+        ? { ...changedRef, revisionId: `${liveVersionId}#rights-revoked` }
+        : changedRef;
 
       const propagated = propagateStaleState(
-        changedRef,
+        effectiveChangedRef,
         this.activeRevision,
         this.definitions,
         this.data.temporalBindings,
@@ -2121,13 +2146,36 @@ export class CreativeWorkflowsStore {
       this.data.approvals = [...propagated.approvals];
       this.notify(
         'warning',
-        `Library asset "${live.asset.displayName}" advanced to ${live.currentVersion?.versionLabel ?? liveVersionId}: ${propagated.impact.allStaleNodeIds.length} dependent node(s) and prior approvals marked stale.`,
+        rightsRevoked
+          ? `Library rights revoked on "${live.asset.displayName}" (${live.rights.status}): ${propagated.impact.allStaleNodeIds.length} dependent node(s) and prior approvals invalidated.`
+          : versionChanged
+            ? `Library asset "${live.asset.displayName}" advanced to ${live.currentVersion?.versionLabel ?? liveVersionId}: ${propagated.impact.allStaleNodeIds.length} dependent node(s) and prior approvals marked stale.`
+            : `Library asset "${live.asset.displayName}" rights updated to ${live.rights.status}.`,
       );
     }
   }
 
   registerCandidateIntoLibrary(candidateId: ID, library: LibraryStore): boolean {
     if (!this.guardWritable('registering candidates into Library')) return false;
+    const preCand = this.workspaceCandidates.find((c) => c.id === candidateId);
+    if (preCand) {
+      const blockedSource = preCand.sourceAssetRefs.find((ref) => {
+        const ent = this.data.entities.find(
+          (e) =>
+            e.ref.entityId === ref.entityId &&
+            e.workspaceId === this.activeWorkspace.id &&
+            e.projectId === this.activeWorkspace.projectId,
+        );
+        return ent?.entityType === 'asset' && ent.rightsCleared === false;
+      });
+      if (blockedSource) {
+        this.notify(
+          'error',
+          `Gate 3 blocked: source asset "${blockedSource.entityId}" lacks cleared Library rights.`,
+        );
+        return false;
+      }
+    }
     const approved = this.approveAndRegisterCandidate(candidateId);
     if (!approved) return false;
     const cand = this.workspaceCandidates.find((c) => c.id === candidateId);

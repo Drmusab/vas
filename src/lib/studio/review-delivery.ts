@@ -229,7 +229,7 @@ export function evaluateDeliveryEligibility(input: {
   }
 
   const rightsCleared =
-    cand.sourceAssetRefs.every((a) => !a.rightsStatus || a.rightsStatus === 'CLEARED_FOR_USE') &&
+    cand.sourceAssetRefs.every((a) => a.rightsStatus === 'CLEARED_FOR_USE') &&
     !candFindings.some((f) => f.layer === 'rights' && f.resolutionState !== 'resolved');
   if (!rightsCleared) {
     blocking.push('Asset or template rights remain unresolved or restricted.');

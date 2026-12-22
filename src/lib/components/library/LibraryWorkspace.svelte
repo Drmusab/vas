@@ -213,6 +213,19 @@
         >
           Advance {store.selectedAsset.id} Version
         </button>
+        <button
+          type="button"
+          class="button"
+          onclick={() =>
+            store.selectedAsset &&
+            store.revokeAssetRights(
+              store.selectedAsset.id,
+              'restrict',
+              'Clearance revoked during workspace audit.',
+            )}
+        >
+          Revoke {store.selectedAsset.id} Rights
+        </button>
       {/if}
     </form>
   {/if}
