@@ -258,6 +258,20 @@ export function evaluateScopedModuleAccess(
     return { kind: 'pass' };
   }
 
+  // Preserve verified legacy Strategy V5 -> Analyze read-only sample deep-links
+  // (e.g. /analyze/opportunities?growth=...&workspace=ws-ai-learning-demo&channel=CHN-YT-MAIN
+  //  and /analyze/learning?playbook=...&workspace=ws-ai-learning-demo&channel=CHN-YT-MAIN).
+  if (
+    !hasProjectParam &&
+    !params.has('revision') &&
+    params.get('workspace')?.trim() === 'ws-ai-learning-demo' &&
+    Boolean(params.get('channel')?.trim()) &&
+    ((canonicalPath === '/analyze/opportunities' && Boolean(params.get('growth')?.trim())) ||
+      (canonicalPath === '/analyze/learning' && Boolean(params.get('playbook')?.trim())))
+  ) {
+    return { kind: 'pass' };
+  }
+
   for (const key of ['workspace', 'project', 'revision'] as const) {
     if (params.getAll(key).length > 1) {
       return {

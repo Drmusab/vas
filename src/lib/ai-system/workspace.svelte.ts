@@ -327,6 +327,7 @@ class AiSystemWorkspaceStore {
   scopedProjectTitle = $state<string | null>(null);
   readOnly = $state(false);
   private scopedSeq = 1;
+  private scopedEntityRevisions = new Map<string, string>();
   scopeMode = $state<ControlPlaneScopeMode>('workspace-operational');
   reportingPeriod = $state<'7d' | '28d' | '90d'>('28d');
   searchQuery = $state<string>('');
@@ -1118,6 +1119,21 @@ class AiSystemWorkspaceStore {
         ),
     ),
   );
+  scopedSessionMemories = $derived.by(() => {
+    if (this.isEmptyOperationalView) return [];
+    return this.v24Memories.filter((m) => {
+      if (m.scope.kind === 'global' || m.scope.kind === 'shared') return false;
+      if (m.scope.workspaceId !== this.workspaceId) return false;
+      if (this.scopedSession && this.scopedProjectId !== null && m.scope.kind === 'project') {
+        return m.scope.projectId === this.scopedProjectId;
+      }
+      if (this.scopedSession && this.scopedProjectId === null && m.scope.kind === 'project') {
+        return false;
+      }
+      return true;
+    });
+  });
+
   scopedReceipts = $derived(
     this.domainReceipts.filter(
       (r) =>
@@ -1176,11 +1192,7 @@ class AiSystemWorkspaceStore {
       candidateItems: this.isEmptyOperationalView
         ? []
         : this.scopedSession
-          ? this.contextItems.filter(
-              (i) =>
-                i.workspaceId === this.workspaceId &&
-                (!this.scopedProjectId || !i.projectId || i.projectId === this.scopedProjectId),
-            )
+          ? this.contextItems.filter((i) => i.workspaceId === this.workspaceId)
           : this.contextItems.filter(
               (i) =>
                 i.workspaceId === this.workspaceId &&
@@ -2891,8 +2903,8 @@ class AiSystemWorkspaceStore {
 
   syncScopedContextItems(items: readonly ContextItem[]) {
     if (!this.scopedSession) return;
-    const prefix = `ctx-scoped-${this.workspaceId}`;
-    const existing = this.contextItems.filter((i) => i.id.startsWith(prefix));
+    const scopePrefix = `ctx-scoped-${this.workspaceId}-${this.scopedProjectId ?? 'ws'}-`;
+    const existing = this.contextItems.filter((i) => i.id.startsWith(scopePrefix));
     const curSig = existing
       .map(
         (i) =>
@@ -2905,8 +2917,131 @@ class AiSystemWorkspaceStore {
           `${i.id}:${i.projectId ?? ''}:${i.sourceRef.revisionId}:${i.authorizedExcerpt ?? ''}`,
       )
       .join('|');
+
+    for (const item of items) {
+      const revKey = `${this.workspaceId}|${this.scopedProjectId ?? 'ws'}|${item.sourceRef.entityId}`;
+      const prevRev = this.scopedEntityRevisions.get(revKey);
+      this.scopedEntityRevisions.set(revKey, item.sourceRef.revisionId);
+      if (prevRev && prevRev !== item.sourceRef.revisionId) {
+        this.invalidateStaleScopedApprovalsAndGrants(
+          item.sourceRef.entityId,
+          item.sourceRef.revisionId,
+        );
+      }
+    }
+
     if (curSig === nextSig) return;
-    this.contextItems = [...this.contextItems.filter((i) => !i.id.startsWith(prefix)), ...items];
+    this.contextItems = [
+      ...this.contextItems.filter((i) => !i.id.startsWith(scopePrefix)),
+      ...items,
+    ];
+  }
+
+  invalidateStaleScopedApprovalsAndGrants(
+    entityId: string,
+    latestRevisionId: string,
+  ): {
+    readonly invalidatedRequestIds: readonly string[];
+    readonly revokedGrantIds: readonly string[];
+  } {
+    const invalidatedRequestIds: string[] = [];
+    const revokedGrantIds: string[] = [];
+    const staleSnapIds = new Set<string>();
+    for (const snap of this.operationSnapshots) {
+      if (
+        snap.workspaceId === this.workspaceId &&
+        snap.projectId === this.scopedProjectId &&
+        snap.targetResourceRef.entityId === entityId &&
+        snap.targetResourceRef.revisionId !== latestRevisionId
+      ) {
+        staleSnapIds.add(snap.id);
+      }
+    }
+    if (staleSnapIds.size === 0) {
+      return { invalidatedRequestIds, revokedGrantIds };
+    }
+    this.approvalRequests = this.approvalRequests.map((req) => {
+      if (staleSnapIds.has(req.operationSnapshotId) && req.status === 'pending') {
+        invalidatedRequestIds.push(req.id);
+        return { ...req, status: 'invalidated' };
+      }
+      return req;
+    });
+    const nowIso = this.now();
+    this.executionGrants = this.executionGrants.map((g) => {
+      if (
+        staleSnapIds.has(g.operationSnapshotId) &&
+        g.revokedAt === null &&
+        g.consumedUses < g.maxUses
+      ) {
+        revokedGrantIds.push(g.id);
+        return { ...g, revokedAt: nowIso };
+      }
+      return g;
+    });
+    if (invalidatedRequestIds.length > 0 || revokedGrantIds.length > 0) {
+      this.statusNotice = `Target revision drift (${entityId} → ${latestRevisionId}) invalidated ${invalidatedRequestIds.length} pending approval(s) and revoked ${revokedGrantIds.length} unconsumed ExecutionGrant(s).`;
+    }
+    return { invalidatedRequestIds, revokedGrantIds };
+  }
+
+  consumeScopedExecutionGrant(
+    grantId: string,
+    overrides?: {
+      readonly workspaceId?: string;
+      readonly projectId?: string | null;
+      readonly currentResourceRevisionId?: string;
+      readonly currentTimeIso?: string;
+    },
+  ): { readonly ok: boolean; readonly reasons: readonly string[] } {
+    if (!this.guardWritable('consuming an ExecutionGrant')) {
+      return { ok: false, reasons: ['Project is read-only (Paused, Completed, or Cancelled).'] };
+    }
+    const grant = this.scopedGrants.find((g) => g.id === grantId);
+    if (!grant) {
+      const msg = `ExecutionGrant "${grantId}" is outside the active workspace/project scope.`;
+      this.selectedGrantTestResult = `REJECTED: ${msg}`;
+      this.statusNotice = msg;
+      return { ok: false, reasons: [msg] };
+    }
+    const snap = this.operationSnapshots.find((s) => s.id === grant.operationSnapshotId);
+    if (!snap) {
+      const msg = `OperationSnapshot "${grant.operationSnapshotId}" not found for ExecutionGrant "${grantId}".`;
+      this.selectedGrantTestResult = `REJECTED: ${msg}`;
+      return { ok: false, reasons: [msg] };
+    }
+    const revKey = `${snap.workspaceId}|${snap.projectId ?? 'ws'}|${snap.targetResourceRef.entityId}`;
+    const currentRev =
+      overrides?.currentResourceRevisionId ??
+      this.scopedEntityRevisions.get(revKey) ??
+      snap.targetResourceRef.revisionId;
+    const check = validateExecutionGrant(grant, snap, {
+      runId: snap.runId,
+      workspaceId: overrides?.workspaceId ?? this.workspaceId,
+      projectId: overrides?.projectId !== undefined ? overrides.projectId : this.scopedProjectId,
+      targetResourceRef: snap.targetResourceRef,
+      validatedParameters: snap.validatedParameters,
+      providerRouteId: snap.providerRouteId,
+      externalDestinationRefs: snap.externalDestinationRefs,
+      requestedCostMicrosUsd: snap.maxEstimatedCostMicrosUsd,
+      currentResourceRevisionId: currentRev,
+      currentPolicyRevisionId: snap.policyRef.revisionId,
+      permissionEffect: 'require-approval',
+      availableBudgetMicrosUsd: this.activeBudgetSummary?.availableMicrosUsd ?? 0,
+      currentTimeIso: overrides?.currentTimeIso ?? this.now(),
+    });
+    if (!check.valid) {
+      this.selectedGrantTestResult = `REJECTED: ${check.reasons.join(' ')}`;
+      this.statusNotice = `ExecutionGrant ${grantId} rejected: ${check.reasons.join(' ')}`;
+      return { ok: false, reasons: check.reasons };
+    }
+    this.executionGrants = this.executionGrants.map((g) =>
+      g.id === grant.id ? { ...g, consumedUses: g.consumedUses + 1 } : g,
+    );
+    const msg = `Consumed single-use ExecutionGrant ${grant.id} (${grant.consumedUses + 1}/${grant.maxUses}); replay is now permanently blocked.`;
+    this.selectedGrantTestResult = `CONSUMED: ${msg}`;
+    this.statusNotice = msg;
+    return { ok: true, reasons: [msg] };
   }
 
   recordScopedMemoryCandidate(params: {
@@ -2919,13 +3054,18 @@ class AiSystemWorkspaceStore {
     if (!this.guardWritable('recording a project memory candidate')) {
       return { ok: false, reason: 'Project is read-only.' };
     }
-    const existing = this.v24Memories.find(
-      (m) =>
-        m.scope.kind !== 'global' &&
-        m.scope.kind !== 'shared' &&
-        m.scope.workspaceId === this.workspaceId &&
-        m.originRootRefs.includes(`${params.sourceEntityId}@${params.sourceRevisionId}`),
-    );
+    const existing = this.v24Memories.find((m) => {
+      if (m.scope.kind === 'global' || m.scope.kind === 'shared') return false;
+      if (m.scope.workspaceId !== this.workspaceId) return false;
+      const sameProject =
+        this.scopedProjectId !== null
+          ? m.scope.kind === 'project' && m.scope.projectId === this.scopedProjectId
+          : m.scope.kind === 'workspace';
+      return (
+        sameProject &&
+        m.originRootRefs.includes(`${params.sourceEntityId}@${params.sourceRevisionId}`)
+      );
+    });
     if (existing) {
       const msg = `Memory candidate ${existing.id} is already recorded for ${params.sourceEntityId}@${params.sourceRevisionId}.`;
       this.statusNotice = msg;
@@ -4077,18 +4217,23 @@ class AiSystemWorkspaceStore {
     const snap = this.operationSnapshots.find((s) => s.id === req.operationSnapshotId);
     if (!snap) return;
 
-    // Revision guard before approving (Fixture J check)
+    // Revision guard before approving (Fixture J + scoped revision drift check)
     if (snap.runId === this.sceneRunId && !this.permits(snap))
       return this.stopScene('stale-approval', 'The authorized scope changed.');
+    const scopedRevKey = `${snap.workspaceId}|${snap.projectId ?? 'ws'}|${snap.targetResourceRef.entityId}`;
+    const latestScopedRev = this.scopedEntityRevisions.get(scopedRevKey);
     if (
       !(Date.parse(req.expiresAt) > Date.parse(this.now())) ||
       computeOperationFingerprint(snap) !== snap.operationFingerprint ||
-      (snap.targetResourceRef.entityId === 'SC-03' && snap.targetResourceRef.revisionId !== 'r7')
+      (snap.targetResourceRef.entityId === 'SC-03' && snap.targetResourceRef.revisionId !== 'r7') ||
+      (this.scopedSession &&
+        latestScopedRev !== undefined &&
+        latestScopedRev !== snap.targetResourceRef.revisionId)
     ) {
       this.approvalRequests = this.approvalRequests.map((r) =>
         r.id === requestId ? { ...r, status: 'invalidated' } : r,
       );
-      this.statusNotice = `Approval ${requestId} invalidated: target scene revision is stale.`;
+      this.statusNotice = `Approval ${requestId} invalidated: target resource revision is stale.`;
       return;
     }
 
@@ -4175,32 +4320,42 @@ class AiSystemWorkspaceStore {
   }
 
   testGrantReplay(grantId: string) {
-    const grant = this.executionGrants.find((g) => g.id === grantId);
+    const grant = this.scopedSession
+      ? this.scopedGrants.find((g) => g.id === grantId)
+      : this.executionGrants.find((g) => g.id === grantId);
     const snap = grant
       ? this.operationSnapshots.find((s) => s.id === grant.operationSnapshotId)
       : undefined;
     if (!grant || !snap) return;
 
+    const scopedRevKey = `${snap.workspaceId}|${snap.projectId ?? 'ws'}|${snap.targetResourceRef.entityId}`;
+    const currentResourceRev = this.scopedSession
+      ? (this.scopedEntityRevisions.get(scopedRevKey) ?? snap.targetResourceRef.revisionId)
+      : snap.targetResourceRef.revisionId;
+
     const check = validateExecutionGrant(grant, snap, {
       runId: snap.runId,
       workspaceId: snap.workspaceId,
+      projectId: this.scopedSession ? this.scopedProjectId : snap.projectId,
       targetResourceRef: snap.targetResourceRef,
       validatedParameters: snap.validatedParameters,
       providerRouteId: snap.providerRouteId,
       externalDestinationRefs: snap.externalDestinationRefs,
       requestedCostMicrosUsd: snap.maxEstimatedCostMicrosUsd,
-      currentResourceRevisionId: snap.targetResourceRef.revisionId,
+      currentResourceRevisionId: currentResourceRev,
       currentPolicyRevisionId: snap.policyRef.revisionId,
       permissionEffect: 'require-approval',
       availableBudgetMicrosUsd: this.activeBudgetSummary?.availableMicrosUsd ?? 0,
-      currentTimeIso: '2026-12-04T10:30:00Z',
+      currentTimeIso: this.scopedSession ? this.now() : '2026-12-04T10:30:00Z',
     });
 
     this.selectedGrantTestResult = `${check.valid ? 'VALID' : 'REJECTED'}: ${check.reasons.join(' ')}`;
   }
 
   testGrantParameterTamper(grantId: string) {
-    const grant = this.executionGrants.find((g) => g.id === grantId);
+    const grant = this.scopedSession
+      ? this.scopedGrants.find((g) => g.id === grantId)
+      : this.executionGrants.find((g) => g.id === grantId);
     const snap = grant
       ? this.operationSnapshots.find((s) => s.id === grant.operationSnapshotId)
       : undefined;
@@ -4209,6 +4364,7 @@ class AiSystemWorkspaceStore {
     const check = validateExecutionGrant(grant, snap, {
       runId: snap.runId,
       workspaceId: snap.workspaceId,
+      projectId: this.scopedSession ? this.scopedProjectId : snap.projectId,
       targetResourceRef: snap.targetResourceRef,
       validatedParameters: { tamperedField: 'unauthorized-override' },
       providerRouteId: snap.providerRouteId,
@@ -4218,7 +4374,7 @@ class AiSystemWorkspaceStore {
       currentPolicyRevisionId: snap.policyRef.revisionId,
       permissionEffect: 'require-approval',
       availableBudgetMicrosUsd: this.activeBudgetSummary?.availableMicrosUsd ?? 0,
-      currentTimeIso: '2026-12-04T10:30:00Z',
+      currentTimeIso: this.scopedSession ? this.now() : '2026-12-04T10:30:00Z',
     });
 
     this.selectedGrantTestResult = `TAMPER CHECK (${check.valid ? 'UNEXPECTED' : 'BLOCKED'}): ${check.reasons.join(' ')}`;

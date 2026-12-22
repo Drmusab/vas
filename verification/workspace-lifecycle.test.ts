@@ -117,6 +117,7 @@ import {
 } from '../src/lib/studio/services.ts';
 import { createChannelsFixtureDataset } from '../src/lib/channels/fixtures.ts';
 import {
+  evaluateReadinessForDownstream,
   extractScopedReleaseEvidence,
   invalidateScopedChannelReleasesOnDrift,
   stageStudioDeliverableIntoChannelsDataset,
@@ -125,6 +126,11 @@ import {
 } from '../src/lib/channels/scoped-bridge.ts';
 import { evaluateReleaseGates } from '../src/lib/channels/engine.ts';
 import {
+  aggregateMetricObservations,
+  resolveMetricDefinition,
+} from '../src/lib/analyze/metric-baseline-engine.ts';
+import { METRIC_DEFINITIONS } from '../src/lib/analyze/fixtures.ts';
+import {
   buildScopedExperimentHypothesisDraft,
   buildScopedLearningCandidateDraft,
   buildScopedStrategyEvidenceRef,
@@ -132,8 +138,15 @@ import {
   summarizeScopedReleaseEvidence,
 } from '../src/lib/analyze/scoped-release-evidence.ts';
 import { createSessionDesk } from '../src/lib/strategy/fixtures.ts';
+import {
+  calculateFinancialScenario,
+  display as displayAmount,
+} from '../src/lib/strategy/economics.ts';
 import { createAiSystemFixtureDataset } from '../src/lib/ai-system/fixtures.ts';
-import { computeOperationFingerprint } from '../src/lib/ai-system/engines.ts';
+import {
+  computeOperationFingerprint,
+  validateExecutionGrant,
+} from '../src/lib/ai-system/engines.ts';
 import {
   buildScopedContextItems,
   buildScopedExecutionProposal,
@@ -4970,8 +4983,13 @@ test('29 · WPI-01 Slice 6B: scoped Analytics & Strategy release-evidence linkag
   assert.equal(deskA.draft.allocation.theses.length, 0);
   assert.equal(deskA.economy.models.length, 0);
   assert.equal(deskA.books.plans.length, 0);
-  assert.equal(deskA.draft.scenarios[0].views, 0);
-  assert.equal(deskA.draft.scenarios[0].rpm, 0);
+  assert.equal(deskA.draft.scenarios[0].views, null);
+  assert.equal(deskA.draft.scenarios[0].rpm, null);
+  const emptyCalc = calculateFinancialScenario(deskA.draft.scenarios[0]);
+  assert.equal(emptyCalc.rpmRevenue, null);
+  assert.equal(emptyCalc.estimatedRevenue, null);
+  assert.equal(emptyCalc.economicContribution, null);
+  assert.equal(displayAmount(emptyCalc.estimatedRevenue), 'Unknown');
   const serializedDesk = JSON.stringify(deskA);
   assert.equal(serializedDesk.includes('Clinical learners'), false);
   assert.equal(serializedDesk.includes('How model memory works'), false);
@@ -5141,4 +5159,838 @@ test('30 · WPI-01 Slice 6C: scoped AI System preserves shared global registries
   assert.equal(snapshot.workspaceId, wsA.workspaceId);
   assert.equal(snapshot.projectId, projA.projectId);
   assert.equal(snapshot.requestingAgentRef.entityId, 'AGT-014');
+});
+
+test('31 · WPI-01 Slice 7 Final Gate: missing metrics vs genuine zero, simulated vs real publication evidence, same-workspace cross-project AI isolation, conditional readiness requirements, and ExecutionGrant invalidation & replay protection', () => {
+  let state = seedCatalog();
+  const wsRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'بوابة التدقيق النهائي',
+    niche: 'Documentary Integration Verification',
+    tone: 'teal',
+  });
+  state = wsRes.state;
+  const ws = findWorkspace(state, wsRes.createdWorkspace!.workspaceId)!;
+
+  const pAlphaRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'مشروع ألفا — دجلة',
+    brief: 'Primary project in shared workspace.',
+  });
+  state = pAlphaRes.state;
+  const pAlpha = findProject(state, pAlphaRes.createdProject!)!;
+
+  const pBetaRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'مشروع بيتا — الفرات',
+    brief: 'Sibling project inside the exact same workspace.',
+  });
+  state = pBetaRes.state;
+  const pBeta = findProject(state, pBetaRes.createdProject!)!;
+
+  // 1. Missing metrics (null / insufficient-data) vs genuine zero (0)
+  const channelsData = createChannelsFixtureDataset();
+  const chId = `CHN-S7-IG-${ws.workspaceId}`;
+  const accId = `ACC-S7-IG-${ws.workspaceId}`;
+  const connId = `CONN-S7-IG-${ws.workspaceId}`;
+  channelsData.accounts.push({
+    id: accId,
+    platformRef: 'instagram',
+    displayName: 'Audit Account',
+    accountType: 'Local Fixture Account (Zero Credentials)',
+    workspaceAccessRefs: [ws.workspaceId],
+    channelRefs: [chId],
+    connectionRefs: [connId],
+    origin: 'local-deterministic',
+  });
+  channelsData.destinations.push({
+    id: chId,
+    platformRef: 'instagram',
+    accountRef: accId,
+    displayName: 'Audit — Instagram',
+    handleLabel: '@audit-ig',
+    externalChannelId: null,
+    connectionRef: connId,
+    workspaceAccessRefs: [ws.workspaceId],
+    origin: 'local-deterministic',
+  });
+  channelsData.connections.push({
+    id: connId,
+    accountRef: accId,
+    adapterRevisionRef: 'ADP-MOCK-NATIVE-V27',
+    status: 'connected',
+    grantedScopeRefs: ['local.publish.sim'],
+    checkedAt: channelsData.evaluationClockIso,
+    expiresAt: '2027-02-01T00:00:00Z',
+    origin: 'local-deterministic',
+  });
+  channelsData.capabilitySnapshots.push({
+    id: `CAP-S7-IG-${ws.workspaceId}`,
+    platformRef: 'instagram',
+    accountRef: accId,
+    channelRef: chId,
+    connectionRef: connId,
+    operation: 'publish',
+    availability: 'supported',
+    requiredScopeRefs: ['local.publish.sim'],
+    effectivePermissionRefs: ['local.publish.sim'],
+    restrictionRefs: [],
+    deliveryModes: ['direct', 'manual'],
+    requirementsRevisionRef: 'REQ-YOUTUBE-2026Q4',
+    sourceDocumentRef: 'fixture://local-channel-creation',
+    adapterRevisionRef: 'ADP-MOCK-NATIVE-V27',
+    checkedAt: channelsData.evaluationClockIso,
+    expiresAt: '2027-02-01T00:00:00Z',
+    origin: 'local-deterministic',
+  });
+
+  // Also add a YouTube destination for Strategy desk testing
+  const ytChId = `CHN-S7-YT-${ws.workspaceId}`;
+  channelsData.destinations.push({
+    id: ytChId,
+    platformRef: 'youtube',
+    accountRef: accId,
+    displayName: 'Audit — YouTube',
+    handleLabel: '@audit-yt',
+    externalChannelId: null,
+    connectionRef: connId,
+    workspaceAccessRefs: [ws.workspaceId],
+    origin: 'local-deterministic',
+  });
+
+  const desk = createSessionDesk(channelsData, ws.workspaceId, ws.name, ws.niche, ytChId);
+  const missingScenario = desk.draft.scenarios[0];
+  const missingCalc = calculateFinancialScenario(missingScenario);
+  assert.equal(missingScenario.views, null);
+  assert.equal(missingScenario.rpm, null);
+  assert.equal(missingCalc.rpmRevenue, null);
+  assert.equal(missingCalc.estimatedRevenue, null);
+  assert.equal(missingCalc.economicContribution, null);
+  assert.equal(displayAmount(missingCalc.estimatedRevenue), 'Unknown');
+
+  // Genuine zero scenario evaluates honestly to 0 (distinct from null / Unknown)
+  const genuineZeroCalc = calculateFinancialScenario({
+    ...missingScenario,
+    views: 0,
+    rpm: 5,
+    income: { Sponsorship: 0, Affiliate: 0, Membership: 0, Product: 0 },
+    costs: {
+      Editing: 0,
+      Research: 0,
+      Assets: 0,
+      'AI and tools': 0,
+      Contractors: 0,
+      Distribution: 0,
+      'Other cash': 0,
+    },
+    hours: 2,
+    timeValue: 0,
+    overhead: 0,
+  });
+  assert.equal(genuineZeroCalc.rpmRevenue, 0);
+  assert.equal(genuineZeroCalc.estimatedRevenue, 0);
+  assert.equal(genuineZeroCalc.economicContribution, 0);
+  assert.equal(displayAmount(genuineZeroCalc.estimatedRevenue), '0');
+
+  // Analyze Metric Engine distinguishes missing observations from genuine zero
+  const viewsDef = resolveMetricDefinition(METRIC_DEFINITIONS, 'views')!;
+  const missingAgg = aggregateMetricObservations([], viewsDef);
+  assert.equal(missingAgg.status, 'insufficient-data');
+  const zeroAgg = aggregateMetricObservations(
+    [
+      {
+        id: 'obs-zero-1',
+        workspaceId: ws.workspaceId,
+        publicationId: 'pub-zero-1',
+        metricDefinitionId: viewsDef.id,
+        metricDefinitionVersion: viewsDef.version,
+        value: 0,
+        unit: viewsDef.unit,
+        sourceId: 'src-manual',
+        origin: 'manual-import',
+        provenanceRef: 'prov-zero',
+        periodStart: '2026-12-01T00:00:00Z',
+        periodEnd: '2026-12-10T00:00:00Z',
+        observedAt: '2026-12-10T00:00:00Z',
+        reportingTimezone: 'UTC',
+        aggregationWindow: 'interval',
+        availability: 'available',
+        dimensions: {},
+      },
+    ],
+    viewsDef,
+  );
+  assert.equal(zeroAgg.status, 'ok');
+  if (zeroAgg.status === 'ok') {
+    assert.equal(zeroAgg.value.value, 0);
+  }
+
+  // 2. Conditional Readiness Requirements (GO vs STALE vs CONDITIONAL GO with excluded scopes)
+  const fullGoCheck = evaluateReadinessForDownstream(
+    {
+      status: 'GO',
+      current: true,
+      a: {
+        decision: 'GO',
+        scope: { allowed: ['inspect'], prohibited: [], excluded: [] },
+      },
+      live: { rows: [{ blocks: false }] },
+    },
+    'channels',
+  );
+  assert.equal(fullGoCheck.eligible, true);
+  assert.equal(fullGoCheck.conditionsMet, true);
+
+  const staleCheck = evaluateReadinessForDownstream(
+    {
+      status: 'STALE',
+      current: false,
+      a: {
+        decision: 'GO',
+        scope: { allowed: ['inspect'], prohibited: [], excluded: [] },
+      },
+    },
+    'channels',
+  );
+  assert.equal(staleCheck.eligible, false);
+
+  const conditionalExcludedSnapshot = {
+    status: 'CONDITIONAL GO',
+    current: true,
+    a: {
+      decision: 'CONDITIONAL GO',
+      scope: {
+        allowed: ['edit-internal'],
+        prohibited: ['External release', 'Archive'],
+        excluded: ['Release cut'],
+      },
+    },
+    live: { rows: [{ blocks: false }] },
+  };
+  assert.equal(
+    evaluateReadinessForDownstream(conditionalExcludedSnapshot, 'studio').eligible,
+    true,
+  );
+  const condChannels = evaluateReadinessForDownstream(conditionalExcludedSnapshot, 'channels');
+  assert.equal(condChannels.eligible, false);
+  assert.equal(condChannels.conditionsMet, false);
+  assert.ok(condChannels.excludedScopes.includes('Release cut'));
+
+  const baseDeliverable: StudioDeliverableRef = {
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: pAlpha.projectId,
+    projectTitle: pAlpha.title,
+    candidateId: 'CAND-S7-V01',
+    versionLabel: 'V01',
+    title: 'Tigris Final Cut V01',
+    summary: 'Cleared 4K deliverable.',
+    sourceDocumentBindingId: 'DOC-S7-ALPHA',
+    sourceDocumentRevisionId: 'v0.3',
+    registeredAssetRef: {
+      assetId: 'ASSET-S7-ALPHA',
+      assetVersionId: 'VER-S7-v1',
+      workspaceId: ws.workspaceId,
+      projectId: pAlpha.projectId,
+      mediaType: 'video',
+      rightsStatus: 'CLEARED_FOR_USE',
+    },
+    reviewState: 'approved',
+    registrationState: 'simulated-registered',
+    rightsCleared: true,
+    readinessGateApproved: true,
+    readinessDecision: 'GO',
+    readinessConditionsMet: true,
+    readinessExcludedScopes: [],
+  };
+
+  assert.equal(
+    validateStudioDeliverableForChannels({
+      ...baseDeliverable,
+      readinessDecision: 'CONDITIONAL GO',
+      readinessConditionsMet: false,
+      readinessExcludedScopes: ['External release'],
+    }).eligible,
+    false,
+  );
+  assert.equal(
+    validateStudioDeliverableForChannels({
+      ...baseDeliverable,
+      readinessDecision: 'STALE',
+    }).eligible,
+    false,
+  );
+  assert.equal(validateStudioDeliverableForChannels(baseDeliverable).eligible, true);
+
+  // 3. Simulated vs Real Publication Evidence (never fabricating publishedAt or mislabeling as real/manual-import)
+  const staged = stageStudioDeliverableIntoChannelsDataset(channelsData, baseDeliverable, chId);
+  assert.equal(staged.ok, true);
+  const rel = staged.releasePackage!;
+
+  // Undispatched state
+  const preDispatchEvidence = extractScopedReleaseEvidence(
+    channelsData,
+    ws.workspaceId,
+    pAlpha.projectId,
+  );
+  assert.equal(preDispatchEvidence.length, 1);
+  assert.equal(preDispatchEvidence[0].evidenceAuthenticity, 'not-dispatched');
+  assert.equal(preDispatchEvidence[0].publishedAt, null);
+  assert.equal(preDispatchEvidence[0].platformRef, 'instagram');
+  const prePubRef = projectScopedPublicationFromReleaseRef(preDispatchEvidence[0]);
+  assert.equal(prePubRef.platform, 'Instagram');
+  assert.equal(prePubRef.publishedAt, '');
+  assert.equal(prePubRef.dataOrigin, 'synthetic-fixture');
+  const preSummary = summarizeScopedReleaseEvidence({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    releaseRefs: preDispatchEvidence,
+  });
+  assert.equal(preSummary.evidenceStatus, 'not-dispatched');
+  assert.equal(preSummary.simulatedPublishedReleaseCount, 0);
+  assert.equal(preSummary.realVerifiedReleaseCount, 0);
+
+  // Simulated publication with synthetic receipt
+  channelsData.publicationRecords.push({
+    id: 'PUB-S7-SIM-1',
+    workspaceId: ws.workspaceId,
+    releasePackageRevisionRef: rel.revisionId,
+    destinationChannelRef: chId,
+    publicationIntentRef: `INTENT-${rel.id}`,
+    operationRef: 'RUN-S7-SIM',
+    attemptRefs: ['ATT-S7-1'],
+    providerIdempotencySupported: true,
+    externalPublicationId: 'ext-sim-s7-1',
+    externalUrl: 'https://platform.demo/post/ext-sim-s7-1',
+    receiptRefs: ['RCPT-S7-SYNTH-1'],
+    executionState: 'completed',
+    publicationOutcome: 'published',
+    publishedAt: channelsData.evaluationClockIso,
+    lastVerifiedAt: channelsData.evaluationClockIso,
+    verificationState: 'verified',
+    origin: 'synthetic-fixture',
+  });
+  channelsData.publicationReceipts.push({
+    id: 'RCPT-S7-SYNTH-1',
+    publicationRecordRef: 'PUB-S7-SIM-1',
+    operationRef: 'RUN-S7-SIM',
+    attemptRef: 'ATT-S7-1',
+    destinationChannelRef: chId,
+    kind: 'synthetic',
+    externalPublicationId: 'ext-sim-s7-1',
+    evidenceRefs: ['EV-S7-SYNTH-1'],
+    summary: 'Synthetic simulation receipt only.',
+    observedAt: channelsData.evaluationClockIso,
+    origin: 'synthetic-fixture',
+  });
+  const postDispatchEvidence = extractScopedReleaseEvidence(
+    channelsData,
+    ws.workspaceId,
+    pAlpha.projectId,
+  );
+  assert.equal(postDispatchEvidence[0].evidenceAuthenticity, 'simulated-receipt');
+  assert.equal(postDispatchEvidence[0].isSimulated, true);
+  assert.equal(postDispatchEvidence[0].origin, 'synthetic-fixture');
+  const postPubRef = projectScopedPublicationFromReleaseRef(postDispatchEvidence[0]);
+  assert.equal(postPubRef.dataOrigin, 'synthetic-fixture');
+  assert.equal(postPubRef.freshnessState, 'import-pending');
+  const postSummary = summarizeScopedReleaseEvidence({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    releaseRefs: postDispatchEvidence,
+  });
+  assert.equal(postSummary.evidenceStatus, 'simulated-only');
+  assert.equal(postSummary.simulatedPublishedReleaseCount, 1);
+  assert.equal(postSummary.realVerifiedReleaseCount, 0);
+  assert.equal(postSummary.importedMetricCount, 0);
+
+  // 4. Same-Workspace Cross-Project AI Context & Strategy Evidence Isolation
+  const aiData = createAiSystemFixtureDataset();
+  const alphaItems = buildScopedContextItems({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: pAlpha.projectId,
+    projectTitle: pAlpha.title,
+    projectRevision: pAlpha.revision,
+    projectStatus: pAlpha.status,
+    libraryAssets: [
+      {
+        assetId: 'ASSET-WS-SHARED',
+        assetVersionId: 'v1',
+        name: 'Workspace_Shared_Intro.mp4',
+        mediaType: 'video',
+        rightsStatus: 'CLEARED_FOR_USE',
+      },
+      {
+        assetId: 'ASSET-ALPHA-PRIVATE',
+        assetVersionId: 'v1',
+        name: 'Alpha_Tigris_Secret.mp4',
+        mediaType: 'video',
+        rightsStatus: 'CLEARED_FOR_USE',
+        projectId: pAlpha.projectId,
+      },
+    ],
+    releaseRefs: postDispatchEvidence,
+  });
+  const betaItems = buildScopedContextItems({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: pBeta.projectId,
+    projectTitle: pBeta.title,
+    projectRevision: pBeta.revision,
+    projectStatus: pBeta.status,
+    libraryAssets: [
+      {
+        assetId: 'ASSET-BETA-PRIVATE',
+        assetVersionId: 'v1',
+        name: 'Beta_Euphrates_Private.mp4',
+        mediaType: 'video',
+        rightsStatus: 'CLEARED_FOR_USE',
+        projectId: pBeta.projectId,
+      },
+    ],
+  });
+
+  const packetAlpha = evaluateScopedContextFirewall({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    candidateItems: [...alphaItems, ...betaItems],
+    contextPolicy: aiData.contextPolicies[0],
+  });
+  assert.ok(
+    packetAlpha.items.every(
+      (item) =>
+        item.workspaceId === ws.workspaceId &&
+        (item.projectId === null || item.projectId === pAlpha.projectId),
+    ),
+  );
+  assert.equal(
+    packetAlpha.firewallEvaluations.filter(
+      (ev) => ev.itemId === 'redacted-foreign-project-resource' && ev.decision === 'blocked',
+    ).length,
+    2,
+    'Context Firewall must block and redact both sibling-project charter and sibling-project private asset',
+  );
+  const serializedAlphaPacket = JSON.stringify(packetAlpha);
+  assert.equal(serializedAlphaPacket.includes(pBeta.projectId), false);
+  assert.equal(serializedAlphaPacket.includes('Beta_Euphrates_Private'), false);
+  assert.equal(serializedAlphaPacket.includes(pBeta.title), false);
+
+  // Strategy evidence ref also enforces same-workspace cross-project isolation
+  const hypAlpha = buildScopedExperimentHypothesisDraft({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    releaseRef: postDispatchEvidence[0],
+    title: 'Alpha packaging test',
+    statement: 'Test alpha framing once real telemetry arrives.',
+    idSuffix: 'a1',
+  });
+  const candAlpha = buildScopedLearningCandidateDraft({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    releaseRef: postDispatchEvidence[0],
+    title: 'Alpha candidate note',
+    statement: 'Simulated release completed; telemetry pending.',
+    idSuffix: 'a1',
+  });
+  const stratForBeta = buildScopedStrategyEvidenceRef({
+    workspaceId: ws.workspaceId,
+    projectId: pBeta.projectId,
+    releaseRefs: postDispatchEvidence,
+    hypotheses: [hypAlpha],
+    learningCandidates: [candAlpha],
+  });
+  assert.equal(stratForBeta.releaseRefs.length, 0);
+  assert.equal(stratForBeta.hypothesisIds.length, 0);
+  assert.equal(stratForBeta.learningCandidateIds.length, 0);
+
+  // 5. ExecutionGrant Invalidation & Replay Protection
+  const { snapshot: snapAlpha } = buildScopedExecutionProposal({
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    targetEntityId: pAlpha.projectId,
+    targetRevisionId: 'r1',
+    summary: 'Governed proposal for Alpha r1.',
+    nowIso: '2026-12-22T10:00:00Z',
+    expiresAtIso: '2026-12-25T10:00:00Z',
+    idSuffix: 's7',
+  });
+  const grantAlpha = {
+    id: 'GRT-S7-ALPHA-1',
+    operationSnapshotId: snapAlpha.id,
+    operationFingerprint: snapAlpha.operationFingerprint,
+    approvalReceiptId: 'RCP-S7-ALPHA-1',
+    authorizingPolicyRef: snapAlpha.policyRef,
+    runId: snapAlpha.runId,
+    workspaceId: snapAlpha.workspaceId,
+    maxCostMicrosUsd: snapAlpha.maxEstimatedCostMicrosUsd,
+    maxUses: 1,
+    consumedUses: 0,
+    expiresAt: '2026-12-25T10:00:00Z',
+    revokedAt: null as string | null,
+  };
+  const validDispatch = {
+    runId: snapAlpha.runId,
+    workspaceId: ws.workspaceId,
+    projectId: pAlpha.projectId,
+    targetResourceRef: snapAlpha.targetResourceRef,
+    validatedParameters: snapAlpha.validatedParameters,
+    providerRouteId: snapAlpha.providerRouteId,
+    externalDestinationRefs: snapAlpha.externalDestinationRefs,
+    requestedCostMicrosUsd: 0,
+    currentResourceRevisionId: 'r1',
+    currentPolicyRevisionId: snapAlpha.policyRef.revisionId,
+    permissionEffect: 'require-approval' as const,
+    availableBudgetMicrosUsd: 0,
+    currentTimeIso: '2026-12-22T12:00:00Z',
+  };
+
+  // Valid first execution passes
+  assert.equal(validateExecutionGrant(grantAlpha, snapAlpha, validDispatch).valid, true);
+  // Same-workspace cross-project replay is rejected
+  const crossProjectCheck = validateExecutionGrant(grantAlpha, snapAlpha, {
+    ...validDispatch,
+    projectId: pBeta.projectId,
+  });
+  assert.equal(crossProjectCheck.valid, false);
+  // Parameter tamper is rejected
+  const tamperCheck = validateExecutionGrant(grantAlpha, snapAlpha, {
+    ...validDispatch,
+    validatedParameters: {
+      workspaceId: ws.workspaceId,
+      projectId: pAlpha.projectId,
+      mode: 'auto-exec',
+    },
+  });
+  assert.equal(tamperCheck.valid, false);
+  // Target revision drift invalidates grant
+  const staleRevCheck = validateExecutionGrant(grantAlpha, snapAlpha, {
+    ...validDispatch,
+    currentResourceRevisionId: 'r2',
+  });
+  assert.equal(staleRevCheck.valid, false);
+  // Revoked grant is rejected
+  const revokedCheck = validateExecutionGrant(
+    { ...grantAlpha, revokedAt: '2026-12-22T11:00:00Z' },
+    snapAlpha,
+    validDispatch,
+  );
+  assert.equal(revokedCheck.valid, false);
+  // Single-use replay (consumedUses === maxUses) is rejected
+  const replayCheck = validateExecutionGrant(
+    { ...grantAlpha, consumedUses: 1 },
+    snapAlpha,
+    validDispatch,
+  );
+  assert.equal(replayCheck.valid, false);
+  // Expired grant is rejected
+  const expiredCheck = validateExecutionGrant(grantAlpha, snapAlpha, {
+    ...validDispatch,
+    currentTimeIso: '2026-12-26T00:00:00Z',
+  });
+  assert.equal(expiredCheck.valid, false);
+
+  // 6. Legacy Strategy V5 -> Analyze read-only sample deep-links remain preserved while unknown workspaces stay blocked
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/analyze/opportunities',
+      '?growth=OPP-021%40r1&workspace=ws-ai-learning-demo&channel=CHN-YT-MAIN',
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/analyze/learning',
+      '?playbook=CP-09%40r1&workspace=ws-ai-learning-demo&channel=CHN-YT-MAIN',
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(state, '/analyze/opportunities', '?workspace=ws-ai-learning-demo')
+      .kind,
+    'invalid',
+  );
+});
+
+test('32 · WPI-01 Slice 7 End-to-End Acceptance Journey on newly created workspace & project (Ideas -> Series -> Research -> Story -> Script -> Production -> Readiness -> Media/Studio -> Channels -> Analyze -> Strategy -> AI System -> Lifecycle & Archive)', () => {
+  // 1. Fresh workspace + Idea -> idempotent Draft project promotion (zero demo fixtures)
+  let catalog = seedCatalog();
+  const wsRes = applyCommand(catalog, {
+    type: 'createWorkspace',
+    name: 'رحلة التحقق الكاملة',
+    niche: 'Urban Cartography',
+    tone: 'teal',
+  });
+  catalog = wsRes.state;
+  const ws = findWorkspace(catalog, wsRes.createdWorkspace!.workspaceId)!;
+
+  const ideasState = createScopedIdeasState(ws);
+  assert.equal(ideasState.ideas.length, 0);
+  const newIdea = createIdeaRecord({
+    workspaceId: ws.workspaceId,
+    defaultAudience: 'Urban cartography viewers',
+    clusters: ideasState.clusterRecords,
+    fields: {
+      title: 'خرائط دجلة المفقودة',
+      description: 'Investigate 19th-century river cartography.',
+      editorialApproval: 'approved',
+    },
+    id: 'idea-s7-tigris',
+  });
+  const promoted = promoteIdeaToProject(catalog, [newIdea], {
+    workspaceId: ws.workspaceId,
+    ideaId: newIdea.id,
+    expectedIdeaRevision: newIdea.revision,
+  });
+  catalog = promoted.catalog;
+  const project = promoted.project;
+  assert.equal(project.status, 'Draft');
+  assert.equal(project.sourceIdeaId, newIdea.id);
+  // Duplicate promotion blocked
+  assert.throws(
+    () =>
+      promoteIdeaToProject(catalog, promoted.ideas, {
+        workspaceId: ws.workspaceId,
+        ideaId: newIdea.id,
+        expectedIdeaRevision: promoted.idea.revision,
+      }),
+    /already promoted/i,
+  );
+
+  // 2. Generic Series Studio starts empty for new workspace
+  const seriesState = createSessionSeriesState(ws);
+  assert.equal(seriesState.series.length, 0);
+  assert.equal(seriesState.episodes.length, 0);
+
+  // 3. Research -> Narrative -> Script -> Storyboard -> Shot List -> Blueprint -> Runway -> Calendar -> Readiness
+  const researchState = createSessionResearchState(ws, []);
+  const withProjResearch = ensureResearchProject(researchState, project, ws.niche);
+  assert.equal(
+    withProjResearch.projects.some((p) => p.id === project.projectId),
+    true,
+  );
+
+  const narrative = createSessionNarrativeData({
+    workspaceId: ws.workspaceId,
+    projectId: project.projectId,
+    title: project.title,
+    brief: project.brief,
+  });
+  assert.equal(narrative.beats.length, 0);
+
+  const storyboard = createSessionStoryboard({
+    workspaceId: ws.workspaceId,
+    projectId: project.projectId,
+    title: project.title,
+  });
+  assert.equal(storyboard.board.sequences[0].panels.length, 0);
+
+  const shotList = createSessionShotList({
+    workspaceId: ws.workspaceId,
+    projectId: project.projectId,
+    title: project.title,
+  });
+  assert.equal(shotList.plan.shots.length, 0);
+
+  const bpPlan = createSessionBlueprint({
+    workspaceId: ws.workspaceId,
+    projectId: project.projectId,
+    title: project.title,
+  });
+  const bpRepo = new BlueprintRepository(bpPlan);
+  let wpId = '';
+  let delId = '';
+  let reqId = '';
+  bpRepo.commit('Author cartography package, deliverable, and requirement', (p) => {
+    const wp = createBlueprintNode(p, 'Work package', 'Cartography Master Package');
+    wp.owner = 'Editorial';
+    wp.purpose = 'Master delivery package for Tigris maps documentary.';
+    wp.scope = 'Deliver verified Tigris river cartography documentary cut.';
+    wpId = wp.id;
+
+    const del = createBlueprintNode(p, 'Deliverable', '4K Master Delivery');
+    del.purpose = 'Deliver final cleared 4K master cut.';
+    del.format = '4K ProRes 422 HQ';
+    del.spec = '16:9 archival composite.';
+    delId = del.id;
+
+    const req = createBlueprintNode(p, 'Requirement', 'Clear 1854 river archive plate');
+    req.purpose = 'Verify archival map rights in Library.';
+    addBlueprintOrigin(p, req, '', 'Initial manual brief.');
+    reqId = req.id;
+
+    linkBlueprintNodes(p, 'Ownership', wp.id, del.id, 'Package owns master delivery.');
+    linkBlueprintNodes(p, 'Assignment', req.id, wp.id, 'Assign archive requirement to package.');
+    linkBlueprintNodes(p, 'Satisfaction', req.id, del.id, 'Master cut satisfies requirement.');
+    saveCriterion(p, {
+      id: 'AC-S7-1',
+      deliverable: del.id,
+      description: 'Archive clearance recorded in Library.',
+      required: true,
+      method: 'Manual review',
+      status: 'Passed',
+      evidence: 'LIB-CLEAR-1854',
+      note: 'Verified locally.',
+    });
+  });
+  bpRepo.commit('Submit specifications for review', (p) => {
+    reviewBlueprintNode(p, wpId, 'In review');
+    reviewBlueprintNode(p, delId, 'In review');
+    reviewBlueprintNode(p, reqId, 'In review');
+  });
+  bpRepo.commit('Approve package specifications', (p) => {
+    reviewBlueprintNode(p, wpId, 'Approved');
+    reviewBlueprintNode(p, delId, 'Approved');
+    reviewBlueprintNode(p, reqId, 'Approved');
+  });
+  const compiled = compileBlueprint(bpRepo.plan, wpId, true);
+  assert.equal(compiled.state, 'Compiled locally');
+
+  const rwContract = intakeRunwayContract(
+    JSON.parse(serializeBlueprint(compiled, 'Runway', 'JSON')),
+  );
+  const rwRepo = importedRunwayRepo([rwContract]);
+  const rwCap = readCapacity(
+    {
+      schemaVersion: 1,
+      workspace: ws.workspaceId,
+      project: project.projectId,
+      revision: 'cap-s7-v1',
+      stale: false,
+      rows: [
+        {
+          id: 'Editorial',
+          title: 'Cartography Editor',
+          capacity: 1,
+          calendar: 'Office',
+          capabilities: ['Editorial'],
+          bookings: [],
+        },
+      ],
+    },
+    rwRepo.ctx,
+  );
+  rwRepo.ctx = { ...rwRepo.ctx, resources: rwCap };
+  rwRepo.commit('Apply project capacity', (p) => {
+    p.capacityPin = rwCap.revision;
+  });
+  const rwBaseline = rwRepo.approve('Musab', true);
+  const rwResult = assessRunway(rwRepo.p, rwRepo.ctx).result;
+
+  // Live Runway -> Calendar projection respects workspace/project scope
+  const calSchedules = upsertScopedRunwaySchedule(
+    [],
+    buildScopedRunwaySchedule(project, rwRepo.p, rwRepo.ctx, rwResult),
+    project,
+  );
+  const projectedCal = projectRunwayCalendarEntries(catalog, calSchedules, ws.workspaceId);
+  assert.ok(
+    projectedCal.every(
+      (e) => e.workspaceId === ws.workspaceId && e.projectId === project.projectId,
+    ),
+  );
+
+  // Readiness intake + producer GO authorization
+  const rdRepo = importReadinessPackage(
+    JSON.parse(serializeBlueprint(compiled, 'Readiness', 'JSON')),
+    runwayManifest(rwBaseline, 'Readiness'),
+    rwBaseline.at,
+  );
+  const pkgTarget = rdRepo.targets[0];
+  rdRepo.request(
+    pkgTarget,
+    pkgTarget.operations.map((o) => o.id),
+    'Ready for Studio & Channels',
+    true,
+  );
+  rdRepo.sign(pkgTarget, 'jo', true);
+  const rdView = rdRepo.view(pkgTarget);
+  assert.equal(rdView.status, 'GO');
+  assert.equal(evaluateReadinessForDownstream(rdView, 'studio').eligible, true);
+  assert.equal(evaluateReadinessForDownstream(rdView, 'channels').eligible, true);
+
+  // 4. Media / Library / Studio / Channels / Analyze / Strategy / AI System all start clean with zero demo leakage
+  const libDs = createSessionLibraryDataset({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    workspaceDescription: ws.niche,
+    projects: [{ projectId: project.projectId, title: project.title }],
+  });
+  assert.equal(libDs.assets.length, 0);
+  const cwSeed = createSessionCreativeWorkflowsDataset({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: project.projectId,
+    projectTitle: project.title,
+  });
+  assert.equal(cwSeed.data.workflows.length, 1);
+  assert.equal(cwSeed.data.workflows[0].workspaceId, ws.workspaceId);
+  assert.equal(cwSeed.data.runs.length, 0);
+  assert.equal(JSON.stringify(cwSeed).includes('Signal vs Noise'), false);
+  const studioSeed = createSessionStudioDataset({
+    workspaceId: ws.workspaceId,
+    workspaceName: ws.name,
+    projectId: project.projectId,
+    projectTitle: project.title,
+  });
+  assert.equal(studioSeed.data.proposals.length, 0);
+
+  // 5. Lifecycle state machine & archive preservation (Draft -> Active -> Paused -> Archive -> Restore keeps Paused)
+  const projRef = { workspaceId: ws.workspaceId, projectId: project.projectId };
+  assert.throws(
+    () =>
+      applyCommand(catalog, {
+        type: 'transitionProject',
+        ref: projRef,
+        expected: project.revision,
+        to: 'Completed',
+      }),
+    /Invalid lifecycle transition/i,
+  );
+  const toActive = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: projRef,
+    expected: project.revision,
+    to: 'Active',
+  });
+  catalog = toActive.state;
+  const activeProj = findProject(catalog, projRef)!;
+  assert.equal(canEdit(catalog, activeProj), true);
+
+  const toPaused = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: projRef,
+    expected: activeProj.revision,
+    to: 'Paused',
+  });
+  catalog = toPaused.state;
+  const pausedProj = findProject(catalog, projRef)!;
+  assert.equal(canEdit(catalog, pausedProj), false);
+
+  const archived = applyCommand(catalog, {
+    type: 'archiveProject',
+    ref: projRef,
+    expected: pausedProj.revision,
+  });
+  catalog = archived.state;
+  const archivedProj = findProject(catalog, projRef)!;
+  assert.equal(
+    evaluateScopedModuleAccess(
+      catalog,
+      '/ai-system/command-center',
+      `?workspace=${ws.workspaceId}&project=${project.projectId}`,
+    ).kind,
+    'invalid',
+  );
+  const restored = applyCommand(catalog, {
+    type: 'restoreProject',
+    ref: projRef,
+    expected: archivedProj.revision,
+  });
+  catalog = restored.state;
+  assert.equal(findProject(catalog, projRef)!.status, 'Paused');
 });

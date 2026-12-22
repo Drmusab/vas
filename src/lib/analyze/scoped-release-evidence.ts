@@ -14,9 +14,12 @@ export interface ScopedReleaseAnalysisSummary {
   readonly projectId: string | null;
   readonly linkedReleaseCount: number;
   readonly publishedReleaseCount: number;
+  readonly simulatedPublishedReleaseCount: number;
+  readonly realVerifiedReleaseCount: 0;
   readonly draftOrPendingReleaseCount: number;
   readonly importedMetricCount: 0;
   readonly telemetryStatus: 'no-external-telemetry-imported';
+  readonly evidenceStatus: 'not-dispatched' | 'simulated-only' | 'user-reported-unverified';
   readonly releaseRefs: readonly ScopedReleaseEvidenceRef[];
 }
 
@@ -38,15 +41,39 @@ function primaryAssetTuple(ref: ScopedReleaseEvidenceRef): { assetId: string; ve
   return { assetId: first, versionId: ref.sourceRevisionRef };
 }
 
+function mapPlatformLabel(platformRef?: string): string {
+  switch (platformRef) {
+    case 'youtube':
+      return 'YouTube';
+    case 'instagram':
+      return 'Instagram';
+    case 'tiktok':
+      return 'TikTok';
+    case 'linkedin':
+      return 'LinkedIn';
+    case 'x':
+      return 'X';
+    case 'facebook':
+      return 'Facebook';
+    default:
+      return platformRef ? platformRef.toUpperCase() : 'YouTube';
+  }
+}
+
 /**
  * Projects a canonical Channels ScopedReleaseEvidenceRef into a read-only Analyze PublicationRef.
- * Explicitly sets freshnessState = 'import-pending' and previewSource = { kind: 'unavailable' }
- * and NEVER creates synthetic MetricObservations or RetentionSeries.
+ * Explicitly sets freshnessState = 'import-pending' and previewSource = { kind: 'unavailable' },
+ * distinguishes simulated vs user-reported publication evidence via dataOrigin, never fabricates
+ * publishedAt timestamps for undispatched releases, and NEVER creates synthetic MetricObservations.
  */
 export function projectScopedPublicationFromReleaseRef(
   ref: ScopedReleaseEvidenceRef,
 ): PublicationRef {
   const asset = primaryAssetTuple(ref);
+  const simulatedEvidence =
+    ref.isSimulated ||
+    ref.origin === 'synthetic-fixture' ||
+    ref.evidenceAuthenticity === 'simulated-receipt';
   return {
     publicationId: `pub-rel-${ref.releaseRevisionId}`,
     workspaceId: ref.workspaceId,
@@ -54,7 +81,7 @@ export function projectScopedPublicationFromReleaseRef(
     channelId: ref.targetChannelRef,
     channelName: ref.targetChannelRef,
     title: ref.title,
-    platform: 'YouTube',
+    platform: mapPlatformLabel(ref.platformRef),
     contentFormat: 'long-form',
     topicTag: 'scoped-session-release',
     distributionMode: 'organic',
@@ -72,15 +99,16 @@ export function projectScopedPublicationFromReleaseRef(
       workspaceId: ref.workspaceId,
       projectId: ref.projectId,
       module: 'Channels',
-      label: `Channels release ${ref.releaseRevisionId} (${ref.publicationOutcome})`,
+      label: `Channels release ${ref.releaseRevisionId} (${ref.publicationOutcome} · ${ref.evidenceAuthenticity})`,
     },
-    publishedAt: ref.publishedAt ?? '2026-12-13T18:00:00Z',
+    publishedAt: ref.publishedAt ?? '',
     previewSource: {
       kind: 'unavailable',
-      reason:
-        'Canonical Channels release reference only — no external platform telemetry or media stream imported.',
+      reason: simulatedEvidence
+        ? 'Simulated local Channels release reference only — no real platform publication or external telemetry imported.'
+        : 'Canonical Channels release reference only — no external platform telemetry or media stream imported.',
     },
-    dataOrigin: 'manual-import',
+    dataOrigin: simulatedEvidence ? 'synthetic-fixture' : 'manual-import',
     freshnessState: 'import-pending',
   };
 }
@@ -95,15 +123,30 @@ export function summarizeScopedReleaseEvidence(params: {
       r.workspaceId === params.workspaceId &&
       (!params.projectId || r.projectId === params.projectId),
   );
-  const published = scoped.filter((r) => r.publicationOutcome === 'published').length;
+  const published = scoped.filter((r) => r.publicationOutcome === 'published');
+  const simulatedPublished = published.filter(
+    (r) => r.isSimulated || r.evidenceAuthenticity === 'simulated-receipt',
+  ).length;
+  const hasUserReported = scoped.some((r) => r.evidenceAuthenticity === 'user-reported');
+  const evidenceStatus: ScopedReleaseAnalysisSummary['evidenceStatus'] =
+    published.length === 0
+      ? 'not-dispatched'
+      : simulatedPublished > 0
+        ? 'simulated-only'
+        : hasUserReported
+          ? 'user-reported-unverified'
+          : 'simulated-only';
   return {
     workspaceId: params.workspaceId,
     projectId: params.projectId,
     linkedReleaseCount: scoped.length,
-    publishedReleaseCount: published,
-    draftOrPendingReleaseCount: scoped.length - published,
+    publishedReleaseCount: published.length,
+    simulatedPublishedReleaseCount: simulatedPublished,
+    realVerifiedReleaseCount: 0,
+    draftOrPendingReleaseCount: scoped.length - published.length,
     importedMetricCount: 0,
     telemetryStatus: 'no-external-telemetry-imported',
+    evidenceStatus,
     releaseRefs: scoped,
   };
 }
@@ -133,7 +176,7 @@ export function buildScopedExperimentHypothesisDraft(params: {
     projectId: params.projectId ?? params.releaseRef.projectId,
     domain: 'packaging',
     title: params.title.trim(),
-    originalObservation: `Linked to canonical Channels release ${params.releaseRef.releaseRevisionId} (${params.releaseRef.publicationOutcome} / ${params.releaseRef.verificationState}) on ${params.releaseRef.targetChannelRef}. Zero external performance telemetry imported yet.`,
+    originalObservation: `Linked to canonical Channels release ${params.releaseRef.releaseRevisionId} (${params.releaseRef.publicationOutcome} / ${params.releaseRef.evidenceAuthenticity} / ${params.releaseRef.verificationState}) on ${params.releaseRef.targetChannelRef}. Simulated local release lineage only — zero external performance telemetry or real platform confirmation imported yet.`,
     statement: params.statement.trim(),
     sourceFindingRefs: [
       {
@@ -167,7 +210,7 @@ export function buildScopedExperimentHypothesisDraft(params: {
         workspaceId: params.workspaceId,
         projectId: params.projectId ?? params.releaseRef.projectId,
         module: 'Channels',
-        label: `Canonical Release Evidence (${params.releaseRef.publicationOutcome})`,
+        label: `Canonical Release Evidence (${params.releaseRef.publicationOutcome} · ${params.releaseRef.evidenceAuthenticity})`,
       },
     ],
     counterEvidenceRefs: [],
@@ -222,7 +265,7 @@ export function buildScopedLearningCandidateDraft(params: {
     proposedGuidance:
       params.guidance?.trim() ||
       'Retain as unverified operational observation until empirical platform telemetry is imported and human-reviewed.',
-    originalObservation: `Recorded against canonical release ${params.releaseRef.releaseRevisionId} (asset ${asset.assetId}@${asset.versionId}, outcome: ${params.releaseRef.publicationOutcome}). No fabricated telemetry.`,
+    originalObservation: `Recorded against canonical release ${params.releaseRef.releaseRevisionId} (asset ${asset.assetId}@${asset.versionId}, outcome: ${params.releaseRef.publicationOutcome}, evidence: ${params.releaseRef.evidenceAuthenticity}). Simulated local release lineage only — no fabricated telemetry.`,
     category: 'distribution',
     knowledgeType: 'operational-lesson',
     evidenceRefs: [params.releaseRef.publicationId ?? params.releaseRef.releaseRevisionId],
@@ -263,10 +306,20 @@ export function buildScopedStrategyEvidenceRef(params: {
         (!params.projectId || r.projectId === params.projectId),
     ),
     hypothesisIds: params.hypotheses
-      .filter((h) => h.workspaceId === params.workspaceId)
+      .filter(
+        (h) =>
+          h.workspaceId === params.workspaceId &&
+          (!params.projectId || !h.projectId || h.projectId === params.projectId),
+      )
       .map((h) => h.id),
     learningCandidateIds: params.learningCandidates
-      .filter((c) => c.workspaceId === params.workspaceId)
+      .filter(
+        (c) =>
+          c.workspaceId === params.workspaceId &&
+          (!params.projectId ||
+            c.proposedScope.level !== 'project' ||
+            c.proposedScope.projectId === params.projectId),
+      )
       .map((c) => c.id),
     telemetryStatus: 'no-external-telemetry-imported',
   };

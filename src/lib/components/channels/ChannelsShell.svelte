@@ -5,7 +5,10 @@
   import '$lib/channels/workspace.css';
   import { channelsPages, type ChannelsViewId } from '$lib/channels/navigation';
   import { channelsWorkspace } from '$lib/channels/workspace.svelte';
-  import type { StudioDeliverableRef } from '$lib/channels/scoped-bridge';
+  import {
+    evaluateReadinessForDownstream,
+    type StudioDeliverableRef,
+  } from '$lib/channels/scoped-bridge';
   import ChannelsContextHeader from './ChannelsContextHeader.svelte';
   import ChannelsRightInspector from './ChannelsRightInspector.svelte';
   import ChannelsBottomDock from './ChannelsBottomDock.svelte';
@@ -54,11 +57,12 @@
 
   let studioDeliverables = $derived.by((): StudioDeliverableRef[] => {
     if (!scopeCtx.scoped || !scopeCtx.project || !scopedStudio) return [];
-    const readinessEff = scopedReadiness?.snapshot.status;
-    const readinessOk =
-      readinessEff === 'GO' ||
-      readinessEff === 'CONDITIONAL GO' ||
-      Boolean(scopedStudio.data.readinessGateApprovedByWorkspace[scopeCtx.workspace.workspaceId]);
+    const readinessEval = scopedReadiness
+      ? evaluateReadinessForDownstream(scopedReadiness.snapshot, 'channels')
+      : null;
+    const readinessOk = readinessEval
+      ? readinessEval.eligible
+      : Boolean(scopedStudio.data.readinessGateApprovedByWorkspace[scopeCtx.workspace.workspaceId]);
 
     return scopedStudio.workspaceCandidates.map((cand) => ({
       workspaceId: scopeCtx.workspace.workspaceId,
@@ -78,6 +82,9 @@
         cand.sourceAssetRefs.every((a) => a.rightsStatus === 'CLEARED_FOR_USE') &&
         cand.registeredAssetRef?.rightsStatus === 'CLEARED_FOR_USE',
       readinessGateApproved: readinessOk,
+      readinessDecision: readinessEval?.decision,
+      readinessConditionsMet: readinessEval?.conditionsMet,
+      readinessExcludedScopes: readinessEval?.excludedScopes,
     }));
   });
 

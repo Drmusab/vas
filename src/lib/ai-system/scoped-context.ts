@@ -22,6 +22,7 @@ export interface ScopedLibraryContextRef {
   readonly name: string;
   readonly mediaType: string;
   readonly rightsStatus: string;
+  readonly projectId?: string | null;
 }
 
 export interface ScopedAiContextInput {
@@ -42,10 +43,10 @@ export interface ScopedAiContextInput {
  */
 export function buildScopedContextItems(input: ScopedAiContextInput): ContextItem[] {
   const items: ContextItem[] = [];
-  const wsPrefix = `ctx-scoped-${input.workspaceId}`;
+  const scopePrefix = `ctx-scoped-${input.workspaceId}-${input.projectId ?? 'ws'}`;
 
   items.push({
-    id: `${wsPrefix}-charter`,
+    id: `${scopePrefix}-charter`,
     workspaceId: input.workspaceId,
     projectId: input.projectId,
     category: input.projectId ? 'project-context' : 'workspace-context',
@@ -67,11 +68,15 @@ export function buildScopedContextItems(input: ScopedAiContextInput): ContextIte
   });
 
   for (const asset of input.libraryAssets ?? []) {
+    if (input.projectId && asset.projectId && asset.projectId !== input.projectId) {
+      continue;
+    }
+    const boundProjectId = asset.projectId ?? null;
     items.push({
-      id: `${wsPrefix}-asset-${asset.assetId}`,
+      id: `${scopePrefix}-asset-${asset.assetId}`,
       workspaceId: input.workspaceId,
-      projectId: input.projectId,
-      category: 'project-context',
+      projectId: boundProjectId,
+      category: boundProjectId ? 'project-context' : 'workspace-context',
       sourceModule: 'Media Library',
       sourceRef: {
         entityId: asset.assetId,
@@ -92,7 +97,7 @@ export function buildScopedContextItems(input: ScopedAiContextInput): ContextIte
     if (rel.workspaceId !== input.workspaceId) continue;
     if (input.projectId && rel.projectId !== input.projectId) continue;
     items.push({
-      id: `${wsPrefix}-release-${rel.releaseRevisionId}`,
+      id: `${scopePrefix}-release-${rel.releaseRevisionId}`,
       workspaceId: input.workspaceId,
       projectId: rel.projectId,
       category: 'reviewed-knowledge',
@@ -104,7 +109,7 @@ export function buildScopedContextItems(input: ScopedAiContextInput): ContextIte
       expectedLatestRevisionId: rel.sourceRevisionRef,
       knowledgeLifecycleState: 'active',
       trustClass: 'canonical-domain-data',
-      authorizedExcerpt: `Canonical Channels release "${rel.title}" (${rel.releaseRevisionId}, outcome: ${rel.publicationOutcome}, verification: ${rel.verificationState}). Zero fabricated telemetry.`,
+      authorizedExcerpt: `Canonical Channels release "${rel.title}" (${rel.releaseRevisionId}, outcome: ${rel.publicationOutcome}, evidence: ${rel.evidenceAuthenticity}, verification: ${rel.verificationState}). Zero fabricated telemetry.`,
       estimatedTokens: 110,
       dataClassification: 'workspace-internal',
       inclusionReason: 'Canonical Channels release evidence reference (read-only).',
@@ -175,7 +180,8 @@ export function buildScopedMemoryCandidate(params: {
 }): MemoryRevision {
   const now = params.nowIso ?? '2026-12-13T18:00:00Z';
   const suffix = params.idSuffix ?? '1';
-  const memId = `MEM-SCOPED-${params.workspaceId}-${suffix}`;
+  const scopeSlug = `${params.workspaceId}-${params.projectId ?? 'ws'}`;
+  const memId = `MEM-SCOPED-${scopeSlug}-${suffix}`;
   const scope = params.projectId
     ? ({
         kind: 'project',
@@ -249,11 +255,12 @@ export function buildScopedExecutionProposal(params: {
   const now = params.nowIso ?? '2026-12-13T18:00:00Z';
   const expiresAt = params.expiresAtIso ?? '2026-12-30T23:59:59Z';
   const suffix = params.idSuffix ?? '1';
-  const snapId = `OPSNAP-SCOPED-${params.workspaceId}-${suffix}`;
-  const reqId = `APR-SCOPED-${params.workspaceId}-${suffix}`;
+  const scopeSlug = `${params.workspaceId}-${params.projectId ?? 'ws'}`;
+  const snapId = `OPSNAP-SCOPED-${scopeSlug}-${suffix}`;
+  const reqId = `APR-SCOPED-${scopeSlug}-${suffix}`;
   const baseSnapshot: Omit<OperationSnapshot, 'operationFingerprint'> = {
     id: snapId,
-    runId: `RUN-SCOPED-${params.workspaceId}-${suffix}`,
+    runId: `RUN-SCOPED-${scopeSlug}-${suffix}`,
     workspaceId: params.workspaceId,
     projectId: params.projectId,
     requestingAgentRef: {

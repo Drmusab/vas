@@ -1,6 +1,6 @@
 {
-  "checkedAt": "2026-12-17T21:47:16.732Z",
-  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against development server",
+  "checkedAt": "2026-12-22T12:59:40.504Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
       "name": "Published Short pinned",

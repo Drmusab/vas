@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 7 — Final Integration Gate Verification & Closure · 2026-12-22
+
+[Integration gate record](pre-production-integration-gate.md) · Full WPI-01 end-to-end verification across Slices 1–6 from commit `144f95b`
+
+Audited canonical ownership, workspace/project isolation, revision lineage, lifecycle guards, rights enforcement, human authorization, idempotency, and end-to-end handoffs across all 7 slices on newly created workspaces and projects. Fixed 6 confirmed integration defects with zero new features or UI redesigns: (1) Strategy `createSessionDesk` missing metrics (`null` / `Unknown`) vs genuine zero (`0`), (2) explicit simulated vs real publication evidence authenticity, platform mapping, and `dataOrigin: 'synthetic-fixture'` across Channels → Analyze, (3) same-workspace cross-project AI Context Firewall & V24 memory isolation (plus Strategy project-scoped evidence filtering), (4) authoritative live Readiness & `CONDITIONAL GO` excluded-scope enforcement in Studio and Channels, (5) `ExecutionGrant` project binding, automatic revision-drift invalidation, and single-use replay-protected consumption, and (6) legacy Strategy V5 → Analyze sample deep-link preservation in `evaluateScopedModuleAccess`. Verified against final candidate: `npm run check` (`0` errors / `0` warnings), `npm run lint` (`0` warnings), `npm run format:check`, `npm test` (**712 / 712**), `npm run build`, `NO_COLOR=1 npm run test:routes` (**91 / 91**), and all **45 / 45** `package.json` browser regression suites with `VAS_BROWSER_MODE=preview` (**1,473 / 1,473** checks, including **217 / 217** in `test:workspace:browser`, `0` off-origin requests, `0` runtime errors). Overall `WPI-01` frontend integration gate: **PASS** (persistence, backend services, live APIs, and Tauri IPC remain out of scope / **NOT RUN**).
+
 ## WPI-01 · Slice 6C — Scoped AI System Context, Memory & Governed Proposals · 2026-12-22
 
 [Integration gate record](pre-production-integration-gate.md) · `/ai-system/{command-center,agents,skills-tools,models,providers,context-memory,governance,runs-observability,evolution-lab}`

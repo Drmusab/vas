@@ -37,6 +37,7 @@ export function filterAuthorizedContext(
   workspaceId: string,
   contextPolicy: ContextPolicy,
   scopeMode: ControlPlaneScopeMode = 'workspace-operational',
+  projectId: string | null = null,
 ): {
   authorized: readonly ContextItem[];
   omittedCount: number;
@@ -73,6 +74,21 @@ export function filterAuthorizedContext(
         trustClass: item.trustClass,
         treatedAsPrivilegedInstruction: false,
         safeReason: 'Blocked by workspace isolation policy (foreign workspace scope).',
+        estimatedTokensIncluded: 0,
+      });
+      continue;
+    }
+
+    // Strict same-workspace cross-project isolation without leaking sibling project titles/IDs/excerpts
+    if (projectId !== null && item.projectId !== null && item.projectId !== projectId) {
+      omittedCount += 1;
+      safeEvaluations.push({
+        itemId: 'redacted-foreign-project-resource',
+        sourceModule: 'restricted-scope',
+        decision: 'blocked',
+        trustClass: item.trustClass,
+        treatedAsPrivilegedInstruction: false,
+        safeReason: 'Blocked by project isolation policy (cross-project scope within workspace).',
         estimatedTokensIncluded: 0,
       });
       continue;
@@ -293,6 +309,7 @@ export function buildContextPacket(params: {
     params.workspaceId,
     params.contextPolicy,
     params.scopeMode ?? 'workspace-operational',
+    params.projectId,
   );
   const revStep = validateContextRevisions(authStep.authorized);
 
@@ -633,6 +650,7 @@ export function validateApprovalBinding(
 export interface GrantDispatchCheckContext {
   runId: string;
   workspaceId: string;
+  projectId?: string | null;
   targetResourceRef: RevisionRef;
   validatedParameters: JsonValue;
   providerRouteId: string | null;
@@ -710,6 +728,11 @@ export function validateExecutionGrant(
       `ExecutionGrant is bound to workspace "${grant.workspaceId}", not "${dispatch.workspaceId}".`,
     );
   }
+  if (dispatch.projectId !== undefined && approvedSnapshot.projectId !== dispatch.projectId) {
+    reasons.push(
+      `ExecutionGrant is bound to project "${approvedSnapshot.projectId ?? 'workspace'}", not "${dispatch.projectId ?? 'workspace'}".`,
+    );
+  }
   if (approvedSnapshot.targetResourceRef.revisionId !== dispatch.currentResourceRevisionId) {
     reasons.push(
       `Stale resource revision invalidates grant: approved "${approvedSnapshot.targetResourceRef.revisionId}", current "${dispatch.currentResourceRevisionId}".`,
@@ -737,7 +760,7 @@ export function validateExecutionGrant(
   }
 
   const candidateFingerprint = computeOperationFingerprint({
-    projectId: approvedSnapshot.projectId,
+    projectId: dispatch.projectId !== undefined ? dispatch.projectId : approvedSnapshot.projectId,
     idempotencyKey: approvedSnapshot.idempotencyKey,
     runId: dispatch.runId,
     workspaceId: dispatch.workspaceId,

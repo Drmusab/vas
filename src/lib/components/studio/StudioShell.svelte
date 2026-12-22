@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { onMount } from 'svelte';
   import '$lib/studio/workspace.css';
+  import { evaluateReadinessForDownstream } from '$lib/channels/scoped-bridge';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { mediaStudioSpaces } from '$lib/integration/media-studio-spaces.svelte';
   import { productionSpaces } from '$lib/integration/production-spaces.svelte';
@@ -68,8 +69,8 @@
         store.syncKnownLibraryAssets(scopedLibrary);
       }
       if (scopedReadiness) {
-        const eff = scopedReadiness.snapshot.status;
-        store.syncReadinessGate(eff === 'GO' || eff === 'CONDITIONAL GO');
+        const evalRes = evaluateReadinessForDownstream(scopedReadiness.snapshot, 'studio');
+        store.syncReadinessGate(evalRes.eligible);
       }
     }
   });

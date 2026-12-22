@@ -1,5 +1,16 @@
 # VAS verification
 
+## WPI-01 · Slice 7 Final Integration Gate Verification (2026-12-22)
+
+Full end-to-end integration gate verification across Slices 1–6 on newly created workspaces and projects (commit baseline `144f95b`), covering canonical ownership, workspace/project isolation, revision lineage, lifecycle guards, rights enforcement, human authorization, idempotency, missing metrics (`null`) vs genuine zero (`0`), simulated vs real publication evidence, same-workspace cross-project AI Context Firewall & memory isolation, conditional Readiness requirements, and `ExecutionGrant` drift invalidation & single-use replay protection. See the [WPI-01 integration gate record](../docs/pre-production-integration-gate.md) and [workspace-lifecycle browser results](workspace-lifecycle-browser-results.json).
+
+- `npm run check`: **PASS** (`0` errors, `0` warnings).
+- `npm run lint` & `npm run format:check`: **PASS** (`0` ESLint warnings/errors; Prettier clean).
+- `npm test`: **PASS** (**712 / 712** tests, including Tests 31–32 for Slice 7 invariants and newly-created-workspace end-to-end journey).
+- `npm run build`: **PASS** (static site emitted to `build/`).
+- `NO_COLOR=1 npm run test:routes`: **PASS** (**91 / 91** canonical & legacy HTTP route shells).
+- All **45 / 45** `package.json` `test:*:browser` suites (`VAS_BROWSER_MODE=preview`): **PASS** (**1,473 / 1,473** browser checks, including **217 / 217** in `test:workspace:browser`, `0` off-origin requests, `0` uncaught runtime errors).
+
 ## Monetization & Economics V5
 
 Run `node --test verification/monetization-v5.test.ts` for the money, coverage, allocation and review rules. After `npm run build`, set `$env:VAS_BROWSER_MODE='preview'` and run `npm run test:monetization-v5:browser`. See the [isolated browser results](monetization-v5-browser-results.json) and [pilot walkthrough](../docs/monetization-v5.md).

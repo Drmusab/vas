@@ -3012,6 +3012,63 @@ await browserSuite(
       ),
     );
 
+    // 7j. WPI-01 Slice 7 Final Gate: Same-workspace cross-project AI System & Analytics isolation
+    await spaNavigate(
+      `/home?workspace=${encodeURIComponent(s6aWsId)}`,
+      '.vp[data-hydrated="true"][data-portal-view="workspace"]',
+    );
+    await press('New project', '.vp-main');
+    await input('Project title', 'مشروع شقيق داخل نفس المساحة');
+    await input(
+      'Project brief',
+      'Verifies same-workspace cross-project isolation in AI System and Analytics.',
+    );
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const s7SiblingProjId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+    const s7SameWsSiblingScope = `workspace=${encodeURIComponent(s6aWsId)}&project=${encodeURIComponent(s7SiblingProjId)}`;
+
+    await spaNavigate(
+      `/ai-system/command-center?${s7SameWsSiblingScope}`,
+      '.ais-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Same-workspace sibling project AI System isolates memory, approvals, and grants from Project 1',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 memory')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 pending approvals')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 grants')
+            && !document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('بث وثائقي دجلة')`,
+        ),
+    );
+    await spaNavigate(
+      `/analyze/overview?${s7SameWsSiblingScope}`,
+      '.an-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Same-workspace sibling project Analytics isolates canonical release references from Project 1',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('0 canonical releases')
+            && document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('0 fabricated metrics')`,
+        ),
+    );
+    await spaNavigate(
+      `/ai-system/command-center?${s6aScope}`,
+      '.ais-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Returning to Project 1 restores its isolated AI memory and ExecutionGrant cleanly',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 memory')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 grant')`,
+        ),
+    );
+
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {
       width: 960,

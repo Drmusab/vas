@@ -112,12 +112,7 @@
   data-readonly={isReadOnly}
 >
   {#if scopeCtx.scoped}
-    {@const wsMemories = store.v24Memories.filter(
-      (m) =>
-        m.scope.kind !== 'global' &&
-        m.scope.kind !== 'shared' &&
-        m.scope.workspaceId === scopeCtx.workspace.workspaceId,
-    )}
+    {@const wsMemories = store.scopedSessionMemories}
     {@const pendingApproval = store.scopedApprovals.find((a) => a.status === 'pending')}
     <div
       class="ais-panel flex flex-wrap items-center justify-between gap-2 border-teal-400/35 bg-teal-950/35 py-2 text-[11px] text-slate-200"

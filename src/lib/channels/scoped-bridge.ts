@@ -40,7 +40,112 @@ export interface StudioDeliverableRef {
   readonly registrationState: 'not-requested' | 'requested' | 'simulated-registered' | 'blocked';
   readonly rightsCleared: boolean;
   readonly readinessGateApproved: boolean;
+  readonly readinessDecision?: string;
+  readonly readinessConditionsMet?: boolean;
+  readonly readinessExcludedScopes?: readonly string[];
 }
+
+export interface ReadinessSnapshotLike {
+  readonly status: string;
+  readonly current: boolean;
+  readonly a?: {
+    readonly decision: string;
+    readonly scope: {
+      readonly allowed: readonly string[];
+      readonly prohibited: readonly string[];
+      readonly excluded: readonly string[];
+    };
+  };
+  readonly live?: {
+    readonly rows: ReadonlyArray<{ readonly blocks: boolean }>;
+  };
+}
+
+export function evaluateReadinessForDownstream(
+  snapshot: ReadinessSnapshotLike | null | undefined,
+  target: 'studio' | 'channels',
+): {
+  readonly eligible: boolean;
+  readonly decision: string;
+  readonly conditionsMet: boolean;
+  readonly excludedScopes: readonly string[];
+  readonly reason: string;
+} {
+  if (!snapshot) {
+    return {
+      eligible: false,
+      decision: 'Not evaluated',
+      conditionsMet: false,
+      excludedScopes: [],
+      reason: 'Project Readiness gate has not been evaluated or signed.',
+    };
+  }
+  const decision = snapshot.status;
+  if (!snapshot.current || !snapshot.a) {
+    return {
+      eligible: false,
+      decision,
+      conditionsMet: false,
+      excludedScopes: [],
+      reason: `Project Readiness gate is "${decision}" and has no current signed authorization.`,
+    };
+  }
+  if (decision === 'GO') {
+    return {
+      eligible: true,
+      decision: 'GO',
+      conditionsMet: true,
+      excludedScopes: [],
+      reason: 'Current signed Readiness GO authorization verified.',
+    };
+  }
+  if (decision === 'CONDITIONAL GO') {
+    const allowed = snapshot.a.scope.allowed;
+    const excluded = snapshot.a.scope.excluded;
+    const prohibited = snapshot.a.scope.prohibited;
+    const hasBlockingRows = snapshot.live?.rows.some((r) => r.blocks) ?? false;
+
+    if (target === 'studio') {
+      const studioProhibited = prohibited.some((p) => /start studio execution/i.test(p));
+      const ok = allowed.length > 0 && !studioProhibited;
+      return {
+        eligible: ok,
+        decision: 'CONDITIONAL GO',
+        conditionsMet: ok && excluded.length === 0 && !hasBlockingRows,
+        excludedScopes: excluded,
+        reason: ok
+          ? 'Conditional Readiness authorization permits constrained Studio scope.'
+          : 'Conditional Readiness authorization excludes Studio execution.',
+      };
+    }
+
+    const releaseExcluded = [
+      ...excluded,
+      ...prohibited.filter((p) => /release|publish|distribution|archive/i.test(p)),
+    ];
+    const conditionsMet = !hasBlockingRows && releaseExcluded.length === 0 && allowed.length > 0;
+    return {
+      eligible: conditionsMet,
+      decision: 'CONDITIONAL GO',
+      conditionsMet,
+      excludedScopes: releaseExcluded,
+      reason: conditionsMet
+        ? 'All conditional Readiness requirements satisfied for Channels staging.'
+        : `Readiness CONDITIONAL GO has unmet release conditions or excluded scope(s): ${releaseExcluded.join(', ') || 'open blocking requirement'}.`,
+    };
+  }
+
+  return {
+    eligible: false,
+    decision,
+    conditionsMet: false,
+    excludedScopes: [],
+    reason: `Project Readiness gate status "${decision}" does not authorize ${target} progression.`,
+  };
+}
+
+export type PublicationEvidenceAuthenticity =
+  'not-dispatched' | 'simulated-receipt' | 'user-reported';
 
 export interface ScopedReleaseEvidenceRef {
   readonly workspaceId: string;
@@ -52,11 +157,14 @@ export interface ScopedReleaseEvidenceRef {
   readonly sourceRevisionRef: string;
   readonly assetRevisionRefs: readonly string[];
   readonly targetChannelRef: string;
+  readonly platformRef?: string;
   readonly deliveryMode: ReleasePackage['deliveryMode'];
   readonly releaseStatus: ReleasePackage['status'];
   readonly publicationId: string | null;
   readonly publicationOutcome: PublicationRecord['publicationOutcome'] | 'not-dispatched';
   readonly verificationState: PublicationRecord['verificationState'] | 'not-applicable';
+  readonly evidenceAuthenticity: PublicationEvidenceAuthenticity;
+  readonly isSimulated: boolean;
   readonly publishedAt: string | null;
   readonly receiptIds: readonly string[];
   readonly origin: 'local-deterministic' | 'synthetic-fixture';
@@ -100,6 +208,29 @@ export function validateStudioDeliverableForChannels(deliverable: StudioDelivera
   }
   if (!deliverable.readinessGateApproved) {
     blocking.push('Project Readiness authorization gate is missing or stale.');
+  }
+  const rd = deliverable.readinessDecision;
+  if (
+    rd &&
+    [
+      'STALE',
+      'NO-GO',
+      'Expired',
+      'Rejected',
+      'Incomplete',
+      'Awaiting authorization',
+      'Not evaluated',
+    ].includes(rd)
+  ) {
+    blocking.push(`Project Readiness gate is "${rd}" and cannot authorize Channels staging.`);
+  }
+  if (rd === 'CONDITIONAL GO') {
+    const excluded = deliverable.readinessExcludedScopes ?? [];
+    if (deliverable.readinessConditionsMet !== true || excluded.length > 0) {
+      blocking.push(
+        `Project Readiness gate is CONDITIONAL GO with unmet release requirements${excluded.length ? ` (excluded: ${excluded.join(', ')})` : ''}.`,
+      );
+    }
   }
   return { eligible: blocking.length === 0, blockingReasons: blocking };
 }
@@ -494,6 +625,21 @@ export function extractScopedReleaseEvidence(
     const pub = dataset.publicationRecords.find(
       (p) => p.workspaceId === workspaceId && p.releasePackageRevisionRef === rel.revisionId,
     );
+    const dest = dataset.destinations.find((d) => d.id === rel.targetChannelRef);
+    const pubReceipts = pub
+      ? dataset.publicationReceipts.filter((r) => r.publicationRecordRef === pub.id)
+      : [];
+    const hasSyntheticReceipt = pubReceipts.some(
+      (r) => r.kind === 'synthetic' || r.origin === 'synthetic-fixture',
+    );
+    const hasUserReportedReceipt = pubReceipts.some((r) => r.kind === 'user-reported');
+    const evidenceAuthenticity: PublicationEvidenceAuthenticity = !pub
+      ? 'not-dispatched'
+      : hasSyntheticReceipt
+        ? 'simulated-receipt'
+        : hasUserReportedReceipt
+          ? 'user-reported'
+          : 'simulated-receipt';
     return {
       workspaceId: rel.workspaceId,
       projectId: rel.projectId,
@@ -504,14 +650,17 @@ export function extractScopedReleaseEvidence(
       sourceRevisionRef: rel.sourceRevisionRef,
       assetRevisionRefs: rel.assetRevisionRefs,
       targetChannelRef: rel.targetChannelRef,
+      platformRef: dest?.platformRef,
       deliveryMode: rel.deliveryMode,
       releaseStatus: rel.status,
       publicationId: pub?.id ?? null,
       publicationOutcome: pub?.publicationOutcome ?? 'not-dispatched',
       verificationState: pub?.verificationState ?? 'not-applicable',
+      evidenceAuthenticity,
+      isSimulated: evidenceAuthenticity !== 'user-reported',
       publishedAt: pub?.publishedAt ?? null,
       receiptIds: pub?.receiptRefs ?? [],
-      origin: 'local-deterministic',
+      origin: hasSyntheticReceipt ? 'synthetic-fixture' : 'local-deterministic',
     };
   });
 }
