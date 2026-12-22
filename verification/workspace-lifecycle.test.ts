@@ -124,6 +124,14 @@ import {
   type StudioDeliverableRef,
 } from '../src/lib/channels/scoped-bridge.ts';
 import { evaluateReleaseGates } from '../src/lib/channels/engine.ts';
+import {
+  buildScopedExperimentHypothesisDraft,
+  buildScopedLearningCandidateDraft,
+  buildScopedStrategyEvidenceRef,
+  projectScopedPublicationFromReleaseRef,
+  summarizeScopedReleaseEvidence,
+} from '../src/lib/analyze/scoped-release-evidence.ts';
+import { createSessionDesk } from '../src/lib/strategy/fixtures.ts';
 import { identity } from '../src/lib/types/production.ts';
 import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { isStoredSeriesState } from '../src/lib/series/domain.ts';
@@ -993,8 +1001,8 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     'pass',
   );
 
-  // Valid portal project visiting Studio Review & Compare (Slice 5) and Channels Publishing (Slice 6A)
-  // passes natively, while Performance (/analyze/overview) remains on honest ScopeSupportBanner until Slice 6B.
+  // Valid portal project visiting Studio Review & Compare (Slice 5), Channels Publishing (Slice 6A),
+  // and Analytics / Strategy (Slice 6B) passes natively, while AI System remains on ScopeSupportBanner until Slice 6C.
   assert.equal(
     evaluateScopedModuleAccess(
       state,
@@ -1011,24 +1019,40 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     ).kind,
     'pass',
   );
-  const perfAccess = evaluateScopedModuleAccess(
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/analyze/overview',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'pass',
+  );
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/strategy/doctrine-positioning',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'pass',
+  );
+  const aiAccess = evaluateScopedModuleAccess(
     state,
-    '/analyze/overview',
+    '/ai-system/command-center',
     '?workspace=history-atlas&project=medieval-trade-maps',
   );
-  assert.equal(perfAccess.kind, 'unsupported');
-  assert.equal(perfAccess.scope, 'project');
-  assert.equal(perfAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
+  assert.equal(aiAccess.kind, 'unsupported');
+  assert.equal(aiAccess.scope, 'project');
+  assert.equal(aiAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
   assert.equal(
-    perfAccess.scriptHref,
+    aiAccess.scriptHref,
     '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
   );
-  assert.equal(perfAccess.standaloneHref, '/analyze/overview');
+  assert.equal(aiAccess.standaloneHref, '/ai-system/command-center');
 
   // Paused project hides scriptHref on the banner
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/analyze/overview',
+    '/ai-system/command-center',
     '?workspace=medical-media&project=ecg-rhythm-primer',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -1672,27 +1696,31 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
     );
 
     const access = evaluateScopedModuleAccess(state, expectedPath, item.href.split('?')[1]!);
-    if (expectedPath === '/studio/review-compare' || expectedPath === '/channels/publishing') {
-      // Slice 5 (Studio Hub) and Slice 6A (Channels) natively support active scoped projects
-      assert.equal(access.kind, 'pass');
-      continue;
-    }
-    assert.equal(access.kind, 'unsupported');
-    assert.equal(access.scope, 'project');
-    assert.equal(access.requestedRevision, 2);
-    assert.equal(access.revisionStale, false);
-    assert.equal(access.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
-    assert.equal(access.standaloneHref, expectedPath);
-    assert.equal(
-      access.scriptHref,
-      '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
-    );
+    // Slice 5 (Studio Hub), Slice 6A (Channels), and Slice 6B (Analytics) natively support active scoped projects
+    assert.equal(access.kind, 'pass');
   }
+
+  // Unsupported module (AI System before Slice 6C) still reports exact revision & stale flags honestly
+  const aiRevAccess = evaluateScopedModuleAccess(
+    state,
+    '/ai-system/command-center',
+    '?workspace=history-atlas&project=medieval-trade-maps&revision=2',
+  );
+  assert.equal(aiRevAccess.kind, 'unsupported');
+  assert.equal(aiRevAccess.scope, 'project');
+  assert.equal(aiRevAccess.requestedRevision, 2);
+  assert.equal(aiRevAccess.revisionStale, false);
+  assert.equal(aiRevAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
+  assert.equal(aiRevAccess.standaloneHref, '/ai-system/command-center');
+  assert.equal(
+    aiRevAccess.scriptHref,
+    '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
+  );
 
   // Stale revision is flagged honestly without breaking return navigation
   const staleAccess = evaluateScopedModuleAccess(
     state,
-    '/analyze/overview',
+    '/ai-system/command-center',
     '?workspace=history-atlas&project=medieval-trade-maps&revision=1',
   );
   assert.equal(staleAccess.kind, 'unsupported');
@@ -1720,7 +1748,7 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
   // Paused project exposes readOnlyScriptHref while keeping editable scriptHref undefined
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/analyze/overview',
+    '/ai-system/command-center',
     '?workspace=medical-media&project=ecg-rhythm-primer&revision=1',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -4712,4 +4740,239 @@ test('28 · WPI-01 Slice 6A: scoped Channels route gates, Studio deliverable eli
     'blocked',
   );
   assert.equal(dataset.authorizations.find((a) => a.id === 'AUTH-S6A-1')?.revoked, true);
+});
+
+test('29 · WPI-01 Slice 6B: scoped Analytics & Strategy release-evidence linkage with zero fabricated metrics, honest Strategy charter, and cross-workspace isolation', () => {
+  // 1. All 6 Analytics + 2 Strategy routes pass for valid active workspace/project and block invalid/archived/mismatched scopes
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'تحليلات الرافدين',
+    niche: 'Documentary evidence & strategy',
+    tone: 'teal',
+  });
+  state = wsARes.state;
+  const wsA = wsARes.createdWorkspace!;
+  const projARes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsA.workspaceId,
+    title: 'توثيق خرائط الفرات',
+    brief: 'Analyze and Strategy integration test.',
+  });
+  state = projARes.state;
+  const projA = projARes.createdProject!;
+
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'مساحة مستقلة 6B',
+    niche: 'Isolated workspace',
+    tone: 'indigo',
+  });
+  state = wsBRes.state;
+  const wsB = wsBRes.createdWorkspace!;
+
+  const slice6bRoutes = [
+    '/analyze',
+    '/analyze/overview',
+    '/analyze/content-retention',
+    '/analyze/audience',
+    '/analyze/opportunities',
+    '/analyze/experiments',
+    '/analyze/learning',
+    '/strategy',
+    '/strategy/doctrine-positioning',
+    '/strategy/growth-monetization',
+  ];
+  for (const route of slice6bRoutes) {
+    assert.equal(
+      evaluateScopedModuleAccess(state, route, `?workspace=${wsA.workspaceId}`).kind,
+      'pass',
+      `Workspace-scoped ${route} should pass`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        route,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'pass',
+      `Project-scoped ${route} should pass`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        route,
+        `?workspace=${wsB.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'invalid',
+      `Cross-workspace mismatch on ${route} must block`,
+    );
+  }
+
+  // 2. Stage a real canonical Channels release in wsA and project release evidence into Analyze without fabricating metrics
+  const channelsData = createChannelsFixtureDataset();
+  const chId = `CHN-S6B-${wsA.workspaceId}`;
+  const acctId = `ACCT-S6B-${wsA.workspaceId}`;
+  const connId = `CONN-S6B-${wsA.workspaceId}`;
+  channelsData.accounts.push({
+    id: acctId,
+    workspaceId: wsA.workspaceId,
+    platformRef: 'youtube',
+    displayName: 'Euphrates Account',
+    handleLabel: '@euphrates',
+    credentialBoundaryLabel: 'local-synthetic-no-secrets',
+    origin: 'local-deterministic',
+  });
+  channelsData.destinations.push({
+    id: chId,
+    workspaceAccessRefs: [wsA.workspaceId],
+    platformRef: 'youtube',
+    accountRef: acctId,
+    displayName: 'تحليلات الرافدين — YouTube',
+    handleLabel: '@euphrates',
+    connectionRef: connId,
+    connectionState: 'connected-simulated',
+    defaultDeliveryMode: 'direct',
+    supportedDeliveryModes: ['direct', 'manual'],
+    active: true,
+    origin: 'local-deterministic',
+  });
+  channelsData.connections.push({
+    id: connId,
+    workspaceId: wsA.workspaceId,
+    accountRef: acctId,
+    platformRef: 'youtube',
+    state: 'connected-simulated',
+    grantedScopes: ['youtube.upload', 'youtube.readonly'],
+    missingScopes: [],
+    lastCheckedAt: channelsData.evaluationClockIso,
+    origin: 'local-deterministic',
+  });
+  channelsData.capabilitySnapshots.push({
+    id: `CAP-S6B-${wsA.workspaceId}`,
+    workspaceId: wsA.workspaceId,
+    destinationRef: chId,
+    platformRef: 'youtube',
+    operation: 'publish',
+    availability: 'supported',
+    permission: 'granted',
+    deliveryMode: 'direct',
+    requirementsRevisionRef: 'REQ-YOUTUBE-2026Q4',
+    adapterRef: 'ADP-MOCK-NATIVE-V27',
+    evidenceSourceRef: 'EV-S6B',
+    observedAt: channelsData.evaluationClockIso,
+    staleAfterIso: '2026-12-30T18:00:00Z',
+    limitations: ['Simulated frontend fixture only'],
+    origin: 'local-deterministic',
+  });
+
+  const deliverable: StudioDeliverableRef = {
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projectId: projA.projectId,
+    projectTitle: projA.title,
+    candidateId: 'CAND-S6B-V01',
+    versionLabel: 'V01',
+    title: 'توثيق خرائط الفرات — النسخة المعتمدة',
+    summary: 'Approved Studio V01 cut.',
+    sourceDocumentBindingId: 'DOC-S6B',
+    sourceDocumentRevisionId: 'v0.10',
+    registeredAssetRef: {
+      assetId: 'ASSET-S6B-VID',
+      assetVersionId: 'VER-S6B-v1',
+      workspaceId: wsA.workspaceId,
+      projectId: projA.projectId,
+      mediaType: 'video',
+      rightsStatus: 'CLEARED_FOR_USE',
+    },
+    reviewState: 'approved',
+    registrationState: 'simulated-registered',
+    rightsCleared: true,
+    readinessGateApproved: true,
+  };
+  const staged = stageStudioDeliverableIntoChannelsDataset(channelsData, deliverable, chId);
+  assert.equal(staged.ok, true);
+
+  const releaseRefsA = extractScopedReleaseEvidence(channelsData, wsA.workspaceId, projA.projectId);
+  const releaseRefsB = extractScopedReleaseEvidence(channelsData, wsB.workspaceId);
+  assert.equal(releaseRefsA.length, 1);
+  assert.equal(releaseRefsB.length, 0);
+
+  const summaryA = summarizeScopedReleaseEvidence({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    releaseRefs: releaseRefsA,
+  });
+  assert.equal(summaryA.linkedReleaseCount, 1);
+  assert.equal(summaryA.importedMetricCount, 0);
+  assert.equal(summaryA.telemetryStatus, 'no-external-telemetry-imported');
+
+  const projectedPub = projectScopedPublicationFromReleaseRef(releaseRefsA[0]);
+  assert.equal(projectedPub.workspaceId, wsA.workspaceId);
+  assert.equal(projectedPub.projectId, projA.projectId);
+  assert.equal(projectedPub.freshnessState, 'import-pending');
+  assert.equal(projectedPub.previewSource.kind, 'unavailable');
+  assert.equal(projectedPub.publishedArtifactRef.entityId, 'ASSET-S6B-VID');
+  assert.equal(projectedPub.publishedArtifactRef.revisionId, 'VER-S6B-v1');
+
+  // 3. Release-pinned Hypothesis & Learning Candidate contain zero fabricated metrics / causal claims
+  const hyp = buildScopedExperimentHypothesisDraft({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    releaseRef: releaseRefsA[0],
+    title: 'Clear map thumbnail framing test',
+    statement: 'Does showing the historic Euphrates map increase CTR once telemetry is imported?',
+  });
+  assert.equal(hyp.status, 'draft');
+  assert.equal(hyp.minimumUsefulEffect, null);
+  assert.equal(hyp.sourceFindingRefs[0].entityId, releaseRefsA[0].releaseRevisionId);
+
+  const cand = buildScopedLearningCandidateDraft({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    releaseRef: releaseRefsA[0],
+    title: 'Euphrates staging note',
+    statement: 'Governed Studio -> Channels staging completed; audience effect remains unmeasured.',
+  });
+  assert.equal(cand.status, 'candidate');
+  assert.equal(cand.claimsCausalEffect, false);
+  assert.equal(cand.readinessLabel, 'evidence-incomplete');
+  assert.equal(cand.requestedAction, 'request-empirical-evidence');
+  assert.equal(cand.sourceRef.entityId, releaseRefsA[0].releaseRevisionId);
+
+  // 4. Honest Strategy session desk has zero fabricated economics / AI Learning / Medical Media leakage
+  const deskA = createSessionDesk(channelsData, wsA.workspaceId, wsA.name, wsA.niche, chId);
+  assert.equal(deskA.workspaceId, wsA.workspaceId);
+  assert.equal(deskA.channelRef, chId);
+  assert.equal(deskA.signal, 'Missing');
+  assert.equal(deskA.draft.allocation.theses.length, 0);
+  assert.equal(deskA.economy.models.length, 0);
+  assert.equal(deskA.books.plans.length, 0);
+  assert.equal(deskA.draft.scenarios[0].views, 0);
+  assert.equal(deskA.draft.scenarios[0].rpm, 0);
+  const serializedDesk = JSON.stringify(deskA);
+  assert.equal(serializedDesk.includes('Clinical learners'), false);
+  assert.equal(serializedDesk.includes('How model memory works'), false);
+
+  // 5. Strategy evidence ref aggregates canonical Channels + Analyze IDs strictly by workspace
+  const stratEvA = buildScopedStrategyEvidenceRef({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    releaseRefs: releaseRefsA,
+    hypotheses: [hyp],
+    learningCandidates: [cand],
+  });
+  const stratEvB = buildScopedStrategyEvidenceRef({
+    workspaceId: wsB.workspaceId,
+    projectId: null,
+    releaseRefs: releaseRefsA,
+    hypotheses: [hyp],
+    learningCandidates: [cand],
+  });
+  assert.equal(stratEvA.releaseRefs.length, 1);
+  assert.equal(stratEvA.hypothesisIds.length, 1);
+  assert.equal(stratEvA.learningCandidateIds.length, 1);
+  assert.equal(stratEvB.releaseRefs.length, 0);
+  assert.equal(stratEvB.hypothesisIds.length, 0);
+  assert.equal(stratEvB.learningCandidateIds.length, 0);
 });

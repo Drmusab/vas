@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22T01:30:14.200Z",
+  "checkedAt": "2026-12-22T01:59:39.750Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -27,7 +27,7 @@
       "passed": true
     },
     {
-      "name": "Scoped Performance entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview",
+      "name": "Scoped Performance entry opens canonical scoped Analytics with zero fabricated telemetry and Project Overview return link",
       "passed": true
     },
     {
@@ -740,6 +740,42 @@
     },
     {
       "name": "Paused project enforces read-only guard on scoped Channels",
+      "passed": true
+    },
+    {
+      "name": "Scoped Analytics links canonical Slice 6A release evidence with zero fabricated metrics and zero demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Analytics drafts release-pinned hypothesis without fabricating metrics",
+      "passed": true
+    },
+    {
+      "name": "Scoped Analytics logs release-pinned candidate learning awaiting human review (never auto-promoted)",
+      "passed": true
+    },
+    {
+      "name": "Scoped Strategy loads honest session charter linked to canonical Channels release and Analyze references with zero demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Strategy records human-reviewed release evidence link in decision ledger",
+      "passed": true
+    },
+    {
+      "name": "Sibling workspace Analytics is strictly isolated with 0 canonical releases",
+      "passed": true
+    },
+    {
+      "name": "Sibling workspace Strategy shows honest empty-channel state with zero foreign doctrine",
+      "passed": true
+    },
+    {
+      "name": "Paused project enforces read-only guard on scoped Analytics",
+      "passed": true
+    },
+    {
+      "name": "Paused project enforces read-only guard on scoped Strategy",
       "passed": true
     },
     {

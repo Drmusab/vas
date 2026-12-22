@@ -22,9 +22,15 @@
       never fabricates zero-filled retention curves; switch workspace to inspect verified synthetic
       fixtures.
     </p>
-    <button type="button" class="an-btn primary mt-1" onclick={() => store.switchWorkspace('VAS')}>
-      Load Primary Reference Fixture ("The Departure — Episode 03")
-    </button>
+    {#if !store.scopedSession}
+      <button
+        type="button"
+        class="an-btn primary mt-1"
+        onclick={() => store.switchWorkspace('VAS')}
+      >
+        Load Primary Reference Fixture ("The Departure — Episode 03")
+      </button>
+    {/if}
   </section>
 {:else}
   <div class="space-y-3 min-w-0" aria-label="Content and Retention V15 Diagnostics Workbench">

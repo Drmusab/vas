@@ -403,15 +403,20 @@ export function evaluateScopedModuleAccess(
     return { kind: 'pass' };
   }
 
-  // Media Library, Media Intelligence, Templates (Slice 5), and Channels (Slice 6A) natively support
-  // active session workspaces (and optional same-workspace project context).
+  // Media Library, Media Intelligence, Templates (Slice 5), Channels (Slice 6A), and
+  // Analytics & Strategy (Slice 6B) natively support active session workspaces
+  // (and optional same-workspace project context).
   if (
     canonicalPath === '/library' ||
     canonicalPath === '/media-intelligence/semantic-search' ||
     canonicalPath === '/media-intelligence/smart-collections' ||
     canonicalPath === '/templates' ||
     canonicalPath === '/channels' ||
-    canonicalPath.startsWith('/channels/')
+    canonicalPath.startsWith('/channels/') ||
+    canonicalPath === '/analyze' ||
+    canonicalPath.startsWith('/analyze/') ||
+    canonicalPath === '/strategy' ||
+    canonicalPath.startsWith('/strategy/')
   ) {
     if (!projectId) {
       return { kind: 'pass' };

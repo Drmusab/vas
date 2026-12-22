@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 6B — Scoped Analytics & Strategy Release-Evidence Integration · 2026-12-22
+
+[Integration gate record](pre-production-integration-gate.md) · `/analyze/{overview,content-retention,audience,opportunities,experiments,learning}` · `/strategy/{doctrine-positioning,growth-monetization}`
+
+Connects canonical `Channels` release evidence to `Analyze` V14–V19 (`src/lib/analyze/scoped-release-evidence.ts`, `src/lib/analyze/workspace.svelte.ts`, `AnalyzeShell.svelte`, `AnalyzeContextHeader.svelte`) and `Strategy` V5 (`src/lib/strategy/fixtures.ts` `createSessionDesk`, `src/lib/strategy/workspace.svelte.ts`, `src/lib/components/strategy/Workspace.svelte`) strictly by reference with zero duplicated release payloads, zero fabricated performance metrics or revenue models, honest empty measurement states, release-pinned V18 hypothesis & V19 candidate learning authoring, release-linked Strategy decision ledger reviews, cross-workspace isolation, and command-level `readOnly` lifecycle guards. Overall `WPI-01` gate remains **PARTIAL** pending Slices 6C and 7.
+
 ## WPI-01 · Slice 6A — Scoped Channels Distribution & Simulated Publishing · 2026-12-22
 
 [Integration gate record](pre-production-integration-gate.md) · `/channels/{overview,connected-channels,distribution,publishing,audience,competitors,operations}`

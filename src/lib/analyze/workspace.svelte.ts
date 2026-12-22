@@ -9,6 +9,13 @@ import {
   type AnalyzeFixtureDataset,
   type AnalyzeWorkspaceInfo,
 } from './fixtures.ts';
+import type { ScopedReleaseEvidenceRef } from '../channels/scoped-bridge.ts';
+import {
+  buildScopedExperimentHypothesisDraft,
+  buildScopedLearningCandidateDraft,
+  projectScopedPublicationFromReleaseRef,
+  summarizeScopedReleaseEvidence,
+} from './scoped-release-evidence.ts';
 import { AUDIENCE_AFFINITY_FORMATS, AUDIENCE_AFFINITY_TOPICS } from './audience-v17-fixtures.ts';
 import {
   ANALYZE_SKILLS_SNAPSHOT_META,
@@ -323,7 +330,7 @@ const ALL_OVERLAY_LAYERS: readonly SemanticLayerKind[] = [
 ];
 
 export class AnalyzeWorkspaceStore {
-  readonly workspaces = ANALYZE_WORKSPACES;
+  workspaces = $state<AnalyzeWorkspaceInfo[]>([...ANALYZE_WORKSPACES]);
   readonly metricDefinitions = METRIC_DEFINITIONS;
   readonly specialists = ANALYZE_SPECIALIST_PROFILES;
   readonly platforms = PLATFORM_CAPABILITY_DESCRIPTORS;
@@ -356,6 +363,11 @@ export class AnalyzeWorkspaceStore {
 
   // Global Analytical Context & Filter State ($state)
   activeWorkspaceId = $state<ID>('VAS');
+  scopedSession = $state(false);
+  scopedProjectId = $state<string | null>(null);
+  scopedProjectTitle = $state<string | null>(null);
+  readOnly = $state(false);
+  scopedReleaseRefs = $state<ScopedReleaseEvidenceRef[]>([]);
   selectedPublicationId = $state<ID>('pub-dep-ep03-yt');
   platformFilter = $state<string>('all');
   formatFilter = $state<'all' | ContentFormat>('all');
@@ -518,9 +530,20 @@ export class AnalyzeWorkspaceStore {
     this.workspaces.find((w) => w.id === this.activeWorkspaceId) ?? this.workspaces[0],
   );
 
+  scopedReleaseSummary = $derived(
+    summarizeScopedReleaseEvidence({
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.scopedProjectId,
+      releaseRefs: this.scopedReleaseRefs,
+    }),
+  );
+
   workspacePublications = $derived(
     this.data.publications.filter((p) => {
       if (p.workspaceId !== this.activeWorkspace.id) return false;
+      if (this.scopedSession && this.scopedProjectId && p.projectId !== this.scopedProjectId) {
+        return false;
+      }
       if (this.platformFilter !== 'all' && p.platform !== this.platformFilter) return false;
       if (this.formatFilter !== 'all' && p.contentFormat !== this.formatFilter) return false;
       return true;
@@ -2893,6 +2916,7 @@ export class AnalyzeWorkspaceStore {
   }
 
   undoAnalyzeDraft() {
+    if (!this.guardWritable('undoing Analyze drafts')) return;
     const snap = this.undoStack.at(-1);
     if (!snap) return;
     this.undoStack = this.undoStack.slice(0, -1);
@@ -3015,6 +3039,7 @@ export class AnalyzeWorkspaceStore {
   }
 
   redoAnalyzeDraft() {
+    if (!this.guardWritable('redoing Analyze drafts')) return;
     const snap = this.redoStack.at(-1);
     if (!snap) return;
     this.redoStack = this.redoStack.slice(0, -1);
@@ -3130,6 +3155,180 @@ export class AnalyzeWorkspaceStore {
       ...snap.v19DraftTransferRequests.filter((tr) => !finalizedTrIds.has(tr.id)),
     ];
     this.notify('info', `Redid local Analyze draft (${snap.label}).`);
+  }
+
+  private guardWritable(action: string): boolean {
+    if (!this.scopedSession || !this.readOnly) return true;
+    this.notify(
+      'warning',
+      `Project is read-only (Paused, Completed, or Cancelled). Resume the project before ${action}.`,
+    );
+    return false;
+  }
+
+  enterScopedWorkspace(params: {
+    workspaceId: string;
+    workspaceName: string;
+    niche?: string;
+    projectId?: string | null;
+    projectTitle?: string | null;
+    readOnly?: boolean;
+  }) {
+    const existing = this.workspaces.find((w) => w.id === params.workspaceId);
+    const nextProjectId = params.projectId ?? null;
+    const nextProjectTitle = params.projectTitle ?? null;
+    const nextReadOnly = Boolean(params.readOnly);
+    if (!existing) {
+      this.workspaces = [
+        ...this.workspaces,
+        {
+          id: params.workspaceId,
+          name: params.workspaceName,
+          projectId: nextProjectId ?? params.workspaceId,
+          projectTitle: nextProjectTitle ?? params.workspaceName,
+          seriesLabel: params.niche?.trim() || 'Session workspace · zero fabricated telemetry',
+        },
+      ];
+    }
+    if (this.activeWorkspaceId !== params.workspaceId) {
+      this.switchWorkspace(params.workspaceId);
+    }
+    if (!this.scopedSession) this.scopedSession = true;
+    if (this.scopedProjectId !== nextProjectId) this.scopedProjectId = nextProjectId;
+    if (this.scopedProjectTitle !== nextProjectTitle) this.scopedProjectTitle = nextProjectTitle;
+    if (this.readOnly !== nextReadOnly) this.readOnly = nextReadOnly;
+  }
+
+  leaveScopedWorkspace() {
+    if (!this.scopedSession) return;
+    this.scopedSession = false;
+    this.scopedProjectId = null;
+    this.scopedProjectTitle = null;
+    this.readOnly = false;
+    this.scopedReleaseRefs = [];
+    if (!ANALYZE_WORKSPACES.some((w) => w.id === this.activeWorkspaceId)) {
+      this.switchWorkspace('VAS');
+    }
+  }
+
+  syncScopedReleaseEvidence(refs: readonly ScopedReleaseEvidenceRef[]) {
+    if (!this.scopedSession) return;
+    const wsId = this.activeWorkspaceId;
+    const filtered = refs.filter(
+      (r) =>
+        r.workspaceId === wsId && (!this.scopedProjectId || r.projectId === this.scopedProjectId),
+    );
+    const currentSig = this.scopedReleaseRefs
+      .map((r) => `${r.releaseRevisionId}:${r.publicationOutcome}:${r.verificationState}`)
+      .join('|');
+    const nextSig = filtered
+      .map((r) => `${r.releaseRevisionId}:${r.publicationOutcome}:${r.verificationState}`)
+      .join('|');
+    if (currentSig === nextSig) return;
+
+    this.scopedReleaseRefs = [...filtered];
+    const projected = filtered.map(projectScopedPublicationFromReleaseRef);
+    const nonProjected = this.data.publications.filter(
+      (p) => !(p.workspaceId === wsId && p.publicationId.startsWith('pub-rel-')),
+    );
+    this.data.publications = [...nonProjected, ...projected];
+    if (
+      projected.length > 0 &&
+      !this.workspacePublications.some((p) => p.publicationId === this.selectedPublicationId)
+    ) {
+      this.selectedPublicationId = projected[0].publicationId;
+    }
+  }
+
+  draftScopedReleaseHypothesis(params: {
+    releaseRevisionId: string;
+    title?: string;
+    statement?: string;
+  }): { ok: boolean; hypothesisId?: string; reason?: string } {
+    if (!this.guardWritable('drafting an experiment hypothesis')) {
+      return { ok: false, reason: 'Project is read-only.' };
+    }
+    const ref = this.scopedReleaseRefs.find(
+      (r) => r.releaseRevisionId === params.releaseRevisionId,
+    );
+    if (!ref) {
+      const msg = 'No canonical Channels release reference found for this workspace/project.';
+      this.notify('warning', msg);
+      return { ok: false, reason: msg };
+    }
+    const dup = this.data.v18Experiments.hypotheses.find(
+      (h) =>
+        h.workspaceId === this.activeWorkspace.id &&
+        h.sourceFindingRefs.some((f) => f.entityId === ref.releaseRevisionId),
+    );
+    if (dup) {
+      const msg = `Hypothesis ${dup.id} is already drafted for release ${ref.releaseRevisionId}.`;
+      this.notify('warning', msg);
+      return { ok: false, reason: msg };
+    }
+    this.pushUndo(`Draft scoped hypothesis for ${ref.releaseRevisionId}`);
+    const hyp = buildScopedExperimentHypothesisDraft({
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.scopedProjectId,
+      releaseRef: ref,
+      title: params.title ?? `Packaging clarity test for ${ref.title}`,
+      statement:
+        params.statement ??
+        `Testing whether an outcome-focused packaging variant improves viewer click-through over baseline release ${ref.releaseRevisionId} once external telemetry is imported.`,
+      idSuffix: String(++this.seq),
+    });
+    this.data.v18Experiments.hypotheses = [...this.data.v18Experiments.hypotheses, hyp];
+    this.selectedHypothesisV18Id = hyp.id;
+    this.notify(
+      'success',
+      `Drafted hypothesis ${hyp.id} pinned to canonical release ${ref.releaseRevisionId} (zero fabricated metrics).`,
+    );
+    return { ok: true, hypothesisId: hyp.id };
+  }
+
+  logScopedReleaseLearningCandidate(params: {
+    releaseRevisionId: string;
+    title?: string;
+    statement?: string;
+  }): { ok: boolean; candidateId?: string; reason?: string } {
+    if (!this.guardWritable('logging a learning candidate')) {
+      return { ok: false, reason: 'Project is read-only.' };
+    }
+    const ref = this.scopedReleaseRefs.find(
+      (r) => r.releaseRevisionId === params.releaseRevisionId,
+    );
+    if (!ref) {
+      const msg = 'No canonical Channels release reference found for this workspace/project.';
+      this.notify('warning', msg);
+      return { ok: false, reason: msg };
+    }
+    const dup = this.data.v19Learning.candidates.find(
+      (c) =>
+        c.workspaceId === this.activeWorkspace.id && c.sourceRef.entityId === ref.releaseRevisionId,
+    );
+    if (dup) {
+      const msg = `Learning candidate ${dup.id} is already logged for release ${ref.releaseRevisionId}.`;
+      this.notify('warning', msg);
+      return { ok: false, reason: msg };
+    }
+    this.pushUndo(`Log learning candidate for ${ref.releaseRevisionId}`);
+    const cand = buildScopedLearningCandidateDraft({
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.scopedProjectId,
+      releaseRef: ref,
+      title: params.title ?? `Release workflow observation · ${ref.title}`,
+      statement:
+        params.statement ??
+        `Release ${ref.releaseRevisionId} completed governed staging and simulated receipt on ${ref.targetChannelRef}; empirical audience outcome awaits real telemetry import.`,
+      idSuffix: String(++this.seq),
+    });
+    this.data.v19Learning.candidates = [...this.data.v19Learning.candidates, cand];
+    this.selectedLearningCandidateId = cand.id;
+    this.notify(
+      'success',
+      `Logged candidate learning ${cand.id} (awaiting human review; never auto-promoted, zero fabricated telemetry).`,
+    );
+    return { ok: true, candidateId: cand.id };
   }
 
   switchWorkspace(workspaceId: ID) {

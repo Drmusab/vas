@@ -189,28 +189,25 @@ await browserSuite(
     await press('Project Overview', '[data-scoped-banner="channels"]');
     await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
 
-    // Scoped Project Performance entry point passes (workspace, project, revision), withholds foreign demo fixtures, and returns safely to Project Overview
-    for (const [label, path] of [['Performance', '/analyze/overview']]) {
-      await press(label, 'aside.sidebar');
-      await waitForSelector('.scope-gate');
-      await check(
-        `Scoped ${label} entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview`,
-        () =>
-          evaluate(
-            `location.pathname===${q(path)}
-              && location.search.includes('workspace=')
-              && location.search.includes('project=')
-              && location.search.includes('revision=1')
-              && document.querySelector('.scope-gate')?.innerText.includes('بغداد عبر الخرائط')
-              && document.querySelector('.scope-gate')?.innerText.includes('r1')
-              && !document.body.innerText.includes('The Departure')
-              && document.querySelector('.scope-gate a[href=${q(path)}]') !== null
-              && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
-          ),
-      );
-      await press('Return to Project Overview', '.scope-gate');
-      await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
-    }
+    // Scoped Project Performance (natively supported in Slice 6B) opens canonical scoped Analytics with zero foreign fixtures
+    await press('Performance', 'aside.sidebar');
+    await waitForSelector('.an-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Scoped Performance entry opens canonical scoped Analytics with zero fabricated telemetry and Project Overview return link',
+      () =>
+        evaluate(
+          `location.pathname==='/analyze/overview'
+            && location.search.includes('workspace=')
+            && location.search.includes('project=')
+            && location.search.includes('revision=1')
+            && document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('بغداد عبر الخرائط')
+            && document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('0 fabricated metrics')
+            && !document.body.innerText.includes('The Departure')
+            && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
+        ),
+    );
+    await press('Project Overview', '[data-scoped-banner="analyze"]');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
     await check('Return to Project Overview restores exact project context', () =>
       shows('بغداد عبر الخرائط', '.vp-main'),
     );
@@ -2819,6 +2816,110 @@ await browserSuite(
         `Boolean(document.querySelector('.chn-shell[data-hydrated="true"][data-scoped="true"][data-readonly="true"]'))`,
       ),
     );
+
+    // 7h. WPI-01 Slice 6B: Scoped Analytics & Strategy connected to Slice 6A canonical release evidence (zero fabricated metrics, isolated, read-only locked)
+    await spaNavigate(
+      `/analyze/overview?${s6aScope}`,
+      '.an-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Analytics links canonical Slice 6A release evidence with zero fabricated metrics and zero demo leakage',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('1 canonical release')
+            && document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('1 simulated pub')
+            && document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('0 fabricated metrics')
+            && !document.body.innerText.includes('The Departure')
+            && !document.body.innerText.includes('Correlation vs Causation')`,
+        ),
+    );
+    await press('Draft Hypothesis for Release', '[aria-label="Scoped release evidence inquiry"]');
+    await check(
+      'Scoped Analytics drafts release-pinned hypothesis without fabricating metrics',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('1 hypothesis')
+          && document.querySelector('.an-notice.success')?.innerText.includes('Drafted hypothesis')`,
+        ),
+    );
+    await press('Log Candidate Learning', '[aria-label="Scoped release evidence inquiry"]');
+    await check(
+      'Scoped Analytics logs release-pinned candidate learning awaiting human review (never auto-promoted)',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('1 candidate learning')
+            && document.querySelector('.an-notice.success')?.innerText.includes('never auto-promoted')`,
+        ),
+    );
+    await spaNavigate(
+      `/strategy/doctrine-positioning?${s6aScope}`,
+      '.strat[data-ready="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Strategy loads honest session charter linked to canonical Channels release and Analyze references with zero demo leakage',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('1 channel')
+            && document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('1 canonical release')
+            && document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('1 hypothesis')
+            && document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('1 learning cand')
+            && document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('0 fabricated telemetry')
+            && !document.body.innerText.includes('Clinical learners')
+            && !document.body.innerText.includes('How model memory works')`,
+        ),
+    );
+    await press('Link Release Evidence to Strategy', '[data-scoped-banner="strategy"]');
+    await check(
+      'Scoped Strategy records human-reviewed release evidence link in decision ledger',
+      () =>
+        evaluate(
+          `document.querySelector('.strat')?.innerText.includes('Release evidence linked')
+            && document.querySelector('.strat')?.innerText.includes('Recorded human-reviewed strategic link')`,
+        ),
+    );
+    await screenshot('analyze-strategy-scoped-slice6b-1440');
+
+    // Sibling workspace isolation & paused read-only lock on Analytics & Strategy
+    await spaNavigate(
+      `/analyze/overview?${slice5SiblingScope}`,
+      '.an-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Sibling workspace Analytics is strictly isolated with 0 canonical releases', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="analyze"]')?.innerText.includes('0 canonical releases')
+          && !document.body.innerText.includes('قنوات دجلة')`,
+      ),
+    );
+    await spaNavigate(
+      `/strategy/doctrine-positioning?${slice5SiblingScope}`,
+      '.strat[data-ready="true"][data-scoped="true"]',
+    );
+    await check(
+      'Sibling workspace Strategy shows honest empty-channel state with zero foreign doctrine',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="strategy"]')?.innerText.includes('0 channels')
+            && document.querySelector('.st-card')?.innerText.includes('No connected YouTube channel')
+            && !document.body.innerText.includes('قنوات دجلة')`,
+        ),
+    );
+    for (const [label, path, sel] of [
+      [
+        'Analytics',
+        '/analyze/overview',
+        '.an-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+      [
+        'Strategy',
+        '/strategy/doctrine-positioning',
+        '.strat[data-ready="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+    ]) {
+      await spaNavigate(`${path}?${slice5Scope}`, sel);
+      await check(`Paused project enforces read-only guard on scoped ${label}`, () =>
+        evaluate(`Boolean(document.querySelector(${q(sel)}))`),
+      );
+    }
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {

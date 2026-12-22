@@ -327,3 +327,247 @@ export function createDesk(
   ]);
   return s;
 }
+
+/**
+ * Honest session-scoped Strategy Desk for arbitrary newly created workspaces (WPI-01 Slice 6B).
+ * Starts with zero fabricated views/RPM/USD financial scenarios, zero AI Learning / Medical Media
+ * demo doctrine, and zero synthetic growth theses.
+ */
+export function createSessionDesk(
+  d: ChannelsFixtureDataset,
+  workspaceId: string,
+  workspaceName: string,
+  niche: string,
+  channelRef: string,
+): Desk {
+  if (!channels(d, workspaceId).some((c) => c.id === channelRef)) {
+    throw Error('Channel unavailable in this workspace');
+  }
+  const scope: Scope = { workspaceId, channelRef };
+  const now = d.evaluationClockIso;
+  const focus = (niche ?? '').trim() || workspaceName;
+  const doc: ChannelDoctrine = {
+    ...version(scope, 'DOC', now),
+    status: 'Approved',
+    approvedBy: 'Workspace Owner (Initial Charter)',
+    approvedAt: now,
+    identity: fields(identityKeys, [
+      `Deliver clear, evidence-linked stories for ${workspaceName} (${focus}).`,
+      'Ground every release in verified project sources and transparent limitations.',
+      'Give viewers accurate, verifiable context without exaggerated promises.',
+      'Evidence integrity, clarity, and editorial honesty.',
+      'Sustained audience trust across published releases.',
+      'Publish unverified claims or fabricated performance benchmarks.',
+      'Editorial producer & subject guide',
+      'Build a coherent body of workspace releases',
+      'Verify sources and cite limitations',
+      'Mark unmeasured hypotheses explicitly until real telemetry is imported',
+    ]),
+    audiences: [
+      fields(audienceKeys, [
+        `${workspaceName} primary viewers`,
+        `Clear, grounded storytelling on ${focus}`,
+        'General to informed',
+        'Understand verified context',
+        'Unverified claims and shallow summaries',
+        'Verify core takeaways independently',
+        'Long-form structured episodes',
+        'Workspace audience (unmeasured until telemetry import)',
+      ]),
+    ],
+    value: fields(valueKeys, [
+      `${workspaceName} primary viewers`,
+      'Fragmented or unsupported coverage',
+      `Source-linked creative episodes tailored to ${focus}.`,
+      'Connect research claims directly to production and published releases.',
+      'State missing data and unverified assumptions plainly.',
+      'Require human authorization before distribution or strategy commitments.',
+      'Canonical project revisions and release receipts',
+      'External audience performance has not been imported yet.',
+    ]),
+    claims: ['Depth', 'Clarity', 'Context', 'Perspective', 'Value', 'Credibility', 'Execution'].map(
+      (label) => ({
+        label,
+        text: `Workspace commitment for ${label.toLowerCase()} in ${workspaceName}.`,
+        basis: 'Intended',
+        source: '',
+      }),
+    ),
+    pillars: [
+      {
+        ...fields(pillarKeys, [
+          focus,
+          `Core editorial coverage for ${workspaceName}`,
+          'Verified understanding',
+          'Long-form episode',
+          'State data gaps honestly',
+          'Awaiting imported telemetry',
+        ]),
+        id: 'P1',
+        priority: 1,
+        kind: 'Core',
+        active: true,
+        objectives: ['OBJ-1'],
+      },
+    ],
+    guards: fields(guardKeys, [
+      'Direct and evidence-linked',
+      'Claim, evidence, context',
+      'Purposeful cleared visuals',
+      'Verify every source claim',
+      'Cite canonical project revisions',
+      'No fabricated metrics or clickbait',
+      'Cleared workspace assets only',
+      'Accessible captions & review',
+      'Human sign-off required before release',
+    ]),
+    hard: ['Accuracy', 'Evidence standards', 'Anti-clickbait', 'Originality', 'Accessibility'],
+  };
+
+  const objectives: StrategicObjective[] = [
+    {
+      ...version(scope, 'OBJ-1', now),
+      title: 'Evidence-linked release consistency',
+      outcome: `Publish verified ${workspaceName} releases with full Studio → Channels lineage`,
+      audience: doc.audiences[0].Name,
+      pillar: 'P1',
+      horizon: 'Short',
+      dimension: dimensions[4],
+      baseline: 'No external telemetry imported yet',
+      criterion: 'Reviewer verifies release lineage and awaits real telemetry before claiming lift',
+      target: null,
+      unit: '',
+      owner: 'Workspace Owner',
+      due: '2027-01-31',
+      constraint: 'Local session capacity · human review required',
+      priority: 'High',
+      doctrine: ref(doc),
+      status: 'Approved',
+    },
+  ];
+
+  const allocation = seedAllocation(doc, objectives, now);
+  const emptyAllocationDraft = {
+    ...allocation.draft,
+    theses: [],
+    plan: {
+      ...allocation.draft.plan,
+      summary: `${workspaceName} baseline (zero fabricated growth allocations)`,
+      slices: [],
+    },
+  };
+  const emptyAllocationSession = {
+    ...allocation.session,
+    thesis: '',
+    opportunity: '',
+    alt: '',
+    relations: [],
+  };
+
+  const baseEconomy = newEconomy(scope, now);
+  const cleanEconomy = {
+    ...baseEconomy,
+    models: [],
+    proposals: [],
+    submissions: [],
+    requests: [],
+    superseded: [],
+    model: '',
+  };
+
+  const emptyScenario: FinancialScenario = {
+    ...version(scope, 'FIN-1', now),
+    label: 'Base',
+    platform: 'YouTube',
+    period: 'Unmeasured · awaiting external telemetry',
+    currency: 'USD',
+    views: 0,
+    rpm: 0,
+    definition: 'Eligible views',
+    rpmBasis: 'Eligible views',
+    included: [],
+    income: { Sponsorship: 0, Affiliate: 0, Membership: 0, Product: 0 },
+    costs: {
+      Editing: 0,
+      Research: 0,
+      Assets: 0,
+      'AI and tools': 0,
+      Contractors: 0,
+      Distribution: 0,
+      'Other cash': 0,
+    },
+    hours: 0,
+    timeValue: 0,
+    overhead: 0,
+    fixed: true,
+    overlap: false,
+    provenance:
+      'Zero fabricated metrics or revenue — enter explicit assumptions after telemetry import',
+    limitations: 'No external platform revenue or view telemetry imported.',
+    reach: 'Unmeasured',
+    loyalty: 'Unmeasured',
+    value: 'Unmeasured',
+    editorial: 'Source review required',
+    sustainability: 'Unmeasured',
+    isForecast: false,
+  };
+
+  const s: Desk = {
+    economy: cleanEconomy,
+    books: { ...newInterventions(), plans: [] },
+    allocation: emptyAllocationSession,
+    ...scope,
+    now,
+    mode: 'Growth Command Center',
+    dimension: dimensions[4],
+    selected: objectives[0].id,
+    window: 28,
+    loaded: false,
+    signal: 'Missing',
+    derivedPermission: 'Allowed',
+    sharePermission: 'Allowed',
+    newConflict: false,
+    capacity: 16,
+    budget: 0,
+    permission: 'Allowed',
+    skillState: 'Ready',
+    optionalFailed: false,
+    history: [lock(doc)],
+    objectives: objectives.map(lock),
+    draft: {
+      allocation: emptyAllocationDraft,
+      doc: null,
+      objective: null,
+      plan: null,
+      scenarios: [emptyScenario],
+      metadata: {
+        intent: `Define positioning for ${workspaceName}`,
+        title: workspaceName,
+        description: focus,
+        tags: '',
+      },
+    },
+    undo: [],
+    redo: [],
+    decisions: [],
+    retired: [],
+    rejected: [],
+    packets: [],
+    outcomes: [],
+    log: [],
+    notice: '',
+    blocked: false,
+    activeDecision: '',
+    activePacket: '',
+    sequence: 0,
+    focusScenario: 'Base',
+  };
+  addEvent(
+    s,
+    'Doctrine created',
+    ref(doc),
+    `Initialized honest session charter for ${workspaceName} (zero fabricated metrics)`,
+    ['Workspace Owner'],
+  );
+  return s;
+}

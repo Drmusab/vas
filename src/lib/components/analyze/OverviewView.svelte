@@ -95,9 +95,15 @@
       fabricates zero-filled placeholder charts; switch workspace or clear filters to inspect
       verified fixtures.
     </p>
-    <button type="button" class="an-btn primary mt-1" onclick={() => store.switchWorkspace('VAS')}>
-      Load Primary Documentary Fixture ("The Departure — Episode 03")
-    </button>
+    {#if !store.scopedSession}
+      <button
+        type="button"
+        class="an-btn primary mt-1"
+        onclick={() => store.switchWorkspace('VAS')}
+      >
+        Load Primary Documentary Fixture ("The Departure — Episode 03")
+      </button>
+    {/if}
   </section>
 {:else if store.activePublication}
   {@const pub = store.activePublication}

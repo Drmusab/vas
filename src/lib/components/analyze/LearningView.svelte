@@ -58,18 +58,24 @@
           or Inbox Candidates. Learning V19 never manufactures synthetic lessons or cross-workspace
           leaks merely to avoid an empty result.
         </p>
-        <div class="flex flex-wrap justify-center gap-2 pt-1">
-          <button type="button" class="an-btn primary" onclick={() => store.switchWorkspace('VAS')}>
-            Load Documentary Knowledge Workspace
-          </button>
-          <button
-            type="button"
-            class="an-btn"
-            onclick={() => store.switchWorkspace('vas-workspace')}
-          >
-            Load Technical Education Workspace
-          </button>
-        </div>
+        {#if !store.scopedSession}
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <button
+              type="button"
+              class="an-btn primary"
+              onclick={() => store.switchWorkspace('VAS')}
+            >
+              Load Documentary Knowledge Workspace
+            </button>
+            <button
+              type="button"
+              class="an-btn"
+              onclick={() => store.switchWorkspace('vas-workspace')}
+            >
+              Load Technical Education Workspace
+            </button>
+          </div>
+        {/if}
       </section>
     {:else}
       <div

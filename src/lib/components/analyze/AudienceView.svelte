@@ -30,11 +30,13 @@
         <strong>Climate &amp; Science Documentary</strong> or
         <strong>VAS Scientific &amp; Technical Education</strong> to inspect verified datasets.
       </p>
-      <div class="pt-1">
-        <button type="button" class="an-btn primary" onclick={() => store.switchWorkspace('VAS')}>
-          Switch to Climate &amp; Science Documentary Workspace
-        </button>
-      </div>
+      {#if !store.scopedSession}
+        <div class="pt-1">
+          <button type="button" class="an-btn primary" onclick={() => store.switchWorkspace('VAS')}>
+            Switch to Climate &amp; Science Documentary Workspace
+          </button>
+        </div>
+      {/if}
     </section>
   {:else}
     <AudienceWorkbenchToolbar {store} />

@@ -55,11 +55,13 @@
         baselines, and audience/retention evidence — never fabricating synthetic opportunities in an
         unlaunched workspace.
       </p>
-      <div class="pt-1">
-        <button type="button" class="an-btn primary" onclick={() => store.switchWorkspace('VAS')}>
-          Switch to Climate &amp; Science Documentary Workspace
-        </button>
-      </div>
+      {#if !store.scopedSession}
+        <div class="pt-1">
+          <button type="button" class="an-btn primary" onclick={() => store.switchWorkspace('VAS')}>
+            Switch to Climate &amp; Science Documentary Workspace
+          </button>
+        </div>
+      {/if}
     </section>
   {:else}
     <OpportunityWorkbenchToolbar {store} />

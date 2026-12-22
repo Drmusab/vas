@@ -122,33 +122,37 @@
       <span>Loop Guide</span>
     </button>
 
-    <button
-      type="button"
-      class="an-btn"
-      title="Reset Analyze demo dataset"
-      aria-label="Reset Analyze demo state"
-      onclick={() => store.resetDemoState()}
-    >
-      <RotateCcw size={13} />
-    </button>
+    {#if !store.scopedSession}
+      <button
+        type="button"
+        class="an-btn"
+        title="Reset Analyze demo dataset"
+        aria-label="Reset Analyze demo state"
+        onclick={() => store.resetDemoState()}
+      >
+        <RotateCcw size={13} />
+      </button>
+    {/if}
   </div>
 </header>
 
 <div class="an-filter-bar" aria-label="Shared analytical filters">
   <div class="flex flex-wrap items-center gap-2">
-    <label class="flex items-center gap-1 text-[10px] text-slate-300">
-      <span class="text-slate-400">Workspace:</span>
-      <select
-        class="an-select"
-        aria-label="Active Analyze workspace"
-        value={store.activeWorkspaceId}
-        onchange={(e) => store.switchWorkspace(e.currentTarget.value)}
-      >
-        {#each store.workspaces as ws (ws.id)}
-          <option value={ws.id}>{ws.name}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !store.scopedSession}
+      <label class="flex items-center gap-1 text-[10px] text-slate-300">
+        <span class="text-slate-400">Workspace:</span>
+        <select
+          class="an-select"
+          aria-label="Active Analyze workspace"
+          value={store.activeWorkspaceId}
+          onchange={(e) => store.switchWorkspace(e.currentTarget.value)}
+        >
+          {#each store.workspaces as ws (ws.id)}
+            <option value={ws.id}>{ws.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     <label class="flex items-center gap-1 text-[10px] text-slate-300">
       <span class="text-slate-400">Platform:</span>

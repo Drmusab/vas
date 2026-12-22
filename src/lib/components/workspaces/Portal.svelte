@@ -27,6 +27,7 @@
     Radio,
     Search,
     Send,
+    Target,
     Trash2,
     Upload,
     X,
@@ -1280,6 +1281,35 @@
                 </div>
                 <div class="vp-tool-item">
                   <div>
+                    <strong>Analytics · Evidence &amp; Learning</strong>
+                    <small>
+                      Release-linked performance inquiry, hypotheses, and candidate learnings (zero
+                      fabricated metrics or demo telemetry).
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/analyze/overview', ws)}>
+                    <LineChart size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
+                    <strong>Strategy · Doctrine &amp; Growth</strong>
+                    <small>
+                      Channel charter and release-linked strategic review over canonical Channels
+                      and Analytics references.
+                    </small>
+                  </div>
+                  <a
+                    class="vp-secondary"
+                    href={appendScopeQuery('/strategy/doctrine-positioning', ws)}
+                  >
+                    <Target size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
                     <strong>Calendar</strong>
                     <small>Reads the same project dates in workspace and global views.</small>
                   </div>
@@ -1685,8 +1715,10 @@
                 </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/analyze/overview', proj)}>
                   <div>
-                    <strong>Performance</strong>
-                    <small>Scoped entry to Analytics Overview.</small>
+                    <strong>Performance · Analytics</strong>
+                    <small>
+                      Canonical release-linked Analytics workspace (zero fabricated telemetry).
+                    </small>
                   </div>
                   <LineChart size={14} />
                 </a>
