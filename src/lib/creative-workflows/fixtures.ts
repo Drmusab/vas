@@ -3471,3 +3471,248 @@ export function generateBenchmarkGraph(
     },
   };
 }
+
+export interface SessionCreativeWorkflowsSeed {
+  workspaceId: string;
+  workspaceName: string;
+  projectId: string;
+  projectTitle: string;
+}
+
+export function createSessionCreativeWorkflowsDataset(seed: SessionCreativeWorkflowsSeed): {
+  workspace: CreativeWorkspaceInfo;
+  data: CreativeWorkflowsFixtureDataset;
+} {
+  const slug = seed.projectId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 28) || 'project';
+  const wfId = `wf-${slug}-main`;
+  const revId = `${wfId}-rev-1`;
+  const layoutId = `layout-${wfId}-1`;
+  const sceneEntityId = `SCN-${slug}-01`;
+  const nowIso = '2026-12-22T00:00:00Z';
+
+  const sceneRef = {
+    entityId: sceneEntityId,
+    revisionId: 'rev-1',
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    module: 'Story Intelligence',
+    entityType: 'scene' as const,
+  };
+
+  const brandRef = {
+    entityId: `BP-${slug}`,
+    revisionId: 'rev-1',
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    module: 'Templates',
+    entityType: 'brand-policy' as const,
+  };
+
+  const workspace: CreativeWorkspaceInfo = {
+    id: seed.workspaceId,
+    name: seed.workspaceName,
+    projectId: seed.projectId,
+    projectName: seed.projectTitle,
+    seriesLabel: seed.workspaceName,
+    episodeLabel: `${seed.projectTitle} · Scoped Graph`,
+  };
+
+  const entities: ProductionEntityRecord[] = [
+    {
+      ref: sceneRef,
+      workspaceId: seed.workspaceId,
+      projectId: seed.projectId,
+      entityType: 'scene',
+      title: `Scene 01 — ${seed.projectTitle}`,
+      summary: `Canonical project scene reference for "${seed.projectTitle}" (${seed.workspaceName}).`,
+      durationMs: 30000,
+    },
+    {
+      ref: brandRef,
+      workspaceId: seed.workspaceId,
+      projectId: seed.projectId,
+      entityType: 'brand-policy',
+      title: `Workspace Rights & Brand Policy — ${seed.workspaceName}`,
+      summary: `Scoped workspace rights & visual policy reference for "${seed.projectTitle}".`,
+      rightsCleared: true,
+    },
+  ];
+
+  const nodes: GraphNode[] = [
+    {
+      id: 'n-ctx-scene',
+      definitionId: 'def-context-scene',
+      definitionVersionId: 'v1.2',
+      label: 'Project Scene Context',
+      parameters: [
+        { key: 'entityRef', value: { kind: 'reference', value: sceneRef } },
+        {
+          key: 'notes',
+          value: { kind: 'text', value: `Scoped starter context for ${seed.projectTitle}.` },
+        },
+      ],
+      contextRefs: [sceneRef],
+      enabled: true,
+    },
+    {
+      id: 'n-prompt-brief',
+      definitionId: 'def-skill-prompt-compiler',
+      definitionVersionId: 'v1.3',
+      label: 'Scene Prompt Packager',
+      parameters: [
+        {
+          key: 'visualIntent',
+          value: {
+            kind: 'text',
+            value: `Compile visual execution brief for ${seed.projectTitle} using canonical project assets.`,
+          },
+        },
+        { key: 'stylePreset', value: { kind: 'enum', value: 'documentary-realism' } },
+        { key: 'excludeTextLabelsInRaster', value: { kind: 'boolean', value: true } },
+      ],
+      contextRefs: [sceneRef],
+      enabled: true,
+    },
+    {
+      id: 'n-plate-gen',
+      definitionId: 'def-subgraph-comfy-keyframe',
+      definitionVersionId: 'v2.1',
+      label: 'Scene Plate Subgraph (Simulated)',
+      parameters: [
+        { key: 'aspectRatio', value: { kind: 'enum', value: '16:9' } },
+        { key: 'steps', value: { kind: 'number', value: 24 } },
+        { key: 'seed', value: { kind: 'number', value: 102400 } },
+      ],
+      contextRefs: [sceneRef],
+      enabled: true,
+      subgraphId: 'sg-comfy-scene-plate',
+    },
+    {
+      id: 'n-stage-candidate',
+      definitionId: 'def-artifact-stage',
+      definitionVersionId: 'v1.2',
+      label: 'Stage Candidate Artifact',
+      parameters: [
+        {
+          key: 'stagingNamespace',
+          value: { kind: 'text', value: `stage://${seed.workspaceId}/${seed.projectId}/scene-01` },
+        },
+      ],
+      contextRefs: [sceneRef],
+      enabled: true,
+    },
+  ];
+
+  const edges: GraphEdge[] = [
+    {
+      id: 'e-scene-prompt',
+      source: { nodeId: 'n-ctx-scene', portId: 'out-context' },
+      target: { nodeId: 'n-prompt-brief', portId: 'in-scene-ctx' },
+      kind: 'context',
+    },
+    {
+      id: 'e-prompt-plate',
+      source: { nodeId: 'n-prompt-brief', portId: 'out-prompt-text' },
+      target: { nodeId: 'n-plate-gen', portId: 'in-prompt' },
+      kind: 'data',
+    },
+    {
+      id: 'e-plate-stage',
+      source: { nodeId: 'n-plate-gen', portId: 'out-image' },
+      target: { nodeId: 'n-stage-candidate', portId: 'in-media' },
+      kind: 'data',
+    },
+  ];
+
+  const revision: WorkflowRevision = {
+    id: revId,
+    workflowId: wfId,
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    schemaVersion: 'cw-v12.1',
+    nodes,
+    edges,
+    contextRefs: [sceneRef, brandRef],
+    temporalBindingIds: [],
+    policyRef: {
+      entityId: DEFAULT_MVP_AGENT_POLICY.id,
+      revisionId: DEFAULT_MVP_AGENT_POLICY.revisionId,
+    },
+    createdAt: nowIso,
+    summary: `Initial project-scoped workflow draft for ${seed.projectTitle}.`,
+    published: false,
+  };
+
+  const layout: GraphLayoutRevision = {
+    id: layoutId,
+    workflowId: wfId,
+    nodeLayouts: [
+      { nodeId: 'n-ctx-scene', x: 64, y: 120, collapsed: false },
+      { nodeId: 'n-prompt-brief', x: 360, y: 120, collapsed: false },
+      { nodeId: 'n-plate-gen', x: 660, y: 120, collapsed: false },
+      { nodeId: 'n-stage-candidate', x: 960, y: 120, collapsed: false },
+    ],
+    viewport: { x: 24, y: 24, zoom: 0.9 },
+  };
+
+  const workflow: WorkflowRecord = {
+    id: wfId,
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    name: `${seed.projectTitle} — Creative Graph`,
+    purpose: `Scoped Creative Workflows DAG for ${seed.projectTitle}. Pin Library assets, simulate, review candidates, and prepare Studio Hub handoffs.`,
+    workflowType: 'image-generation',
+    currentRevisionId: revId,
+    currentLayoutRevisionId: layoutId,
+    status: 'draft',
+    favorite: false,
+    previewKind: 'scientific-scene',
+    usageRefs: [sceneRef],
+    updatedAt: nowIso,
+  };
+
+  const budgetLedger: BudgetLedger = {
+    id: `budget-${slug}`,
+    revisionId: 'rev-1',
+    policyRef: {
+      entityId: DEFAULT_MVP_AGENT_POLICY.id,
+      revisionId: DEFAULT_MVP_AGENT_POLICY.revisionId,
+    },
+    llmInputTokens: 0,
+    llmOutputTokens: 0,
+    modelCalls: 0,
+    toolCalls: 0,
+    councilReviewRounds: 0,
+    generationAttempts: 0,
+    reasoningDurationMs: 0,
+    mediaProcessingDurationMs: 0,
+    estimatedProviderSpendUsd: 0,
+    gpuResourceClassRequired: 'none',
+    simulation: true,
+  };
+
+  return {
+    workspace,
+    data: {
+      policy: { ...DEFAULT_MVP_AGENT_POLICY },
+      budgetLedger,
+      entities,
+      workflows: [workflow],
+      revisions: [revision],
+      layouts: [layout],
+      recipes: [],
+      sessions: [],
+      proposals: [],
+      approvals: [],
+      plans: [],
+      runs: [],
+      attempts: [],
+      runEvents: {},
+      candidates: [],
+      branches: [],
+      registrationProposals: [],
+      temporalBindings: [],
+      handoffPreviews: [],
+    },
+  };
+}

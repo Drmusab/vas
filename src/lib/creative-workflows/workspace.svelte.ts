@@ -1,6 +1,7 @@
 // Svelte 5 Client-Side State Store for Creative Workflows V12 (Sections 43 & 44).
 // Separates canonical mock records, mutable draft editor state, layout revisions, and logical Undo/Redo.
 
+import type { LibraryStore } from '$lib/library/workspace.svelte';
 import {
   COMFY_SUBGRAPH_MANIFESTS,
   CREATIVE_WORKSPACES,
@@ -121,8 +122,16 @@ function cloneRevision(rev: WorkflowRevision): WorkflowRevision {
   };
 }
 
+export interface CreativeWorkflowsStoreInit {
+  workspace: CreativeWorkspaceInfo;
+  data: CreativeWorkflowsFixtureDataset;
+  scoped?: boolean;
+  readOnly?: boolean;
+}
+
 export class CreativeWorkflowsStore {
   // Canonical Registries (Read-Only)
+  readonly scopedSession: boolean;
   readonly definitions = NODE_DEFINITIONS;
   readonly definitionsById = new Map(this.definitions.map((d) => [d.id, d]));
   readonly parameterSchemas = PARAMETER_SCHEMAS;
@@ -132,10 +141,11 @@ export class CreativeWorkflowsStore {
   readonly skills = resolveCreativeSkillDescriptors();
   readonly skillsSnapshotSummary = SKILLS_MAP_SNAPSHOT_SUMMARY;
   readonly specialists = COUNCIL_SPECIALISTS;
-  readonly workspaces = CREATIVE_WORKSPACES;
+  readonly workspaces: readonly CreativeWorkspaceInfo[] = CREATIVE_WORKSPACES;
 
   // Canonical Domain State ($state)
   data = $state<CreativeWorkflowsFixtureDataset>(createCreativeWorkflowsFixtures());
+  readOnly = $state(false);
 
   // Active Scope & View Selection
   activeWorkspaceId = $state<ID>('VAS');
@@ -204,6 +214,38 @@ export class CreativeWorkflowsStore {
   undoByWorkflow = $state<Record<ID, LogicalHistorySnapshot[]>>({});
   redoByWorkflow = $state<Record<ID, LogicalHistorySnapshot[]>>({});
   private revisionCounter = 10;
+
+  constructor(init?: CreativeWorkflowsStoreInit) {
+    this.scopedSession = Boolean(init?.scoped);
+    if (init) {
+      this.workspaces = [init.workspace];
+      this.data = init.data;
+      this.activeWorkspaceId = init.workspace.id;
+      this.selectedWorkflowId = init.data.workflows[0]?.id ?? '';
+      const firstRev = init.data.revisions[0];
+      this.selectedNodeIds = firstRev?.nodes[0] ? [firstRev.nodes[0].id] : [];
+      this.selectedProposalId = init.data.proposals[0]?.id ?? '';
+      this.selectedCandidateId = init.data.candidates[0]?.id ?? '';
+      this.comparisonCandidateId = init.data.candidates[1]?.id ?? '';
+      this.selectedRunId = init.data.runs[0]?.id ?? '';
+      this.readOnly = Boolean(init.readOnly);
+    }
+  }
+
+  setReadOnly(locked: boolean) {
+    if (this.readOnly !== locked) {
+      this.readOnly = locked;
+    }
+  }
+
+  private guardWritable(action: string): boolean {
+    if (!this.readOnly) return true;
+    this.notify(
+      'warning',
+      `Project is read-only (Paused, Completed, or Cancelled). Resume the project before ${action}.`,
+    );
+    return false;
+  }
 
   // Derived Scope & Workflow Records
   activeWorkspace = $derived<CreativeWorkspaceInfo>(
@@ -599,6 +641,7 @@ export class CreativeWorkflowsStore {
   }
 
   private commitLogicalEdit(label: string, mutator: (draft: WorkflowRevision) => WorkflowRevision) {
+    if (!this.guardWritable(label.toLowerCase())) return;
     const current = this.activeRevision;
     const snapshot: LogicalHistorySnapshot = {
       label,
@@ -660,6 +703,7 @@ export class CreativeWorkflowsStore {
   }
 
   undo() {
+    if (!this.guardWritable('undoing graph edits')) return;
     const wfId = this.activeWorkflow?.id;
     if (!wfId) return;
     const stack = this.undoByWorkflow[wfId] ?? [];
@@ -687,6 +731,7 @@ export class CreativeWorkflowsStore {
   }
 
   redo() {
+    if (!this.guardWritable('redoing graph edits')) return;
     const wfId = this.activeWorkflow?.id;
     if (!wfId) return;
     const stack = this.redoByWorkflow[wfId] ?? [];
@@ -721,6 +766,7 @@ export class CreativeWorkflowsStore {
   }
 
   publishCurrentRevision() {
+    if (!this.guardWritable('publishing a revision')) return;
     if (this.graphValidation.summary.blockingCount > 0) {
       this.notify(
         'error',
@@ -746,6 +792,7 @@ export class CreativeWorkflowsStore {
    * Logical `WorkflowRevision` and Gate 2 execution approvals remain completely intact (Scenario D).
    */
   moveNodeLayout(nodeId: ID, x: number, y: number, snapToGrid = true) {
+    if (!this.guardWritable('moving graph nodes')) return;
     const snappedX = snapToGrid ? Math.round(x / 16) * 16 : Math.round(x);
     const snappedY = snapToGrid ? Math.round(y / 16) * 16 : Math.round(y);
     const layout = this.activeLayout;
@@ -1154,6 +1201,7 @@ export class CreativeWorkflowsStore {
   }
 
   approveAndApplySelectedPatch() {
+    if (!this.guardWritable('applying council patches')) return false;
     const proposal = this.selectedProposal;
     if (!proposal) return false;
     if (proposal.baseWorkflowRevisionId !== this.activeRevision.id) {
@@ -1238,6 +1286,7 @@ export class CreativeWorkflowsStore {
 
   // Gate 2 Execution Authorization & Simulated Run
   authorizeAndSimulateRun() {
+    if (!this.guardWritable('running a simulated workflow')) return false;
     const planRes = this.preparedPlanResult;
     if (!planRes.ok || !planRes.plan || !planRes.budget) {
       this.notify('error', planRes.blockingReasons[0] ?? 'Execution plan blocked by validation.');
@@ -1351,6 +1400,7 @@ export class CreativeWorkflowsStore {
   }
 
   requestRunCancellation(runId: ID, mode: 'confirmed' | 'best-effort-active') {
+    if (!this.guardWritable('cancelling runs')) return;
     this.data.runs = this.data.runs.map((r) =>
       r.id === runId
         ? {
@@ -1395,6 +1445,7 @@ export class CreativeWorkflowsStore {
 
   // Gate 3 Candidate Review, Quarantine Disposition, Library Registration & Studio Handoff
   releaseQuarantineForReview(candidateId: ID) {
+    if (!this.guardWritable('releasing quarantined candidates')) return;
     this.data.candidates = this.data.candidates.map((c) =>
       c.id === candidateId
         ? {
@@ -1408,6 +1459,7 @@ export class CreativeWorkflowsStore {
   }
 
   rejectCandidate(candidateId: ID, note = 'Rejected during human comparison.') {
+    if (!this.guardWritable('rejecting candidates')) return;
     this.data.candidates = this.data.candidates.map((c) =>
       c.id === candidateId ? { ...c, reviewStatus: 'rejected', reviewerNotes: note } : c,
     );
@@ -1415,6 +1467,7 @@ export class CreativeWorkflowsStore {
   }
 
   approveAndRegisterCandidate(candidateId: ID) {
+    if (!this.guardWritable('approving and registering candidates')) return false;
     const cand = this.workspaceCandidates.find((c) => c.id === candidateId);
     if (!cand) return false;
     if (cand.reviewStatus === 'approved' && cand.registeredAssetRef && cand.freshness === 'current')
@@ -1464,6 +1517,7 @@ export class CreativeWorkflowsStore {
     targetProviderId: 'filmcraft-pro' | 'studio-03l' | 'davinci-bridge',
     requestedOperation: StudioHandoffPreview['requestedOperation'],
   ) {
+    if (!this.guardWritable('preparing a Studio handoff')) return false;
     const candidate = this.selectedCandidate;
     const asset = candidate?.registeredAssetRef;
     const approvedAssets =
@@ -1577,6 +1631,7 @@ export class CreativeWorkflowsStore {
   }
 
   archiveWorkflow(workflowId: ID) {
+    if (!this.guardWritable('archiving workflows')) return;
     this.data.workflows = this.data.workflows.map((w) =>
       w.id === workflowId ? { ...w, status: 'archived' } : w,
     );
@@ -1584,6 +1639,7 @@ export class CreativeWorkflowsStore {
   }
 
   forkWorkflow(workflowId: ID) {
+    if (!this.guardWritable('forking workflows')) return;
     const srcWf = this.workspaceWorkflows.find((w) => w.id === workflowId);
     const srcRev = this.data.revisions.find((r) => r.id === srcWf?.currentRevisionId);
     const srcLayout = this.data.layouts.find((l) => l.id === srcWf?.currentLayoutRevisionId);
@@ -1628,6 +1684,7 @@ export class CreativeWorkflowsStore {
   }
 
   saveCurrentAsRecipe(name?: string) {
+    if (!this.guardWritable('saving recipes')) return;
     const rev = this.activeRevision;
     const rcpId = `rcp-custom-${++this.revisionCounter}`;
     const recipe: WorkflowRecipe = {
@@ -1649,6 +1706,7 @@ export class CreativeWorkflowsStore {
   }
 
   instantiateRecipe(recipeId: ID, customName?: string) {
+    if (!this.guardWritable('instantiating recipes')) return;
     const rcp = this.workspaceRecipes.find((r) => r.id === recipeId);
     if (!rcp) return;
     const wfId = `wf-inst-${++this.revisionCounter}`;
@@ -1709,6 +1767,7 @@ export class CreativeWorkflowsStore {
   }
 
   createBlankWorkflow(name: string, workflowType: WorkflowType) {
+    if (!this.guardWritable('creating workflows')) return;
     const wfId = `wf-new-${++this.revisionCounter}`;
     const revId = `${wfId}-rev-1`;
     const layoutId = `layout-${wfId}-1`;
@@ -1907,6 +1966,204 @@ export class CreativeWorkflowsStore {
       new Set(this.staleNodeIds),
       this.data.temporalBindings,
     );
+  }
+
+  bindLibraryAsset(asset: {
+    assetId: ID;
+    versionId: ID;
+    versionLabel: string;
+    displayName: string;
+    rightsCleared: boolean;
+  }): boolean {
+    if (!this.guardWritable('binding Library assets')) return false;
+    const assetRef: RevisionRef = {
+      entityId: asset.assetId,
+      revisionId: asset.versionId,
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.activeWorkspace.projectId,
+      module: 'Library',
+      entityType: 'asset',
+    };
+
+    const existingEntity = this.data.entities.find(
+      (e) =>
+        e.ref.entityId === asset.assetId &&
+        e.workspaceId === this.activeWorkspace.id &&
+        e.projectId === this.activeWorkspace.projectId,
+    );
+    const nextEntity = {
+      ref: assetRef,
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.activeWorkspace.projectId,
+      entityType: 'asset' as const,
+      title: `${asset.displayName} (${asset.versionLabel})`,
+      summary: `Canonical Library reference ${asset.assetId}@${asset.versionId}.`,
+      rightsCleared: asset.rightsCleared,
+    };
+    this.data.entities = existingEntity
+      ? this.data.entities.map((e) =>
+          e.ref.entityId === asset.assetId &&
+          e.workspaceId === this.activeWorkspace.id &&
+          e.projectId === this.activeWorkspace.projectId
+            ? nextEntity
+            : e,
+        )
+      : [...this.data.entities, nextEntity];
+
+    const nodeId = `n-lib-${asset.assetId.replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase()}`;
+    const alreadyInGraph = this.activeRevision.nodes.some((n) => n.id === nodeId);
+
+    this.commitLogicalEdit(
+      `Pin Library asset ${asset.displayName} (${asset.versionLabel})`,
+      (draft) => {
+        const refNode: GraphNode = {
+          id: nodeId,
+          definitionId: 'def-context-library-asset',
+          definitionVersionId: 'v1.0',
+          label: `Library Asset · ${asset.displayName}`,
+          parameters: [{ key: 'entityRef', value: { kind: 'reference', value: assetRef } }],
+          contextRefs: [assetRef],
+          enabled: true,
+        };
+        const updatedNodes = alreadyInGraph
+          ? draft.nodes.map((n) => (n.id === nodeId ? refNode : n))
+          : [refNode, ...draft.nodes];
+        const withAssetContext = updatedNodes.map((n) => {
+          if (
+            n.definitionId === 'def-subgraph-comfy-keyframe' ||
+            n.definitionId === 'def-artifact-stage'
+          ) {
+            const rest = n.contextRefs.filter((r) => r.entityId !== asset.assetId);
+            return { ...n, contextRefs: [...rest, assetRef] };
+          }
+          return n;
+        });
+        const restRevRefs = draft.contextRefs.filter((r) => r.entityId !== asset.assetId);
+        return {
+          ...draft,
+          nodes: withAssetContext,
+          contextRefs: [...restRevRefs, assetRef],
+        };
+      },
+    );
+
+    if (!alreadyInGraph) {
+      this.moveNodeLayout(nodeId, 64, 300);
+    }
+    this.contextSnapshots[this.activeWorkflow.id] =
+      `context-${this.activeWorkflow.id}-${asset.versionId}`;
+    this.staleByWorkflow[this.activeWorkflow.id] = [];
+    this.notify(
+      'success',
+      `Pinned canonical Library asset ${asset.assetId}@${asset.versionLabel} onto ${this.activeWorkflow.name}.`,
+    );
+    return true;
+  }
+
+  /**
+   * Read-only revision watch against canonical LibraryStore.
+   * When a pinned Library asset advances (v1 -> v2), propagates selective staleness to
+   * dependent graph nodes, candidates, proposals, and approvals without mutating Library.
+   */
+  syncLibraryRevisions(library: LibraryStore) {
+    if (!this.scopedSession || library.workspaceId !== this.activeWorkspace.id) return;
+    const enrichedById = new Map(library.enrichedWorkspaceAssets.map((e) => [e.asset.id, e]));
+
+    for (const entity of this.data.entities) {
+      if (entity.entityType !== 'asset') continue;
+      const live = enrichedById.get(entity.ref.entityId);
+      if (!live) continue;
+      const liveVersionId = live.asset.currentVersionId;
+      const liveRightsCleared = live.rights.status === 'CLEARED_FOR_USE';
+      if (entity.ref.revisionId === liveVersionId && entity.rightsCleared === liveRightsCleared) {
+        continue;
+      }
+
+      const changedRef: RevisionRef = {
+        ...entity.ref,
+        revisionId: liveVersionId,
+      };
+      this.data.entities = this.data.entities.map((e) =>
+        e.ref.entityId === entity.ref.entityId &&
+        e.workspaceId === this.activeWorkspace.id &&
+        e.projectId === this.activeWorkspace.projectId
+          ? {
+              ...e,
+              ref: changedRef,
+              title: `${live.asset.displayName} (${live.currentVersion?.versionLabel ?? liveVersionId})`,
+              rightsCleared: liveRightsCleared,
+            }
+          : e,
+      );
+
+      this.contextSnapshots[this.activeWorkflow.id] =
+        `context-${this.activeWorkflow.id}-lib-${liveVersionId}`;
+
+      const propagated = propagateStaleState(
+        changedRef,
+        this.activeRevision,
+        this.definitions,
+        this.data.temporalBindings,
+        this.data.candidates,
+        this.data.proposals,
+        this.data.approvals,
+      );
+
+      const mergedStale = new Set([
+        ...(this.staleByWorkflow[this.activeWorkflow.id] ?? []),
+        ...propagated.impact.allStaleNodeIds,
+      ]);
+      this.staleByWorkflow[this.activeWorkflow.id] = [...mergedStale];
+      this.impactByWorkflow[this.activeWorkflow.id] = propagated.impact;
+      this.data.temporalBindings = [...propagated.temporalBindings];
+      this.data.candidates = [...propagated.candidates];
+      this.data.proposals = [...propagated.proposals];
+      this.data.approvals = [...propagated.approvals];
+      this.notify(
+        'warning',
+        `Library asset "${live.asset.displayName}" advanced to ${live.currentVersion?.versionLabel ?? liveVersionId}: ${propagated.impact.allStaleNodeIds.length} dependent node(s) and prior approvals marked stale.`,
+      );
+    }
+  }
+
+  registerCandidateIntoLibrary(candidateId: ID, library: LibraryStore): boolean {
+    if (!this.guardWritable('registering candidates into Library')) return false;
+    const approved = this.approveAndRegisterCandidate(candidateId);
+    if (!approved) return false;
+    const cand = this.workspaceCandidates.find((c) => c.id === candidateId);
+    if (!cand) return false;
+    const created = library.registerSessionAsset({
+      displayName: `${this.activeWorkspace.projectName} · ${cand.label}`,
+      mediaType: cand.artifactRef.mediaType === 'video' ? 'video' : 'image',
+      projectId: this.activeWorkspace.projectId,
+      tags: ['creative-workflow', 'gate-3-approved', 'staged-output'],
+      description: `Gate 3 approved output from Creative Workflows (${cand.context.workflowRevisionId}, run ${cand.context.runId}).`,
+      licenseStatus: 'CLEARED_FOR_USE',
+      originNote: `Registered from Creative Workflows candidate ${cand.id}`,
+    });
+    if (created) {
+      const regRef = {
+        kind: 'registered-asset' as const,
+        assetId: created.assetId,
+        assetVersionId: created.assetVersionId,
+        mediaType: cand.artifactRef.mediaType,
+      };
+      this.data.candidates = this.data.candidates.map((c) =>
+        c.id === cand.id ? { ...c, registeredAssetRef: regRef } : c,
+      );
+      this.data.registrationProposals = this.data.registrationProposals.map((p) =>
+        p.candidateId === cand.id ? { ...p, registeredAssetRef: regRef } : p,
+      );
+      library.recordDownstreamUsage({
+        assetId: created.assetId,
+        projectId: this.activeWorkspace.projectId,
+        module: 'Studio',
+        entityId: this.activeWorkflow.id,
+        versionId: created.assetVersionId,
+        contextLabel: `Creative Workflows Gate 3 output (${cand.context.workflowRevisionId})`,
+      });
+    }
+    return true;
   }
 
   setNodeLibraryTierFilter(tier: NodeLibraryTier | 'recipes') {

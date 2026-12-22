@@ -151,9 +151,27 @@ await browserSuite(
     );
     const firstProjectUrl = await evaluate('location.pathname + location.search');
 
-    // Scoped Project Review, Publishing & Performance entry points pass (workspace, project, revision), withhold foreign demo fixtures, and return safely to Project Overview
+    // Scoped Project Review (natively supported in Slice 5) opens scoped Studio Hub Review & Compare with zero foreign fixtures
+    await press('Review', 'aside.sidebar');
+    await waitForSelector('.st-workspace[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Scoped Review entry opens canonical scoped Studio Hub with zero foreign fixtures and Project Overview return link',
+      () =>
+        evaluate(
+          `location.pathname==='/studio/review-compare'
+            && location.search.includes('workspace=')
+            && location.search.includes('project=')
+            && location.search.includes('revision=1')
+            && document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('بغداد عبر الخرائط')
+            && !document.body.innerText.includes('The Departure')
+            && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
+        ),
+    );
+    await press('Project Overview', '[data-scoped-banner="studio"]');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+
+    // Scoped Project Publishing & Performance entry points pass (workspace, project, revision), withhold foreign demo fixtures, and return safely to Project Overview
     for (const [label, path] of [
-      ['Review', '/studio/review-compare'],
       ['Publishing', '/channels/publishing'],
       ['Performance', '/analyze/overview'],
     ]) {
@@ -2090,6 +2108,325 @@ await browserSuite(
     ]) {
       await spaNavigate(`${path}?${slice4Scope}`, sel);
       await check(`Paused Slice 4 project enforces read-only guard on scoped ${label}`, () =>
+        evaluate(`Boolean(document.querySelector(${q(sel)}))`),
+      );
+    }
+
+    // 7f. WPI-01 Slice 5: Media Library -> Media Intelligence -> Templates -> Creative Workflows -> Studio Hub end-to-end scoped workflow + stale-revision detection + isolation + read-only lock
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'استوديو الخرائط');
+    await input('Niche description', 'تاريخ المدن والخرائط الوثائقية');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+    const slice5WsId = await evaluate(
+      `new URLSearchParams(location.search).get('workspace') ?? ''`,
+    );
+
+    await press('New project', '.vp-main');
+    await input('Project title', 'خريطة بغداد المائية');
+    await input('Project brief', 'وثائقي بصري عن القنوات التاريخية في بغداد.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const slice5ProjId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+    const slice5Scope = `workspace=${encodeURIComponent(slice5WsId)}&project=${encodeURIComponent(slice5ProjId)}`;
+
+    // Create a sibling workspace & project for strict isolation verification
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'مختبر منفصل');
+    await input('Niche description', 'Isolated Sibling Media Workspace');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+    const slice5SiblingWsId = await evaluate(
+      `new URLSearchParams(location.search).get('workspace') ?? ''`,
+    );
+    await press('New project', '.vp-main');
+    await input('Project title', 'مشروع شقيق معزول');
+    await input('Project brief', 'Sibling project that must see zero assets or Studio proposals.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const slice5SiblingProjId = await evaluate(
+      `new URLSearchParams(location.search).get('project') ?? ''`,
+    );
+    const slice5SiblingScope = `workspace=${encodeURIComponent(slice5SiblingWsId)}&project=${encodeURIComponent(slice5SiblingProjId)}`;
+
+    // Step 1: Scoped Library -> starts empty with zero Climate/Broll leakage -> register Cleared v1 + Restricted v1
+    await spaNavigate(
+      `/library?${slice5Scope}`,
+      '.lib-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Library starts empty with zero Climate/Broll demo leakage', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="library"]')?.innerText.includes('استوديو الخرائط')
+          && document.querySelector('[data-scoped-banner="library"]')?.innerText.includes('0 assets')
+          && !document.body.innerText.includes('Broll_City_Exterior')
+          && !document.body.innerText.includes('Climate Doc Series')`,
+      ),
+    );
+    await input('New session asset name', 'Baghdad_Canal_4K.mp4');
+    await select('New session asset media type', 'video');
+    await select('New session asset rights status', 'CLEARED_FOR_USE');
+    await press('Register Asset (v1)', 'form[aria-label="Register canonical session asset"]');
+    await input('New session asset name', 'Archival_River_Restricted.mp4');
+    await select('New session asset media type', 'video');
+    await select('New session asset rights status', 'RESTRICTED');
+    await press('Register Asset (v1)', 'form[aria-label="Register canonical session asset"]');
+    await check('Scoped Library registers cleared and restricted canonical assets at v1', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="library"]')?.innerText.includes('2 assets')
+          && document.body.innerText.includes('Baghdad_Canal_4K.mp4')
+          && document.body.innerText.includes('Archival_River_Restricted.mp4')`,
+      ),
+    );
+
+    // Step 2: Scoped Media Intelligence -> zero Glacier/Apollo leakage -> reflects both Library assets & preserves rights
+    await spaNavigate(
+      `/media-intelligence/semantic-search?${slice5Scope}`,
+      '.mi-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Media Intelligence syncs read-only from Library with zero demo leakage and preserves rights',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="media-intelligence"]')?.innerText.includes('2 indexed')
+            && document.querySelector('[data-scoped-banner="media-intelligence"]')?.innerText.includes('0 stale')
+            && document.body.innerText.includes('Baghdad_Canal_4K.mp4')
+            && document.body.innerText.includes('Archival_River_Restricted.mp4')
+            && !document.body.innerText.includes('Glacier_DataGraphics')
+            && !document.body.innerText.includes('Apollo')`,
+        ),
+    );
+
+    // Step 3: Scoped Templates -> zero Signal Lower Third leakage -> create VAS Native template pinned to Baghdad_Canal_4K.mp4
+    await spaNavigate(
+      `/templates?${slice5Scope}`,
+      '.tpl-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Templates starts empty with zero Signal Lower Third demo leakage', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="templates"]')?.innerText.includes('0 templates')
+          && !document.body.innerText.includes('Signal Lower Third')`,
+      ),
+    );
+    await input('New workspace template name', 'Baghdad River Lower Third');
+    await evaluate(
+      `(() => {
+        const sel = document.querySelector('select[aria-label="Pin Library asset dependency"]');
+        const opt = [...sel.options].find((o) => o.textContent.includes('Baghdad_Canal_4K.mp4'));
+        if (!opt) throw Error('Missing Baghdad_Canal_4K.mp4 option in Templates asset picker');
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`,
+    );
+    await press('Create Template (v1.0)', 'form[aria-label="Create workspace session template"]');
+    await check(
+      'Scoped Templates creates VAS Native template linked to canonical Library asset',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="templates"]')?.innerText.includes('1 template')
+          && document.body.innerText.includes('Baghdad River Lower Third')`,
+        ),
+    );
+
+    // Step 4: Scoped Creative Workflows -> zero Signal vs Noise/VSA leakage -> pin Library asset -> Gate 2 Simulate -> Gate 3 Register -> Send Reviewed Handoff to Studio Hub
+    await spaNavigate(
+      `/pre-production/creative-workflows/editor?${slice5Scope}`,
+      '.cw-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Creative Workflows isolates project DAG with zero demo leakage', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="creative-workflows"]')?.innerText.includes('خريطة بغداد المائية')
+          && !document.body.innerText.includes('Signal vs Noise')
+          && !document.body.innerText.includes('Correlation & Causation')`,
+      ),
+    );
+    await evaluate(
+      `(() => {
+        const sel = document.querySelector('select[aria-label="Workspace Library asset to pin"]');
+        const opt = [...sel.options].find((o) => o.textContent.includes('Baghdad_Canal_4K.mp4'));
+        if (!opt) throw Error('Missing Baghdad_Canal_4K.mp4 option in CW pin selector');
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`,
+    );
+    await press('Pin Library Asset', '[aria-label="Scoped Creative Workflows handoff bridge"]');
+    await press('Gate 2: Simulate Run', '[aria-label="Scoped Creative Workflows handoff bridge"]');
+    await press(
+      'Gate 3: Approve & Register Output',
+      '[aria-label="Scoped Creative Workflows handoff bridge"]',
+    );
+    await press(
+      'Send Reviewed Handoff to Studio Hub',
+      '[aria-label="Scoped Creative Workflows handoff bridge"]',
+    );
+    await check(
+      'Scoped Creative Workflows completes Gate 2, Gate 3, and sends Studio handoff',
+      () =>
+        evaluate(
+          `document.querySelector('.cw-notice-bar')?.innerText.includes('Sent reviewed handoff')`,
+        ),
+    );
+    await screenshot('cw-scoped-slice5-1440');
+
+    // Step 5: Scoped Studio Hub -> zero SC-03/The Departure leakage -> pending handoff awaits explicit authorization -> Authorize & Execute -> Review & Compare shows V01
+    await spaNavigate(
+      `/studio/execution-hub?${slice5Scope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped Studio Hub receives reviewed Creative Workflows handoff as pending proposal with zero SC-03 leakage',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('خريطة بغداد المائية')
+            && document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('1 proposal')
+            && document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('0 candidates')
+            && !document.body.innerText.includes('The Departure')
+            && !document.body.innerText.includes('SC-03')`,
+        ),
+    );
+    await press('Authorize & Execute', '.st-header');
+    await waitForSelector('dialog');
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('dialog button')].find((b) =>
+          b.textContent.includes('Confirm Stage 2 Authorization')
+        );
+        if (!btn) throw Error('Missing Confirm Stage 2 Authorization button in Studio dialog');
+        btn.click();
+      })()`,
+    );
+    await delay(300);
+    await check('Explicit human authorization executes simulated CIB command and stages V01', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('1 candidate')
+          && document.querySelector('.st-notice')?.innerText.includes('reconciled')`,
+      ),
+    );
+    await spaNavigate(
+      `/studio/review-compare?${slice5Scope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Studio Review & Compare lists newly reconciled V01 candidate', () =>
+      evaluate(
+        `document.querySelector('[aria-label="Artifact Time Machine"]')?.innerText.includes('V01')`,
+      ),
+    );
+    await screenshot('studio-scoped-slice5-1440');
+
+    // Step 6: Stale-revision detection across Media Intelligence, Creative Workflows, and Studio Hub when Library advances asset versions (v1 -> v2)
+    await spaNavigate(
+      `/library?${slice5Scope}`,
+      '.lib-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('form[aria-label="Register canonical session asset"] button')].find((b) => b.textContent.includes('Advance'));
+        if (!btn) throw Error('Missing Advance Version button for registered output');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+    await evaluate(
+      `(() => {
+        const card = [...document.querySelectorAll('button.lib-card-main-btn')].find((el) => el.textContent.includes('Baghdad_Canal_4K.mp4'));
+        if (!card) throw Error('Missing Baghdad_Canal_4K.mp4 card button in Library grid');
+        card.click();
+      })()`,
+    );
+    await delay(150);
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('form[aria-label="Register canonical session asset"] button')].find((b) => b.textContent.includes('Advance'));
+        if (!btn) throw Error('Missing Advance Version button for Baghdad_Canal_4K.mp4');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+
+    await spaNavigate(
+      `/media-intelligence/semantic-search?${slice5Scope}`,
+      '.mi-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Media Intelligence flags stale-revision after Library advances v1 -> v2', () =>
+      evaluate(
+        `!document.querySelector('[data-scoped-banner="media-intelligence"]')?.innerText.includes('0 stale')`,
+      ),
+    );
+
+    await spaNavigate(
+      `/pre-production/creative-workflows/editor?${slice5Scope}`,
+      '.cw-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Creative Workflows flags stale upstream nodes after Library advances pinned asset',
+      () =>
+        evaluate(
+          `!document.querySelector('[data-scoped-banner="creative-workflows"]')?.innerText.includes('0 stale nodes')`,
+        ),
+    );
+
+    await spaNavigate(
+      `/studio/execution-hub?${slice5Scope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Studio Hub surfaces stale asset revision alert after Library advances pinned asset',
+      () =>
+        evaluate(
+          `Boolean(document.querySelector('[data-stale-asset-warnings]'))
+          && document.querySelector('[data-stale-asset-warnings]')?.innerText.includes('Stale Library Asset Revision Detected')`,
+        ),
+    );
+
+    // Step 7: Sibling workspace isolation + Read-only lock on paused project
+    await spaNavigate(
+      `/library?${slice5SiblingScope}`,
+      '.lib-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Sibling workspace Library is strictly isolated with 0 assets', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="library"]')?.innerText.includes('0 assets')
+          && !document.body.innerText.includes('Baghdad_Canal_4K.mp4')`,
+      ),
+    );
+    await spaNavigate(
+      `/studio/execution-hub?${slice5SiblingScope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Sibling project Studio Hub is strictly isolated with 0 proposals and 0 candidates',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('0 proposals')
+          && document.querySelector('[data-scoped-banner="studio"]')?.innerText.includes('0 candidates')
+          && !document.body.innerText.includes('خريطة بغداد المائية')`,
+        ),
+    );
+
+    // Pause Slice 5 project -> verify read-only guard on Creative Workflows and Studio Hub
+    await spaNavigate(
+      `/home?${slice5Scope}`,
+      '.vp[data-hydrated="true"][data-portal-view="project"]',
+    );
+    await press('Start project', '.vp-main');
+    await press('Pause project', '.vp-main');
+    for (const [label, path, sel] of [
+      [
+        'Creative Workflows',
+        '/pre-production/creative-workflows/editor',
+        '.cw-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+      [
+        'Studio Hub',
+        '/studio/execution-hub',
+        '.st-workspace[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+      ],
+    ]) {
+      await spaNavigate(`${path}?${slice5Scope}`, sel);
+      await check(`Paused Slice 5 project enforces read-only guard on scoped ${label}`, () =>
         evaluate(`Boolean(document.querySelector(${q(sel)}))`),
       );
     }

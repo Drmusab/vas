@@ -1225,6 +1225,48 @@
                 </div>
                 <div class="vp-tool-item">
                   <div>
+                    <strong>Media Library</strong>
+                    <small>
+                      Canonical workspace asset registry, version lineage, and contextual rights
+                      (starts empty with zero foreign demo clips).
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/library', ws)}>
+                    <FolderKanban size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
+                    <strong>Media Intelligence</strong>
+                    <small>
+                      Derived semantic search and smart collections synchronized read-only from this
+                      workspace’s Library.
+                    </small>
+                  </div>
+                  <a
+                    class="vp-secondary"
+                    href={appendScopeQuery('/media-intelligence/semantic-search', ws)}
+                  >
+                    <Search size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
+                    <strong>Templates</strong>
+                    <small>
+                      Workspace template governance, compatibility preflight, and version-pinned
+                      Studio handoffs.
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/templates', ws)}>
+                    <Layers size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
                     <strong>Calendar</strong>
                     <small>Reads the same project dates in workspace and global views.</small>
                   </div>
@@ -1585,17 +1627,36 @@
                   </div>
                   <ChevronRight size={15} />
                 </a>
+                <a
+                  class="vp-tool-item"
+                  href={appendScopeQuery('/pre-production/creative-workflows/editor', proj)}
+                >
+                  <div>
+                    <strong>Creative Workflows</strong>
+                    <small>
+                      Project-scoped Creative Graph DAG for Library-pinned assets, Gate 2
+                      simulation, and Gate 3 Studio handoffs.
+                    </small>
+                  </div>
+                  <ChevronRight size={15} />
+                </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/studio/execution-hub', proj)}>
                   <div>
                     <strong>Studio Hub · Scene Execution</strong>
-                    <small>Checks project binding before opening Studio scenes.</small>
+                    <small>
+                      Canonical CIB execution cockpit, provider routing, authorization, and
+                      reconciliation for this project.
+                    </small>
                   </div>
                   <Film size={14} />
                 </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/studio/review-compare', proj)}>
                   <div>
                     <strong>Review</strong>
-                    <small>Scoped entry to Studio Hub Review &amp; Compare.</small>
+                    <small>
+                      Scoped Studio Hub Review &amp; Compare for artifact lineage, QC, and Library
+                      registration.
+                    </small>
                   </div>
                   <ClipboardCheck size={14} />
                 </a>

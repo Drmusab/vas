@@ -12,13 +12,18 @@ import {
   diagnoseEmptyResults,
   summarizeIndexHealth,
 } from './indexHealth';
+import type { LibraryStore } from '$lib/library/workspace.svelte';
 import type {
+  AssetIndexState,
   DiscoveryFilterState,
   DiscoveryHandoff,
   FilterGroup,
   HandoffTarget,
   IndexFreshnessStatus,
+  LibraryAssetFixture,
+  LibraryRightsRef,
   MediaDetailMode,
+  MediaObservation,
   MediaType,
   MediaWorkspaceDataset,
   ObservationReviewStatus,
@@ -38,7 +43,14 @@ interface UndoSnapshot {
   label: string;
 }
 
+export interface MediaIntelligenceStoreInit {
+  dataset: MediaWorkspaceDataset;
+  workspaceId: string;
+  scoped?: boolean;
+}
+
 export class MediaIntelligenceStore {
+  readonly scopedSession: boolean;
   dataset = $state<MediaWorkspaceDataset>(createMediaIntelligenceFixtures());
   workspaceId = $state('climate-doc');
   query = $state('');
@@ -254,11 +266,185 @@ export class MediaIntelligenceStore {
   canUndo = $derived(this.undoStack.length > 0);
   canRedo = $derived(this.redoStack.length > 0);
 
-  constructor() {
+  constructor(init?: MediaIntelligenceStoreInit) {
+    this.scopedSession = Boolean(init?.scoped);
+    if (init) {
+      this.dataset = init.dataset;
+      this.workspaceId = init.workspaceId;
+    }
     const first = this.filteredHits[0];
     if (first) {
       this.selectHit(first.id);
     }
+  }
+
+  /**
+   * Read-only synchronization from canonical LibraryStore (never mutates Library or grants clearance).
+   * Newly registered Library assets are indexed at their current version; when an already-indexed
+   * Library asset advances its version (v1 -> v2), its index state transitions to 'stale-revision'.
+   */
+  syncFromLibrary(library: LibraryStore) {
+    if (!this.scopedSession || library.workspaceId !== this.workspaceId) return;
+    const enriched = library.enrichedWorkspaceAssets;
+    const projectMap = new Map(library.workspaceProjects.map((p) => [p.id, p.name]));
+
+    const nextAssets: LibraryAssetFixture[] = [];
+    const nextRights: LibraryRightsRef[] = [];
+    const nextIndexStates: AssetIndexState[] = [];
+    const nextObservations: MediaObservation[] = [...this.dataset.observations];
+    let changed = false;
+
+    const existingAssetsById = new Map(this.dataset.assets.map((a) => [a.id, a]));
+    const existingIndexByAsset = new Map(this.dataset.indexStates.map((s) => [s.assetId, s]));
+    const existingRightsByAsset = new Map(this.dataset.rights.map((r) => [r.assetId, r]));
+
+    for (const item of enriched) {
+      const { asset, metadata, currentVersion, rights } = item;
+      const versionLabel = currentVersion?.versionLabel ?? asset.currentVersionId;
+      const revToken = `${asset.currentVersionId} (${versionLabel})`;
+      const mappedMediaType: MediaType =
+        asset.mediaType === 'video' || asset.mediaType === 'audio' || asset.mediaType === 'image'
+          ? asset.mediaType
+          : 'other';
+      const mappedRightsStatus: RightsStatus =
+        rights.status === 'CLEARED_FOR_USE'
+          ? 'use-allowed'
+          : rights.status === 'RESTRICTED' || rights.status === 'EXPIRED'
+            ? 'restricted'
+            : rights.status === 'DOCUMENTED'
+              ? 'permission-pending'
+              : 'unknown';
+      const rightsId = `RGT-SYNC-${asset.id}`;
+      const projectId =
+        metadata?.customFields.projectId || library.workspaceProjects[0]?.id || 'workspace';
+      const projectLabel = projectMap.get(projectId) ?? this.workspaceInfo.name;
+
+      const projected: LibraryAssetFixture = {
+        id: asset.id,
+        assetRevisionId: revToken,
+        workspaceId: this.workspaceId,
+        workspaceName: this.workspaceInfo.name,
+        projectId,
+        projectLabel,
+        seasonLabel: 'Session Library',
+        title: asset.displayName,
+        sourceReference: `library://${this.workspaceId}/${asset.id}@${asset.currentVersionId}`,
+        mediaType: mappedMediaType,
+        sourceState: 'original',
+        thumbnailPath: asset.thumbnailPath ?? '/images/reference-0.png',
+        dimensions: metadata?.technical.resolution,
+        frameRate: metadata?.technical.frameRate,
+        durationMs: metadata?.technical.durationSec ? metadata.technical.durationSec * 1000 : null,
+        language: metadata?.language ?? 'en-US',
+        tags: [...asset.tags],
+        description: metadata?.description ?? asset.displayName,
+        rightsRefId: rightsId,
+        metadataNotes: metadata?.notes,
+      };
+      nextAssets.push(projected);
+
+      const projectedRights: LibraryRightsRef = {
+        id: rightsId,
+        assetId: asset.id,
+        workspaceId: this.workspaceId,
+        status: mappedRightsStatus,
+        summary: rights.reasons[0] ?? `Library contextual status: ${rights.status}`,
+        policyNote:
+          'Read-only projection from canonical Library rights; Media Intelligence never grants clearance.',
+      };
+      nextRights.push(projectedRights);
+
+      const prevAsset = existingAssetsById.get(asset.id);
+      const prevRights = existingRightsByAsset.get(asset.id);
+      if (
+        !prevAsset ||
+        prevAsset.assetRevisionId !== projected.assetRevisionId ||
+        prevAsset.title !== projected.title ||
+        prevAsset.description !== projected.description ||
+        prevAsset.tags.join('|') !== projected.tags.join('|') ||
+        prevRights?.status !== projectedRights.status
+      ) {
+        changed = true;
+      }
+
+      const prevIdx = existingIndexByAsset.get(asset.id);
+      if (!prevIdx) {
+        const idxRev = `IDX-S-${asset.id}-r1`;
+        const modalities = applicableModalitiesForAsset(projected);
+        nextIndexStates.push({
+          assetId: asset.id,
+          assetRevisionId: revToken,
+          indexedAssetRevisionId: revToken,
+          indexRevisionId: idxRev,
+          status: 'up-to-date',
+          indexedModalities: modalities,
+          lastCheckedLabel: `Indexed from Library @ ${versionLabel} (local session)`,
+        });
+        const target =
+          projected.mediaType === 'image' || !projected.durationMs
+            ? ({
+                kind: 'asset',
+                workspaceId: this.workspaceId,
+                assetId: asset.id,
+                assetRevisionId: revToken,
+              } as const)
+            : ({
+                kind: 'segment',
+                segment: {
+                  workspaceId: this.workspaceId,
+                  assetId: asset.id,
+                  assetRevisionId: revToken,
+                  startMs: 0,
+                  endMs: Math.min(15_000, projected.durationMs),
+                },
+              } as const);
+        nextObservations.push({
+          id: `OBS-SYNC-${asset.id}-meta`,
+          target,
+          modality: 'metadata',
+          label: `${asset.displayName} (${versionLabel})`,
+          description: projected.description,
+          matchedSnippet: `${asset.displayName} · ${projected.tags.join(', ')}`,
+          searchTerms: [
+            asset.displayName.toLowerCase(),
+            asset.id.toLowerCase(),
+            ...projected.tags.map((t) => t.toLowerCase()),
+          ],
+          analyzerId: 'library-metadata-projector',
+          analyzerVersion: '1.0-session',
+          indexRevisionId: idxRev,
+          reviewStatus: 'machine-generated',
+          demoSignalWeight: 0.88,
+        });
+        changed = true;
+      } else if (prevIdx.indexedAssetRevisionId && prevIdx.indexedAssetRevisionId !== revToken) {
+        if (prevIdx.assetRevisionId !== revToken || prevIdx.status !== 'stale-revision') {
+          changed = true;
+        }
+        nextIndexStates.push({
+          ...prevIdx,
+          assetRevisionId: revToken,
+          status: 'stale-revision',
+          lastCheckedLabel: `Library advanced to ${versionLabel}; index pinned to ${prevIdx.indexedAssetRevisionId}`,
+        });
+      } else {
+        nextIndexStates.push(prevIdx);
+      }
+    }
+
+    const activeIds = new Set(nextAssets.map((a) => a.id));
+    if (this.dataset.assets.length !== nextAssets.length) changed = true;
+
+    if (!changed) return;
+
+    this.dataset.assets = nextAssets;
+    this.dataset.rights = nextRights;
+    this.dataset.indexStates = nextIndexStates;
+    this.dataset.observations = nextObservations.filter((obs) => {
+      const aid = obs.target.kind === 'asset' ? obs.target.assetId : obs.target.segment.assetId;
+      return activeIds.has(aid);
+    });
+    this.syncSelectionAfterFilter();
   }
 
   private pushUndo(label: string) {

@@ -2800,3 +2800,74 @@ export function createLibraryFixtures(): LibraryWorkspaceDataset {
   };
   return structuredClone(dataset);
 }
+
+export interface SessionLibrarySeed {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceDescription?: string;
+  projects?: ReadonlyArray<{ projectId: string; title: string; code?: string }>;
+}
+
+export function createSessionLibraryDataset(seed: SessionLibrarySeed): LibraryWorkspaceDataset {
+  const slug = seed.workspaceId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 32) || 'workspace';
+  const nowIso = '2026-12-22T00:00:00Z';
+  const dataset: LibraryWorkspaceDataset = {
+    schemaVersion: 1,
+    workspaces: [
+      {
+        id: seed.workspaceId,
+        name: seed.workspaceName,
+        genre: 'Session Workspace',
+        description:
+          seed.workspaceDescription?.trim() ||
+          'Session-scoped canonical asset library. Starts empty until you register assets for this workspace.',
+      },
+    ],
+    projects: (seed.projects ?? []).map((p, idx) => ({
+      id: p.projectId,
+      workspaceId: seed.workspaceId,
+      name: p.title,
+      code: p.code ?? `PRJ-${String(idx + 1).padStart(2, '0')}`,
+      intendedUse: 'editorial-documentary',
+      platform: 'YouTube / Streaming',
+      territory: 'Global',
+      commercialUse: true,
+    })),
+    assets: [],
+    metadata: [],
+    versions: [],
+    renditions: [],
+    storageLocations: [
+      {
+        id: `st-${slug}-local`,
+        workspaceId: seed.workspaceId,
+        kind: 'local',
+        providerId: 'local-session-storage',
+        displayName: 'Local Workspace Storage (Session)',
+        connectivity: 'online',
+        failureDomain: 'workstation-local',
+        usedBytes: 0,
+        capacityBytes: Math.round(2 * TB),
+        lastObservedAt: nowIso,
+        pathAdapterStatus: 'unavailable-frontend-only',
+      },
+    ],
+    fileInstances: [],
+    collections: [],
+    memberships: [],
+    approvals: [],
+    provenances: [],
+    licenses: [],
+    usages: [],
+    verificationReceipts: [],
+    ingestSources: [],
+    ingestReceipts: [],
+    relinkCandidates: [],
+    relinkDecisions: [],
+    duplicates: [],
+    operations: [],
+    operationReceipts: [],
+    activity: [],
+  };
+  return structuredClone(dataset);
+}

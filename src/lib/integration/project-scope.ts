@@ -62,3 +62,56 @@ export function scopedModuleHref(
   }
   return `${path}?${params.toString()}`;
 }
+
+export type ResolvedScopedWorkspace =
+  | { scoped: false }
+  | {
+      scoped: true;
+      workspace: Workspace;
+      project?: Project;
+      editable?: boolean;
+    };
+
+/**
+ * Resolves an active, non-archived workspace scope (plus optional same-workspace active project)
+ * from URL search params for workspace-scoped workbenches (Library, Media Intelligence, Templates).
+ */
+export function resolveScopedWorkspaceContext(
+  catalog: CatalogState,
+  search: string,
+): ResolvedScopedWorkspace {
+  const params = new URLSearchParams(search);
+  const workspaceId = params.get('workspace')?.trim() ?? '';
+  if (!workspaceId) {
+    return { scoped: false };
+  }
+  const workspace = findWorkspace(catalog, workspaceId);
+  if (!workspace || workspace.archived) {
+    return { scoped: false };
+  }
+  const projectId = params.get('project')?.trim() ?? '';
+  if (!projectId) {
+    return { scoped: true, workspace };
+  }
+  const project = findProject(catalog, { workspaceId: workspace.workspaceId, projectId });
+  if (!project || project.archived) {
+    return { scoped: true, workspace };
+  }
+  return {
+    scoped: true,
+    workspace,
+    project,
+    editable: canEdit(catalog, project),
+  };
+}
+
+export function scopedWorkspaceHref(
+  path: string,
+  ref: { workspaceId: string; projectId?: string },
+): string {
+  const params = new URLSearchParams({ workspace: ref.workspaceId });
+  if (ref.projectId) {
+    params.set('project', ref.projectId);
+  }
+  return `${path}?${params.toString()}`;
+}

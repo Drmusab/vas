@@ -2390,3 +2390,207 @@ export function createStudioFixtures(): StudioFixtureDataset {
     },
   };
 }
+
+export interface SessionStudioSeed {
+  workspaceId: string;
+  workspaceName: string;
+  projectId: string;
+  projectTitle: string;
+}
+
+export function createSessionStudioDataset(seed: SessionStudioSeed): {
+  workspace: StudioWorkspaceInfo;
+  data: StudioFixtureDataset;
+} {
+  const baseline = createStudioFixtures();
+  const slug = seed.projectId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 28) || 'project';
+  const sceneId = `SC-${slug}-01`;
+  const docId = `doc-fc-${slug}-main`;
+  const canonDocId = `CANON-DOC-${slug.toUpperCase()}-MAIN`;
+  const sessionId = `sess-fc-${slug}-01`;
+  const nowIso = '2026-12-22T00:00:00Z';
+
+  const workspace: StudioWorkspaceInfo = {
+    id: seed.workspaceId,
+    name: seed.workspaceName,
+    projectId: seed.projectId,
+    projectTitle: seed.projectTitle,
+    episodeLabel: `${seed.projectTitle} · Scoped Studio Hub`,
+  };
+
+  const scene: StudioSceneRecord = {
+    id: sceneId,
+    revisionId: 'sc01-rev-1',
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    code: 'SC-01',
+    title: `${seed.projectTitle} — Assembly`,
+    executionStatus: 'in-progress',
+    narrativeObjective: `Assemble and review approved media and creative handoffs for "${seed.projectTitle}".`,
+    creativeIntent:
+      'Receive approved Library assets, Templates, and Creative Workflows handoffs, authorize explicit CIB commands, reconcile revisions, and inspect QC before delivery.',
+    scriptBlockRef: {
+      entityId: `BLK-${slug}-01`,
+      revisionId: 'rev-1',
+      workspaceId: seed.workspaceId,
+      projectId: seed.projectId,
+      module: 'Script',
+    },
+    storyboardRef: {
+      entityId: `SB-${slug}-01`,
+      revisionId: 'rev-1',
+      workspaceId: seed.workspaceId,
+      projectId: seed.projectId,
+      module: 'Storyboard',
+    },
+    shotRefs: [
+      {
+        entityId: `SH-${slug}-01`,
+        revisionId: 'rev-1',
+        workspaceId: seed.workspaceId,
+        projectId: seed.projectId,
+        module: 'Shot List',
+      },
+    ],
+    brandPolicyRef: {
+      entityId: `BP-${slug}`,
+      revisionId: 'rev-1',
+      workspaceId: seed.workspaceId,
+      projectId: seed.projectId,
+      module: 'Templates',
+    },
+    evidenceClaimRefs: [],
+    contentRange: { startFrame: 0, durationFrames: 720, rate: FPS_24 },
+    constraints: [
+      'Use only Library-registered assets cleared for this project context',
+      'Human authorization required before every simulated external editor command',
+    ],
+    continuityRequirements: [
+      'Maintain single-writer document ownership and exact revision matching',
+    ],
+    productionNotes: `Session-scoped Studio Hub for "${seed.projectTitle}". No external editor is connected; all CIB executions are deterministic local simulations.`,
+    assetSummary: {
+      videoRefs: [],
+      audioRefs: [],
+      imageRefs: [],
+      voiceoverRefs: [],
+    },
+    defaultDocumentBindingId: docId,
+    previewSource: {
+      kind: 'unavailable',
+      reason:
+        'No rendered cut registered yet for this project. Receive an approved handoff and authorize a simulated CIB execution to stage V01.',
+    },
+    resolutionLabel: '3840×2160 (4K)',
+    aspectRatio: '16:9',
+    intentLock: {
+      id: `lock-${slug}-01`,
+      revisionId: 'rev-1',
+      sceneRef: { entityId: sceneId, revisionId: 'sc01-rev-1' },
+      maxDurationFrames: 1440,
+      preserveFactualMeaning: true,
+      preserveQuotationIntegrity: true,
+      maintainScene02Continuity: false,
+      brandPolicyRef: { entityId: `BP-${slug}`, revisionId: 'rev-1' },
+      disallowUnapprovedAssetReplacement: true,
+    },
+  };
+
+  const binding: ExternalDocumentBinding = {
+    id: docId,
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    providerId: 'filmcraft',
+    nativeDocumentRef: `fixture://filmcraft/${seed.workspaceId}/${slug}_MainCut.fcpj`,
+    canonicalDocumentId: canonDocId,
+    title: `${seed.projectTitle} — MainCut.fcpj`,
+    purpose: 'main-cut',
+    lastObservedRevisionId: 'v0.1',
+    canonicalOwnerProviderId: 'filmcraft',
+    status: 'active',
+  };
+
+  const session: CreativeSession = {
+    id: sessionId,
+    workspaceId: seed.workspaceId,
+    projectId: seed.projectId,
+    providerId: 'filmcraft',
+    installationId: 'inst-filmcraft',
+    documentBindingId: docId,
+    capabilitySnapshotId: 'capsnap-fc-01',
+    observedRevisionId: 'v0.1',
+    permissionScopeIds: [
+      'perm-studio-read',
+      'perm-studio-edit',
+      'perm-studio-import',
+      'perm-studio-export',
+    ],
+    pendingCommandIds: [],
+    state: 'active',
+    lastObservedAt: nowIso,
+    simulation: true,
+  };
+
+  const ownership: DocumentOwnershipObservation = {
+    id: `own-${slug}-main`,
+    canonicalDocumentId: canonDocId,
+    ownerProviderId: 'filmcraft',
+    ownerSessionId: sessionId,
+    mode: 'exclusive-writer-observed',
+    observedRevisionId: 'v0.1',
+    observedAt: nowIso,
+    simulation: true,
+  };
+
+  const initialSnapshot: DocumentSnapshot = {
+    id: `snap-${slug}-v01`,
+    documentBindingId: docId,
+    providerId: 'filmcraft',
+    revisionId: 'v0.1',
+    title: `${seed.projectTitle} — MainCut.fcpj`,
+    sequenceCount: 1,
+    durationFrames: 720,
+    frameRate: FPS_24,
+    dirtyState: 'clean',
+    offlineMediaState: 'present',
+    appliedParameters: {},
+    boundAssetIds: [],
+    observedAt: nowIso,
+    source: 'simulated-reconciliation',
+    simulation: true,
+  };
+
+  return {
+    workspace,
+    data: {
+      knownAssets: [],
+      evidenceRecords: baseline.evidenceRecords,
+      installations: baseline.installations,
+      capabilitySnapshots: baseline.capabilitySnapshots,
+      scenes: [scene],
+      documentBindings: [binding],
+      mediaBindings: [],
+      sessions: [session],
+      ownershipObservations: [ownership],
+      documentSnapshots: [initialSnapshot],
+      temporalReferences: [],
+      recommendations: [],
+      proposals: [],
+      authorizations: [],
+      commands: [],
+      receipts: [],
+      events: [],
+      reconciliations: [],
+      jobs: [],
+      artifactCandidates: [],
+      reviewFindings: [],
+      qualityChecks: [],
+      continuityFindings: [],
+      handoffManifests: [],
+      registrationRequests: [],
+      readinessGateApprovedByWorkspace: {
+        [seed.workspaceId]: false,
+      },
+    },
+  };
+}

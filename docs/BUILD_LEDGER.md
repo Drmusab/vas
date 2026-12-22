@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 5 — Media to Studio Hub (Scoped Library, Media Intelligence, Templates, Creative Workflows & Studio Hub) · 2026-12-22
+
+[Integration gate record](pre-production-integration-gate.md) · `/library` · `/media-intelligence/{semantic-search,smart-collections}` · `/templates` · `/pre-production/creative-workflows/{library,editor,history}` · `/studio/{execution-hub,creative-applications,review-compare,operations}`
+
+Connects canonical `Library`, `Media Intelligence`, `Templates`, `Creative Workflows`, and `Studio Hub` domain engines to active Workspace and Project Context via `ProductionSession`-retained stores (`src/lib/integration/media-studio-spaces.svelte.ts`, `src/lib/integration/project-scope.ts`) with honest empty initial states (zero `Climate & Science` / `Broll_City_Exterior` / `Apollo` / `Signal Lower Third` / `Signal vs Noise` / `SC-03 "The Departure"` leakage), strict canonical ownership (`Library` owns assets & contextual rights; `Media Intelligence` syncs read-only without granting clearance; `Templates` runs live compatibility preflight; `Creative Workflows` enforces Gate 2/3 and Creative Graph Architecture; `Studio Hub` enforces CIB proposal acceptance, explicit human authorization, simulated execution, reconciliation, `V01` Review & Compare staging, and live `Readiness` gate reflection), command-level `readOnly` lifecycle locks (`Paused`, `Completed`, `Cancelled`), and stale-revision detection across `Media Intelligence`, `Creative Workflows`, and `Studio Hub` when Library assets advance (`v1 → v2`). Overall `WPI-01` gate remains **PARTIAL** pending Slices 6–7.
+
 ## WPI-01 · Slice 4 — Script to Production Readiness (Scoped Storyboard, Shot List, Blueprint, Runway & Readiness) · 2026-12-21
 
 [Integration gate record](pre-production-integration-gate.md) · `/pre-production/storyboard` · `/pre-production/shot-list` · `/pre-production/production-plan/{blueprint,runway,readiness}`

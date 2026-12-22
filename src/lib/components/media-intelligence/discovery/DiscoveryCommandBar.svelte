@@ -111,9 +111,11 @@
       </button>
       <button class="button" disabled={!store.canUndo} onclick={() => store.undo()}>Undo</button>
       <button class="button" disabled={!store.canRedo} onclick={() => store.redo()}>Redo</button>
-      <button class="button" onclick={() => store.resetDemo()}>
-        <Icon name="refresh" size={13} />Reset Demo
-      </button>
+      {#if !store.scopedSession}
+        <button class="button" onclick={() => store.resetDemo()}>
+          <Icon name="refresh" size={13} />Reset Demo
+        </button>
+      {/if}
     </div>
   </div>
 </section>

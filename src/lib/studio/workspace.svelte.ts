@@ -1,6 +1,7 @@
 // Svelte 5 Client-Side State Store for VAS Studio V13 — Intelligent Creative Execution Hub.
 // Separates canonical mock records from mutable UI state, local draft Undo/Redo, and CIB mock adapters.
 
+import type { LibraryStore } from '$lib/library/workspace.svelte';
 import {
   CREATIVE_COACH_TOPICS,
   GATE_03_CAPABILITY_MAP,
@@ -46,13 +47,17 @@ import {
 } from './services.ts';
 import type {
   AiInteractionMode,
+  AssetVersionRef,
   CoachLearningStep,
+  CreativeHandoffManifest,
   ExecutionProposal,
   ID,
   InterchangeFormat,
   MockAdapterScenario,
   ProviderDomain,
+  QualityCheckResult,
   StudioApprovalStageKind,
+  StudioArtifactCandidate,
   StudioAuthorization,
   StudioFocusMode,
   StudioReviewFinding,
@@ -74,9 +79,17 @@ interface StudioDraftUndoSnapshot {
   proposals: ExecutionProposal[];
 }
 
+export interface StudioStoreInit {
+  workspace: StudioWorkspaceInfo;
+  data: StudioFixtureDataset;
+  scoped?: boolean;
+  readOnly?: boolean;
+}
+
 export class StudioWorkspaceStore {
   // Canonical Read-Only Registries
-  readonly workspaces = STUDIO_WORKSPACES;
+  readonly scopedSession: boolean;
+  readonly workspaces: readonly StudioWorkspaceInfo[] = STUDIO_WORKSPACES;
   readonly providers = PROVIDER_DESCRIPTORS;
   readonly gate03Map = GATE_03_CAPABILITY_MAP;
   readonly specialists = SPECIALIST_PROFILES;
@@ -87,6 +100,8 @@ export class StudioWorkspaceStore {
 
   // Canonical Fixture Dataset ($state)
   data = $state<StudioFixtureDataset>(createStudioFixtures());
+  readOnly = $state(false);
+  staleAssetWarnings = $state<string[]>([]);
 
   // Mutable Selection & Workspace State ($state)
   activeWorkspaceId = $state<ID>('VAS');
@@ -132,6 +147,41 @@ export class StudioWorkspaceStore {
   draftUndoStack = $state<StudioDraftUndoSnapshot[]>([]);
   draftRedoStack = $state<StudioDraftUndoSnapshot[]>([]);
   private seqCounter = 30;
+  private receivedHandoffKeys = new Set<string>();
+
+  constructor(init?: StudioStoreInit) {
+    this.scopedSession = Boolean(init?.scoped);
+    if (init) {
+      this.workspaces = [init.workspace];
+      this.data = init.data;
+      this.activeWorkspaceId = init.workspace.id;
+      this.selectedSceneId = init.data.scenes[0]?.id ?? '';
+      this.selectedProviderId = init.data.documentBindings[0]?.providerId ?? 'filmcraft';
+      this.selectedDocumentBindingId = init.data.documentBindings[0]?.id ?? '';
+      this.selectedProposalId = init.data.proposals[0]?.id ?? '';
+      this.selectedCandidateId = init.data.artifactCandidates[0]?.id ?? '';
+      this.comparisonCandidateId = init.data.artifactCandidates[1]?.id ?? '';
+      this.selectedJobId = init.data.jobs[0]?.id ?? '';
+      this.selectedCommandId = init.data.commands[0]?.id ?? '';
+      this.selectedTemporalMarkerId = init.data.temporalReferences[0]?.id ?? '';
+      this.readOnly = Boolean(init.readOnly);
+    }
+  }
+
+  setReadOnly(locked: boolean) {
+    if (this.readOnly !== locked) {
+      this.readOnly = locked;
+    }
+  }
+
+  private guardWritable(action: string): boolean {
+    if (!this.readOnly) return true;
+    this.notify(
+      'warning',
+      `Project is read-only (Paused, Completed, or Cancelled). Resume the project before ${action}.`,
+    );
+    return false;
+  }
 
   // Derived Context & Records
   activeWorkspace = $derived<StudioWorkspaceInfo>(
@@ -445,6 +495,7 @@ export class StudioWorkspaceStore {
   }
 
   undoStudioDraft() {
+    if (!this.guardWritable('undoing Studio draft actions')) return;
     const snap = this.draftUndoStack.at(-1);
     if (!snap) return;
     this.draftUndoStack = this.draftUndoStack.slice(0, -1);
@@ -460,6 +511,7 @@ export class StudioWorkspaceStore {
   }
 
   redoStudioDraft() {
+    if (!this.guardWritable('redoing Studio draft actions')) return;
     const snap = this.draftRedoStack.at(-1);
     if (!snap) return;
     this.draftRedoStack = this.draftRedoStack.slice(0, -1);
@@ -496,6 +548,7 @@ export class StudioWorkspaceStore {
   }
 
   reorderProposal(proposalId: ID, direction: -1 | 1) {
+    if (!this.guardWritable('reordering execution proposals')) return;
     const idx = this.data.proposals.findIndex((p) => p.id === proposalId);
     const targetIdx = idx + direction;
     if (idx < 0 || targetIdx < 0 || targetIdx >= this.data.proposals.length) return;
@@ -507,6 +560,7 @@ export class StudioWorkspaceStore {
   }
 
   createSemanticProposalFromIntent(intentText: string) {
+    if (!this.guardWritable('creating execution proposals')) return;
     const trimmed = intentText.trim();
     if (!trimmed || !this.activeScene || !this.activeBinding) return;
     this.pushDraftUndo(`Draft semantic proposal "${trimmed}"`);
@@ -558,6 +612,7 @@ export class StudioWorkspaceStore {
   }
 
   acceptProposalPlan(proposalId: ID) {
+    if (!this.guardWritable('accepting proposal plans')) return;
     const prop = this.data.proposals.find((p) => p.id === proposalId);
     if (!prop) return;
     this.pushDraftUndo(`Accept proposal plan "${prop.title}"`);
@@ -589,6 +644,7 @@ export class StudioWorkspaceStore {
   }
 
   rejectProposal(proposalId: ID) {
+    if (!this.guardWritable('rejecting proposals')) return;
     this.pushDraftUndo('Reject execution proposal');
     this.data.proposals = this.data.proposals.map((p) =>
       p.id === proposalId ? { ...p, status: 'rejected' } : p,
@@ -619,6 +675,7 @@ export class StudioWorkspaceStore {
   }
 
   async simulateConnectProvider(providerId: ID) {
+    if (!this.guardWritable('connecting providers')) return false;
     const adapter = this.getAdapter(providerId);
     const inst = await adapter.detectFixture();
     this.data.installations = this.data.installations.map((i) =>
@@ -648,6 +705,7 @@ export class StudioWorkspaceStore {
   }
 
   async simulateDisconnectProvider(providerId: ID) {
+    if (!this.guardWritable('disconnecting providers')) return;
     const existing = this.data.sessions.find(
       (s) => s.workspaceId === this.activeWorkspace.id && s.providerId === providerId,
     );
@@ -662,6 +720,7 @@ export class StudioWorkspaceStore {
   }
 
   simulateSingleWriterConflict() {
+    if (!this.guardWritable('simulating writer conflicts')) return;
     if (!this.activeBinding) return;
     this.data.ownershipObservations = this.data.ownershipObservations.map((o) =>
       o.canonicalDocumentId === this.activeBinding!.canonicalDocumentId
@@ -680,6 +739,7 @@ export class StudioWorkspaceStore {
   }
 
   resolveSingleWriterConflict() {
+    if (!this.guardWritable('resolving writer conflicts')) return;
     if (!this.activeBinding || !this.activeSession) return;
     this.data.ownershipObservations = this.data.ownershipObservations.map((o) =>
       o.canonicalDocumentId === this.activeBinding!.canonicalDocumentId
@@ -696,6 +756,7 @@ export class StudioWorkspaceStore {
   }
 
   simulateExternalDocumentRevisionBump() {
+    if (!this.guardWritable('reconciling document revisions')) return;
     if (!this.activeBinding || !this.latestDocumentSnapshot) return;
     const nextRev = `v0.${++this.seqCounter}`;
     const newSnap = {
@@ -728,6 +789,7 @@ export class StudioWorkspaceStore {
   }
 
   rebaseProposalToLatestRevision(proposalId: ID) {
+    if (!this.guardWritable('rebasing proposals')) return;
     const rev = this.latestDocumentSnapshot?.revisionId;
     if (!rev) return;
     this.data.proposals = this.data.proposals.map((p) =>
@@ -765,6 +827,7 @@ export class StudioWorkspaceStore {
   }
 
   async authorizeAndExecuteSelectedProposal() {
+    if (!this.guardWritable('authorizing and executing CIB commands')) return false;
     const prop = this.selectedProposal;
     if (!prop || !this.activeBinding || !this.activeSession) {
       this.notify('error', 'Select a valid proposal and active provider session first.');
@@ -923,6 +986,103 @@ export class StudioWorkspaceStore {
       this.data.proposals = this.data.proposals.map((p) =>
         p.id === prop.id ? { ...p, status: 'approved' } : p,
       );
+      if (this.scopedSession && observedAfter && this.activeScene) {
+        const versionNum = this.workspaceCandidates.length + 1;
+        const vLabel = `V${String(versionNum).padStart(2, '0')}`;
+        const candId = `art-${this.activeWorkspace.projectId}-${vLabel.toLowerCase()}-${this.seqCounter}`;
+        const referencedAssetIds = prop.operations.flatMap((op) =>
+          op.kind === 'import-media' ? op.assetRefs.map((r) => r.assetId) : [],
+        );
+        const referencedKnown = this.data.knownAssets.filter((a) =>
+          referencedAssetIds.includes(a.assetId),
+        );
+        const hasRestrictedRights = referencedKnown.some(
+          (a) => a.rightsStatus !== 'CLEARED_FOR_USE',
+        );
+        const qcId = `qc-${candId}-tech`;
+        const qcRightsId = `qc-${candId}-rights`;
+        const newCandidate: StudioArtifactCandidate = {
+          id: candId,
+          versionLabel: vLabel,
+          title: `${this.activeScene.code} — ${prop.title} (${vLabel})`,
+          summary: `Simulated CIB execution candidate reconciled at ${observedAfter.revisionId} (${prop.title}).`,
+          workspaceId: this.activeWorkspace.id,
+          projectId: this.activeWorkspace.projectId,
+          sceneRef: { entityId: this.activeScene.id, revisionId: this.activeScene.revisionId },
+          sourceProposalId: prop.id,
+          sourceCommandId: command.id,
+          sourceReceiptId: receipt.id,
+          sourceDocumentRevisionRef: {
+            entityId: this.activeBinding.id,
+            revisionId: observedAfter.revisionId,
+          },
+          sourceAssetRefs: referencedKnown,
+          mediaType: 'video',
+          stagingRef: `stage://${this.activeWorkspace.id}/${this.activeWorkspace.projectId}/${candId}`,
+          previewSource: { kind: 'local-poster', src: '/images/moment-reference.png' },
+          technicalMeta: {
+            resolution: this.activeScene.resolutionLabel,
+            aspectRatio: this.activeScene.aspectRatio,
+            durationFrames: observedAfter.durationFrames,
+            frameRate: observedAfter.frameRate,
+            codec: 'ProRes 422 HQ (Simulated)',
+            hasOfflineMedia: observedAfter.offlineMediaState !== 'present',
+            hasPlaceholders: false,
+            hasCaptionsTrack: true,
+          },
+          reviewState: 'pending',
+          registrationState: 'not-requested',
+          createdAt: '2026-12-22T00:30:04Z',
+          simulation: true,
+        };
+        const qcEntries: QualityCheckResult[] = [
+          {
+            id: qcId,
+            label: 'CIB Reconciliation & Technical Spec',
+            artifactRevisionRef: { entityId: candId, revisionId: vLabel },
+            requirementRef: {
+              entityId: `REQ-${this.activeWorkspace.projectId}`,
+              revisionId: 'rev-1',
+              module: 'Blueprint',
+            },
+            outcome: 'pass',
+            evidenceRefs: [command.id, receipt.id, recon.id],
+            verification: 'fixture-only',
+            findings: [`Simulated CIB reconciliation passed at ${observedAfter.revisionId}.`],
+          },
+          {
+            id: qcRightsId,
+            label: 'Library Contextual Rights Clearance',
+            artifactRevisionRef: { entityId: candId, revisionId: vLabel },
+            requirementRef: {
+              entityId: `REQ-RIGHTS-${this.activeWorkspace.projectId}`,
+              revisionId: 'rev-1',
+              module: 'Library',
+            },
+            outcome: hasRestrictedRights ? 'fail' : 'pass',
+            evidenceRefs: referencedKnown.map((a) => `${a.assetId}@${a.assetVersionId}`),
+            verification: 'fixture-only',
+            findings: hasRestrictedRights
+              ? ['Referenced Library asset is RESTRICTED/EXPIRED for commercial delivery.']
+              : ['All referenced Library assets are cleared for workspace production.'],
+          },
+        ];
+        this.data.artifactCandidates = [...this.data.artifactCandidates, newCandidate];
+        this.data.qualityChecks = [...this.data.qualityChecks, ...qcEntries];
+        this.selectedCandidateId = candId;
+        if (this.workspaceCandidates.length > 1 && !this.comparisonCandidateId) {
+          this.comparisonCandidateId = this.workspaceCandidates[0].id;
+        }
+        this.data.scenes = this.data.scenes.map((s) =>
+          s.id === this.activeScene!.id
+            ? {
+                ...s,
+                executionStatus: 'review-required',
+                previewSource: { kind: 'local-poster', src: '/images/moment-reference.png' },
+              }
+            : s,
+        );
+      }
       this.notify(
         'success',
         `Simulated command ${command.id} succeeded & reconciled (${recon.result}). Creative approval remains a separate Review decision.`,
@@ -938,6 +1098,7 @@ export class StudioWorkspaceStore {
   }
 
   approveSelectedCandidateCreativeSuitability() {
+    if (!this.guardWritable('approving candidate creative suitability')) return false;
     const cand = this.selectedCandidate;
     if (!cand || !this.activeBinding) return false;
     const auth: StudioAuthorization = {
@@ -965,7 +1126,8 @@ export class StudioWorkspaceStore {
     return true;
   }
 
-  authorizeAndRegisterCandidateInLibrary() {
+  authorizeAndRegisterCandidateInLibrary(library?: LibraryStore) {
+    if (!this.guardWritable('registering Studio candidates into Library')) return false;
     const cand = this.selectedCandidate;
     if (!cand || !this.activeBinding) return false;
     const regAuth: StudioAuthorization = {
@@ -1008,6 +1170,32 @@ export class StudioWorkspaceStore {
           }
         : c,
     );
+    if (library && this.scopedSession && library.workspaceId === this.activeWorkspace.id) {
+      const created = library.registerSessionAsset({
+        displayName: cand.title,
+        mediaType:
+          cand.mediaType === 'audio' ? 'audio' : cand.mediaType === 'image' ? 'image' : 'video',
+        projectId: this.activeWorkspace.projectId,
+        tags: ['studio-hub', 'registered-cut', cand.versionLabel.toLowerCase()],
+        description: `Registered from Studio Hub candidate ${cand.id} (${cand.sourceDocumentRevisionRef.revisionId}).`,
+        licenseStatus: 'CLEARED_FOR_USE',
+        originNote: `Studio Hub registration receipt ${req.id}`,
+      });
+      if (created) {
+        const realRef: AssetVersionRef = {
+          assetId: created.assetId,
+          assetVersionId: created.assetVersionId,
+          workspaceId: this.activeWorkspace.id,
+          projectId: this.activeWorkspace.projectId,
+          mediaType:
+            cand.mediaType === 'audio' ? 'audio' : cand.mediaType === 'image' ? 'image' : 'video',
+          rightsStatus: 'CLEARED_FOR_USE',
+        };
+        this.data.artifactCandidates = this.data.artifactCandidates.map((c) =>
+          c.id === cand.id ? { ...c, registeredAssetRef: realRef } : c,
+        );
+      }
+    }
     this.notify(
       'success',
       `Simulated Library registration confirmed: ${req.registeredAssetRef.assetId}@${req.registeredAssetRef.assetVersionId}.`,
@@ -1016,6 +1204,7 @@ export class StudioWorkspaceStore {
   }
 
   resolveReviewFinding(findingId: ID) {
+    if (!this.guardWritable('resolving review findings')) return;
     this.data.reviewFindings = this.data.reviewFindings.map((f) =>
       f.id === findingId ? { ...f, resolutionState: 'resolved' } : f,
     );
@@ -1092,6 +1281,262 @@ export class StudioWorkspaceStore {
       evidenceRecords: this.data.evidenceRecords,
       requiredCapabilityId: capabilityId,
     });
+  }
+
+  syncReadinessGate(approved: boolean) {
+    if (!this.scopedSession) return;
+    const current = this.data.readinessGateApprovedByWorkspace[this.activeWorkspace.id] ?? false;
+    if (current === approved) return;
+    this.data.readinessGateApprovedByWorkspace = {
+      ...this.data.readinessGateApprovedByWorkspace,
+      [this.activeWorkspace.id]: approved,
+    };
+  }
+
+  /**
+   * Read-only sync from canonical LibraryStore.
+   * Mirrors canonical asset versions and contextual rights into Studio's knownAssets,
+   * and marks proposals/candidates stale when a pinned Library asset advances (v1 -> v2).
+   */
+  syncKnownLibraryAssets(library: LibraryStore) {
+    if (!this.scopedSession || library.workspaceId !== this.activeWorkspace.id) return;
+    const nextKnown: AssetVersionRef[] = library.enrichedWorkspaceAssets.map((item) => {
+      const mediaType: AssetVersionRef['mediaType'] =
+        item.asset.mediaType === 'audio'
+          ? 'audio'
+          : item.asset.mediaType === 'image' || item.asset.mediaType === 'graphics'
+            ? 'image'
+            : 'video';
+      const rightsStatus: AssetVersionRef['rightsStatus'] =
+        item.rights.status === 'CLEARED_FOR_USE'
+          ? 'CLEARED_FOR_USE'
+          : item.rights.status === 'EXPIRED'
+            ? 'EXPIRED'
+            : item.rights.status === 'RESTRICTED'
+              ? 'RESTRICTED'
+              : 'UNKNOWN';
+      return {
+        assetId: item.asset.id,
+        assetVersionId: item.asset.currentVersionId,
+        workspaceId: this.activeWorkspace.id,
+        projectId: this.activeWorkspace.projectId,
+        mediaType,
+        rightsStatus,
+      };
+    });
+
+    const prev = this.data.knownAssets;
+    const sameKnown =
+      prev.length === nextKnown.length &&
+      prev.every(
+        (a, idx) =>
+          a.assetId === nextKnown[idx]?.assetId &&
+          a.assetVersionId === nextKnown[idx]?.assetVersionId &&
+          a.rightsStatus === nextKnown[idx]?.rightsStatus,
+      );
+
+    if (!sameKnown) {
+      this.data.knownAssets = nextKnown;
+      if (this.activeScene) {
+        const cleared = nextKnown.filter((a) => a.rightsStatus === 'CLEARED_FOR_USE');
+        this.data.scenes = this.data.scenes.map((sc) =>
+          sc.id === this.activeScene!.id
+            ? {
+                ...sc,
+                assetSummary: {
+                  videoRefs: cleared.filter((a) => a.mediaType === 'video'),
+                  audioRefs: cleared.filter((a) => a.mediaType === 'audio'),
+                  imageRefs: cleared.filter((a) => a.mediaType === 'image'),
+                  voiceoverRefs: [],
+                },
+              }
+            : sc,
+        );
+      }
+    }
+
+    // Detect stale Library asset versions pinned inside Studio proposals & candidates
+    const latestByAsset = new Map(nextKnown.map((a) => [a.assetId, a]));
+    const warnings: string[] = [];
+    let proposalsChanged = false;
+    const nextProposals = this.data.proposals.map((p) => {
+      let staleHere = false;
+      for (const op of p.operations) {
+        if (op.kind === 'import-media') {
+          for (const assetRef of op.assetRefs) {
+            const live = latestByAsset.get(assetRef.assetId);
+            if (live && live.assetVersionId !== assetRef.assetVersionId) {
+              staleHere = true;
+              warnings.push(
+                `Proposal "${p.title}" pins ${assetRef.assetId}@${assetRef.assetVersionId}, but Library is now at ${live.assetVersionId}.`,
+              );
+            }
+          }
+        }
+      }
+      if (staleHere && p.status !== 'stale' && p.status !== 'rejected') {
+        proposalsChanged = true;
+        return { ...p, status: 'stale' as const };
+      }
+      return p;
+    });
+
+    let candidatesChanged = false;
+    const nextCandidates = this.data.artifactCandidates.map((c) => {
+      let staleHere = false;
+      for (const ref of c.sourceAssetRefs) {
+        const live = latestByAsset.get(ref.assetId);
+        if (live && live.assetVersionId !== ref.assetVersionId) {
+          staleHere = true;
+          warnings.push(
+            `Candidate "${c.versionLabel}" references ${ref.assetId}@${ref.assetVersionId}, but Library advanced to ${live.assetVersionId}.`,
+          );
+        }
+      }
+      if (staleHere && c.reviewState !== 'stale' && c.reviewState !== 'rejected') {
+        candidatesChanged = true;
+        return { ...c, reviewState: 'stale' as const };
+      }
+      return c;
+    });
+
+    const uniqueWarnings = [...new Set(warnings)];
+    const warningsSame =
+      this.staleAssetWarnings.length === uniqueWarnings.length &&
+      this.staleAssetWarnings.every((w, i) => w === uniqueWarnings[i]);
+    if (!warningsSame) {
+      this.staleAssetWarnings = uniqueWarnings;
+    }
+    if (proposalsChanged) {
+      this.data.proposals = nextProposals;
+    }
+    if (candidatesChanged) {
+      this.data.artifactCandidates = nextCandidates;
+    }
+  }
+
+  receiveApprovedHandoff(input: {
+    sourceModule: 'Library' | 'Templates' | 'Creative Workflows';
+    title: string;
+    rationale: string;
+    assetRefs: AssetVersionRef[];
+    workflowRef?: { entityId: ID; revisionId: ID };
+    templateRef?: { entityId: ID; revisionId: ID };
+    handoffKey?: string;
+  }): { accepted: boolean; proposalId?: ID; manifestId?: ID } {
+    if (!this.guardWritable('receiving handoffs into Studio Hub')) return { accepted: false };
+    if (!this.activeScene || !this.activeBinding) return { accepted: false };
+    if (input.handoffKey && this.receivedHandoffKeys.has(input.handoffKey)) {
+      const existing = this.data.proposals.find((p) => p.title === input.title);
+      return { accepted: true, proposalId: existing?.id };
+    }
+
+    const seq = ++this.seqCounter;
+    const manifestId = `manifest-ho-${seq}`;
+    const propId = `prop-ho-${seq}`;
+    const baseRev =
+      this.latestDocumentSnapshot?.revisionId ??
+      this.activeBinding.lastObservedRevisionId ??
+      'v0.1';
+
+    const primaryAsset = input.assetRefs[0];
+    const manifest: CreativeHandoffManifest = buildHandoffManifest({
+      id: manifestId,
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.activeWorkspace.projectId,
+      workPackageRef: {
+        entityId: `WP-${this.activeWorkspace.projectId}`,
+        revisionId: 'rev-1',
+        module: 'Blueprint',
+      },
+      deliverableRef: {
+        entityId: `REQ-${this.activeWorkspace.projectId}`,
+        revisionId: 'rev-1',
+        module: 'Blueprint',
+      },
+      scriptRefs: [this.activeScene.scriptBlockRef],
+      sceneRefs: [{ entityId: this.activeScene.id, revisionId: this.activeScene.revisionId }],
+      shotRefs: this.activeScene.shotRefs,
+      assetRefs: input.assetRefs,
+      workflowRefs: input.workflowRef
+        ? [{ ...input.workflowRef, module: 'Creative Workflows' }]
+        : [],
+      temporalBindingIds: [],
+      requiredCapabilityIds: primaryAsset ? ['cap-editorial-trim'] : ['cap-templates-param'],
+      targetProviderId: this.activeBinding.providerId,
+      targetDocumentBindingId: this.activeBinding.id,
+      reviewReceiptRefs: [],
+      authorizationRefs: [],
+      limitations: [
+        `Received from ${input.sourceModule}. Pending explicit human Proposal Acceptance & Execution Authorization in Studio Hub.`,
+      ],
+    });
+
+    const operations: ExecutionProposal['operations'] = primaryAsset
+      ? [
+          {
+            kind: 'import-media',
+            documentBindingId: this.activeBinding.id,
+            assetRefs: input.assetRefs,
+          },
+        ]
+      : [
+          {
+            kind: 'apply-parameter',
+            documentBindingId: this.activeBinding.id,
+            targetRef: `scene:${this.activeScene.id}`,
+            parameterSchemaRef: {
+              entityId: input.templateRef?.entityId ?? 'schema-handoff',
+              revisionId: input.templateRef?.revisionId ?? 'rev-1',
+            },
+            parameterKey: 'handoffPackage',
+            value: input.title,
+          },
+        ];
+
+    const proposal: ExecutionProposal = {
+      id: propId,
+      revisionId: 'p-rev-1',
+      title: input.title,
+      priority: 'P1',
+      workspaceId: this.activeWorkspace.id,
+      projectId: this.activeWorkspace.projectId,
+      sceneRef: { entityId: this.activeScene.id, revisionId: this.activeScene.revisionId },
+      documentBindingId: this.activeBinding.id,
+      proposedProviderId: this.activeBinding.providerId,
+      baseDocumentRevisionId: baseRev,
+      contextSnapshotId: `ctx-${this.activeWorkspace.projectId}-ho-${seq}`,
+      capabilitySnapshotId: this.activeCapabilitySnapshot?.id ?? 'capsnap-fc-01',
+      origin: input.sourceModule === 'Creative Workflows' ? 'creative-workflow' : 'user',
+      riskClass: primaryAsset ? 'structural' : 'edit',
+      estimatedResourceImpact: `Staged CIB handoff from ${input.sourceModule} (awaiting human authorization)`,
+      operations,
+      requiredCapabilityIds: primaryAsset ? ['cap-editorial-trim'] : ['cap-templates-param'],
+      requiredPermissionIds: primaryAsset ? ['perm-studio-import'] : ['perm-studio-edit'],
+      rationale: input.rationale,
+      impactSummary: [
+        `Ingested approved handoff from ${input.sourceModule} without auto-executing.`,
+        primaryAsset
+          ? `References canonical Library asset ${primaryAsset.assetId}@${primaryAsset.assetVersionId} (${primaryAsset.rightsStatus}).`
+          : 'Applies parameterized handoff package to active external document binding.',
+      ],
+      predictedLimitations: [
+        'Requires explicit human authorization in Studio Hub before simulated CIB execution.',
+      ],
+      status: 'awaiting-review',
+    };
+
+    if (input.handoffKey) {
+      this.receivedHandoffKeys.add(input.handoffKey);
+    }
+    this.data.handoffManifests = [manifest, ...this.data.handoffManifests];
+    this.data.proposals = [proposal, ...this.data.proposals];
+    this.selectedProposalId = propId;
+    this.notify(
+      'info',
+      `Received ${input.sourceModule} handoff "${input.title}" as pending proposal (human authorization required before simulated execution).`,
+    );
+    return { accepted: true, proposalId: propId, manifestId };
   }
 
   inspectProposalAuthorization(proposal: ExecutionProposal, stage: StudioApprovalStageKind) {

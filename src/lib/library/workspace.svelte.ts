@@ -74,7 +74,14 @@ export interface BulkPreflightResult {
   canCommit: boolean;
 }
 
+export interface LibraryStoreInit {
+  dataset: LibraryWorkspaceDataset;
+  workspaceId: ID;
+  scoped?: boolean;
+}
+
 export class LibraryStore {
+  readonly scopedSession: boolean;
   dataset = $state<LibraryWorkspaceDataset>(createLibraryFixtures());
   workspaceId = $state<ID>('climate-doc');
 
@@ -134,6 +141,17 @@ export class LibraryStore {
   // Read-only Skills Map adapters
   readonly skillAdapters = resolveLibrarySkillAdapters();
   readonly registryStats = LIBRARY_REGISTRY_STATS;
+
+  constructor(init?: LibraryStoreInit) {
+    this.scopedSession = Boolean(init?.scoped);
+    if (init) {
+      this.dataset = init.dataset;
+      this.workspaceId = init.workspaceId;
+      this.selectedAssetId = init.dataset.assets[0]?.id ?? '';
+      this.selectedVersionId = init.dataset.assets[0]?.currentVersionId ?? '';
+      this.rightsProjectId = init.dataset.projects[0]?.id ?? '';
+    }
+  }
 
   // --- Workspace-Scoped Derived Collections ---
   workspaceInfo = $derived(
@@ -1777,6 +1795,281 @@ export class LibraryStore {
       this.selectedAsset.id,
       true,
     );
+  }
+
+  syncSessionProjects(projects: ReadonlyArray<{ projectId: string; title: string }>) {
+    if (!this.scopedSession) return;
+    const existing = this.dataset.projects;
+    const same =
+      existing.length === projects.length &&
+      existing.every(
+        (p, idx) => p.id === projects[idx]?.projectId && p.name === projects[idx]?.title,
+      );
+    if (same) return;
+    this.dataset.projects = projects.map((p, idx) => ({
+      id: p.projectId,
+      workspaceId: this.workspaceId,
+      name: p.title,
+      code: `PRJ-${String(idx + 1).padStart(2, '0')}`,
+      intendedUse: 'editorial-documentary',
+      platform: 'YouTube / Streaming',
+      territory: 'Global',
+      commercialUse: true,
+    }));
+    if (!this.dataset.projects.some((p) => p.id === this.rightsProjectId)) {
+      this.rightsProjectId = this.dataset.projects[0]?.id ?? '';
+    }
+  }
+
+  registerSessionAsset(input: {
+    displayName: string;
+    mediaType: 'video' | 'image' | 'audio' | 'graphics';
+    projectId?: string;
+    tags?: string[];
+    description?: string;
+    licenseStatus?: 'CLEARED_FOR_USE' | 'RESTRICTED' | 'UNKNOWN';
+    licenseSummary?: string;
+    originNote?: string;
+    durationSec?: number;
+    resolution?: string;
+  }): { assetId: ID; assetVersionId: ID; versionLabel: string } | null {
+    const trimmed = input.displayName.trim();
+    if (!trimmed) return null;
+    const storage = this.workspaceStorage[0];
+    if (!storage) return null;
+
+    const seq = ++this.serial;
+    const prefix =
+      input.mediaType === 'video'
+        ? 'VID'
+        : input.mediaType === 'image'
+          ? 'IMG'
+          : input.mediaType === 'audio'
+            ? 'AUD'
+            : 'GFX';
+    const ext =
+      input.mediaType === 'video'
+        ? 'mp4'
+        : input.mediaType === 'image'
+          ? 'png'
+          : input.mediaType === 'audio'
+            ? 'wav'
+            : 'svg';
+    const assetId = `ASSET-${prefix}-S${seq}`;
+    const versionId = `VER-S${seq}-v1`;
+    const metaId = `META-S${seq}`;
+    const fileId = `FI-S${seq}-v1`;
+    const nowIso = '2026-12-22T00:10:00Z';
+    const fingerprint =
+      `sess${seq}${trimmed.replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}00000000000000000000000000000000`.slice(
+        0,
+        64,
+      );
+    const safeFilename = `${trimmed.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || assetId}.${ext}`;
+    const licenseStatus = input.licenseStatus ?? 'CLEARED_FOR_USE';
+
+    this.dataset.assets = [
+      {
+        id: assetId,
+        workspaceId: this.workspaceId,
+        displayName: trimmed,
+        mediaType: input.mediaType,
+        currentVersionId: versionId,
+        canonicalMetadataId: metaId,
+        tags: [
+          ...new Set(
+            (input.tags ?? ['session', input.mediaType]).map((t) => t.trim()).filter(Boolean),
+          ),
+        ],
+        lifecycleState: 'active',
+        thumbnailPath:
+          input.mediaType === 'image'
+            ? '/images/reference-6.png'
+            : input.mediaType === 'audio'
+              ? '/images/reference-8.png'
+              : '/images/reference-0.png',
+        recentImport: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      },
+      ...this.dataset.assets,
+    ];
+
+    this.dataset.metadata = [
+      {
+        id: metaId,
+        assetId,
+        originalFilename: safeFilename,
+        description:
+          input.description?.trim() ||
+          `Canonical session ${input.mediaType} asset registered in ${this.workspaceInfo.name}.`,
+        notes: input.originNote?.trim() || 'Registered locally in session Library (frontend-only).',
+        language: 'en-US',
+        direction: 'ltr',
+        customFields: {
+          scope: this.workspaceId,
+          ...(input.projectId ? { projectId: input.projectId } : {}),
+        },
+        technical: {
+          containerFormat: ext.toUpperCase(),
+          codec:
+            input.mediaType === 'video'
+              ? 'H.264 / ProRes Ref'
+              : input.mediaType === 'audio'
+                ? 'PCM 48kHz'
+                : ext.toUpperCase(),
+          resolution:
+            input.resolution ??
+            (input.mediaType === 'video' || input.mediaType === 'image' ? '3840×2160' : undefined),
+          frameRate: input.mediaType === 'video' ? '24 fps' : undefined,
+          durationSec:
+            input.durationSec ??
+            (input.mediaType === 'video' ? 45 : input.mediaType === 'audio' ? 30 : undefined),
+        },
+      },
+      ...this.dataset.metadata,
+    ];
+
+    this.dataset.versions = [
+      {
+        id: versionId,
+        assetId,
+        versionLabel: 'v1',
+        summary: 'Initial canonical session registration (v1).',
+        createdAt: nowIso,
+        contentFingerprint: fingerprint,
+      },
+      ...this.dataset.versions,
+    ];
+
+    this.dataset.fileInstances = [
+      {
+        id: fileId,
+        owner: { kind: 'original', assetVersionId: versionId },
+        storageLocationId: storage.id,
+        relativePath: `session/${this.workspaceId}/${safeFilename}`,
+        sizeBytes: input.mediaType === 'video' ? 180_000_000 : 12_000_000,
+        sha256: fingerprint,
+        availability: 'online',
+        integrityState: 'verified',
+        lastVerifiedAt: nowIso,
+      },
+      ...this.dataset.fileInstances,
+    ];
+
+    this.dataset.provenances = [
+      {
+        id: `PROV-S${seq}`,
+        assetId,
+        originKind: 'human-created',
+        source: input.originNote?.trim() || 'Workspace Session Registration',
+        creatorOrOwner: this.workspaceInfo.name,
+        originalProvider: 'Local Workspace Registry',
+        acquisitionMethod: 'direct-registration',
+        acquisitionDate: '2026-12-22',
+      },
+      ...this.dataset.provenances,
+    ];
+
+    if (licenseStatus === 'CLEARED_FOR_USE') {
+      this.dataset.licenses = [
+        {
+          id: `LIC-S${seq}`,
+          assetId,
+          provenanceSource: 'Workspace Rights Record',
+          licenseType:
+            input.licenseSummary?.trim() ||
+            'Workspace Production Clearance (Commercial & Editorial)',
+          allowedScopes: ['all', 'editorial-documentary'],
+          allowedPlatforms: ['all'],
+          allowedTerritories: ['global'],
+          commercialAllowed: true,
+          restrictions: [],
+          validFrom: '2026-01-01',
+          expiresAt: '2030-12-31',
+          proofRef: `PROOF-S${seq}`,
+        },
+        ...this.dataset.licenses,
+      ];
+    } else if (licenseStatus === 'RESTRICTED') {
+      this.dataset.licenses = [
+        {
+          id: `LIC-S${seq}`,
+          assetId,
+          provenanceSource: 'Archival Rights Record',
+          licenseType:
+            input.licenseSummary?.trim() || 'Restricted Archival Reference Only (Non-Commercial)',
+          allowedScopes: ['internal-review'],
+          allowedPlatforms: ['internal'],
+          allowedTerritories: ['internal'],
+          commercialAllowed: false,
+          restrictions: [
+            'Commercial production & external delivery prohibited until archival clearance is obtained.',
+          ],
+          validFrom: '2026-01-01',
+          expiresAt: '2030-12-31',
+          proofRef: `PROOF-RESTR-S${seq}`,
+        },
+        ...this.dataset.licenses,
+      ];
+    }
+
+    if (input.projectId) {
+      this.recordDownstreamUsage({
+        assetId,
+        projectId: input.projectId,
+        module: 'Studio',
+        entityId: `PROJ-${input.projectId}`,
+        versionId,
+        contextLabel: 'Registered for project production',
+      });
+    }
+
+    this.selectedAssetId = assetId;
+    this.selectedVersionId = versionId;
+    this.logActivity(
+      `Registered canonical asset "${trimmed}" (${assetId}@v1 · rights: ${licenseStatus})`,
+      'version',
+      assetId,
+      true,
+    );
+    this.notice = `Registered "${trimmed}" (${assetId}@v1) in ${this.workspaceInfo.name}.`;
+    return { assetId, assetVersionId: versionId, versionLabel: 'v1' };
+  }
+
+  recordDownstreamUsage(input: {
+    assetId: ID;
+    projectId: ID;
+    module: DownstreamModule;
+    entityId: ID;
+    versionId: ID;
+    contextLabel?: string;
+  }) {
+    const exists = this.dataset.usages.some(
+      (u) =>
+        u.assetId === input.assetId &&
+        u.workspaceId === this.workspaceId &&
+        u.projectId === input.projectId &&
+        u.module === input.module &&
+        u.entityId === input.entityId &&
+        u.versionBinding.kind === 'pinned' &&
+        u.versionBinding.assetVersionId === input.versionId,
+    );
+    if (exists) return;
+    this.dataset.usages = [
+      ...this.dataset.usages,
+      {
+        id: `USG-S${++this.serial}`,
+        assetId: input.assetId,
+        workspaceId: this.workspaceId,
+        projectId: input.projectId,
+        module: input.module,
+        entityId: input.entityId,
+        versionBinding: { kind: 'pinned', assetVersionId: input.versionId },
+        category: 'version-pinned',
+        contextLabel: input.contextLabel ?? `${input.module} reference`,
+      },
+    ];
   }
 
   resetDemo() {

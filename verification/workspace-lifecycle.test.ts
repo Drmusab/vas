@@ -88,6 +88,33 @@ import { projectRows } from '../src/lib/integration/graph.ts';
 import { ownerUrl, readLink } from '../src/lib/integration/links.ts';
 import { resolve, ReviewQueue } from '../src/lib/integration/review.ts';
 import { reviewResearchClaim, reviseResearchSource } from '../src/lib/research/domain.ts';
+import { createSessionLibraryDataset } from '../src/lib/library/fixtures.ts';
+import { evaluateRightsContext, getDefaultRightsContext } from '../src/lib/library/rights.ts';
+import { createSessionMediaIntelligenceDataset } from '../src/lib/media-intelligence/fixtures.ts';
+import { checkIndexFreshness } from '../src/lib/media-intelligence/indexHealth.ts';
+import { createSessionTemplatesDataset } from '../src/lib/templates/fixtures.ts';
+import { evaluateCompatibility } from '../src/lib/templates/compatibility.ts';
+import {
+  NODE_DEFINITIONS,
+  PARAMETER_SCHEMAS,
+  SUBGRAPH_MANIFESTS,
+  createSessionCreativeWorkflowsDataset,
+} from '../src/lib/creative-workflows/fixtures.ts';
+import {
+  RUNTIME_CAPABILITY_DESCRIPTORS,
+  resolveCreativeSkillDescriptors,
+} from '../src/lib/creative-workflows/skills-adapters.ts';
+import {
+  prepareExecutionPlan,
+  propagateStaleState,
+  validateGraph,
+} from '../src/lib/creative-workflows/services.ts';
+import { simulatePlanOutputs } from '../src/lib/creative-workflows/execution.ts';
+import { createSessionStudioDataset } from '../src/lib/studio/fixtures.ts';
+import {
+  evaluateDeliveryEligibility,
+  validateAssetReferences,
+} from '../src/lib/studio/services.ts';
 import { identity } from '../src/lib/types/production.ts';
 import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { isStoredSeriesState } from '../src/lib/series/domain.ts';
@@ -957,24 +984,30 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     'pass',
   );
 
-  // Valid portal project visiting Review / Publishing / Performance receives honest unsupported-binding banner
-  const reviewAccess = evaluateScopedModuleAccess(
+  // Valid portal project visiting Studio Review & Compare passes natively (Slice 5),
+  // while Publishing / Performance remain on honest ScopeSupportBanner until Slice 6.
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/studio/review-compare',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'pass',
+  );
+  const pubAccess = evaluateScopedModuleAccess(
     state,
-    '/studio/review-compare',
+    '/channels/publishing',
     '?workspace=history-atlas&project=medieval-trade-maps',
   );
-  assert.equal(reviewAccess.kind, 'unsupported');
-  assert.equal(reviewAccess.scope, 'project');
-  assert.equal(reviewAccess.destinationLabel, 'Review & Compare');
+  assert.equal(pubAccess.kind, 'unsupported');
+  assert.equal(pubAccess.scope, 'project');
+  assert.equal(pubAccess.destinationLabel, 'Publishing');
+  assert.equal(pubAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
   assert.equal(
-    reviewAccess.returnHref,
-    '/home?workspace=history-atlas&project=medieval-trade-maps',
-  );
-  assert.equal(
-    reviewAccess.scriptHref,
+    pubAccess.scriptHref,
     '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
   );
-  assert.equal(reviewAccess.standaloneHref, '/studio/review-compare');
+  assert.equal(pubAccess.standaloneHref, '/channels/publishing');
 
   // Paused project hides scriptHref on the banner
   const pausedAccess = evaluateScopedModuleAccess(
@@ -1623,6 +1656,11 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
     );
 
     const access = evaluateScopedModuleAccess(state, expectedPath, item.href.split('?')[1]!);
+    if (expectedPath === '/studio/review-compare') {
+      // Slice 5 natively supports Studio Hub Review & Compare for active scoped projects
+      assert.equal(access.kind, 'pass');
+      continue;
+    }
     assert.equal(access.kind, 'unsupported');
     assert.equal(access.scope, 'project');
     assert.equal(access.requestedRevision, 2);
@@ -3696,4 +3734,514 @@ test('25 · WPI-01 Slice 4 closure: live scoped Runway -> Calendar projection an
   );
   assert.equal(invalidatedByRunway, true);
   assert.equal(gateRepo.view(gateTarget).status, 'STALE');
+});
+
+test('26 · WPI-01 Slice 5: Media to Studio Hub route gates, zero demo leakage, rights, preflight, stale-revision detection, and cross-workspace isolation', () => {
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'استوديو الخرائط',
+    niche: 'Historical Cartography & Documentary Media',
+  });
+  state = wsARes.state;
+  const wsA = findWorkspace(state, wsARes.createdWorkspace!.workspaceId)!;
+
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'مختبر منفصل',
+    niche: 'Isolated Sibling Workspace',
+  });
+  state = wsBRes.state;
+  const wsB = findWorkspace(state, wsBRes.createdWorkspace!.workspaceId)!;
+
+  const projARes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsA.workspaceId,
+    title: 'خريطة بغداد المائية',
+    brief: 'تتبع القنوات المائية في بغداد التاريخية.',
+  });
+  state = projARes.state;
+  const projA = findProject(state, projARes.createdProject!)!;
+
+  const projBRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsB.workspaceId,
+    title: 'مشروع شقيق معزول',
+    brief: 'Isolated sibling project.',
+  });
+  state = projBRes.state;
+  const projB = findProject(state, projBRes.createdProject!)!;
+
+  // 1. Route gates across all 11 Slice 5 destinations
+  const workspaceScopedPaths = [
+    '/library',
+    '/media-intelligence/semantic-search',
+    '/media-intelligence/smart-collections',
+    '/templates',
+  ];
+  const projectScopedPaths = [
+    '/pre-production/creative-workflows/library',
+    '/pre-production/creative-workflows/editor',
+    '/pre-production/creative-workflows/history',
+    '/studio/execution-hub',
+    '/studio/creative-applications',
+    '/studio/review-compare',
+    '/studio/operations',
+  ];
+
+  for (const path of workspaceScopedPaths) {
+    assert.equal(
+      evaluateScopedModuleAccess(state, path, `?workspace=${wsA.workspaceId}`).kind,
+      'pass',
+      `${path} should pass for valid active workspace`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'pass',
+      `${path} should pass for valid active (workspace, project)`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projB.projectId}`,
+      ).kind,
+      'invalid',
+      `${path} must reject cross-workspace project binding`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(state, path, '?workspace=missing-ws').kind,
+      'invalid',
+      `${path} must reject missing workspace`,
+    );
+  }
+
+  for (const path of projectScopedPaths) {
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'pass',
+      `${path} should pass for valid active (workspace, project)`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projB.projectId}`,
+      ).kind,
+      'invalid',
+      `${path} must reject cross-workspace project binding`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(state, path, `?workspace=${wsA.workspaceId}`).kind,
+      'unsupported',
+      `${path} without projectId must stay gated`,
+    );
+  }
+
+  // Archived workspace blocks all Slice 5 routes cleanly
+  const archivedWsA = applyCommand(state, {
+    type: 'archiveWorkspace',
+    workspaceId: wsA.workspaceId,
+    expected: wsA.revision,
+  }).state;
+  for (const path of [...workspaceScopedPaths, ...projectScopedPaths]) {
+    assert.equal(
+      evaluateScopedModuleAccess(
+        archivedWsA,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'invalid',
+      `Archived workspace must block ${path}`,
+    );
+  }
+
+  // 2. Zero demo fixture leakage across all 5 session dataset builders
+  const libDataset = createSessionLibraryDataset({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projects: [{ projectId: projA.projectId, title: projA.title }],
+  });
+  const miDataset = createSessionMediaIntelligenceDataset({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+  });
+  const tplDataset = createSessionTemplatesDataset({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projects: [{ projectId: projA.projectId, title: projA.title }],
+  });
+  const cwSeed = createSessionCreativeWorkflowsDataset({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projectId: projA.projectId,
+    projectTitle: projA.title,
+  });
+  const studioSeed = createSessionStudioDataset({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projectId: projA.projectId,
+    projectTitle: projA.title,
+  });
+
+  const combinedJson = JSON.stringify({
+    libDataset,
+    miDataset,
+    tplDataset,
+    cwSeed,
+    studioSeed,
+  });
+  for (const forbidden of [
+    'Climate & Science',
+    'Broll_City_Exterior',
+    'Apollo',
+    'Signal Lower Third',
+    'Signal vs Noise',
+    'The Departure',
+    'SC-03',
+  ]) {
+    assert.ok(!combinedJson.includes(forbidden), `Scoped Slice 5 datasets leaked "${forbidden}"`);
+  }
+  assert.equal(libDataset.assets.length, 0);
+  assert.equal(miDataset.assets.length, 0);
+  assert.equal(tplDataset.definitions.length, 0);
+  assert.equal(cwSeed.data.runs.length, 0);
+  assert.equal(studioSeed.data.proposals.length, 0);
+  assert.equal(studioSeed.data.artifactCandidates.length, 0);
+  assert.equal(studioSeed.data.readinessGateApprovedByWorkspace[wsA.workspaceId], false);
+
+  // 3. Contextual Library rights (CLEARED_FOR_USE vs RESTRICTED vs UNKNOWN)
+  const rightsCtxCleared = getDefaultRightsContext(
+    wsA.workspaceId,
+    projA.projectId,
+    'ASSET-VID-1',
+    'VER-1-v1',
+    {
+      intendedUse: 'editorial-documentary',
+      platform: 'YouTube',
+      territory: 'Global',
+      commercialUse: true,
+      evaluationDate: '2026-12-22',
+    },
+  );
+  const rightsCleared = evaluateRightsContext(rightsCtxCleared, [
+    {
+      id: 'LIC-1',
+      assetId: 'ASSET-VID-1',
+      provenanceSource: 'Workspace',
+      licenseType: 'Cleared Commercial',
+      allowedScopes: ['all'],
+      allowedPlatforms: ['all'],
+      allowedTerritories: ['global'],
+      commercialAllowed: true,
+      restrictions: [],
+      validFrom: '2026-01-01',
+      expiresAt: '2030-12-31',
+    },
+  ]);
+  assert.equal(rightsCleared.status, 'CLEARED_FOR_USE');
+
+  const rightsRestricted = evaluateRightsContext(rightsCtxCleared, [
+    {
+      id: 'LIC-2',
+      assetId: 'ASSET-VID-1',
+      provenanceSource: 'Archive',
+      licenseType: 'Internal Non-Commercial Only',
+      allowedScopes: ['internal'],
+      commercialAllowed: false,
+      restrictions: ['No commercial distribution'],
+      validFrom: '2026-01-01',
+      expiresAt: '2030-12-31',
+    },
+  ]);
+  assert.equal(rightsRestricted.status, 'RESTRICTED');
+  assert.equal(evaluateRightsContext(rightsCtxCleared, []).status, 'UNKNOWN');
+
+  // 4. Media Intelligence stale-revision detection when Library advances v1 -> v2
+  assert.equal(
+    checkIndexFreshness(
+      {
+        id: 'ASSET-VID-1',
+        assetRevisionId: 'VER-1-v2',
+        workspaceId: wsA.workspaceId,
+        workspaceName: wsA.name,
+        projectId: projA.projectId,
+        projectLabel: projA.title,
+        seasonLabel: 'Session',
+        title: 'Baghdad_Canal_4K.mp4',
+        sourceReference: 'library://ws/ASSET-VID-1@VER-1-v2',
+        mediaType: 'video',
+        sourceState: 'original',
+        thumbnailPath: '/images/reference-0.png',
+        durationMs: 45000,
+        language: 'en-US',
+        tags: ['baghdad'],
+        description: 'Canal plate',
+      },
+      {
+        assetId: 'ASSET-VID-1',
+        assetRevisionId: 'VER-1-v2',
+        indexedAssetRevisionId: 'VER-1-v1',
+        indexRevisionId: 'IDX-1',
+        status: 'up-to-date',
+        indexedModalities: ['metadata'],
+        lastCheckedLabel: 'Indexed @ v1',
+      },
+    ),
+    'stale-revision',
+  );
+
+  // 5. Templates compatibility preflight with pinned Library asset
+  tplDataset.inventory.libraryAssets = [
+    {
+      assetId: 'ASSET-VID-1',
+      assetVersionId: 'VER-1-v1',
+      workspaceId: wsA.workspaceId,
+      displayName: 'Baghdad_Canal_4K.mp4 (v1)',
+      mediaType: 'video',
+      availability: 'online',
+      rightsStatus: 'allowed',
+    },
+  ];
+  tplDataset.definitions.push({
+    id: 'TPL-S1',
+    workspaceId: wsA.workspaceId,
+    ownerModule: 'studio-03l',
+    name: 'Baghdad Map Lower Third',
+    description: 'Scoped native lower third.',
+    productionPurpose: 'Editorial Graphics',
+    artifactKind: 'motion-graphics',
+    sourceKind: 'team',
+    author: wsA.name,
+    categoryIds: ['cat-editorial'],
+    tags: ['session'],
+    currentPublishedVersionId: 'TPL-S1-v1.0',
+    createdAt: tplDataset.clockIso,
+    updatedAt: tplDataset.clockIso,
+  });
+  tplDataset.variants.push({
+    id: 'VAR-S1-169',
+    templateVersionId: 'TPL-S1-v1.0',
+    aspectRatio: '16:9',
+    width: 1920,
+    height: 1080,
+    layoutRef: { entityId: 'LAY-S1', revisionId: 'rev-1' },
+    supportedLocales: ['en-US', 'ar'],
+    changeSummary: '16:9',
+  });
+  tplDataset.dependencies.push(
+    {
+      id: 'DEP-S1-RT',
+      templateVersionId: 'TPL-S1-v1.0',
+      required: true,
+      requirement: { kind: 'runtime', engine: 'vas-native', displayName: 'VAS Native' },
+      redistributionRights: 'reference-only',
+    },
+    {
+      id: 'DEP-S1-ASSET',
+      templateVersionId: 'TPL-S1-v1.0',
+      required: true,
+      requirement: {
+        kind: 'asset',
+        assetRef: { assetId: 'ASSET-VID-1', assetVersionId: 'VER-1-v1' },
+        displayName: 'Baghdad_Canal_4K.mp4',
+        mediaType: 'video',
+      },
+      redistributionRights: 'reference-only',
+    },
+  );
+  tplDataset.licenses.push({
+    id: 'TLIC-S1',
+    revisionId: 'r1',
+    templateId: 'TPL-S1',
+    licenseType: 'Session Production License',
+    allowedOperations: ['preview', 'project-use', 'commercial-production'],
+    restrictedOperations: ['third-party-redistribution'],
+    validFrom: '2026-01-01',
+    expiresAt: '2030-12-31',
+    notes: 'Allowed in workspace production.',
+  });
+  tplDataset.versions.push({
+    id: 'TPL-S1-v1.0',
+    templateId: 'TPL-S1',
+    versionLabel: 'v1.0',
+    schemaVersion: '1.0',
+    lifecycle: 'published',
+    engine: 'vas-native',
+    inputSchema: [],
+    dependencyIds: ['DEP-S1-RT', 'DEP-S1-ASSET'],
+    variantIds: ['VAR-S1-169'],
+    licenseRef: { entityId: 'TLIC-S1', revisionId: 'r1' },
+    previewPresentation: 'local-parameter-preview',
+    durationLabel: '00:08',
+    changeSummary: 'Initial',
+    createdAt: tplDataset.clockIso,
+  });
+  const tplPreflightOk = evaluateCompatibility({
+    templateId: 'TPL-S1',
+    versionId: 'TPL-S1-v1.0',
+    variantId: 'VAR-S1-169',
+    projectId: projA.projectId,
+    overrides: [],
+    intendedOperation: 'instantiate',
+    dataset: tplDataset,
+    workspaceId: wsA.workspaceId,
+  });
+  assert.equal(tplPreflightOk.blockingCount, 0);
+
+  // 6. Creative Workflows starter DAG validates, simulates a candidate, and propagates Library asset staleness
+  const cwValidation = validateGraph(cwSeed.data.revisions[0], {
+    definitions: NODE_DEFINITIONS,
+    parameterSchemas: PARAMETER_SCHEMAS,
+    subgraphs: SUBGRAPH_MANIFESTS,
+    runtimes: RUNTIME_CAPABILITY_DESCRIPTORS,
+    skills: resolveCreativeSkillDescriptors(),
+    entities: cwSeed.data.entities,
+    temporalBindings: [],
+    approvals: [],
+    policy: cwSeed.data.policy,
+  });
+  assert.equal(cwValidation.summary.blockingCount, 0);
+  assert.equal(cwValidation.summary.localSimulationEligible, true);
+
+  const cwPlan = prepareExecutionPlan(
+    cwSeed.data.revisions[0],
+    { kind: 'entire-workflow' },
+    'ctx-s5-1',
+    cwSeed.data.budgetLedger,
+    cwSeed.data.policy,
+    {
+      definitions: NODE_DEFINITIONS,
+      parameterSchemas: PARAMETER_SCHEMAS,
+      subgraphs: SUBGRAPH_MANIFESTS,
+      runtimes: RUNTIME_CAPABILITY_DESCRIPTORS,
+      skills: resolveCreativeSkillDescriptors(),
+      entities: cwSeed.data.entities,
+      temporalBindings: [],
+      approvals: [],
+      policy: cwSeed.data.policy,
+    },
+    new Set(),
+    'plan-s5-1',
+  );
+  assert.equal(cwPlan.ok, true);
+  const simOut = simulatePlanOutputs(
+    cwPlan.plan!,
+    cwSeed.data.revisions[0],
+    'RUN-S5-1',
+    NODE_DEFINITIONS,
+    RUNTIME_CAPABILITY_DESCRIPTORS,
+    cwSeed.data.entities,
+  );
+  assert.equal(simOut.candidates.length, 1);
+
+  const stalePropagation = propagateStaleState(
+    {
+      ...cwSeed.data.entities[0].ref,
+      revisionId: 'rev-2',
+    },
+    cwSeed.data.revisions[0],
+    NODE_DEFINITIONS,
+    [],
+    simOut.candidates,
+    [],
+    [],
+  );
+  assert.ok(stalePropagation.impact.allStaleNodeIds.length >= 1);
+  assert.equal(stalePropagation.candidates[0].freshness, 'stale');
+
+  // 7. Studio Hub CIB asset-reference validation enforces rights, revision match, and cross-workspace isolation
+  const studioKnown = [
+    {
+      assetId: 'ASSET-VID-1',
+      assetVersionId: 'VER-1-v2',
+      workspaceId: wsA.workspaceId,
+      projectId: projA.projectId,
+      mediaType: 'video' as const,
+      rightsStatus: 'CLEARED_FOR_USE' as const,
+    },
+    {
+      assetId: 'ASSET-RESTR-1',
+      assetVersionId: 'VER-R-v1',
+      workspaceId: wsA.workspaceId,
+      projectId: projA.projectId,
+      mediaType: 'video' as const,
+      rightsStatus: 'RESTRICTED' as const,
+    },
+  ];
+  assert.equal(
+    validateAssetReferences([studioKnown[0]], wsA.workspaceId, projA.projectId, studioKnown).valid,
+    true,
+  );
+  // Stale v1 rejected after Library advanced to v2
+  assert.equal(
+    validateAssetReferences(
+      [{ ...studioKnown[0], assetVersionId: 'VER-1-v1' }],
+      wsA.workspaceId,
+      projA.projectId,
+      studioKnown,
+    ).valid,
+    false,
+  );
+  // Restricted asset blocked by CIB asset gateway
+  assert.equal(
+    validateAssetReferences([studioKnown[1]], wsA.workspaceId, projA.projectId, studioKnown).valid,
+    false,
+  );
+  // Cross-workspace asset rejected
+  assert.equal(
+    validateAssetReferences([studioKnown[0]], wsB.workspaceId, projB.projectId, studioKnown).valid,
+    false,
+  );
+  // Unapproved Readiness gate blocks Studio delivery eligibility honestly
+  const deliveryUnready = evaluateDeliveryEligibility({
+    candidate: {
+      id: 'art-test-v01',
+      versionLabel: 'V01',
+      title: 'Test Cut V01',
+      summary: 'Simulated',
+      workspaceId: wsA.workspaceId,
+      projectId: projA.projectId,
+      sceneRef: { entityId: studioSeed.data.scenes[0].id, revisionId: 'sc01-rev-1' },
+      sourceCommandId: 'cmd-1',
+      sourceDocumentRevisionRef: {
+        entityId: studioSeed.data.documentBindings[0].id,
+        revisionId: 'v0.2',
+      },
+      sourceAssetRefs: [studioKnown[0]],
+      mediaType: 'video',
+      stagingRef: 'stage://test',
+      previewSource: { kind: 'local-poster', src: '/images/moment-reference.png' },
+      technicalMeta: {
+        resolution: '3840×2160',
+        aspectRatio: '16:9',
+        durationFrames: 720,
+        frameRate: { numerator: 24, denominator: 1 },
+        codec: 'ProRes',
+        hasOfflineMedia: false,
+        hasPlaceholders: false,
+        hasCaptionsTrack: true,
+      },
+      reviewState: 'approved',
+      registrationState: 'simulated-registered',
+      registeredAssetRef: studioKnown[0],
+      createdAt: '2026-12-22T00:30:00Z',
+      simulation: true,
+    },
+    qualityChecks: [],
+    reviewFindings: [],
+    authorizations: [],
+    readinessGateApproved: false,
+  });
+  assert.equal(deliveryUnready.eligible, false);
+  assert.equal(deliveryUnready.readinessSatisfied, false);
+  assert.ok(deliveryUnready.blockingReasons.length > 0);
 });

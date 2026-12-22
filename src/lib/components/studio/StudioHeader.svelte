@@ -69,19 +69,21 @@
       </div>
     </div>
 
-    <label class="flex items-center gap-1.5 text-[10px] text-slate-300">
-      <span class="sr-only">Active Workspace</span>
-      <select
-        class="st-select"
-        aria-label="Active Studio workspace"
-        value={store.activeWorkspaceId}
-        onchange={(e) => store.switchWorkspace(e.currentTarget.value)}
-      >
-        {#each store.workspaces as ws (ws.id)}
-          <option value={ws.id}>{ws.name} ({ws.id})</option>
-        {/each}
-      </select>
-    </label>
+    {#if !store.scopedSession}
+      <label class="flex items-center gap-1.5 text-[10px] text-slate-300">
+        <span class="sr-only">Active Workspace</span>
+        <select
+          class="st-select"
+          aria-label="Active Studio workspace"
+          value={store.activeWorkspaceId}
+          onchange={(e) => store.switchWorkspace(e.currentTarget.value)}
+        >
+          {#each store.workspaces as ws (ws.id)}
+            <option value={ws.id}>{ws.name} ({ws.id})</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     <label class="flex items-center gap-1.5 text-[10px] text-slate-300">
       <span class="sr-only">Active Scene</span>
@@ -214,14 +216,16 @@
       <span>Handoff JSON</span>
     </button>
 
-    <button
-      type="button"
-      class="st-btn"
-      title="Reset Studio demo state"
-      aria-label="Reset Studio demo state"
-      onclick={() => store.resetDemoState()}
-    >
-      <RotateCcw size={13} />
-    </button>
+    {#if !store.scopedSession}
+      <button
+        type="button"
+        class="st-btn"
+        title="Reset Studio demo state"
+        aria-label="Reset Studio demo state"
+        onclick={() => store.resetDemoState()}
+      >
+        <RotateCcw size={13} />
+      </button>
+    {/if}
   </div>
 </header>

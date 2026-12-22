@@ -1,11 +1,21 @@
 <script lang="ts">
+  import { browser } from '$app/environment';
+  import { page } from '$app/state';
   import { onMount } from 'svelte';
   import Icon from '$lib/components/Icon.svelte';
   import { modal } from '$lib/components/shared/modal';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
+  import { mediaStudioSpaces } from '$lib/integration/media-studio-spaces.svelte';
+  import {
+    resolveScopedWorkspaceContext,
+    scopedModuleHref,
+    scopedWorkspaceHref,
+  } from '$lib/integration/project-scope';
   import { productionSession } from '$lib/integration/session';
   import { formatTimeRange } from '$lib/media-intelligence/temporal';
   import { MediaIntelligenceStore } from '$lib/media-intelligence/workspace.svelte';
+  import { portalHref } from '$lib/workspaces/navigation';
+  import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import '$lib/media-intelligence/workspace.css';
   import DiscoveryAdvisor from './DiscoveryAdvisor.svelte';
   import DiscoveryCanvas from './DiscoveryCanvas.svelte';
@@ -24,11 +34,38 @@
   } = $props();
 
   const session = productionSession();
-  const store = session.owner(MediaIntelligenceStore);
-  showWorkspace(session.workspaceLabel, () => store.workspaceInfo.name);
+  const registry = workspaceRegistry(session);
+  const spaces = mediaStudioSpaces(session);
+  const standaloneStore = session.owner(MediaIntelligenceStore);
 
   let hydrated = $state(false);
   let searchInput = $state<HTMLInputElement | undefined>(undefined);
+
+  let urlSearch = $derived(browser && hydrated ? page.url.search : '');
+  let scopeCtx = $derived(resolveScopedWorkspaceContext(registry.data, urlSearch));
+  let workspaceCatalogProjects = $derived(
+    scopeCtx.scoped
+      ? registry.data.projects
+          .filter((p) => p.workspaceId === scopeCtx.workspace.workspaceId && !p.archived)
+          .map((p) => ({ projectId: p.projectId, title: p.title }))
+      : [],
+  );
+  let store = $derived(
+    scopeCtx.scoped ? spaces.mediaIntelligenceFor(scopeCtx.workspace) : standaloneStore,
+  );
+  let scopedLibrary = $derived(
+    scopeCtx.scoped ? spaces.libraryFor(scopeCtx.workspace, workspaceCatalogProjects) : undefined,
+  );
+
+  $effect(() => {
+    if (scopeCtx.scoped && scopedLibrary) {
+      store.syncFromLibrary(scopedLibrary);
+    }
+  });
+
+  showWorkspace(session.workspaceLabel, () =>
+    scopeCtx.scoped ? scopeCtx.workspace.name : store.workspaceInfo.name,
+  );
 
   let heading = $derived(mode === 'smart-collections' ? 'Smart Collections' : 'Semantic Search');
   let subtitle = $derived(
@@ -58,7 +95,59 @@
 <svelte:head><title>{heading} · VAS</title></svelte:head>
 <svelte:window onkeydown={handleWindowKeys} />
 
-<div class="mi-workspace" data-hydrated={hydrated} data-mi-mode={mode}>
+<div
+  class="mi-workspace"
+  data-hydrated={hydrated}
+  data-mi-mode={mode}
+  data-scoped={scopeCtx.scoped}
+>
+  {#if scopeCtx.scoped}
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-400/35 bg-teal-950/35 px-3 py-2 text-[11px] text-slate-200"
+      role="status"
+      data-scoped-banner="media-intelligence"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <strong class="text-teal-200">SESSION WORKSPACE · {scopeCtx.workspace.name}</strong>
+        <span class="text-slate-300">
+          Read-only derived index from Library ({store.workspaceAssets.length} indexed · {store
+            .indexHealth.staleCount} stale) · Never grants rights clearance.
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <a
+          class="button"
+          href={scopeCtx.project ? portalHref(scopeCtx.project) : portalHref(scopeCtx.workspace)}
+        >
+          {scopeCtx.project ? 'Project Overview' : 'Workspace Overview'}
+        </a>
+        <a
+          class="button"
+          href={scopedWorkspaceHref('/library', {
+            workspaceId: scopeCtx.workspace.workspaceId,
+            projectId: scopeCtx.project?.projectId,
+          })}
+        >
+          Library
+        </a>
+        <a
+          class="button"
+          href={scopedWorkspaceHref('/templates', {
+            workspaceId: scopeCtx.workspace.workspaceId,
+            projectId: scopeCtx.project?.projectId,
+          })}
+        >
+          Templates
+        </a>
+        {#if scopeCtx.project}
+          <a class="button" href={scopedModuleHref('/studio/execution-hub', scopeCtx.project)}>
+            Studio Hub
+          </a>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
   <header class="mi-header">
     <div class="mi-header-main">
       <span class="mi-emblem"><Icon name="brain" size={20} /></span>

@@ -2395,3 +2395,86 @@ export function createTemplateFixtures(): TemplateWorkspaceDataset {
 
   return structuredClone(dataset);
 }
+
+export interface SessionTemplatesSeed {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceDescription?: string;
+  projects?: ReadonlyArray<{ projectId: string; title: string; code?: string }>;
+}
+
+export function createSessionTemplatesDataset(
+  seed: SessionTemplatesSeed,
+): TemplateWorkspaceDataset {
+  const dataset: TemplateWorkspaceDataset = {
+    schemaVersion: 1,
+    clockIso: '2026-12-22T00:00:00Z',
+    workspaces: [
+      {
+        id: seed.workspaceId,
+        name: seed.workspaceName,
+        genre: 'Session Workspace',
+        description:
+          seed.workspaceDescription?.trim() ||
+          'Session-scoped template governance & compatibility preflight catalog. Starts empty until you add templates.',
+      },
+    ],
+    projects: (seed.projects ?? []).map((p, idx) => ({
+      id: p.projectId,
+      workspaceId: seed.workspaceId,
+      name: p.title,
+      code: p.code ?? `PRJ-${String(idx + 1).padStart(2, '0')}`,
+      targetAspectRatio: '16:9',
+      commercialUse: true,
+    })),
+    categories: [
+      { id: 'cat-motion', label: 'Motion Graphics' },
+      { id: 'cat-intro', label: 'Intro & Outro' },
+      { id: 'cat-editorial', label: 'Editorial Graphics' },
+      { id: 'cat-broadcast', label: 'Broadcast Packages' },
+      { id: 'cat-scene', label: 'Scene Compositions' },
+      { id: 'cat-captions', label: 'Captions & Typography' },
+      { id: 'cat-effects', label: 'Reusable Effects' },
+      { id: 'cat-brand', label: 'Brand Packages' },
+    ],
+    definitions: [],
+    versions: [],
+    variants: [],
+    dependencies: [],
+    brandPolicies: [],
+    licenses: [],
+    inventory: {
+      revision: `inv-${seed.workspaceId}-r1`,
+      availableFonts: {
+        'FONT-INTER-REG': { version: '4.0', licensed: true },
+        'FONT-INTER-BOLD': { version: '4.0', licensed: true },
+        'FONT-CAIRO-BOLD': { version: '2.1', licensed: true },
+      },
+      availablePlugins: {},
+      supportedRuntimes: {
+        'vas-native': { available: true, version: '1.0', verified: true },
+        'adobe-mogrt': { available: false, verified: false },
+        'fusion-macro': { available: false, verified: false },
+        external: { available: false, verified: false },
+      },
+      availableCapabilities: [
+        'catalog',
+        'preview',
+        'configure',
+        'edit',
+        'instantiate',
+        'render',
+        'export',
+      ],
+      libraryAssets: [],
+    },
+    instances: [],
+    detachedCompositions: [],
+    plannedUsages: [],
+    importFixtures: [],
+    importDecisions: [],
+    migrationReceipts: [],
+    handoffHistory: [],
+  };
+  return structuredClone(dataset);
+}

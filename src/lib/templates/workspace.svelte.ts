@@ -1,8 +1,10 @@
+import type { LibraryStore } from '$lib/library/workspace.svelte';
 import type {
   AspectRatio,
   BrandPolicyRecord,
   CompatibilityStatus,
   ExplorerQuickView,
+  FixtureAssetCatalogEntry,
   GalleryViewMode,
   ID,
   InputMigrationMapping,
@@ -12,10 +14,12 @@ import type {
   PreflightResult,
   TemplateAdvisorRecommendation,
   TemplateDefinition,
+  TemplateDependency,
   TemplateEngine,
   TemplateHandoffPreview,
   TemplateInspectorTab,
   TemplateInstance,
+  TemplateLicenseRecord,
   TemplateLifecycle,
   TemplateMigrationPlan,
   TemplateOverride,
@@ -219,7 +223,15 @@ function scoreRelevance(
   return score;
 }
 
+export interface TemplatesStoreInit {
+  dataset: TemplateWorkspaceDataset;
+  workspaceId: ID;
+  projectId?: ID;
+  scoped?: boolean;
+}
+
 export class TemplatesStore {
+  readonly scopedSession: boolean;
   dataset = $state<TemplateWorkspaceDataset>(createTemplateFixtures());
   workspaceId = $state<ID>('climate-doc');
   projectId = $state<ID>('proj-s01');
@@ -283,6 +295,19 @@ export class TemplatesStore {
 
   readonly skillAdapters = resolveTemplateSkillAdapters();
   readonly registryStats = TEMPLATES_REGISTRY_STATS;
+
+  constructor(init?: TemplatesStoreInit) {
+    this.scopedSession = Boolean(init?.scoped);
+    if (init) {
+      this.dataset = init.dataset;
+      this.workspaceId = init.workspaceId;
+      this.projectId = init.projectId ?? init.dataset.projects[0]?.id ?? '';
+      const firstDef = init.dataset.definitions[0];
+      this.selectedTemplateId = firstDef?.id ?? '';
+      this.selectedVersionId = firstDef?.currentPublishedVersionId ?? '';
+      this.selectedVariantId = '';
+    }
+  }
 
   // --- Workspace-Scoped Derived State ---
   workspaceInfo = $derived(
@@ -1471,6 +1496,243 @@ export class TemplatesStore {
     this.dataset.instances = next.instances;
     this.sandboxOverridesByVersion = next.sandboxOverridesByVersion;
     this.notice = `Redid "${next.label}".`;
+  }
+
+  syncSessionProjects(
+    projects: ReadonlyArray<{ projectId: string; title: string }>,
+    preferredProjectId?: ID,
+  ) {
+    if (!this.scopedSession) return;
+    const existing = this.dataset.projects;
+    const same =
+      existing.length === projects.length &&
+      existing.every(
+        (p, idx) => p.id === projects[idx]?.projectId && p.name === projects[idx]?.title,
+      );
+    if (!same) {
+      this.dataset.projects = projects.map((p, idx) => ({
+        id: p.projectId,
+        workspaceId: this.workspaceId,
+        name: p.title,
+        code: `PRJ-${String(idx + 1).padStart(2, '0')}`,
+        targetAspectRatio: '16:9',
+        commercialUse: true,
+      }));
+    }
+    if (preferredProjectId && this.dataset.projects.some((p) => p.id === preferredProjectId)) {
+      if (this.projectId !== preferredProjectId) this.projectId = preferredProjectId;
+    } else if (!this.dataset.projects.some((p) => p.id === this.projectId)) {
+      this.projectId = this.dataset.projects[0]?.id ?? '';
+    }
+  }
+
+  syncFromLibrary(library: LibraryStore) {
+    if (!this.scopedSession || library.workspaceId !== this.workspaceId) return;
+    const nextCatalog: FixtureAssetCatalogEntry[] = [];
+    for (const item of library.enrichedWorkspaceAssets) {
+      const versions = library.dataset.versions.filter((v) => v.assetId === item.asset.id);
+      const rightsStatus: FixtureAssetCatalogEntry['rightsStatus'] =
+        item.rights.status === 'CLEARED_FOR_USE'
+          ? 'allowed'
+          : item.rights.status === 'EXPIRED'
+            ? 'expired'
+            : item.rights.status === 'RESTRICTED'
+              ? 'restricted'
+              : 'unknown';
+      const availability: FixtureAssetCatalogEntry['availability'] =
+        item.availability === 'online'
+          ? 'online'
+          : item.availability === 'offline'
+            ? 'offline'
+            : 'missing';
+      for (const ver of versions) {
+        nextCatalog.push({
+          assetId: item.asset.id,
+          assetVersionId: ver.id,
+          workspaceId: this.workspaceId,
+          displayName: `${item.asset.displayName} (${ver.versionLabel})`,
+          mediaType: item.asset.mediaType,
+          availability,
+          rightsStatus,
+          thumbnailPath: item.asset.thumbnailPath,
+        });
+      }
+    }
+
+    const prev = this.dataset.inventory.libraryAssets;
+    const same =
+      prev.length === nextCatalog.length &&
+      prev.every(
+        (entry, idx) =>
+          entry.assetId === nextCatalog[idx]?.assetId &&
+          entry.assetVersionId === nextCatalog[idx]?.assetVersionId &&
+          entry.availability === nextCatalog[idx]?.availability &&
+          entry.rightsStatus === nextCatalog[idx]?.rightsStatus &&
+          entry.displayName === nextCatalog[idx]?.displayName,
+      );
+    if (same) return;
+
+    this.dataset.inventory = {
+      ...this.dataset.inventory,
+      revision: `inv-${this.workspaceId}-r${++this.serial}`,
+      libraryAssets: nextCatalog,
+    };
+  }
+
+  createSessionTemplate(input: {
+    name: string;
+    description?: string;
+    categoryId?: ID;
+    pinnedAssetRef?: LibraryAssetRef;
+    pinnedAssetLabel?: string;
+    pinnedAssetMediaType?: string;
+  }): { templateId: ID; versionId: ID; variantId: ID } | null {
+    const trimmed = input.name.trim();
+    if (!trimmed) return null;
+    const seq = ++this.serial;
+    const tplId = `TPL-S${seq}`;
+    const verId = `${tplId}-v1.0`;
+    const varId = `VAR-S${seq}-169`;
+    const licId = `TLIC-S${seq}`;
+    const nowIso = this.dataset.clockIso;
+
+    const depRuntime: TemplateDependency = {
+      id: `DEP-S${seq}-RT`,
+      templateVersionId: verId,
+      required: true,
+      requirement: { kind: 'runtime', engine: 'vas-native', displayName: 'VAS Native Runtime' },
+      redistributionRights: 'reference-only',
+    };
+    const depFont: TemplateDependency = {
+      id: `DEP-S${seq}-FONT`,
+      templateVersionId: verId,
+      required: true,
+      requirement: {
+        kind: 'font',
+        fontRef: 'FONT-INTER-REG',
+        displayName: 'Inter Regular',
+        expectedVersion: '4.0',
+      },
+      redistributionRights: 'eligible',
+    };
+    const deps: TemplateDependency[] = [depRuntime, depFont];
+    if (input.pinnedAssetRef) {
+      deps.push({
+        id: `DEP-S${seq}-ASSET`,
+        templateVersionId: verId,
+        required: true,
+        requirement: {
+          kind: 'asset',
+          assetRef: input.pinnedAssetRef,
+          displayName: input.pinnedAssetLabel ?? input.pinnedAssetRef.assetId,
+          mediaType: input.pinnedAssetMediaType ?? 'video',
+        },
+        redistributionRights: 'reference-only',
+      });
+    }
+
+    const def: TemplateDefinition = {
+      id: tplId,
+      workspaceId: this.workspaceId,
+      ownerModule: 'studio-03l',
+      name: trimmed,
+      description:
+        input.description?.trim() ||
+        `Workspace-scoped VAS Native template created in ${this.workspaceInfo.name}.`,
+      productionPurpose: 'Editorial Graphics & Studio Handoff',
+      artifactKind: 'motion-graphics',
+      sourceKind: 'team',
+      author: this.workspaceInfo.name,
+      categoryIds: [input.categoryId ?? 'cat-editorial'],
+      tags: ['session', 'vas-native'],
+      currentPublishedVersionId: verId,
+      favorite: false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const variant: TemplateVariant = {
+      id: varId,
+      templateVersionId: verId,
+      aspectRatio: '16:9',
+      width: 1920,
+      height: 1080,
+      layoutRef: { entityId: `LAY-S${seq}`, revisionId: 'rev-1' },
+      supportedLocales: ['en-US', 'ar'],
+      changeSummary: 'Initial 16:9 workspace variant.',
+    };
+
+    const version: TemplateVersion = {
+      id: verId,
+      templateId: tplId,
+      versionLabel: 'v1.0',
+      schemaVersion: '1.0',
+      lifecycle: 'published',
+      engine: 'vas-native',
+      inputSchema: [
+        {
+          key: 'headline',
+          label: 'Headline Text',
+          type: 'text',
+          required: true,
+          editable: true,
+          defaultValue: trimmed,
+        },
+        ...(input.pinnedAssetRef
+          ? [
+              {
+                key: 'sourceMedia',
+                label: 'Linked Library Asset',
+                type: 'asset-ref' as const,
+                required: true,
+                editable: true,
+                defaultValue: input.pinnedAssetRef,
+                allowedMediaTypes: ['video', 'image', 'graphics'],
+              },
+            ]
+          : []),
+      ],
+      dependencyIds: deps.map((d) => d.id),
+      variantIds: [varId],
+      licenseRef: { entityId: licId, revisionId: 'r1' },
+      previewPresentation: 'local-parameter-preview',
+      previewThumbnailPath: '/images/reference-0.png',
+      durationLabel: '00:08',
+      changeSummary: 'Initial published workspace template.',
+      createdAt: nowIso,
+    };
+
+    const license: TemplateLicenseRecord = {
+      id: licId,
+      revisionId: 'r1',
+      templateId: tplId,
+      licenseType: 'Workspace Production License (Session)',
+      allowedOperations: [
+        'preview',
+        'personal-use',
+        'internal-team-use',
+        'project-use',
+        'commercial-production',
+        'source-modification',
+        'cross-project-reuse',
+        'team-distribution',
+      ],
+      restrictedOperations: ['third-party-redistribution', 'product-bundling'],
+      validFrom: '2026-01-01',
+      expiresAt: '2030-12-31',
+      proofRef: `PROOF-${tplId}`,
+      notes:
+        'Cleared for workspace production; third-party redistribution requires separate review.',
+    };
+
+    this.dataset.definitions = [def, ...this.dataset.definitions];
+    this.dataset.versions = [version, ...this.dataset.versions];
+    this.dataset.variants = [variant, ...this.dataset.variants];
+    this.dataset.dependencies = [...deps, ...this.dataset.dependencies];
+    this.dataset.licenses = [license, ...this.dataset.licenses];
+    this.selectTemplate(tplId, verId);
+    this.notice = `Created workspace template "${trimmed}" (${tplId}@v1.0).`;
+    return { templateId: tplId, versionId: verId, variantId: varId };
   }
 
   resetDemo() {

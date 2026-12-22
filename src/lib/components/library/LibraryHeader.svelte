@@ -5,9 +5,11 @@
 
   let {
     store,
+    semanticSearchHref = '/media-intelligence/semantic-search',
     searchInput = $bindable(),
   }: {
     store: LibraryStore;
+    semanticSearchHref?: string;
     searchInput?: HTMLInputElement;
   } = $props();
 
@@ -41,19 +43,21 @@
     <div class="flex flex-wrap items-center gap-2">
       <span class="lib-pill teal">Canonical Asset Authority</span>
       <span class="lib-pill warn">Simulated Local Registry (Frontend-Only)</span>
-      <label class="flex items-center gap-1.5 text-[10.5px] text-[#8ba7b5]">
-        <span>Workspace</span>
-        <select
-          class="compact-select"
-          aria-label="Library workspace"
-          value={store.workspaceId}
-          onchange={(e) => store.setWorkspace(e.currentTarget.value)}
-        >
-          {#each store.dataset.workspaces as ws (ws.id)}
-            <option value={ws.id}>{ws.name}</option>
-          {/each}
-        </select>
-      </label>
+      {#if !store.scopedSession}
+        <label class="flex items-center gap-1.5 text-[10.5px] text-[#8ba7b5]">
+          <span>Workspace</span>
+          <select
+            class="compact-select"
+            aria-label="Library workspace"
+            value={store.workspaceId}
+            onchange={(e) => store.setWorkspace(e.currentTarget.value)}
+          >
+            {#each store.dataset.workspaces as ws (ws.id)}
+              <option value={ws.id}>{ws.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <button type="button" class="button primary" onclick={() => (store.ingestOpen = true)}>
         <Icon name="plus" size={14} />Ingest
       </button>
@@ -84,7 +88,7 @@
 
     <a
       class="button"
-      href="/media-intelligence/semantic-search"
+      href={semanticSearchHref}
       title="Semantic transcript, OCR, and visual discovery lives in Media Intelligence"
     >
       <Icon name="brain" size={14} />Semantic Search in Media Intelligence ↗
@@ -112,7 +116,9 @@
     <button type="button" class="button" disabled={!store.canRedo} onclick={() => store.redo()}>
       Redo
     </button>
-    <button type="button" class="button" onclick={() => store.resetDemo()}> Reset Demo </button>
+    {#if !store.scopedSession}
+      <button type="button" class="button" onclick={() => store.resetDemo()}> Reset Demo </button>
+    {/if}
     <button
       type="button"
       class="button"

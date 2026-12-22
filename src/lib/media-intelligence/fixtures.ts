@@ -1452,3 +1452,39 @@ export function createMediaIntelligenceFixtures(): MediaWorkspaceDataset {
     ],
   });
 }
+
+export interface SessionMediaIntelligenceSeed {
+  workspaceId: string;
+  workspaceName: string;
+  workspaceDescription?: string;
+}
+
+export function createSessionMediaIntelligenceDataset(
+  seed: SessionMediaIntelligenceSeed,
+): MediaWorkspaceDataset {
+  return structuredClone({
+    schemaVersion: 1,
+    workspaces: [
+      {
+        id: seed.workspaceId,
+        name: seed.workspaceName,
+        genre: 'Session Workspace',
+        description:
+          seed.workspaceDescription?.trim() ||
+          'Derived search index synchronized read-only from canonical Library assets in this workspace.',
+      },
+    ],
+    assets: [],
+    rights: [],
+    indexStates: [],
+    observations: [],
+    transcripts: [],
+    speakers: {},
+    translations: [],
+    captions: [],
+    summaries: [],
+    collections: [],
+    overlays: [],
+    activity: [],
+  });
+}

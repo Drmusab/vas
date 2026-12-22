@@ -403,7 +403,40 @@ export function evaluateScopedModuleAccess(
     return { kind: 'pass' };
   }
 
-  // Transcript, Story Intelligence (Slice 3), and Pre-Production to Readiness (Slice 4) natively support active scoped portal projects.
+  // Media Library, Media Intelligence, and Templates (Slice 5) natively support active session workspaces (and optional same-workspace project context).
+  if (
+    canonicalPath === '/library' ||
+    canonicalPath === '/media-intelligence/semantic-search' ||
+    canonicalPath === '/media-intelligence/smart-collections' ||
+    canonicalPath === '/templates'
+  ) {
+    if (!projectId) {
+      return { kind: 'pass' };
+    }
+    const mediaProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });
+    if (!mediaProject) {
+      return {
+        kind: 'invalid',
+        title: 'Project unavailable',
+        reason: `Project "${projectId}" does not belong to workspace "${workspace.name}" in this session.`,
+        backHref: portalHref(workspace),
+        backLabel: `Back to ${workspace.name}`,
+      };
+    }
+    if (mediaProject.archived) {
+      return {
+        kind: 'invalid',
+        title: 'Project archived',
+        reason: `Project "${mediaProject.title}" is archived. Restore it from Archive before opening this media workbench.`,
+        backHref: portalHref(undefined, 'archive'),
+        backLabel: 'Open Archive',
+      };
+    }
+    return { kind: 'pass' };
+  }
+
+  // Transcript, Story Intelligence (Slice 3), Pre-Production to Readiness (Slice 4),
+  // Creative Workflows and Studio Hub (Slice 5) natively support active scoped portal projects.
   if (
     canonicalPath === '/pre-production/transcript' ||
     canonicalPath.startsWith('/pre-production/story/') ||
@@ -411,7 +444,9 @@ export function evaluateScopedModuleAccess(
     canonicalPath === '/pre-production/shot-list' ||
     canonicalPath === '/pre-production/production-plan/blueprint' ||
     canonicalPath === '/pre-production/production-plan/runway' ||
-    canonicalPath === '/pre-production/production-plan/readiness'
+    canonicalPath === '/pre-production/production-plan/readiness' ||
+    canonicalPath.startsWith('/pre-production/creative-workflows/') ||
+    canonicalPath.startsWith('/studio/')
   ) {
     if (projectId) {
       const scopedProject = findProject(state, { workspaceId: workspace.workspaceId, projectId });

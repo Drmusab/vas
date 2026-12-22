@@ -2,13 +2,16 @@
   import Icon from '$lib/components/Icon.svelte';
   import { creativeWorkflowPages } from '$lib/creative-workflows/navigation';
   import type { CreativeWorkflowsStore } from '$lib/creative-workflows/workspace.svelte';
+  import { scopedModuleHref } from '$lib/integration/project-scope';
 
   let {
     store,
     activeView,
+    scopedProject,
   }: {
     store: CreativeWorkflowsStore;
     activeView: 'library' | 'editor' | 'history';
+    scopedProject?: { workspaceId: string; projectId: string };
   } = $props();
 
   let summary = $derived(store.graphValidation.summary);
@@ -16,19 +19,21 @@
 
 <header class="cw-command-bar" aria-label="Creative Workflows Command Bar">
   <div class="cw-cmd-left">
-    <label class="flex items-center gap-1.5 text-[10px]">
-      <span class="text-slate-400">Workspace</span>
-      <select
-        class="cw-select"
-        aria-label="Creative Workflows workspace"
-        value={store.activeWorkspaceId}
-        onchange={(e) => store.switchWorkspace((e.currentTarget as HTMLSelectElement).value)}
-      >
-        {#each store.workspaces as ws (ws.id)}
-          <option value={ws.id}>{ws.name}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !store.scopedSession}
+      <label class="flex items-center gap-1.5 text-[10px]">
+        <span class="text-slate-400">Workspace</span>
+        <select
+          class="cw-select"
+          aria-label="Creative Workflows workspace"
+          value={store.activeWorkspaceId}
+          onchange={(e) => store.switchWorkspace((e.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each store.workspaces as ws (ws.id)}
+            <option value={ws.id}>{ws.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     <span class="cw-pill info" title="Active Project & Episode Context">
       <Icon name="clapperboard" size={12} />
@@ -38,7 +43,7 @@
     <nav class="cw-view-switcher" aria-label="Creative Workflows views">
       {#each creativeWorkflowPages as view (view.id)}
         <a
-          href={view.href}
+          href={scopedProject ? scopedModuleHref(view.href, scopedProject) : view.href}
           class:active={activeView === view.id}
           aria-current={activeView === view.id ? 'page' : undefined}
         >
@@ -192,14 +197,16 @@
       <span>Manifest JSON</span>
     </button>
 
-    <button
-      type="button"
-      class="cw-btn"
-      onclick={() => store.resetAllDemoFixtures()}
-      title="Reset in-memory Creative Workflows session"
-    >
-      <Icon name="refresh" size={13} />
-      <span>Reset</span>
-    </button>
+    {#if !store.scopedSession}
+      <button
+        type="button"
+        class="cw-btn"
+        onclick={() => store.resetAllDemoFixtures()}
+        title="Reset in-memory Creative Workflows session"
+      >
+        <Icon name="refresh" size={13} />
+        <span>Reset</span>
+      </button>
+    {/if}
   </div>
 </header>

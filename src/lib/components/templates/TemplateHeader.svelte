@@ -54,21 +54,23 @@
     </div>
 
     <div class="tpl-context-row">
-      <label
-        style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #8eafbe;"
-      >
-        <span>Workspace</span>
-        <select
-          class="tpl-select"
-          aria-label="Workspace selector"
-          value={store.workspaceId}
-          onchange={(e) => store.setWorkspace(e.currentTarget.value)}
+      {#if !store.scopedSession}
+        <label
+          style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #8eafbe;"
         >
-          {#each store.dataset.workspaces as ws (ws.id)}
-            <option value={ws.id}>{ws.name}</option>
-          {/each}
-        </select>
-      </label>
+          <span>Workspace</span>
+          <select
+            class="tpl-select"
+            aria-label="Workspace selector"
+            value={store.workspaceId}
+            onchange={(e) => store.setWorkspace(e.currentTarget.value)}
+          >
+            {#each store.dataset.workspaces as ws (ws.id)}
+              <option value={ws.id}>{ws.name}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
 
       <label
         style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #8eafbe;"
@@ -303,10 +305,12 @@
       <button type="button" class="tpl-btn sm" onclick={() => (store.dockOpen = !store.dockOpen)}>
         {store.dockOpen ? 'Hide Health Dock' : 'Show Health Dock'}
       </button>
-      <button type="button" class="tpl-btn sm" onclick={() => store.resetDemo()}>
-        <Icon name="refresh" size={12} />
-        Reset Demo
-      </button>
+      {#if !store.scopedSession}
+        <button type="button" class="tpl-btn sm" onclick={() => store.resetDemo()}>
+          <Icon name="refresh" size={12} />
+          Reset Demo
+        </button>
+      {/if}
     </div>
   </div>
 </header>
