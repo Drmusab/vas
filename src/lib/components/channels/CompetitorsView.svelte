@@ -95,12 +95,14 @@
       </div>
     </div>
     <span class="cp-tag amber"><FlaskConical />V32 · Synthetic</span>
-    <select
-      aria-label="Channels workspace"
-      value={ws}
-      onchange={(e) => s.setWorkspace(e.currentTarget.value)}
-      >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
-    >
+    {#if !s.scopedSession}
+      <select
+        aria-label="Channels workspace"
+        value={ws}
+        onchange={(e) => s.setWorkspace(e.currentTarget.value)}
+        >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
+      >
+    {/if}
     {#if c && m}
       <label class="cp-search"
         ><Search /><input

@@ -171,13 +171,15 @@
       <span class="pub-demo"><FlaskConical /> V30 · Frontend simulation only</span>
       <span class="pub-muted">{d.evaluationClockIso.slice(0, 16).replace('T', ' ')} UTC</span>
       <div class="pub-actions">
-        <select
-          aria-label="Channels workspace"
-          value={ws}
-          onchange={(e) => s.setWorkspace(e.currentTarget.value)}
-          >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
-        >
-        <button onclick={legacy}><History />V27 fixtures</button>
+        {#if !s.scopedSession}
+          <select
+            aria-label="Channels workspace"
+            value={ws}
+            onchange={(e) => s.setWorkspace(e.currentTarget.value)}
+            >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
+          >
+          <button onclick={legacy}><History />V27 fixtures</button>
+        {/if}
         <button onclick={() => (s.focusMode = !s.focusMode)}
           >{s.focusMode ? 'Exit focus' : 'Focus'}</button
         >

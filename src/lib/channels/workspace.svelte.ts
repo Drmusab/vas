@@ -130,6 +130,13 @@ import {
   validateJourneyEdge,
 } from './engine.ts';
 import { createChannelsFixtureDataset } from './fixtures.ts';
+import {
+  extractScopedReleaseEvidence,
+  invalidateScopedChannelReleasesOnDrift,
+  stageStudioDeliverableIntoChannelsDataset,
+  type ScopedReleaseEvidenceRef,
+  type StudioDeliverableRef,
+} from './scoped-bridge.ts';
 
 interface EditableDraftSnapshot {
   readonly metadataSnapshots: readonly VariantMetadataSnapshot[];
@@ -181,6 +188,11 @@ export class ChannelsWorkspaceController {
   community = $state<import('./audience/domain').Community | null>(null);
   publishingItems = $state<import('./publishing/repository').Release[]>([]);
   dataset = $state<ChannelsFixtureDataset>(createChannelsFixtureDataset());
+
+  scopedSession = $state<boolean>(false);
+  scopedProjectId = $state<string | null>(null);
+  scopedProjectTitle = $state<string | null>(null);
+  readOnly = $state<boolean>(false);
 
   activeWorkspaceId = $state<string>('ws-ai-learning-demo');
   selectedChannelId = $state<string>('CHN-YT-MAIN');
@@ -801,7 +813,126 @@ export class ChannelsWorkspaceController {
     this.redoStack = [];
   }
 
+  private guardWritable(action: string): boolean {
+    if (!this.readOnly) return true;
+    this.statusBanner = {
+      tone: 'warn',
+      message: `Project is read-only (Paused, Completed, or Cancelled). Resume the project before ${action}.`,
+    };
+    return false;
+  }
+
+  enterScopedWorkspace(params: {
+    workspaceId: string;
+    workspaceName: string;
+    niche?: string;
+    projectId?: string | null;
+    projectTitle?: string | null;
+    readOnly?: boolean;
+  }) {
+    const exists = this.dataset.workspaces.some((w) => w.id === params.workspaceId);
+    if (!exists) {
+      this.dataset.workspaces = [
+        ...this.dataset.workspaces,
+        {
+          id: params.workspaceId,
+          label: params.workspaceName,
+          subtitle:
+            params.niche?.trim() ||
+            'Session-scoped workspace (starts with zero connected channels and zero releases).',
+        },
+      ];
+    }
+    const nextProjectId = params.projectId ?? null;
+    const nextProjectTitle = params.projectTitle ?? null;
+    const nextReadOnly = Boolean(params.readOnly);
+    if (this.activeWorkspaceId !== params.workspaceId) {
+      this.setWorkspace(params.workspaceId);
+    }
+    if (!this.scopedSession) this.scopedSession = true;
+    if (this.scopedProjectId !== nextProjectId) this.scopedProjectId = nextProjectId;
+    if (this.scopedProjectTitle !== nextProjectTitle) this.scopedProjectTitle = nextProjectTitle;
+    if (this.readOnly !== nextReadOnly) this.readOnly = nextReadOnly;
+  }
+
+  leaveScopedWorkspace() {
+    if (!this.scopedSession) return;
+    this.scopedSession = false;
+    this.scopedProjectId = null;
+    this.scopedProjectTitle = null;
+    this.readOnly = false;
+    if (
+      this.activeWorkspaceId !== 'ws-ai-learning-demo' &&
+      this.activeWorkspaceId !== 'ws-empty-channels'
+    ) {
+      this.setWorkspace('ws-ai-learning-demo');
+    }
+  }
+
+  stageStudioDeliverable(deliverable: StudioDeliverableRef, targetChannelId?: string) {
+    if (!this.guardWritable('staging Studio deliverables into Channels')) {
+      return { ok: false, reason: 'Project is read-only.' };
+    }
+    const channelId =
+      targetChannelId || this.selectedChannelId || this.workspaceDestinations[0]?.id;
+    if (!channelId) {
+      const msg =
+        'No channel destination configured in this workspace yet. Create a credential-free local channel first.';
+      this.statusBanner = { tone: 'warn', message: msg };
+      return { ok: false, reason: msg };
+    }
+    const res = stageStudioDeliverableIntoChannelsDataset(this.dataset, deliverable, channelId);
+    if (res.duplicate) {
+      this.statusBanner = {
+        tone: 'warn',
+        message: res.reason ?? 'Duplicate release package prevented.',
+      };
+      return res;
+    }
+    if (!res.ok || !res.releasePackage) {
+      this.statusBanner = {
+        tone: 'block',
+        message: res.reason ?? 'Studio deliverable blocked by release eligibility gates.',
+      };
+      return res;
+    }
+    this.selectedReleaseRevisionId = res.releasePackage.revisionId;
+    this.selectedChannelId = res.releasePackage.targetChannelRef;
+    this.selectedPlanId = res.releasePackage.distributionPlanRef;
+    this.selectedVariantId = res.releasePackage.variantBindingRef;
+    this.statusBanner = {
+      tone: 'ok',
+      message: `Staged scoped release package "${res.releasePackage.revisionId}" from Studio (${deliverable.versionLabel}). Explicit human authorization is still required before simulated publishing.`,
+    };
+    return res;
+  }
+
+  syncStudioDeliverableDrift(params: {
+    workspaceId: string;
+    projectId: string;
+    assetId: string;
+    currentAssetVersionId: string;
+    currentRightsCleared: boolean;
+  }) {
+    const res = invalidateScopedChannelReleasesOnDrift(this.dataset, params);
+    if (res.invalidatedReleaseIds.length > 0) {
+      this.statusBanner = {
+        tone: 'warn',
+        message: `Upstream asset/rights change invalidated ${res.invalidatedReleaseIds.length} scoped release package(s) and prior publishing authorizations.`,
+      };
+    }
+    return res;
+  }
+
+  listScopedReleaseEvidence(
+    workspaceId: string,
+    projectId?: string,
+  ): readonly ScopedReleaseEvidenceRef[] {
+    return extractScopedReleaseEvidence(this.dataset, workspaceId, projectId);
+  }
+
   undoDraft() {
+    if (!this.guardWritable('undoing draft edits')) return;
     const prev = this.undoStack.at(-1);
     if (!prev) return;
     const current = cloneDrafts({
@@ -842,6 +973,7 @@ export class ChannelsWorkspaceController {
   }
 
   redoDraft() {
+    if (!this.guardWritable('redoing draft edits')) return;
     const next = this.redoStack.at(-1);
     if (!next) return;
     const current = cloneDrafts({
@@ -1039,6 +1171,7 @@ export class ChannelsWorkspaceController {
     handleLabel: string;
     deliveryMode: 'direct' | 'manual';
   }) {
+    if (!this.guardWritable('creating a local channel fixture')) return;
     if (!input.accountName.trim() || !input.channelName.trim()) {
       this.statusBanner = {
         tone: 'warn',
@@ -1161,6 +1294,7 @@ export class ChannelsWorkspaceController {
 
   // Update draft metadata or branch immutable release revision (Section 12.2)
   updateReleaseCaptionOrBranch(releaseRevisionId: string, nextCaption: string) {
+    if (!this.guardWritable('editing release metadata')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
 
@@ -1205,6 +1339,7 @@ export class ChannelsWorkspaceController {
     releaseRevisionId: string,
     requestedDeliveryMode?: 'direct' | 'assisted' | 'manual',
   ) {
+    if (!this.guardWritable('branching release revisions')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
     const nextMetaId = `${rel.metadataRevisionRef}-draft-r${rel.revision + 1}`;
@@ -1238,6 +1373,7 @@ export class ChannelsWorkspaceController {
   }
 
   authorizeReleaseInSimulation(releaseRevisionId: string) {
+    if (!this.guardWritable('authorizing release packages')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
     const gates = this.gatesByReleaseId.get(rel.revisionId) ?? [];
@@ -1313,6 +1449,7 @@ export class ChannelsWorkspaceController {
 
   // Section 32.3 Steps 14–17: Simulated Dispatch -> Processing -> Synthetic Receipt -> Verification
   simulateAuthorizedDispatch(releaseRevisionId: string) {
+    if (!this.guardWritable('dispatching simulated publications')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
     const gates = this.gatesByReleaseId.get(rel.revisionId) ?? [];
@@ -1382,6 +1519,7 @@ export class ChannelsWorkspaceController {
   }
 
   loadSyntheticPublicationReceipt(releaseRevisionId: string) {
+    if (!this.guardWritable('recording simulated publication receipts')) return;
     const pub = this.workspacePublications.find(
       (p) => p.releasePackageRevisionRef === releaseRevisionId,
     );

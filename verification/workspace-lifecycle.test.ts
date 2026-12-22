@@ -115,6 +115,15 @@ import {
   evaluateDeliveryEligibility,
   validateAssetReferences,
 } from '../src/lib/studio/services.ts';
+import { createChannelsFixtureDataset } from '../src/lib/channels/fixtures.ts';
+import {
+  extractScopedReleaseEvidence,
+  invalidateScopedChannelReleasesOnDrift,
+  stageStudioDeliverableIntoChannelsDataset,
+  validateStudioDeliverableForChannels,
+  type StudioDeliverableRef,
+} from '../src/lib/channels/scoped-bridge.ts';
+import { evaluateReleaseGates } from '../src/lib/channels/engine.ts';
 import { identity } from '../src/lib/types/production.ts';
 import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { isStoredSeriesState } from '../src/lib/series/domain.ts';
@@ -984,8 +993,8 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     'pass',
   );
 
-  // Valid portal project visiting Studio Review & Compare passes natively (Slice 5),
-  // while Publishing / Performance remain on honest ScopeSupportBanner until Slice 6.
+  // Valid portal project visiting Studio Review & Compare (Slice 5) and Channels Publishing (Slice 6A)
+  // passes natively, while Performance (/analyze/overview) remains on honest ScopeSupportBanner until Slice 6B.
   assert.equal(
     evaluateScopedModuleAccess(
       state,
@@ -994,25 +1003,32 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     ).kind,
     'pass',
   );
-  const pubAccess = evaluateScopedModuleAccess(
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/channels/publishing',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'pass',
+  );
+  const perfAccess = evaluateScopedModuleAccess(
     state,
-    '/channels/publishing',
+    '/analyze/overview',
     '?workspace=history-atlas&project=medieval-trade-maps',
   );
-  assert.equal(pubAccess.kind, 'unsupported');
-  assert.equal(pubAccess.scope, 'project');
-  assert.equal(pubAccess.destinationLabel, 'Publishing');
-  assert.equal(pubAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
+  assert.equal(perfAccess.kind, 'unsupported');
+  assert.equal(perfAccess.scope, 'project');
+  assert.equal(perfAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
   assert.equal(
-    pubAccess.scriptHref,
+    perfAccess.scriptHref,
     '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
   );
-  assert.equal(pubAccess.standaloneHref, '/channels/publishing');
+  assert.equal(perfAccess.standaloneHref, '/analyze/overview');
 
   // Paused project hides scriptHref on the banner
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/channels/publishing',
+    '/analyze/overview',
     '?workspace=medical-media&project=ecg-rhythm-primer',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -1656,8 +1672,8 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
     );
 
     const access = evaluateScopedModuleAccess(state, expectedPath, item.href.split('?')[1]!);
-    if (expectedPath === '/studio/review-compare') {
-      // Slice 5 natively supports Studio Hub Review & Compare for active scoped projects
+    if (expectedPath === '/studio/review-compare' || expectedPath === '/channels/publishing') {
+      // Slice 5 (Studio Hub) and Slice 6A (Channels) natively support active scoped projects
       assert.equal(access.kind, 'pass');
       continue;
     }
@@ -1676,7 +1692,7 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
   // Stale revision is flagged honestly without breaking return navigation
   const staleAccess = evaluateScopedModuleAccess(
     state,
-    '/channels/publishing',
+    '/analyze/overview',
     '?workspace=history-atlas&project=medieval-trade-maps&revision=1',
   );
   assert.equal(staleAccess.kind, 'unsupported');
@@ -1704,7 +1720,7 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
   // Paused project exposes readOnlyScriptHref while keeping editable scriptHref undefined
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/channels/publishing',
+    '/analyze/overview',
     '?workspace=medical-media&project=ecg-rhythm-primer&revision=1',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -4439,4 +4455,261 @@ test('27 · WPI-01 Slice 5 closure: restricted & unknown rights enforcement, rig
     [approval],
   );
   assert.equal(propStale.approvals[0].decision, 'stale');
+});
+
+test('28 · WPI-01 Slice 6A: scoped Channels route gates, Studio deliverable eligibility, idempotent release staging, preflight gates, drift invalidation, and isolation', () => {
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'قنوات الخرائط',
+    niche: 'Documentary Distribution',
+  });
+  state = wsARes.state;
+  const wsA = findWorkspace(state, wsARes.createdWorkspace!.workspaceId)!;
+
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'قنوات منفصلة',
+    niche: 'Isolated Sibling Channels',
+  });
+  state = wsBRes.state;
+  const wsB = findWorkspace(state, wsBRes.createdWorkspace!.workspaceId)!;
+
+  const projARes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsA.workspaceId,
+    title: 'إطلاق وثائقي دجلة',
+    brief: 'Scoped Studio deliverable distribution test.',
+  });
+  state = projARes.state;
+  const projA = findProject(state, projARes.createdProject!)!;
+
+  const projBRes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsB.workspaceId,
+    title: 'مشروع شقيق للقنوات',
+    brief: 'Isolated project.',
+  });
+  state = projBRes.state;
+  const projB = findProject(state, projBRes.createdProject!)!;
+
+  // 1. All 7 Channels routes pass for valid workspace/(workspace, project) and reject invalid/archived/cross-workspace targets
+  for (const path of [
+    '/channels/overview',
+    '/channels/connected-channels',
+    '/channels/distribution',
+    '/channels/publishing',
+    '/channels/audience',
+    '/channels/competitors',
+    '/channels/operations',
+  ]) {
+    assert.equal(
+      evaluateScopedModuleAccess(state, path, `?workspace=${wsA.workspaceId}`).kind,
+      'pass',
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'pass',
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        path,
+        `?workspace=${wsA.workspaceId}&project=${projB.projectId}`,
+      ).kind,
+      'invalid',
+    );
+  }
+
+  // 2. Newly registered session workspace starts honestly empty inside canonical ChannelsFixtureDataset (zero ST-024 leakage)
+  const dataset = createChannelsFixtureDataset();
+  dataset.workspaces.push({
+    id: wsA.workspaceId,
+    label: wsA.name,
+    description: wsA.niche,
+  });
+  assert.equal(
+    dataset.destinations.filter((d) => d.workspaceAccessRefs.includes(wsA.workspaceId)).length,
+    0,
+  );
+  assert.equal(dataset.releasePackages.filter((r) => r.workspaceId === wsA.workspaceId).length, 0);
+
+  // Add a credential-free local channel destination for wsA
+  const chId = 'CHN-S6A-YT';
+  const accId = 'ACC-S6A-YT';
+  const connId = 'CONN-S6A-YT';
+  const capId = 'CAP-S6A-YT-PUB';
+  dataset.accounts.push({
+    id: accId,
+    platformRef: 'youtube',
+    displayName: 'قنوات الخرائط Account',
+    accountType: 'Local Fixture Account (Zero Credentials)',
+    workspaceAccessRefs: [wsA.workspaceId],
+    channelRefs: [chId],
+    connectionRefs: [connId],
+    origin: 'local-deterministic',
+  });
+  dataset.destinations.push({
+    id: chId,
+    platformRef: 'youtube',
+    accountRef: accId,
+    displayName: 'قنوات الخرائط — YouTube',
+    handleLabel: '@maps-yt',
+    externalChannelId: null,
+    connectionRef: connId,
+    workspaceAccessRefs: [wsA.workspaceId],
+    origin: 'local-deterministic',
+  });
+  dataset.connections.push({
+    id: connId,
+    accountRef: accId,
+    adapterRevisionRef: 'ADP-MOCK-NATIVE-V27',
+    status: 'connected',
+    grantedScopeRefs: ['local.publish.sim'],
+    checkedAt: dataset.evaluationClockIso,
+    expiresAt: '2027-02-01T00:00:00Z',
+    origin: 'local-deterministic',
+  });
+  dataset.capabilitySnapshots.push({
+    id: capId,
+    platformRef: 'youtube',
+    accountRef: accId,
+    channelRef: chId,
+    connectionRef: connId,
+    operation: 'publish',
+    availability: 'supported',
+    requiredScopeRefs: ['local.publish.sim'],
+    effectivePermissionRefs: ['local.publish.sim'],
+    restrictionRefs: [],
+    deliveryModes: ['direct', 'manual'],
+    requirementsRevisionRef: 'REQ-YOUTUBE-2026Q4',
+    sourceDocumentRef: 'fixture://local-channel-creation',
+    adapterRevisionRef: 'ADP-MOCK-NATIVE-V27',
+    checkedAt: dataset.evaluationClockIso,
+    expiresAt: '2027-02-01T00:00:00Z',
+    origin: 'local-deterministic',
+  });
+
+  // 3. Eligibility gates reject unapproved, unregistered, restricted/unknown rights, and Readiness-unapproved deliverables
+  const validDeliverable: StudioDeliverableRef = {
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projectId: projA.projectId,
+    projectTitle: projA.title,
+    candidateId: 'art-s6a-v01',
+    versionLabel: 'V01',
+    title: 'SC-01 — Tigris Master Cut (V01)',
+    summary: 'Approved 4K master cut ready for release review.',
+    sourceDocumentBindingId: 'doc-fc-s6a-main',
+    sourceDocumentRevisionId: 'v0.2',
+    registeredAssetRef: {
+      assetId: 'ASSET-VID-S6A',
+      assetVersionId: 'VER-S6A-v1',
+      workspaceId: wsA.workspaceId,
+      projectId: projA.projectId,
+      mediaType: 'video',
+      rightsStatus: 'CLEARED_FOR_USE',
+    },
+    reviewState: 'approved',
+    registrationState: 'simulated-registered',
+    rightsCleared: true,
+    readinessGateApproved: true,
+  };
+  assert.equal(validateStudioDeliverableForChannels(validDeliverable).eligible, true);
+  assert.equal(
+    validateStudioDeliverableForChannels({ ...validDeliverable, reviewState: 'pending' }).eligible,
+    false,
+  );
+  assert.equal(
+    validateStudioDeliverableForChannels({ ...validDeliverable, readinessGateApproved: false })
+      .eligible,
+    false,
+  );
+  assert.equal(
+    validateStudioDeliverableForChannels({
+      ...validDeliverable,
+      registeredAssetRef: { ...validDeliverable.registeredAssetRef!, rightsStatus: 'UNKNOWN' },
+    }).eligible,
+    false,
+  );
+
+  // 4. Staging succeeds once, passes all non-compensatory Channels preflight gates, and blocks duplicate staging
+  const firstStage = stageStudioDeliverableIntoChannelsDataset(dataset, validDeliverable, chId);
+  assert.equal(firstStage.ok, true);
+  assert.ok(firstStage.releasePackage);
+  assert.equal(firstStage.releasePackage.status, 'draft');
+  assert.equal(firstStage.intentPayload?.grantsPublishingAuthority, false);
+
+  const dupStage = stageStudioDeliverableIntoChannelsDataset(dataset, validDeliverable, chId);
+  assert.equal(dupStage.ok, false);
+  assert.equal(dupStage.duplicate, true);
+
+  // Non-compensatory preflight evaluation (excluding human-authorization which happens explicitly next)
+  const rel = firstStage.releasePackage;
+  const gateEval = evaluateReleaseGates({
+    release: rel,
+    story: dataset.stories.find((s) => s.id === rel.sourceStoryRef),
+    binding: dataset.variantBindings.find((b) => b.id === rel.variantBindingRef),
+    destination: dataset.destinations.find((d) => d.id === rel.targetChannelRef),
+    account: dataset.accounts.find((a) => a.id === rel.targetAccountRef),
+    connection: dataset.connections.find((c) => c.id === connId),
+    publishSnapshot: dataset.capabilitySnapshots.find((c) => c.id === capId),
+    adapter: dataset.adapters.find((a) => a.adapterId === 'ADP-MOCK-NATIVE-V27'),
+    formatProfile: dataset.formatProfiles.find((f) => f.id === 'FMT-YT-LONG'),
+    requirements: dataset.platformRequirements.find((r) => r.id === 'REQ-YOUTUBE-2026Q4'),
+    assets: dataset.assets,
+    rightsRecords: dataset.rightsRecords,
+    metadata: dataset.metadataSnapshots.find((m) => m.id === rel.metadataRevisionRef),
+    settings: dataset.publicationSettings[0],
+    authorization: undefined,
+    calendarEvent: undefined,
+    clockIso: dataset.evaluationClockIso,
+  });
+  const nonAuthBlocks = gateEval.gates.filter(
+    (g) =>
+      g.category !== 'human-authorization' &&
+      g.mandatory &&
+      (g.outcome === 'fail' || g.outcome === 'blocked'),
+  );
+  assert.deepEqual(
+    nonAuthBlocks.map((g) => `${g.category}:${g.outcome}`),
+    [],
+  );
+
+  // 5. Canonical release evidence projection is strictly scoped to wsA (wsB sees 0 releases)
+  assert.equal(extractScopedReleaseEvidence(dataset, wsA.workspaceId, projA.projectId).length, 1);
+  assert.equal(extractScopedReleaseEvidence(dataset, wsB.workspaceId, projB.projectId).length, 0);
+
+  // 6. Upstream asset revision drift / rights revocation blocks unpublished release and revokes prior authorization
+  dataset.authorizations.push({
+    id: 'AUTH-S6A-1',
+    governanceAuthorizationRef: 'GOV-S6A-1',
+    releaseRevisionRef: rel.revisionId,
+    releaseFingerprint: rel.releaseFingerprint,
+    destinationChannelRef: chId,
+    operation: 'publish',
+    deliveryMode: 'direct',
+    authorizedByRole: 'Producer',
+    validFrom: dataset.evaluationClockIso,
+    expiresAt: '2026-12-28T23:59:59Z',
+    revoked: false,
+    origin: 'local-deterministic',
+  });
+  const drift = invalidateScopedChannelReleasesOnDrift(dataset, {
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    assetId: 'ASSET-VID-S6A',
+    currentAssetVersionId: 'VER-S6A-v2',
+    currentRightsCleared: false,
+  });
+  assert.deepEqual(drift.invalidatedReleaseIds, [rel.revisionId]);
+  assert.equal(
+    dataset.releasePackages.find((r) => r.revisionId === rel.revisionId)?.status,
+    'blocked',
+  );
+  assert.equal(dataset.authorizations.find((a) => a.id === 'AUTH-S6A-1')?.revoked, true);
 });

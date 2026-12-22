@@ -1267,6 +1267,19 @@
                 </div>
                 <div class="vp-tool-item">
                   <div>
+                    <strong>Channels · Distribution &amp; Publishing</strong>
+                    <small>
+                      Workspace-scoped destinations, release packages, and simulated publishing
+                      (starts empty with zero foreign demo channels).
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/channels/overview', ws)}>
+                    <Radio size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
                     <strong>Calendar</strong>
                     <small>Reads the same project dates in workspace and global views.</small>
                   </div>
@@ -1662,8 +1675,11 @@
                 </a>
                 <a class="vp-tool-item" href={appendScopeQuery('/channels/publishing', proj)}>
                   <div>
-                    <strong>Publishing</strong>
-                    <small>Scoped entry to Channels Publishing.</small>
+                    <strong>Publishing · Channels</strong>
+                    <small>
+                      Stage approved Studio deliverables into revision-pinned, simulated release
+                      packages.
+                    </small>
                   </div>
                   <Radio size={14} />
                 </a>

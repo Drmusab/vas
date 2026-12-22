@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 6A — Scoped Channels Distribution & Simulated Publishing · 2026-12-22
+
+[Integration gate record](pre-production-integration-gate.md) · `/channels/{overview,connected-channels,distribution,publishing,audience,competitors,operations}`
+
+Connects approved, Library-registered (`CLEARED_FOR_USE`) Studio deliverables and approved project `Readiness` gates to the canonical `ProductionSession`-owned `ChannelsWorkspaceController` (`src/lib/channels/scoped-bridge.ts`, `src/lib/channels/workspace.svelte.ts`, `ChannelsShell.svelte`, `ChannelsContextHeader.svelte`) with honest empty initial workspace states (zero `ST-024` / `How AI Agents Remember` leakage), credential-free local channel creation, idempotent revision-pinned V29 `DistributionIntentPayload` + `draft` `ReleasePackage` staging, explicit human authorization → simulated dispatch → synthetic publication receipt flow, drift/revocation invalidation for un-published releases, command-level `readOnly` lifecycle locks, and canonical read-only `extractScopedReleaseEvidence` projection for Slice 6B. Overall `WPI-01` gate remains **PARTIAL** pending Slices 6B, 6C, and 7.
+
 ## WPI-01 · Slice 5 — Media to Studio Hub (Scoped Library, Media Intelligence, Templates, Creative Workflows & Studio Hub) · 2026-12-22
 
 [Integration gate record](pre-production-integration-gate.md) · `/library` · `/media-intelligence/{semantic-search,smart-collections}` · `/templates` · `/pre-production/creative-workflows/{library,editor,history}` · `/studio/{execution-hub,creative-applications,review-compare,operations}`

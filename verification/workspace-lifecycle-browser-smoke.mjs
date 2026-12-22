@@ -170,11 +170,27 @@ await browserSuite(
     await press('Project Overview', '[data-scoped-banner="studio"]');
     await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
 
-    // Scoped Project Publishing & Performance entry points pass (workspace, project, revision), withhold foreign demo fixtures, and return safely to Project Overview
-    for (const [label, path] of [
-      ['Publishing', '/channels/publishing'],
-      ['Performance', '/analyze/overview'],
-    ]) {
+    // Scoped Project Publishing (natively supported in Slice 6A) opens scoped Channels Publishing with zero foreign fixtures
+    await press('Publishing', 'aside.sidebar');
+    await waitForSelector('.chn-shell[data-hydrated="true"][data-scoped="true"]');
+    await check(
+      'Scoped Publishing entry opens canonical scoped Channels with zero foreign ST-024 fixtures and Project Overview return link',
+      () =>
+        evaluate(
+          `location.pathname==='/channels/publishing'
+            && location.search.includes('workspace=')
+            && location.search.includes('project=')
+            && location.search.includes('revision=1')
+            && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('بغداد عبر الخرائط')
+            && !document.body.innerText.includes('How AI Agents Remember')
+            && document.querySelector('header.topbar .breadcrumbs')?.textContent.includes('بغداد عبر الخرائط')`,
+        ),
+    );
+    await press('Project Overview', '[data-scoped-banner="channels"]');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+
+    // Scoped Project Performance entry point passes (workspace, project, revision), withholds foreign demo fixtures, and returns safely to Project Overview
+    for (const [label, path] of [['Performance', '/analyze/overview']]) {
       await press(label, 'aside.sidebar');
       await waitForSelector('.scope-gate');
       await check(
@@ -2449,6 +2465,360 @@ await browserSuite(
         evaluate(`Boolean(document.querySelector(${q(sel)}))`),
       );
     }
+
+    // 7g. WPI-01 Slice 6A: Scoped Channels — empty registry -> local simulated channel -> approved Studio deliverable -> stage release -> duplicate block -> authorize -> simulated publish receipt -> sibling isolation & read-only lock
+    await pressGlobalNav('Home');
+    await press('New workspace', '.vp-main');
+    await input('Workspace name', 'قنوات دجلة');
+    await input('Niche description', 'Distribution & Simulated Publishing');
+    await press('Create workspace', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="workspace"]');
+    const s6aWsId = await evaluate(`new URLSearchParams(location.search).get('workspace') ?? ''`);
+    await press('New project', '.vp-main');
+    await input('Project title', 'بث وثائقي دجلة');
+    await input('Project brief', 'End-to-end Studio deliverable to Channels simulated publishing.');
+    await press('Create draft project', 'dialog');
+    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
+    const s6aProjId = await evaluate(`new URLSearchParams(location.search).get('project') ?? ''`);
+    const s6aScope = `workspace=${encodeURIComponent(s6aWsId)}&project=${encodeURIComponent(s6aProjId)}`;
+
+    // Open scoped Channels Overview -> verify honest empty state with zero ST-024 leakage
+    await spaNavigate(
+      `/channels/overview?${s6aScope}`,
+      '.chn-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check('Scoped Channels starts honestly empty with zero ST-024 demo leakage', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 channels')
+          && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 releases')
+          && !document.body.innerText.includes('How AI Agents Remember')`,
+      ),
+    );
+    // Create credential-free local YouTube channel
+    await press(
+      'Create Local YouTube Channel (Simulated)',
+      '[aria-label="Scoped Studio to Channels release pipeline"]',
+    );
+    await check('Scoped Channels creates credential-free local YouTube channel fixture', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('1 channel')`,
+      ),
+    );
+
+    // Prepare approved Readiness gate + registered cleared asset + Studio V01 cut + Stage 3 & Stage 5 approvals!
+    await spaNavigate(
+      `/library?${s6aScope}`,
+      '.lib-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await input('New session asset name', 'Tigris_Master_4K.mp4');
+    await select('New session asset media type', 'video');
+    await select('New session asset rights status', 'CLEARED_FOR_USE');
+    await press('Register Asset (v1)', 'form[aria-label="Register canonical session asset"]');
+
+    await spaNavigate(
+      `/pre-production/creative-workflows/editor?${s6aScope}`,
+      '.cw-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press('Pin Library Asset', '[aria-label="Scoped Creative Workflows handoff bridge"]');
+    await press('Gate 2: Simulate Run', '[aria-label="Scoped Creative Workflows handoff bridge"]');
+    await press(
+      'Gate 3: Approve & Register Output',
+      '[aria-label="Scoped Creative Workflows handoff bridge"]',
+    );
+    await press(
+      'Send Reviewed Handoff to Studio Hub',
+      '[aria-label="Scoped Creative Workflows handoff bridge"]',
+    );
+
+    await spaNavigate(
+      `/studio/execution-hub?${s6aScope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press('Authorize & Execute', '.st-header');
+    await waitForSelector('dialog');
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('dialog button')].find((b) =>
+          b.textContent.includes('Confirm Stage 2 Authorization')
+        );
+        if (!btn) throw Error('Missing Confirm Stage 2 button for 6A');
+        btn.click();
+      })()`,
+    );
+    await delay(280);
+    await spaNavigate(
+      `/studio/review-compare?${s6aScope}`,
+      '.st-workspace[data-hydrated="true"][data-scoped="true"]',
+    );
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) =>
+          b.textContent.includes('Stage 3: Approve Creative Suitability')
+        );
+        if (!btn) throw Error('Missing Stage 3 Approve button in Studio Review');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) =>
+          b.textContent.includes('Stage 5: Authorize & Register in Library')
+        );
+        if (!btn) throw Error('Missing Stage 5 Register button in Studio Review');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+
+    // Return to scoped Channels Publishing -> verify unready Readiness blocks staging cleanly first!
+    await spaNavigate(
+      `/channels/publishing?${s6aScope}`,
+      '.chn-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press(
+      'Stage Studio Deliverable (V01)',
+      '[aria-label="Scoped Studio to Channels release pipeline"]',
+    );
+    await check(
+      'Channels blocks staging Studio deliverable while Readiness gate is unapproved',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-channels-status]')?.innerText.includes('Readiness authorization gate is missing')`,
+        ),
+    );
+
+    // Complete real Blueprint -> Runway -> Readiness GO gate on s6aScope (zero Readiness bypass)
+    await spaNavigate(
+      `/pre-production/production-plan/blueprint?${s6aScope}`,
+      '.bp[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press('Work packages', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'حزمة بث دجلة');
+    await input('Record purpose', 'إنتاج النسخة النهائية لبث وثائقي دجلة.');
+    await input('Package scope', 'يشمل النسخة الرئيسية بدقة 4K.');
+    await press('Save specification', 'dialog');
+    const s6aWpId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    await press('Deliverables', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'ملف البث الرئيسي لدجلة');
+    await input('Record purpose', 'تسليم النسخة المعتمدة للنشر.');
+    await input('Expected format', '4K MP4 H.264');
+    await input('Technical specification', '16:9 YouTube master.');
+    await press('Save specification', 'dialog');
+    const s6aDelId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    await press('Add criterion', '.bp-right');
+    await input('Acceptance condition', 'التحقق من الحقوق وجودة الصوت.');
+    await select('Verification result', 'Passed');
+    await input('Verification evidence', 'QC-Tigris-OK');
+    await input('Verification note', 'Passed Studio Review.');
+    await press('Save criterion', 'dialog');
+    await press('Requirements', '.bp-toolbar nav');
+    await press('Create first record', '.bp-empty');
+    await input('Record title', 'متطلب نشر وثائقي دجلة');
+    await input('Record purpose', 'تأكيد جاهزية البث.');
+    await input('Manual rationale', 'متطلب تسليم للقناة.');
+    await press('Save specification', 'dialog');
+    const s6aReqId = await evaluate(
+      `document.querySelector('.bp-matrix tbody tr')?.getAttribute('data-record') ?? ''`,
+    );
+    await press('Edit relationships', '.bp-right');
+    await select('Relationship kind', 'Assignment');
+    await select('From record', s6aReqId);
+    await select('To record', s6aWpId);
+    await input('Relationship rationale', 'Assign release requirement to work package.');
+    await press('Link records', 'dialog');
+    await select('Relationship kind', 'Satisfaction');
+    await select('From record', s6aReqId);
+    await select('To record', s6aDelId);
+    await input('Relationship rationale', 'Deliverable satisfies release requirement.');
+    await press('Link records', 'dialog');
+    await select('Relationship kind', 'Ownership');
+    await select('From record', s6aWpId);
+    await select('To record', s6aDelId);
+    await input('Relationship rationale', 'Package owns release master.');
+    await press('Link records', 'dialog');
+    await ariaClick('Close blueprint dialog');
+    for (const [viewName, recId] of [
+      ['Requirements', s6aReqId],
+      ['Work packages', s6aWpId],
+      ['Deliverables', s6aDelId],
+    ]) {
+      await press(viewName, '.bp-toolbar nav');
+      await ariaClick(`Actions for ${recId}`);
+      await select('Review decision', 'In review');
+      await input('Decision rationale', `Submitted ${recId} for review.`);
+      await press('Update review', 'dialog');
+      await ariaClick(`Actions for ${recId}`);
+      await select('Review decision', 'Approved');
+      await input('Decision rationale', `Approved ${recId} for Channels 6A.`);
+      await press('Update review', 'dialog');
+    }
+    await press('Compile contract', '.bp-toolbar');
+    await press('Compile locally', 'dialog');
+    await ariaClick('Close blueprint dialog');
+
+    await spaNavigate(
+      `/pre-production/production-plan/runway?${s6aScope}`,
+      '.rw[data-ready="true"][data-scoped="true"]',
+    );
+    await evaluate(`document.querySelector('.pp-transfer > summary')?.click()`);
+    await press('Preview package intake', '.pp-transfer');
+    await input('Package reviewer', 'Musab');
+    await press('Approve local intake', '.pp-transfer');
+    await press('Capacity & conflicts', '.rw-dock');
+    await press('Inspect or import snapshot', '.rw-dock');
+    await input(
+      'Resource snapshot JSON',
+      JSON.stringify({
+        schemaVersion: 1,
+        workspace: s6aWsId,
+        project: s6aProjId,
+        revision: 's6a-capacity-1',
+        stale: false,
+        rows: [
+          {
+            id: 'Editorial',
+            title: 'Release editor',
+            capacity: 1,
+            calendar: 'Office',
+            capabilities: ['Editorial'],
+            bookings: [],
+          },
+        ],
+      }),
+    );
+    await press('Use supplied capacity', 'dialog');
+    await press('Inspect or import snapshot', '.rw-dock');
+    await press('Review capacity change', 'dialog');
+    await cssClick('[aria-label="Confirm schedule impact"]');
+    await press('Apply to draft', 'dialog');
+    await press('Review approval', '.rw-head');
+    await input('Schedule reviewer', 'Musab');
+    await cssClick('[aria-label="Confirm baseline approval"]');
+    await press('Approve local baseline', 'dialog');
+
+    await spaNavigate(
+      `/pre-production/production-plan/readiness?${s6aScope}`,
+      '.readiness[data-ready="true"][data-scoped="true"]',
+    );
+    await evaluate(`document.querySelector('.pp-transfer > summary')?.click()`);
+    await press('Preview package intake', '.pp-transfer');
+    await input('Package reviewer', 'Musab');
+    await press('Approve local intake', '.pp-transfer');
+    await press('Authorize / Update', '.rd-command');
+    await input('Review rationale', 'Approved scoped package for Channels 6A release.');
+    await cssClick('[aria-label="Confirm scope review"]');
+    await press('Request authorization', 'dialog');
+    await select('Local reviewer', 'jo');
+    await cssClick('[aria-label="Confirm local sign-off"]');
+    await press('Record local approval', 'dialog');
+    await ariaClick('Close Readiness dialog');
+    await check('Slice 6A project Readiness reaches GO after producer authorization', () =>
+      evaluate(
+        `document.querySelector('.rd-decision')?.innerText.includes('GO')
+          && !document.querySelector('.rd-decision')?.innerText.includes('Awaiting authorization')`,
+      ),
+    );
+
+    // Return to scoped Channels Publishing -> stage -> duplicate block -> authorize -> simulate dispatch -> synthetic receipt
+    await spaNavigate(
+      `/channels/publishing?${s6aScope}`,
+      '.chn-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await press(
+      'Stage Studio Deliverable (V01)',
+      '[aria-label="Scoped Studio to Channels release pipeline"]',
+    );
+    await check(
+      'Scoped Channels stages approved Studio V01 deliverable as draft release package without auto-publishing',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('1 release')
+            && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 simulated pub')
+            && document.querySelector('[data-scoped-channels-status]')?.innerText.includes('Staged scoped release package')`,
+        ),
+    );
+    await press(
+      'Stage Studio Deliverable (V01)',
+      '[aria-label="Scoped Studio to Channels release pipeline"]',
+    );
+    await check(
+      'Repeated Channels staging of the same Studio deliverable revision is blocked idempotently',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('1 release')
+            && document.querySelector('[data-scoped-channels-status]')?.innerText.includes('already staged')`,
+        ),
+    );
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('[aria-label="Scoped Studio to Channels release pipeline"] button')].find((b) =>
+          b.textContent.includes('Authorize Release')
+        );
+        if (!btn) throw Error('Missing Authorize Release button in scoped Channels bar');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+    await check('Explicit human authorization transitions staged release to authorized', () =>
+      evaluate(
+        `document.querySelector('[data-scoped-channels-status]')?.innerText.includes('Bound simulated authorization')
+          && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 simulated pub')`,
+      ),
+    );
+    await press('Simulate Dispatch', '[aria-label="Scoped Studio to Channels release pipeline"]');
+    await check(
+      'Simulated dispatch enters dispatching state without claiming published before receipt',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-channels-status]')?.innerText.includes('dispatching')
+            && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 simulated pub')`,
+        ),
+    );
+    await press(
+      'Load Synthetic Receipt',
+      '[aria-label="Scoped Studio to Channels release pipeline"]',
+    );
+    await check(
+      'Synthetic publication receipt completes simulated release and updates scoped Channels banner',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('1 simulated pub')
+            && document.querySelector('[data-scoped-channels-status]')?.innerText.includes('Loaded synthetic fixture receipt')`,
+        ),
+    );
+    await screenshot('channels-scoped-slice6a-1440');
+
+    // Check sibling workspace Channels isolation & paused read-only lock
+    await spaNavigate(
+      `/channels/overview?${slice5SiblingScope}`,
+      '.chn-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Sibling workspace Channels is strictly isolated with 0 channels and 0 releases',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 channels')
+          && document.querySelector('[data-scoped-banner="channels"]')?.innerText.includes('0 releases')
+          && !document.body.innerText.includes('قنوات دجلة')`,
+        ),
+    );
+
+    await spaNavigate(
+      `/channels/overview?${slice5Scope}`,
+      '.chn-shell[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check('Paused project enforces read-only guard on scoped Channels', () =>
+      evaluate(
+        `Boolean(document.querySelector('.chn-shell[data-hydrated="true"][data-scoped="true"][data-readonly="true"]'))`,
+      ),
+    );
 
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {

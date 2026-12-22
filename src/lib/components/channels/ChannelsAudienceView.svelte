@@ -212,12 +212,14 @@
       </div>
     </div>
     <span class="au-chip amber"><FlaskConical /> V31 · Simulation only</span>
-    <select
-      aria-label="Channels workspace"
-      value={ws}
-      onchange={(e) => s.setWorkspace(e.currentTarget.value)}
-      >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
-    >
+    {#if !s.scopedSession}
+      <select
+        aria-label="Channels workspace"
+        value={ws}
+        onchange={(e) => s.setWorkspace(e.currentTarget.value)}
+        >{#each d.workspaces as w}<option value={w.id}>{w.label}</option>{/each}</select
+      >
+    {/if}
     <label class="au-search"
       ><Search /><input
         type="search"

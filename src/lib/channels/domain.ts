@@ -1049,7 +1049,7 @@ export interface ChannelsFixtureDataset {
   readonly evaluationClockIso: string;
   readonly skillsMapRepoSnapshotDate: string;
   readonly skillsMapAnalysisReferenceDate: string;
-  readonly workspaces: readonly ChannelsWorkspaceOption[];
+  workspaces: ChannelsWorkspaceOption[];
   readonly platforms: readonly PlatformDefinition[];
   readonly formatProfiles: readonly FormatProfile[];
   readonly platformRequirements: readonly PlatformRequirementsRevision[];

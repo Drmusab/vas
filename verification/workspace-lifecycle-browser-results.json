@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22T00:28:20.802Z",
+  "checkedAt": "2026-12-22T01:30:14.200Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -23,7 +23,7 @@
       "passed": true
     },
     {
-      "name": "Scoped Publishing entry passes (workspace, project, revision), withholds foreign fixtures, and offers Return to Project Overview",
+      "name": "Scoped Publishing entry opens canonical scoped Channels with zero foreign ST-024 fixtures and Project Overview return link",
       "passed": true
     },
     {
@@ -696,6 +696,50 @@
     },
     {
       "name": "Paused Slice 5 project enforces read-only guard on scoped Studio Hub",
+      "passed": true
+    },
+    {
+      "name": "Scoped Channels starts honestly empty with zero ST-024 demo leakage",
+      "passed": true
+    },
+    {
+      "name": "Scoped Channels creates credential-free local YouTube channel fixture",
+      "passed": true
+    },
+    {
+      "name": "Channels blocks staging Studio deliverable while Readiness gate is unapproved",
+      "passed": true
+    },
+    {
+      "name": "Slice 6A project Readiness reaches GO after producer authorization",
+      "passed": true
+    },
+    {
+      "name": "Scoped Channels stages approved Studio V01 deliverable as draft release package without auto-publishing",
+      "passed": true
+    },
+    {
+      "name": "Repeated Channels staging of the same Studio deliverable revision is blocked idempotently",
+      "passed": true
+    },
+    {
+      "name": "Explicit human authorization transitions staged release to authorized",
+      "passed": true
+    },
+    {
+      "name": "Simulated dispatch enters dispatching state without claiming published before receipt",
+      "passed": true
+    },
+    {
+      "name": "Synthetic publication receipt completes simulated release and updates scoped Channels banner",
+      "passed": true
+    },
+    {
+      "name": "Sibling workspace Channels is strictly isolated with 0 channels and 0 releases",
+      "passed": true
+    },
+    {
+      "name": "Paused project enforces read-only guard on scoped Channels",
       "passed": true
     },
     {

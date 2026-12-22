@@ -93,12 +93,14 @@
       <small>Channel reliability &amp; incident recovery</small>
     </div>
     <span class="op-chip purple"><FlaskConical />V33 · Simulation</span>
-    <select
-      aria-label="Channels workspace"
-      value={ws}
-      onchange={(e) => store.setWorkspace(e.currentTarget.value)}
-      >{#each d.workspaces as item}<option value={item.id}>{item.label}</option>{/each}</select
-    >
+    {#if !store.scopedSession}
+      <select
+        aria-label="Channels workspace"
+        value={ws}
+        onchange={(e) => store.setWorkspace(e.currentTarget.value)}
+        >{#each d.workspaces as item}<option value={item.id}>{item.label}</option>{/each}</select
+      >
+    {/if}
     {#if s}
       <label class="op-search"
         ><Search /><input

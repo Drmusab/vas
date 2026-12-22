@@ -46,9 +46,11 @@
       >
         Redo ({store.redoStack.length})
       </button>
-      <button type="button" class="chn-btn" onclick={() => store.resetDataset()}>
-        Reset Baseline
-      </button>
+      {#if !store.scopedSession}
+        <button type="button" class="chn-btn" onclick={() => store.resetDataset()}>
+          Reset Baseline
+        </button>
+      {/if}
       <button type="button" class="chn-btn" onclick={() => (store.focusMode = !store.focusMode)}>
         <Icon name="maximize" size={13} />
         <span>Focus</span>
@@ -66,19 +68,21 @@
 
   <!-- Shared Context Controls (Workspace, Story Scope, Destination, Release, Search, Scenario Preset) -->
   <div class="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-2.5 text-xs">
-    <label class="flex items-center gap-1.5 text-slate-400">
-      <span>Workspace:</span>
-      <select
-        aria-label="Channels workspace"
-        class="chn-select"
-        value={store.activeWorkspaceId}
-        onchange={(e) => store.setWorkspace((e.currentTarget as HTMLSelectElement).value)}
-      >
-        {#each store.dataset.workspaces as ws (ws.id)}
-          <option value={ws.id}>{ws.label}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !store.scopedSession}
+      <label class="flex items-center gap-1.5 text-slate-400">
+        <span>Workspace:</span>
+        <select
+          aria-label="Channels workspace"
+          class="chn-select"
+          value={store.activeWorkspaceId}
+          onchange={(e) => store.setWorkspace((e.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each store.dataset.workspaces as ws (ws.id)}
+            <option value={ws.id}>{ws.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
     {#if store.selectedStory}
       <span class="chn-badge chn-badge-dist">
@@ -130,18 +134,20 @@
       bind:value={store.searchQuery}
     />
 
-    <label class="flex items-center gap-1.5 text-slate-400">
-      <span>Scenario:</span>
-      <select
-        aria-label="Channels scenario preset"
-        class="chn-select max-w-[240px]"
-        value={store.selectedPresetId}
-        onchange={(e) => store.applyScenarioPreset((e.currentTarget as HTMLSelectElement).value)}
-      >
-        {#each store.dataset.scenarioPresets as preset (preset.id)}
-          <option value={preset.id}>{preset.code} · {preset.label}</option>
-        {/each}
-      </select>
-    </label>
+    {#if !store.scopedSession}
+      <label class="flex items-center gap-1.5 text-slate-400">
+        <span>Scenario:</span>
+        <select
+          aria-label="Channels scenario preset"
+          class="chn-select max-w-[240px]"
+          value={store.selectedPresetId}
+          onchange={(e) => store.applyScenarioPreset((e.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each store.dataset.scenarioPresets as preset (preset.id)}
+            <option value={preset.id}>{preset.code} · {preset.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </div>
 </header>
