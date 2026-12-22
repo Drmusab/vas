@@ -150,7 +150,9 @@ import {
   SAMPLE_VALID_CONTEXT_IMPORT_JSON,
   SKILLS_TOOLS_V22_SCENARIOS,
   type AgentsV21ScenarioCode,
+  type AiSystemWorkspaceDescriptor,
 } from './fixtures.ts';
+import { buildScopedExecutionProposal, buildScopedMemoryCandidate } from './scoped-context.ts';
 import type {
   AgentAvailability,
   AgentCapabilityBinding,
@@ -177,6 +179,7 @@ import type {
   BudgetReservation,
   CapabilityMatrixDimension,
   CapabilityRequirement,
+  ContextItem,
   ControlPlaneScopeMode,
   CouncilProfile,
   DomainCommandReceipt,
@@ -317,7 +320,13 @@ class AiSystemWorkspaceStore {
   private dataset = createAiSystemFixtureDataset();
 
   // Global Header & Layout Controls
+  workspaces = $state<AiSystemWorkspaceDescriptor[]>([...AI_SYSTEM_WORKSPACES]);
   workspaceId = $state<string>('VAS');
+  scopedSession = $state(false);
+  scopedProjectId = $state<string | null>(null);
+  scopedProjectTitle = $state<string | null>(null);
+  readOnly = $state(false);
+  private scopedSeq = 1;
   scopeMode = $state<ControlPlaneScopeMode>('workspace-operational');
   reportingPeriod = $state<'7d' | '28d' | '90d'>('28d');
   searchQuery = $state<string>('');
@@ -1039,9 +1048,16 @@ class AiSystemWorkspaceStore {
   // Derived Control-Plane Computations ($derived)
   // ==========================================================================
 
-  activeWorkspaceMeta = $derived(
-    AI_SYSTEM_WORKSPACES.find((w) => w.id === this.workspaceId) ?? AI_SYSTEM_WORKSPACES[0],
-  );
+  activeWorkspaceMeta = $derived.by((): AiSystemWorkspaceDescriptor => {
+    const base = this.workspaces.find((w) => w.id === this.workspaceId) ?? this.workspaces[0];
+    if (!this.scopedSession) return base;
+    return {
+      ...base,
+      defaultProjectId: this.scopedProjectId,
+      projectLabel: this.scopedProjectTitle ?? `${base.label} (Workspace Scope)`,
+      isEmptyDemo: false,
+    };
+  });
 
   isEmptyOperationalView = $derived(
     this.scopeMode === 'global-configuration' || Boolean(this.activeWorkspaceMeta.isEmptyDemo),
@@ -1150,17 +1166,28 @@ class AiSystemWorkspaceStore {
       packetId: `cpkt-live-${this.workspaceId}`,
       workspaceId: this.workspaceId,
       projectId: this.activeWorkspaceMeta.defaultProjectId,
-      taskRef: { entityId: 'TASK-SC03-MEDIA-REVIEW', revisionId: 'r1' },
+      taskRef: {
+        entityId: this.scopedSession
+          ? `TASK-${this.scopedProjectId ?? this.workspaceId}`
+          : 'TASK-SC03-MEDIA-REVIEW',
+        revisionId: 'r1',
+      },
       agentRef: { entityId: 'AGT-014', revisionId: 'agt-014-rev-v12' },
       candidateItems: this.isEmptyOperationalView
         ? []
-        : this.contextItems.filter(
-            (i) =>
-              i.workspaceId === this.workspaceId &&
-              (!i.projectId || i.projectId === this.activeWorkspaceMeta.defaultProjectId) &&
-              (i.sourceModule !== 'Script' || i.sourceRef.entityId === this.sceneId) &&
-              (this.sceneId === 'SC-03' || i.sourceModule !== 'Storyboard'),
-          ),
+        : this.scopedSession
+          ? this.contextItems.filter(
+              (i) =>
+                i.workspaceId === this.workspaceId &&
+                (!this.scopedProjectId || !i.projectId || i.projectId === this.scopedProjectId),
+            )
+          : this.contextItems.filter(
+              (i) =>
+                i.workspaceId === this.workspaceId &&
+                (!i.projectId || i.projectId === this.activeWorkspaceMeta.defaultProjectId) &&
+                (i.sourceModule !== 'Script' || i.sourceRef.entityId === this.sceneId) &&
+                (this.sceneId === 'SC-03' || i.sourceModule !== 'Storyboard'),
+            ),
       contextPolicy: this.contextPolicies[0],
       budgetAllocation: {
         trustedInstructionsTokens: 820,
@@ -2811,8 +2838,153 @@ class AiSystemWorkspaceStore {
   // State Transitions & Interactive Handlers
   // ==========================================================================
 
+  private guardWritable(action: string): boolean {
+    if (!this.scopedSession || !this.readOnly) return true;
+    this.statusNotice = `Project is read-only (Paused, Completed, or Cancelled). Resume the project before ${action}.`;
+    return false;
+  }
+
+  enterScopedWorkspace(params: {
+    workspaceId: string;
+    workspaceName: string;
+    projectId?: string | null;
+    projectTitle?: string | null;
+    readOnly?: boolean;
+  }) {
+    const nextProjectId = params.projectId ?? null;
+    const nextProjectTitle = params.projectTitle ?? null;
+    const nextReadOnly = Boolean(params.readOnly);
+    const exists = this.workspaces.some((w) => w.id === params.workspaceId);
+    if (!exists) {
+      this.workspaces = [
+        ...this.workspaces,
+        {
+          id: params.workspaceId,
+          label: params.workspaceName,
+          defaultProjectId: nextProjectId,
+          projectLabel: nextProjectTitle ?? `${params.workspaceName} (Workspace Scope)`,
+        },
+      ];
+    }
+    if (this.workspaceId !== params.workspaceId) {
+      this.switchWorkspace(params.workspaceId);
+    }
+    if (!this.scopedSession) this.scopedSession = true;
+    if (this.scopedProjectId !== nextProjectId) this.scopedProjectId = nextProjectId;
+    if (this.scopedProjectTitle !== nextProjectTitle) this.scopedProjectTitle = nextProjectTitle;
+    if (this.readOnly !== nextReadOnly) this.readOnly = nextReadOnly;
+    if (this.scopeMode !== 'workspace-operational') {
+      this.scopeMode = 'workspace-operational';
+    }
+  }
+
+  leaveScopedWorkspace() {
+    if (!this.scopedSession) return;
+    this.scopedSession = false;
+    this.scopedProjectId = null;
+    this.scopedProjectTitle = null;
+    this.readOnly = false;
+    if (!AI_SYSTEM_WORKSPACES.some((w) => w.id === this.workspaceId)) {
+      this.switchWorkspace('VAS');
+    }
+  }
+
+  syncScopedContextItems(items: readonly ContextItem[]) {
+    if (!this.scopedSession) return;
+    const prefix = `ctx-scoped-${this.workspaceId}`;
+    const existing = this.contextItems.filter((i) => i.id.startsWith(prefix));
+    const curSig = existing
+      .map(
+        (i) =>
+          `${i.id}:${i.projectId ?? ''}:${i.sourceRef.revisionId}:${i.authorizedExcerpt ?? ''}`,
+      )
+      .join('|');
+    const nextSig = items
+      .map(
+        (i) =>
+          `${i.id}:${i.projectId ?? ''}:${i.sourceRef.revisionId}:${i.authorizedExcerpt ?? ''}`,
+      )
+      .join('|');
+    if (curSig === nextSig) return;
+    this.contextItems = [...this.contextItems.filter((i) => !i.id.startsWith(prefix)), ...items];
+  }
+
+  recordScopedMemoryCandidate(params: {
+    title: string;
+    summary: string;
+    sourceEntityId: string;
+    sourceRevisionId: string;
+    sourceModule?: string;
+  }): { ok: boolean; memoryRevisionId?: string; reason?: string } {
+    if (!this.guardWritable('recording a project memory candidate')) {
+      return { ok: false, reason: 'Project is read-only.' };
+    }
+    const existing = this.v24Memories.find(
+      (m) =>
+        m.scope.kind !== 'global' &&
+        m.scope.kind !== 'shared' &&
+        m.scope.workspaceId === this.workspaceId &&
+        m.originRootRefs.includes(`${params.sourceEntityId}@${params.sourceRevisionId}`),
+    );
+    if (existing) {
+      const msg = `Memory candidate ${existing.id} is already recorded for ${params.sourceEntityId}@${params.sourceRevisionId}.`;
+      this.statusNotice = msg;
+      return { ok: false, reason: msg };
+    }
+    const rev = buildScopedMemoryCandidate({
+      workspaceId: this.workspaceId,
+      projectId: this.scopedProjectId,
+      title: params.title,
+      summary: params.summary,
+      sourceEntityId: params.sourceEntityId,
+      sourceRevisionId: params.sourceRevisionId,
+      sourceModule: params.sourceModule,
+      nowIso: this.now(),
+      idSuffix: String(this.scopedSeq++),
+    });
+    this.v24Memories = [rev, ...this.v24Memories];
+    this.ctmSelectedMemoryId = rev.id;
+    this.statusNotice = `Recorded isolated memory candidate ${rev.id} (awaiting human review; never auto-promoted or shared across workspaces).`;
+    return { ok: true, memoryRevisionId: rev.id };
+  }
+
+  stageScopedExecutionProposal(params: {
+    targetEntityId: string;
+    targetRevisionId: string;
+    summary: string;
+    agentId?: string;
+    skillId?: string;
+  }): { ok: boolean; requestId?: string; reason?: string } {
+    if (!this.guardWritable('staging an AI execution proposal')) {
+      return { ok: false, reason: 'Project is read-only.' };
+    }
+    const idem = `idem-scoped-${this.workspaceId}-${this.scopedProjectId ?? 'ws'}-${params.targetEntityId}-${params.targetRevisionId}`;
+    const existingSnap = this.operationSnapshots.find((s) => s.idempotencyKey === idem);
+    if (existingSnap) {
+      const msg = `Execution proposal for ${params.targetEntityId}@${params.targetRevisionId} is already staged (${existingSnap.id}).`;
+      this.statusNotice = msg;
+      return { ok: false, reason: msg };
+    }
+    const { snapshot, request } = buildScopedExecutionProposal({
+      workspaceId: this.workspaceId,
+      projectId: this.scopedProjectId,
+      targetEntityId: params.targetEntityId,
+      targetRevisionId: params.targetRevisionId,
+      agentId: params.agentId,
+      skillId: params.skillId,
+      summary: params.summary,
+      nowIso: this.now(),
+      idSuffix: String(this.scopedSeq++),
+    });
+    this.operationSnapshots = [snapshot, ...this.operationSnapshots];
+    this.approvalRequests = [request, ...this.approvalRequests];
+    this.selectedApprovalId = request.id;
+    this.statusNotice = `Staged governed execution proposal ${request.id} (fingerprint ${snapshot.operationFingerprint}). Explicit human approval required — zero auto-execution.`;
+    return { ok: true, requestId: request.id };
+  }
+
   switchWorkspace(nextWorkspaceId: string) {
-    if (!AI_SYSTEM_WORKSPACES.some((w) => w.id === nextWorkspaceId)) return;
+    if (!this.workspaces.some((w) => w.id === nextWorkspaceId)) return;
     this.selectedGrantTestResult = null;
     this.workspaceId = nextWorkspaceId;
     this.routingSimRequest = { ...this.routingSimRequest, workspaceId: nextWorkspaceId };
@@ -3899,6 +4071,7 @@ class AiSystemWorkspaceStore {
   }
 
   approveRequest(requestId: string) {
+    if (!this.guardWritable('approving governance requests')) return;
     const req = this.scopedApprovals.find((r) => r.id === requestId);
     if (!req || req.status !== 'pending') return;
     const snap = this.operationSnapshots.find((s) => s.id === req.operationSnapshotId);
@@ -3964,6 +4137,7 @@ class AiSystemWorkspaceStore {
   }
 
   rejectRequest(requestId: string) {
+    if (!this.guardWritable('rejecting governance requests')) return;
     const req = this.scopedApprovals.find((r) => r.id === requestId && r.status === 'pending');
     const snap = this.operationSnapshots.find((s) => s.id === req?.operationSnapshotId);
     if (!req || !snap) return;

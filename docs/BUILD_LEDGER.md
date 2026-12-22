@@ -1,5 +1,11 @@
 # Frontend build ledger
 
+## WPI-01 · Slice 6C — Scoped AI System Context, Memory & Governed Proposals · 2026-12-22
+
+[Integration gate record](pre-production-integration-gate.md) · `/ai-system/{command-center,agents,skills-tools,models,providers,context-memory,governance,runs-observability,evolution-lab}`
+
+Integrates the canonical global `Agent`, `Skill` (306 Skills Map), and `Model` / `Provider` registries (`src/lib/ai-system/scoped-context.ts`, `src/lib/ai-system/workspace.svelte.ts`, `AiSystemShell.svelte`, `AiSystemContextHeader.svelte`) with strictly isolated workspace/project Context Packets (assembling canonical charter, Library asset, and Channels release references through the Context Firewall), workspace-private unverified V24 Memory Candidates, idempotent fingerprint-bound human-reviewed Execution Proposals & single-use `ExecutionGrant` issuance, and command-level `readOnly` lifecycle locks (zero live inference, zero auto-execution, zero registry duplication). Overall `WPI-01` gate remains **PARTIAL** pending Slice 7.
+
 ## WPI-01 · Slice 6B — Scoped Analytics & Strategy Release-Evidence Integration · 2026-12-22
 
 [Integration gate record](pre-production-integration-gate.md) · `/analyze/{overview,content-retention,audience,opportunities,experiments,learning}` · `/strategy/{doctrine-positioning,growth-monetization}`

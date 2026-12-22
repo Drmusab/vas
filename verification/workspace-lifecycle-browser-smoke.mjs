@@ -2921,6 +2921,97 @@ await browserSuite(
       );
     }
 
+    // 7i. WPI-01 Slice 6C: Scoped AI System — shared global registries + isolated workspace/project context, memory candidate & human-governed execution proposal
+    await spaNavigate(
+      `/ai-system/command-center?${s6aScope}`,
+      '.ais-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Scoped AI System shares canonical global registries while isolating workspace/project context with zero SC-03 leakage',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('306 skills')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('shared read-only')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 pending approvals')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 grants')
+            && !document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 context')
+            && !document.body.innerText.includes('SC-03 · The Departure')`,
+        ),
+    );
+    await press('Stage Governed Proposal', '[aria-label="Scoped AI context and governance"]');
+    await check(
+      'Staging governed AI proposal requires explicit human approval and never auto-executes',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 pending approval')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 grants')
+            && document.querySelector('.ais-shell')?.innerText.includes('zero auto-execution')`,
+        ),
+    );
+    await press('Stage Governed Proposal', '[aria-label="Scoped AI context and governance"]');
+    await check(
+      'Duplicate AI execution proposal for same target revision is blocked idempotently',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 pending approval')
+          && document.querySelector('.ais-shell')?.innerText.includes('already staged')`,
+        ),
+    );
+    await evaluate(
+      `(() => {
+        const btn = [...document.querySelectorAll('[aria-label="Scoped AI context and governance"] button')].find((b) =>
+          b.textContent.includes('Approve Pending Proposal')
+        );
+        if (!btn) throw Error('Missing Approve Pending Proposal button');
+        btn.click();
+      })()`,
+    );
+    await delay(150);
+    await check(
+      'Human governance approval mints single-use ExecutionGrant bound to operation fingerprint',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 pending approvals')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 grant')`,
+        ),
+    );
+    await press('Record Memory Candidate', '[aria-label="Scoped AI context and governance"]');
+    await check(
+      'Scoped AI System records isolated memory candidate awaiting human review (never auto-promoted)',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('1 memory')
+            && document.querySelector('.ais-shell')?.innerText.includes('never auto-promoted')`,
+        ),
+    );
+    await screenshot('ai-system-scoped-slice6c-1440');
+
+    // Sibling workspace isolation & paused read-only guard on AI System
+    await spaNavigate(
+      `/ai-system/command-center?${slice5SiblingScope}`,
+      '.ais-shell[data-hydrated="true"][data-scoped="true"]',
+    );
+    await check(
+      'Sibling workspace AI System is strictly isolated with 0 memory, 0 pending approvals, and 0 grants',
+      () =>
+        evaluate(
+          `document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 memory')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 pending approvals')
+            && document.querySelector('[data-scoped-banner="ai-system"]')?.innerText.includes('0 grants')
+            && !document.querySelector('.ais-shell')?.innerText.includes('قنوات دجلة')`,
+        ),
+    );
+    await spaNavigate(
+      `/ai-system/command-center?${slice5Scope}`,
+      '.ais-shell[data-hydrated="true"][data-scoped="true"][data-readonly="true"]',
+    );
+    await check('Paused project enforces read-only guard on scoped AI System', () =>
+      evaluate(
+        `Boolean(document.querySelector('.ais-shell[data-hydrated="true"][data-scoped="true"][data-readonly="true"]'))
+          && Boolean(document.querySelector('[aria-label="Scoped AI context and governance"] button')?.disabled)`,
+      ),
+    );
+
     // 8. Legacy routes remain intact (/pre-production/script & /series-studio/builder) + responsive viewports (960x640 & 480x844) + reload safety
     await command('Emulation.setDeviceMetricsOverride', {
       width: 960,

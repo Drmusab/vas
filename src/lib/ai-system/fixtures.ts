@@ -626,6 +626,9 @@ export function createAiSystemFixtureDataset(): AiSystemFixtureDataset {
         'Story Intelligence',
         'Learning V19',
         'Media Staging',
+        'Media Library',
+        'Channels',
+        'Workspaces',
         'Transcript',
       ],
       allowedTrustClasses: [

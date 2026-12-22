@@ -1310,6 +1310,19 @@
                 </div>
                 <div class="vp-tool-item">
                   <div>
+                    <strong>AI System · Context &amp; Governance</strong>
+                    <small>
+                      Global Agents, Skills &amp; Models paired with workspace-isolated context
+                      packets, memory candidates, and human-approved execution proposals.
+                    </small>
+                  </div>
+                  <a class="vp-secondary" href={appendScopeQuery('/ai-system/command-center', ws)}>
+                    <Layers size={14} />
+                    <span>Open</span>
+                  </a>
+                </div>
+                <div class="vp-tool-item">
+                  <div>
                     <strong>Calendar</strong>
                     <small>Reads the same project dates in workspace and global views.</small>
                   </div>

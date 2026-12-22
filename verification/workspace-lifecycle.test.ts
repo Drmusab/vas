@@ -132,6 +132,14 @@ import {
   summarizeScopedReleaseEvidence,
 } from '../src/lib/analyze/scoped-release-evidence.ts';
 import { createSessionDesk } from '../src/lib/strategy/fixtures.ts';
+import { createAiSystemFixtureDataset } from '../src/lib/ai-system/fixtures.ts';
+import { computeOperationFingerprint } from '../src/lib/ai-system/engines.ts';
+import {
+  buildScopedContextItems,
+  buildScopedExecutionProposal,
+  buildScopedMemoryCandidate,
+  evaluateScopedContextFirewall,
+} from '../src/lib/ai-system/scoped-context.ts';
 import { identity } from '../src/lib/types/production.ts';
 import { createSeriesFixtures, createSessionSeriesState } from '../src/lib/series/fixtures.ts';
 import { isStoredSeriesState } from '../src/lib/series/domain.ts';
@@ -1035,24 +1043,35 @@ test('10 · scoped module access withholds foreign demo fixtures and validates w
     ).kind,
     'pass',
   );
-  const aiAccess = evaluateScopedModuleAccess(
+  assert.equal(
+    evaluateScopedModuleAccess(
+      state,
+      '/ai-system/command-center',
+      '?workspace=history-atlas&project=medieval-trade-maps',
+    ).kind,
+    'pass',
+  );
+  const settingsAccess = evaluateScopedModuleAccess(
     state,
-    '/ai-system/command-center',
+    '/settings',
     '?workspace=history-atlas&project=medieval-trade-maps',
   );
-  assert.equal(aiAccess.kind, 'unsupported');
-  assert.equal(aiAccess.scope, 'project');
-  assert.equal(aiAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
+  assert.equal(settingsAccess.kind, 'unsupported');
+  assert.equal(settingsAccess.scope, 'project');
   assert.equal(
-    aiAccess.scriptHref,
+    settingsAccess.returnHref,
+    '/home?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(
+    settingsAccess.scriptHref,
     '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
   );
-  assert.equal(aiAccess.standaloneHref, '/ai-system/command-center');
+  assert.equal(settingsAccess.standaloneHref, '/settings');
 
   // Paused project hides scriptHref on the banner
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/ai-system/command-center',
+    '/settings',
     '?workspace=medical-media&project=ecg-rhythm-primer',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -1700,27 +1719,30 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
     assert.equal(access.kind, 'pass');
   }
 
-  // Unsupported module (AI System before Slice 6C) still reports exact revision & stale flags honestly
-  const aiRevAccess = evaluateScopedModuleAccess(
+  // Global-only utility route (/settings) still reports exact revision & stale flags honestly
+  const settingsRevAccess = evaluateScopedModuleAccess(
     state,
-    '/ai-system/command-center',
+    '/settings',
     '?workspace=history-atlas&project=medieval-trade-maps&revision=2',
   );
-  assert.equal(aiRevAccess.kind, 'unsupported');
-  assert.equal(aiRevAccess.scope, 'project');
-  assert.equal(aiRevAccess.requestedRevision, 2);
-  assert.equal(aiRevAccess.revisionStale, false);
-  assert.equal(aiRevAccess.returnHref, '/home?workspace=history-atlas&project=medieval-trade-maps');
-  assert.equal(aiRevAccess.standaloneHref, '/ai-system/command-center');
+  assert.equal(settingsRevAccess.kind, 'unsupported');
+  assert.equal(settingsRevAccess.scope, 'project');
+  assert.equal(settingsRevAccess.requestedRevision, 2);
+  assert.equal(settingsRevAccess.revisionStale, false);
   assert.equal(
-    aiRevAccess.scriptHref,
+    settingsRevAccess.returnHref,
+    '/home?workspace=history-atlas&project=medieval-trade-maps',
+  );
+  assert.equal(settingsRevAccess.standaloneHref, '/settings');
+  assert.equal(
+    settingsRevAccess.scriptHref,
     '/home?workspace=history-atlas&project=medieval-trade-maps&view=script',
   );
 
   // Stale revision is flagged honestly without breaking return navigation
   const staleAccess = evaluateScopedModuleAccess(
     state,
-    '/ai-system/command-center',
+    '/settings',
     '?workspace=history-atlas&project=medieval-trade-maps&revision=1',
   );
   assert.equal(staleAccess.kind, 'unsupported');
@@ -1748,7 +1770,7 @@ test('17 · scoped Review, Publishing, and Performance entry points pass (worksp
   // Paused project exposes readOnlyScriptHref while keeping editable scriptHref undefined
   const pausedAccess = evaluateScopedModuleAccess(
     state,
-    '/ai-system/command-center',
+    '/settings',
     '?workspace=medical-media&project=ecg-rhythm-primer&revision=1',
   );
   assert.equal(pausedAccess.kind, 'unsupported');
@@ -4975,4 +4997,148 @@ test('29 · WPI-01 Slice 6B: scoped Analytics & Strategy release-evidence linkag
   assert.equal(stratEvB.releaseRefs.length, 0);
   assert.equal(stratEvB.hypothesisIds.length, 0);
   assert.equal(stratEvB.learningCandidateIds.length, 0);
+});
+
+test('30 · WPI-01 Slice 6C: scoped AI System preserves shared global registries, isolates context/memory via Context Firewall, and requires governed human approval for proposals', () => {
+  // 1. All 10 AI System routes pass for valid active workspaces/projects and block invalid/archived/mismatched targets
+  let state = seedCatalog();
+  const wsARes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'ذكاء الرافدين',
+    niche: 'Governed AI Context',
+    tone: 'teal',
+  });
+  state = wsARes.state;
+  const wsA = wsARes.createdWorkspace!;
+  const projARes = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsA.workspaceId,
+    title: 'مراجعة أرشيف دجلة',
+    brief: 'Governed AI context & proposals test.',
+  });
+  state = projARes.state;
+  const projA = projARes.createdProject!;
+
+  const wsBRes = applyCommand(state, {
+    type: 'createWorkspace',
+    name: 'مساحة أجنبية 6C',
+    niche: 'Foreign isolated workspace',
+    tone: 'amber',
+  });
+  state = wsBRes.state;
+  const wsB = wsBRes.createdWorkspace!;
+
+  const aiRoutes = [
+    '/ai-system',
+    '/ai-system/command-center',
+    '/ai-system/agents',
+    '/ai-system/skills-tools',
+    '/ai-system/models',
+    '/ai-system/providers',
+    '/ai-system/context-memory',
+    '/ai-system/governance',
+    '/ai-system/runs-observability',
+    '/ai-system/evolution-lab',
+  ];
+  for (const route of aiRoutes) {
+    assert.equal(
+      evaluateScopedModuleAccess(state, route, `?workspace=${wsA.workspaceId}`).kind,
+      'pass',
+      `Workspace-scoped ${route} should pass`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        route,
+        `?workspace=${wsA.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'pass',
+      `Project-scoped ${route} should pass`,
+    );
+    assert.equal(
+      evaluateScopedModuleAccess(
+        state,
+        route,
+        `?workspace=${wsB.workspaceId}&project=${projA.projectId}`,
+      ).kind,
+      'invalid',
+      `Cross-workspace mismatch on ${route} must block`,
+    );
+  }
+
+  // 2. Global registries (Agents, 306 Skills Map, Models) stay shared & intact without duplication
+  const aiData = createAiSystemFixtureDataset();
+  assert.ok(aiData.agents.length > 0);
+  assert.equal(researchSkills.length, 306);
+  assert.ok(aiData.models.length > 0);
+
+  // 3. Context Firewall includes canonical wsA items and strictly blocks foreign wsB items
+  const wsAItems = buildScopedContextItems({
+    workspaceId: wsA.workspaceId,
+    workspaceName: wsA.name,
+    projectId: projA.projectId,
+    projectTitle: projA.title,
+    projectRevision: projA.revision,
+    projectStatus: projA.status,
+    libraryAssets: [
+      {
+        assetId: 'ASSET-6C-1',
+        assetVersionId: 'VER-6C-v1',
+        name: 'Tigris_Archive_4K.mp4',
+        mediaType: 'video',
+        rightsStatus: 'CLEARED_FOR_USE',
+      },
+    ],
+  });
+  const foreignWsBItems = buildScopedContextItems({
+    workspaceId: wsB.workspaceId,
+    workspaceName: wsB.name,
+    projectId: null,
+    projectTitle: null,
+  });
+
+  const packetA = evaluateScopedContextFirewall({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    candidateItems: [...wsAItems, ...foreignWsBItems],
+    contextPolicy: aiData.contextPolicies[0],
+  });
+  assert.equal(packetA.items.length, 2);
+  assert.ok(packetA.items.every((i) => i.workspaceId === wsA.workspaceId));
+  assert.equal(packetA.omittedItemCount, 1);
+  assert.equal(
+    JSON.stringify(packetA).includes(wsB.workspaceId),
+    false,
+    'Context Firewall must omit foreign-workspace items without leaking foreign workspace IDs',
+  );
+
+  // 4. Isolated V24 Memory candidate stays in 'candidate' + 'unverified' + 'workspace-private'
+  const mem = buildScopedMemoryCandidate({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    title: 'Archive framing note',
+    summary: 'Preserve 1854 river map callout before chapter 2.',
+    sourceEntityId: projA.projectId,
+    sourceRevisionId: `r${projA.revision}`,
+  });
+  assert.equal(mem.lifecycleState, 'candidate');
+  assert.equal(mem.factualTrust, 'unverified');
+  assert.equal(mem.sensitivity, 'workspace-private');
+  assert.equal(mem.scope.kind, 'project');
+  assert.equal(mem.scope.workspaceId, wsA.workspaceId);
+
+  // 5. Governed execution proposal binds exact fingerprint and starts in 'pending' (never auto-executed)
+  const { snapshot, request } = buildScopedExecutionProposal({
+    workspaceId: wsA.workspaceId,
+    projectId: projA.projectId,
+    targetEntityId: projA.projectId,
+    targetRevisionId: `r${projA.revision}`,
+    summary: 'Review cleared archival sequence with AGT-014.',
+  });
+  assert.equal(request.status, 'pending');
+  assert.equal(request.approvalPhase, 'proposal-approval');
+  assert.equal(snapshot.operationFingerprint, computeOperationFingerprint(snapshot));
+  assert.equal(snapshot.workspaceId, wsA.workspaceId);
+  assert.equal(snapshot.projectId, projA.projectId);
+  assert.equal(snapshot.requestingAgentRef.entityId, 'AGT-014');
 });

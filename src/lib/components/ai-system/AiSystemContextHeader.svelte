@@ -33,19 +33,21 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <label class="flex items-center gap-1.5 text-xs text-slate-300">
-        <span class="text-slate-400">Workspace:</span>
-        <select
-          aria-label="AI System workspace"
-          class="ais-select"
-          value={store.workspaceId}
-          onchange={(e) => store.switchWorkspace((e.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each AI_SYSTEM_WORKSPACES as ws (ws.id)}
-            <option value={ws.id}>{ws.label} ({ws.id})</option>
-          {/each}
-        </select>
-      </label>
+      {#if !store.scopedSession}
+        <label class="flex items-center gap-1.5 text-xs text-slate-300">
+          <span class="text-slate-400">Workspace:</span>
+          <select
+            aria-label="AI System workspace"
+            class="ais-select"
+            value={store.workspaceId}
+            onchange={(e) => store.switchWorkspace((e.currentTarget as HTMLSelectElement).value)}
+          >
+            {#each AI_SYSTEM_WORKSPACES as ws (ws.id)}
+              <option value={ws.id}>{ws.label} ({ws.id})</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
 
       <label class="flex items-center gap-1.5 text-xs text-slate-300">
         <span class="text-slate-400">View Scope:</span>
@@ -91,7 +93,12 @@
           ? 'Hidden in Global Config Mode'
           : store.activeWorkspaceMeta.projectLabel}
       </span>
-      <a href="/ai-system/governance" class="ais-badge ais-badge-approval no-underline">
+      <a
+        href={store.scopedSession
+          ? `/ai-system/governance?workspace=${encodeURIComponent(store.workspaceId)}${store.scopedProjectId ? `&project=${encodeURIComponent(store.scopedProjectId)}` : ''}`
+          : '/ai-system/governance'}
+        class="ais-badge ais-badge-approval no-underline"
+      >
         <Icon name="clock" size={12} />
         Pending Approvals: {store.pendingApprovalsCount}
       </a>
