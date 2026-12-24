@@ -140,7 +140,7 @@ export function resolvePortalLocation(
     if (!workspace) {
       return invalid(
         'Workspace unavailable',
-        `Workspace "${workspaceId}" does not exist in this session. New workspaces stay in memory for the current session only.`,
+        `Workspace "${workspaceId}" is unavailable in this browser's catalog.`,
       );
     }
     if (workspace.archived) {
@@ -342,7 +342,7 @@ export function evaluateScopedModuleAccess(
     return {
       kind: 'invalid',
       title: 'Workspace unavailable',
-      reason: `Workspace "${workspaceId}" does not exist in this session. New workspaces stay in memory for the current session only.`,
+      reason: `Workspace "${workspaceId}" is unavailable in this browser's catalog.`,
       backHref: '/home',
       backLabel: 'Return to Home',
     };

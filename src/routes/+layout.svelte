@@ -7,7 +7,7 @@
   import ScopeSupportBanner from '$lib/components/shell/ScopeSupportBanner.svelte';
   import Sidebar from '$lib/components/shell/Sidebar.svelte';
   import Topbar from '$lib/components/shell/Topbar.svelte';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import { writable } from 'svelte/store';
   import { provideSession } from '$lib/integration/session';
   import { evaluateScopedModuleAccess, resolvePortalLocation } from '$lib/workspaces/navigation';
@@ -15,6 +15,7 @@
   import {
     loadMemory,
     rememberHref,
+    resumableHref,
     setVisualMemory,
     workspaceForAddress,
   } from '$lib/workspaces/visual-memory';
@@ -48,12 +49,57 @@
 
   onMount(() => {
     try {
+      registry.hydrate(localStorage);
+    } catch {
+      registry.persistenceIssue = 'Browser storage is unavailable. Changes will stay in this tab.';
+    }
+    try {
       collapsed = localStorage.getItem('vas-sidebar-collapsed-v1') === 'true';
     } catch {
       /* Optional preference. */
     }
     visualMemory.set(loadMemory());
     hydrated = true;
+    const sweep = () => {
+      if (document.visibilityState === 'visible') registry.sweep();
+    };
+    const recordActivity = () => touchCurrentWorkspace(page.url.pathname, page.url.search);
+    const timer = window.setInterval(sweep, 60_000);
+    document.addEventListener('visibilitychange', sweep);
+    document.addEventListener('pointerdown', recordActivity);
+    document.addEventListener('keydown', recordActivity);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', sweep);
+      document.removeEventListener('pointerdown', recordActivity);
+      document.removeEventListener('keydown', recordActivity);
+    };
+  });
+
+  function touchCurrentWorkspace(pathname: string, search: string, now = new Date().toISOString()) {
+    const workspace = workspaceForAddress(registry.data, new URLSearchParams(search));
+    if (
+      document.visibilityState === 'visible' &&
+      workspace?.status === 'disposable' &&
+      resumableHref(registry.data, workspace.workspaceId, pathname + search)
+    ) {
+      registry.touch(workspace.workspaceId, now);
+    }
+  }
+
+  $effect(() => {
+    if (!hydrated) return;
+    const pathname = page.url.pathname;
+    const search = urlSearch;
+    untrack(() => {
+      const now = new Date().toISOString();
+      registry.sweep(now);
+      touchCurrentWorkspace(pathname, search, now);
+    });
+  });
+
+  $effect(() => {
+    if (hydrated) registry.persist(registry.data);
   });
 
   onNavigate((nav) => {
@@ -117,6 +163,9 @@
       }}
     />
     <main id="main-content">
+      {#if registry.persistenceIssue}
+        <p class="catalog-persistence-notice" role="status">{registry.persistenceIssue}</p>
+      {/if}
       <ReferenceTarget />
       {#if scopeAccess.kind === 'pass'}
         {@render children()}
@@ -128,6 +177,11 @@
 </div>
 
 <style>
+  .catalog-persistence-notice {
+    padding: 10px 24px;
+    color: #e9bd82;
+  }
+
   .app-shell.editor-focus {
     --sidebar-width: 0px;
   }

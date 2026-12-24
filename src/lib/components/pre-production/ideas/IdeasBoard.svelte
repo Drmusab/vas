@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '$lib/components/Icon.svelte';
   import IdeaCard from './IdeaCard.svelte';
+  import { flip } from 'svelte/animate';
   import { boardColumns } from '$lib/data/ideas.mock';
   import type { Idea, IdeaStatus } from '$lib/types/ideas';
   let {
@@ -21,7 +22,17 @@
     onmove: (id: string, status: IdeaStatus) => void;
   } = $props();
 </script>
+<script lang="ts">
+  import { spring } from 'svelte/motion';
+  import { browser } from '$app/environment';
+  let { score }: { score: number } = $props(); // القيمة الحقيقية الموجودة أصلًا
 
+  const ring = spring(score, { stiffness: 0.2, damping: 0.8 });
+  const reduce = browser && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $effect(() => ring.set(score, { hard: reduce })); // قفز فوري عند تقليل الحركة
+</script>
+
+<div class="score-ring" style:--score={`${$ring}%`}> … </div>
 <div class="board-scroll">
   <div class="board-columns">
     {#each boardColumns as column}
@@ -35,6 +46,8 @@
             aria-label={`Add idea to ${column.label}`}
             onclick={() => onadd(column.id)}><Icon name="plus" size={13} /></button
           >
+          // على العنصر ابن الـ each المفتاح (card.id):
+animate:flip={{ duration: 220 }}
         </header>
         <div class="column-content">
           {#each columnIdeas as idea (idea.id)}<div class="board-card-wrapper">

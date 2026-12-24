@@ -355,9 +355,9 @@
     {#if isPortalRoute}
       <span
         class="topbar-session-pill"
-        title="New workspaces and projects stay in session memory only"
+        title="The workspace catalog is saved in this browser. Module drafts, calendar bookings, and other working data may stay in the current session."
       >
-        Session only · reload resets new work
+        Catalog saved locally
       </span>
     {:else if inScenes}<button
         type="button"

@@ -44,7 +44,10 @@
     calendarAgenda,
     canEdit,
     createLatestLoader,
+    DEFAULT_DISPOSABLE_TTL_DAYS,
+    effectiveWorkspaceState,
     episodeLinkHealth,
+    expiredWorkspaces,
     findProject,
     findWorkspace,
     formatCalendarDay,
@@ -52,12 +55,17 @@
     sampleStories,
     transitionAction,
     transitions,
+    ttlDaysRemaining,
+    WORKSPACE_DAY_MS,
+    WORKSPACE_TTL_MAX_DAYS,
+    workspaceTransitions,
     type EpisodeOption,
     type MilestoneKind,
     type NewsStory,
     type Project,
     type ProjectStatus,
     type Workspace,
+    type WorkspaceStatus,
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
   import type { BundleConflictResolution, ProjectBundleV1 } from '$lib/workspaces/bundle';
@@ -103,45 +111,6 @@
     resolvePortalLocation(registry.data, hydrated ? page.url.search : '', defaultView),
   );
 
-import { effectiveWorkspaceState, ttlDaysRemaining, findWorkspace } from '$lib/workspaces/catalog';
-
-let simOffsetDays = $state(0);                 // محاكاة مرور الزمن (تصفَر عند إعادة التحميل)
-let autoArchivedNotice = $state<string[]>([]); // أسماء المساحات المؤرشفة تلقائيًا
-const nowIso = () => new Date(Date.now() + simOffsetDays * 86_400_000).toISOString();
-
-function handleCreateWorkspace(name: string, niche: string, tone: WorkspaceTone,
-                               kind: 'active' | 'draft' | 'disposable', ttlDays: number) {
-  const result = registry.dispatch({ type: 'createWorkspace', name, niche, tone,
-    status: kind, ttlDays, now: nowIso() });
-  // … أكمل بقية الدالة كما هي
-}
-
-function runSweep() {
-  const result = registry.sweep(nowIso());
-  if (result?.autoArchived?.length) {
-    autoArchivedNotice = result.autoArchived.map(
-      (r) => findWorkspace(registry.data, r.workspaceId)?.name ?? r.workspaceId);
-  }
-}
-
-onMount(() => {
-  runSweep(); // عند الفتح
-  const id = setInterval(runSweep, 60_000); // كل دقيقة
-  const onVis = () => { if (document.visibilityState === 'visible') runSweep(); };
-  document.addEventListener('visibilitychange', onVis);
-  return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
-});
-
-function undoAutoArchive() {
-  for (const name of autoArchivedNotice) {
-    const ws = registry.data.workspaces.find((w) => w.name === name && w.archived);
-    if (ws) registry.dispatch({ type: 'restoreWorkspace',
-      workspaceId: ws.workspaceId, expected: ws.revision, now: nowIso() });
-  }
-  autoArchivedNotice = [];
-}
-
-
   let activeWorkspace = $derived(
     location.kind === 'workspace' ||
       location.kind === 'workspace-projects' ||
@@ -162,6 +131,17 @@ function undoAutoArchive() {
 
   let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
   let archivedWorkspaces = $derived(registry.data.workspaces.filter((ws) => ws.archived));
+  let pendingAutoArchive = $derived(
+    archivedWorkspaces.filter(
+      (ws) =>
+        ws.archivedBy === 'ttl' &&
+        registry.autoArchived.some(
+          (entry) => entry.workspaceId === ws.workspaceId && entry.revision === ws.revision,
+        ),
+    ),
+  );
+  let previewDays = $state<number | undefined>(7);
+  let previewNames = $state<string[] | null>(null);
 
   let archivedProjects = $derived(
     registry.data.projects
@@ -278,7 +258,7 @@ function undoAutoArchive() {
   onMount(() => {
     hydrated = true;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (!registry.changed) return;
+      if (!registry.hasUnsavedChanges()) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -361,19 +341,76 @@ function undoAutoArchive() {
     niche: string,
     tone: WorkspaceTone,
     templateId: string | null,
+    status: WorkspaceStatus,
+    ttlDays?: number,
   ) {
+    const now = new Date().toISOString();
     const result = registry.dispatch({
       type: 'createWorkspace',
       name,
       niche,
       tone,
-      ...(templateId ? { templateId, today: new Date().toISOString().slice(0, 10) } : {}),
+      status,
+      ttlDays,
+      now,
+      ...(templateId ? { templateId, today: now.slice(0, 10) } : {}),
     });
     dialog = null;
     if (result.createdWorkspace) {
       showToast(`Created workspace "${name.trim()}".`);
       void navigate(portalHref(result.createdWorkspace));
     }
+  }
+
+  function changeWorkspaceStatus(workspace: Workspace, to: WorkspaceStatus) {
+    if ((workspace.status ?? 'active') === to) return;
+    actionError = '';
+    try {
+      registry.dispatch({
+        type: 'setWorkspaceStatus',
+        workspaceId: workspace.workspaceId,
+        expected: workspace.revision,
+        to,
+        now: new Date().toISOString(),
+      });
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to update workspace status.';
+    }
+  }
+
+  function changeWorkspaceTtl(event: SubmitEvent, workspace: Workspace) {
+    event.preventDefault();
+    const days = Number(new FormData(event.currentTarget as HTMLFormElement).get('ttlDays'));
+    actionError = '';
+    try {
+      registry.dispatch({
+        type: 'setWorkspaceTtl',
+        workspaceId: workspace.workspaceId,
+        expected: workspace.revision,
+        ttlDays: days,
+      });
+      registry.sweep();
+    } catch (err) {
+      actionError = err instanceof Error ? err.message : 'Unable to update the inactivity period.';
+    }
+  }
+
+  function previewExpiry(event: SubmitEvent) {
+    event.preventDefault();
+    if (
+      previewDays === undefined ||
+      !Number.isInteger(previewDays) ||
+      previewDays < 0 ||
+      previewDays > WORKSPACE_TTL_MAX_DAYS
+    )
+      return;
+    const projected = new Date(Date.now() + previewDays * WORKSPACE_DAY_MS).toISOString();
+    previewNames = expiredWorkspaces(registry.data, projected).map((workspace) => workspace.name);
+  }
+
+  function undoAutoArchive() {
+    for (const workspace of pendingAutoArchive) restoreWorkspace(workspace);
+    registry.autoArchived = [];
   }
 
   function handleCreateProject(payload: {
@@ -425,41 +462,6 @@ function undoAutoArchive() {
     dialog = null;
     showToast('Saved project details.');
   }
-
-// 1) الحفظ: داخل $effect الموجود الذي يبدأ بـ if (!registry.changed) return;
-//    أضف في نهايته: registry.persist();
-
-// 2) أزرار الحالة في رأس المساحة (بجوار Archive الموجود):
-function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
-  registry.dispatch({ type: 'setWorkspaceStatus',
-    workspaceId: ws.workspaceId, expected: ws.revision, to, now: nowIso() });
-}
-
-
-<!-- 3) شارة الحالة بجانب اسم كل مساحة في القوائم -->
-{@const state = effectiveWorkspaceState(ws)}
-{@const left = ttlDaysRemaining(ws, nowIso())}
-<span class="vp-chip" data-state={state}>{state}</span>
-{#if left !== null}<small>يُؤرشف خلال {left} يوم</small>{/if}
-
-<!-- 4) شريط التراجع (أعلى الصفحة) -->
-{#if autoArchivedNotice.length}
-  <p role="status" dir="rtl">
-    أرشفنا تلقائيًا (TTL): {autoArchivedNotice.join('، ')}
-    <button type="button" onclick={undoAutoArchive}>تراجع — استعادة سريعة</button>
-  </p>
-{/if}
-
-<!-- 5) في عرض الأرشيف: سبب الأرشفة + محاكاة -->
-<small>{ws.archivedBy === 'ttl' ? 'أرشفة تلقائية (TTL)' : 'أرشفة يدوية'}</small>
-<!-- زر الاستعادة الموجود: مرّر now: nowIso() في أمر restoreWorkspace -->
-<label dir="rtl">
-  محاكاة مرور الزمن (للتجربة فقط):
-  <input type="number" min="0" max="90" bind:value={simOffsetDays} />
-  <button type="button" onclick={runSweep}>تشغيل المسح الآن</button>
-</label>
-
-
 
   function handleAddMilestone(payload: {
     project: Project;
@@ -557,6 +559,7 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
           type: 'archiveWorkspace',
           workspaceId: workspace.workspaceId,
           expected: workspace.revision,
+          now: new Date().toISOString(),
         });
         dialog = null;
         showToast(`Archived workspace "${workspace.name}".`);
@@ -572,6 +575,7 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
         type: 'restoreWorkspace',
         workspaceId: workspace.workspaceId,
         expected: workspace.revision,
+        now: new Date().toISOString(),
       });
       showToast(`Restored workspace "${workspace.name}".`);
     } catch (err) {
@@ -776,6 +780,18 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
     </div>
   {:else}
     <div class="vp-main">
+      {#if pendingAutoArchive.length}
+        <div class="vp-banner">
+          <span role="status"
+            >Automatically archived for inactivity: {pendingAutoArchive
+              .map((ws) => ws.name)
+              .join(', ')}.</span
+          >
+          <button type="button" class="vp-secondary" onclick={undoAutoArchive}
+            >Undo auto-archive</button
+          >
+        </div>
+      {/if}
       {#if actionError}
         <div class="vp-banner error" role="alert">
           <span>{actionError}</span>
@@ -796,7 +812,7 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
             <h1>Workspaces</h1>
             <p class="vp-sub">
               Choose a long-lived editorial workspace, resume a project, or review active dates.
-              Changes live in this session only.
+              Workspaces, project details, and milestone dates are saved in this browser.
             </p>
           </div>
           <div class="vp-actions">
@@ -852,6 +868,7 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
                     <strong dir="auto">{ws.name}</strong>
                     <small dir="auto">{ws.niche}</small>
                   </span>
+                  <span class="vp-chip">Archived</span>
                   <button type="button" class="vp-secondary" onclick={() => restoreWorkspace(ws)}>
                     <ArchiveRestore size={14} />
                     <span>Restore workspace</span>
@@ -866,6 +883,7 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
           <section class="vp-cards" aria-label="Active workspaces">
             {#each activeWorkspaces as ws (ws.workspaceId)}
               {@const count = nonArchivedCount(ws.workspaceId)}
+              {@const days = ttlDaysRemaining(ws, registry.lifecycleNow)}
               <a
                 class="vp-space"
                 data-tone={ws.tone}
@@ -877,7 +895,10 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
                 <div class="vp-cardfoot">
                   <span class="vp-cardfoot-meta">
                     <span>{count} {count === 1 ? 'project' : 'projects'}</span>
-                    <span class="vp-chip">Series Studio</span>
+                    <span class="vp-chip">{effectiveWorkspaceState(ws)}</span>
+                    {#if days !== null}<span
+                        >{days} {days === 1 ? 'day' : 'days'} until idle expiry</span
+                      >{/if}
                   </span>
                   <ArrowRight size={15} />
                 </div>
@@ -1077,6 +1098,8 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
         </section>
       {:else if location.kind === 'workspace'}
         {@const ws = location.workspace}
+        {@const status = ws.status ?? 'active'}
+        {@const days = ttlDaysRemaining(ws, registry.lifecycleNow)}
         <header class="vp-title-bar">
           <div class="vp-title-main">
             <WorkspaceBadge tone={ws.tone} large />
@@ -1110,6 +1133,47 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
 
         <div class="vp-grid">
           <div class="vp-stack">
+            <section class="vp-panel vp-panel-body" aria-label="Workspace lifecycle">
+              <div class="vp-head">
+                <h2>Lifecycle</h2>
+                <span class="vp-chip">{status}</span>
+              </div>
+              <div class="vp-actions">
+                <label>
+                  Workspace status
+                  <select
+                    value={status}
+                    onchange={(event) =>
+                      changeWorkspaceStatus(ws, event.currentTarget.value as WorkspaceStatus)}
+                  >
+                    <option value={status}>{status}</option>
+                    {#each workspaceTransitions[status] as next (next)}
+                      <option value={next}>{next}</option>
+                    {/each}
+                  </select>
+                </label>
+                {#if status === 'disposable'}
+                  <form class="vp-actions" onsubmit={(event) => changeWorkspaceTtl(event, ws)}>
+                    <label>
+                      Days of inactivity
+                      <input
+                        name="ttlDays"
+                        type="number"
+                        min="1"
+                        max={WORKSPACE_TTL_MAX_DAYS}
+                        required
+                        value={ws.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS}
+                      />
+                    </label>
+                    <button class="vp-secondary" type="submit">Save inactivity period</button>
+                  </form>
+                {/if}
+              </div>
+              {#if days !== null}<p class="vp-sub">
+                  {days}
+                  {days === 1 ? 'day' : 'days'} remaining without activity
+                </p>{/if}
+            </section>
             <section class="vp-panel" aria-label="Workspace projects">
               <div class="vp-head">
                 <h2>Projects</h2>
@@ -1921,6 +1985,30 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
           </div>
         </header>
 
+        <section class="vp-panel vp-panel-body" aria-label="Expiry simulation">
+          <form class="vp-actions" onsubmit={previewExpiry}>
+            <label>
+              Simulate days without activity
+              <input
+                type="number"
+                min="0"
+                max={WORKSPACE_TTL_MAX_DAYS}
+                required
+                bind:value={previewDays}
+                oninput={() => (previewNames = null)}
+              />
+            </label>
+            <button class="vp-secondary" type="submit">Preview expiry</button>
+          </form>
+          {#if previewNames}
+            <p role="status">
+              {previewNames.length
+                ? `Would archive: ${previewNames.join(', ')}.`
+                : 'No workspaces would expire.'}
+            </p>
+          {/if}
+        </section>
+
         <div class="vp-grid">
           <section class="vp-panel vp-panel-body" aria-label="Archived workspaces">
             <div class="vp-head">
@@ -1937,7 +2025,10 @@ function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
                     <strong dir="auto">{ws.name}</strong>
                     <small dir="auto">
                       {ws.niche} · {totalProjects}
-                      {totalProjects === 1 ? 'project' : 'projects'} inside
+                      {totalProjects === 1 ? 'project' : 'projects'} inside · {ws.archivedBy ===
+                      'ttl'
+                        ? 'Archived for inactivity'
+                        : 'Manually archived'}
                     </small>
                   </span>
                   <button type="button" class="vp-secondary" onclick={() => restoreWorkspace(ws)}>

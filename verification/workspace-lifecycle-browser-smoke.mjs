@@ -81,7 +81,16 @@ await browserSuite(
     async function switchWorkspace(name) {
       await ariaClick('Switch workspace or context');
       await press(name, '.sidebar-switcher-menu');
-      await delay(180);
+      const workspaceId = await evaluate('new URLSearchParams(location.search).get("workspace")');
+      if (
+        workspaceId &&
+        !(await evaluate('!!document.querySelector(\'.vp[data-portal-view="workspace"]\')'))
+      ) {
+        await spaNavigate(
+          '/home?workspace=' + encodeURIComponent(workspaceId),
+          '.vp[data-portal-view="workspace"]',
+        );
+      }
     }
 
     async function pressGlobalNav(label) {
@@ -272,11 +281,9 @@ await browserSuite(
         ),
     );
 
-    // Return to first project via Home -> workspace -> project, verify text + Undo + Redo persisted!
+    // Return to the first workspace's remembered Script screen and verify its draft.
     await press('Home', 'header.topbar');
     await openItem('تاريخ المدن', '.vp-cards');
-    await openItem('بغداد عبر الخرائط', '.vp-main');
-    await press('Open Script', '.vp-main');
     await waitForSelector('.sc-workspace[data-hydrated="true"][data-scoped="true"]');
     await check('Returning to first project restores exact Script text', () =>
       shows('بدأت بغداد كمدينة دائرية على ضفة دجلة.', '.sc-pages'),
@@ -3101,14 +3108,13 @@ await browserSuite(
       mobile: false,
     });
 
-    // Browser reload of session-only workspace URL returns cleanly with Workspace unavailable (no crash, no demo fallback)
+    // Reload restores catalog metadata; project module drafts are still scoped to the session.
     await hardNavigate(arabicWsUrl);
-    await check(
-      'Reloading a session-only workspace URL renders Workspace unavailable cleanly',
-      () =>
-        evaluate(
-          `document.querySelector('.vp-invalid-card')?.innerText.includes('Workspace unavailable')`,
-        ),
+    await check('Reloading a workspace URL restores its catalog and projects', () =>
+      evaluate(
+        `document.querySelector('h1')?.textContent.trim() === 'تاريخ المدن'
+            && document.querySelector('.vp-main')?.innerText.includes('بغداد عبر الخرائط')`,
+      ),
     );
     void firstProjectUrl;
 

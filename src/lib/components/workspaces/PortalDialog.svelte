@@ -4,6 +4,8 @@
   import { findTemplate, workspaceTemplates } from '$lib/workspaces/templates';
   import type { ResearchBrief } from '$lib/types/ideas';
   import {
+    DEFAULT_DISPOSABLE_TTL_DAYS,
+    WORKSPACE_TTL_MAX_DAYS,
     episodeProject,
     milestoneKinds,
     workspaceTones,
@@ -14,6 +16,7 @@
     type Project,
     type Workspace,
     type WorkspaceTone,
+    type WorkspaceStatus,
   } from '$lib/workspaces/catalog';
   import {
     inspectBundleImport,
@@ -72,6 +75,8 @@
       niche: string,
       tone: WorkspaceTone,
       templateId: string | null,
+      status: WorkspaceStatus,
+      ttlDays?: number,
     ) => void;
     oncreateproject: (payload: {
       workspaceId: string;
@@ -125,10 +130,8 @@
   let wsNiche = $state('');
   let wsTone = $state<WorkspaceTone>('teal');
   let wsTemplate = $state<string | null>(null);
-let wsKind = $state<'active' | 'draft' | 'disposable'>('active');
-let wsTtl = $state(7);
-// داخل submit عند 'new-workspace':
-oncreateworkspace(wsName, wsNiche, wsTone, wsKind, wsTtl);
+  let wsKind = $state<WorkspaceStatus>('active');
+  let wsTtl = $state<number | undefined>(DEFAULT_DISPOSABLE_TTL_DAYS);
   let title = $state(
     initial.kind === 'edit-project'
       ? initial.project.title
@@ -312,7 +315,17 @@ oncreateworkspace(wsName, wsNiche, wsTone, wsKind, wsTtl);
     error = '';
     try {
       if (dialog.kind === 'new-workspace') {
-        oncreateworkspace(wsName, wsNiche, wsTone, wsTemplate);
+        if (wsKind === 'disposable' && wsTtl === undefined) {
+          throw new Error('Enter the inactivity period in days.');
+        }
+        oncreateworkspace(
+          wsName,
+          wsNiche,
+          wsTone,
+          wsTemplate,
+          wsKind,
+          wsKind === 'disposable' ? wsTtl : undefined,
+        );
         return;
       }
       if (dialog.kind === 'new-project') {
@@ -519,26 +532,26 @@ oncreateworkspace(wsName, wsNiche, wsTone, wsKind, wsTtl);
       </label>
       <label>
         Accent color
-        <label>
-  نوع المساحة
-  <select aria-label="Workspace kind" bind:value={wsKind}>
-    <option value="active">دائمة (Active)</option>
-    <option value="draft">مسودة (Draft)</option>
-    <option value="disposable">استكشافية (Disposable)</option>
-  </select>
-</label>
-{#if wsKind === 'disposable'}
-  <label>
-    تُؤرشف تلقائيًا بعد (يوم من آخر نشاط)
-    <input type="number" min="1" max="90" aria-label="TTL days" bind:value={wsTtl} />
-  </label>
-{/if}
         <select aria-label="Workspace accent" bind:value={wsTone}>
           {#each workspaceTones as tone (tone)}
             <option value={tone}>{tone}</option>
           {/each}
         </select>
       </label>
+      <label>
+        Workspace kind
+        <select bind:value={wsKind}>
+          <option value="active">Active</option>
+          <option value="draft">Draft</option>
+          <option value="disposable">Disposable</option>
+        </select>
+      </label>
+      {#if wsKind === 'disposable'}
+        <label>
+          Archive after days of inactivity
+          <input type="number" min="1" max={WORKSPACE_TTL_MAX_DAYS} required bind:value={wsTtl} />
+        </label>
+      {/if}
     {:else if dialog.kind === 'new-project'}
       <p>New projects start in Draft. Link a Series episode only if this video produces one.</p>
       <label>

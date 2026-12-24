@@ -133,7 +133,7 @@
       return resolvedWorkspace.niche;
     }
     if (page.url.pathname === '/home' || page.url.pathname === '/calendar') {
-      return `${activeWorkspaces.length} active · session only`;
+      return `${activeWorkspaces.length} active · local catalog`;
     }
     if (storyContext) return 'Story Intelligence';
     if (transcriptContext) return 'Transcript context';

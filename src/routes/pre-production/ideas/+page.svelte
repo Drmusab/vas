@@ -73,6 +73,10 @@
       ? (urlParams.get('view') as IdeaView)
       : 'board',
   );
+{#key view}
+  <div in:fly={{ y: 6, duration: 200 }}> …المحتوى الحالي… </div>
+{/key}
+
 
   let ideas = $derived(store.ideas);
   let clusters = $derived(store.clusters);

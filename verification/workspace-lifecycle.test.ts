@@ -5,8 +5,10 @@ import {
   calendarAgenda,
   canEdit,
   createLatestLoader,
+  effectiveWorkspaceState,
   episodeLinkHealth,
   episodeProject,
+  expiredWorkspaces,
   findProject,
   findWorkspace,
   formatCalendarDay,
@@ -15,6 +17,7 @@ import {
   sampleStories,
   seedCatalog,
   transitions,
+  ttlDaysRemaining,
   type EpisodeOption,
 } from '../src/lib/workspaces/catalog.ts';
 import {
@@ -6032,4 +6035,69 @@ test('Workspace memory preserves supported views and rejects foreign or unavaila
     expected: 1,
   }).state;
   assert.equal(resumeHref(memory, archived, id), '/home?workspace=medical-media');
+});
+
+test('Workspace TTL is based on activity, archives by revision, and restarts on restore', () => {
+  const start = '2026-12-01T00:00:00Z';
+  const visit = '2026-12-07T00:00:00Z';
+  const expires = '2026-12-14T00:00:00Z';
+  const create = {
+    type: 'createWorkspace',
+    name: 'Temporary research',
+    niche: 'Lifecycle QA',
+    status: 'disposable',
+    ttlDays: 7,
+    now: start,
+    templateId: 'medical-campaign',
+    today: '2026-12-01',
+  } as const;
+  assert.throws(() => applyCommand(seedCatalog(), { ...create, ttlDays: 0 }), /between 1 and 90/);
+  assert.throws(() => applyCommand(seedCatalog(), { ...create, now: '2026-12-01' }), /valid UTC/);
+  const { state, createdWorkspace } = applyCommand(seedCatalog(), create);
+  const { workspaceId } = createdWorkspace!;
+  const initial = findWorkspace(state, workspaceId)!;
+  const touched = applyCommand(state, { type: 'touchWorkspace', workspaceId, now: visit }).state;
+  assert.equal(findWorkspace(touched, workspaceId)!.revision, initial.revision);
+  assert.equal(ttlDaysRemaining(findWorkspace(touched, workspaceId)!, '2026-12-08T00:00:00Z'), 6);
+  assert.equal(
+    applyCommand(touched, { type: 'touchWorkspace', workspaceId, now: start }).state,
+    touched,
+  );
+  assert.equal(
+    applyCommand(touched, { type: 'touchWorkspace', workspaceId, now: expires }).state,
+    touched,
+  );
+  assert.deepEqual(expiredWorkspaces(touched, '2026-12-13T23:59:59Z'), []);
+  assert.throws(
+    () =>
+      applyCommand(touched, {
+        type: 'setWorkspaceStatus',
+        workspaceId,
+        expected: initial.revision,
+        to: 'paused',
+        now: visit,
+      }),
+    /Invalid workspace transition/,
+  );
+
+  const swept = applyCommand(touched, { type: 'sweepWorkspaceTtl', now: expires });
+  assert.deepEqual(swept.autoArchived, [{ workspaceId }]);
+  const archived = findWorkspace(swept.state, workspaceId)!;
+  assert.equal(archived.archivedBy, 'ttl');
+  assert.equal(effectiveWorkspaceState(archived), 'archived');
+  assert.equal(archived.revision, initial.revision + 1);
+  assert.equal(calendarAgenda(swept.state, workspaceId).length, 0);
+  assert.equal(
+    applyCommand(swept.state, { type: 'sweepWorkspaceTtl', now: expires }).state,
+    swept.state,
+  );
+  const restored = applyCommand(swept.state, {
+    type: 'restoreWorkspace',
+    workspaceId,
+    expected: archived.revision,
+    now: expires,
+  }).state;
+  assert.equal(effectiveWorkspaceState(findWorkspace(restored, workspaceId)!), 'disposable');
+  assert.equal(ttlDaysRemaining(findWorkspace(restored, workspaceId)!, expires), 7);
+  assert.equal(calendarAgenda(restored, workspaceId).length, 2);
 });

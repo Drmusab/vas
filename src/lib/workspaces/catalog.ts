@@ -1,6 +1,7 @@
 import {
   formatCalendarDay as kernelFormatCalendarDay,
   isCalendarDay as kernelIsCalendarDay,
+  parseStrictUtcMs,
 } from '../calendar/time.ts';
 import { sameScope, type ProjectRef, type WorkspaceRef } from '../types/production.ts';
 
@@ -15,7 +16,6 @@ export const workspaceTones = ['teal', 'blue', 'amber', 'violet', 'green'] as co
 export type WorkspaceTone = (typeof workspaceTones)[number];
 export type WorkspaceStatus = 'draft' | 'active' | 'paused' | 'disposable';
 export type WorkspaceState = WorkspaceStatus | 'archived';
-
 
 export const projectStatuses: readonly ProjectStatus[] = [
   'Draft',
@@ -33,45 +33,44 @@ export const workspaceTransitions: Record<WorkspaceStatus, readonly WorkspaceSta
 } as const;
 
 export const DEFAULT_DISPOSABLE_TTL_DAYS = 7;
-const DAY_MS = 86_400_000;
+export const WORKSPACE_TTL_MAX_DAYS = 90;
+export const WORKSPACE_DAY_MS = 86_400_000;
 
-
-
-// داخل interface Workspace الموجودة — حقول اختيارية = صفر كسر للتوافق:
-//   status?: WorkspaceStatus;        // undefined ⇒ 'active'
-//   createdAt?: string;              // ISO datetime
-//   lastActivityAt?: string;         // ISO datetime
-//   ttlDays?: number | null;
-//   archivedAt?: string | null;
-//   archivedBy?: 'user' | 'ttl';
-//   statusBeforeArchive?: WorkspaceStatus;
-
-export function effectiveWorkspaceState(ws: Workspace): WorkspaceState {
-  return ws.archived ? 'archived' : (ws.status ?? 'active');
+export function effectiveWorkspaceState(workspace: Workspace): WorkspaceState {
+  return workspace.archived ? 'archived' : (workspace.status ?? 'active');
 }
 
-export function ttlDaysRemaining(ws: Workspace, nowIso: string): number | null {
-  if (ws.archived || effectiveWorkspaceState(ws) !== 'disposable') return null;
-  const base = ws.lastActivityAt ?? ws.createdAt;
-  if (!base) return null;
-  const expiry = Date.parse(base) + (ws.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS) * DAY_MS;
-  return Math.max(0, Math.ceil((expiry - Date.parse(nowIso)) / DAY_MS));
+function validTtlDays(days: number): boolean {
+  return Number.isInteger(days) && days >= 1 && days <= WORKSPACE_TTL_MAX_DAYS;
 }
 
-/** دالة نقية: من انتهت مهلته؟ (قابلة للاختبار بساعة محقونة) */
+function checkTtlDays(days: number): number {
+  if (!validTtlDays(days)) {
+    throw new Error(`TTL must be a whole number of days between 1 and ${WORKSPACE_TTL_MAX_DAYS}.`);
+  }
+  return days;
+}
+
+function requireWorkspaceTime(value: string | undefined): string {
+  if (value === undefined || !Number.isFinite(parseStrictUtcMs(value))) {
+    throw new Error('Provide a valid UTC activity timestamp.');
+  }
+  return value;
+}
+
+export function ttlDaysRemaining(workspace: Workspace, nowIso: string): number | null {
+  if (effectiveWorkspaceState(workspace) !== 'disposable') return null;
+  const days = workspace.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS;
+  const lastActivity = parseStrictUtcMs(workspace.lastActivityAt ?? workspace.createdAt);
+  const now = parseStrictUtcMs(nowIso);
+  if (!validTtlDays(days) || !Number.isFinite(lastActivity) || !Number.isFinite(now)) return null;
+  return Math.max(0, Math.ceil((lastActivity + days * WORKSPACE_DAY_MS - now) / WORKSPACE_DAY_MS));
+}
+
 export function expiredWorkspaces(state: CatalogState, nowIso: string): Workspace[] {
-  const now = Date.parse(nowIso);
-  if (!Number.isFinite(now)) throw new Error('Sweep requires a valid ISO timestamp.');
-  return state.workspaces.filter((ws) => {
-    if (ws.archived || effectiveWorkspaceState(ws) !== 'disposable') return false;
-    const ttl = ws.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS;
-    const base = ws.lastActivityAt ?? ws.createdAt;
-    if (!base || ttl <= 0) return false;
-    return now >= Date.parse(base) + ttl * DAY_MS;
-  });
+  requireWorkspaceTime(nowIso);
+  return state.workspaces.filter((workspace) => ttlDaysRemaining(workspace, nowIso) === 0);
 }
-
-
 
 export const milestoneKinds: readonly MilestoneKind[] = [
   'Review',
@@ -121,7 +120,13 @@ export interface Workspace extends WorkspaceRef {
   tone: WorkspaceTone;
   archived: boolean;
   revision: number;
-  templateId?: string; // ← جديد:
+  templateId?: string;
+  status?: WorkspaceStatus;
+  createdAt?: string;
+  lastActivityAt?: string;
+  ttlDays?: number | null;
+  archivedAt?: string | null;
+  archivedBy?: 'user' | 'ttl';
 }
 
 export interface Project extends ProjectRef {
@@ -182,17 +187,32 @@ export type Command =
       workspaceId?: string;
       templateId?: string;
       today?: string;
+      status?: WorkspaceStatus;
+      ttlDays?: number;
+      now?: string;
     }
   | {
       type: 'archiveWorkspace';
       workspaceId: string;
       expected: number;
+      now?: string;
     }
   | {
       type: 'restoreWorkspace';
       workspaceId: string;
       expected: number;
+      now?: string;
     }
+  | {
+      type: 'setWorkspaceStatus';
+      workspaceId: string;
+      expected: number;
+      to: WorkspaceStatus;
+      now: string;
+    }
+  | { type: 'setWorkspaceTtl'; workspaceId: string; expected: number; ttlDays: number | null }
+  | { type: 'touchWorkspace'; workspaceId: string; now: string }
+  | { type: 'sweepWorkspaceTtl'; now: string }
   | {
       type: 'createProject';
       workspaceId: string;
@@ -246,6 +266,26 @@ export interface CommandResult {
   state: CatalogState;
   createdWorkspace?: WorkspaceRef;
   createdProject?: ProjectRef;
+  autoArchived?: WorkspaceRef[];
+}
+
+function updateWorkspace(state: CatalogState, workspace: Workspace): CatalogState {
+  return {
+    ...state,
+    workspaces: state.workspaces.map((item) =>
+      item.workspaceId === workspace.workspaceId ? workspace : item,
+    ),
+  };
+}
+
+function archiveWorkspace(workspace: Workspace, by: 'user' | 'ttl', now: string | null): Workspace {
+  return {
+    ...workspace,
+    archived: true,
+    archivedBy: by,
+    archivedAt: now,
+    revision: workspace.revision + 1,
+  };
 }
 
 export function projectKey(ref: ProjectRef): string {
@@ -464,6 +504,12 @@ export function applyCommand(
         command.tone ??
         template?.defaultTone ??
         workspaceTones[state.workspaces.length % workspaceTones.length];
+      const status = command.status ?? 'active';
+      const now =
+        command.now !== undefined || status === 'disposable'
+          ? requireWorkspaceTime(command.now)
+          : undefined;
+      const ttlDays = checkTtlDays(command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS);
       const workspace: Workspace = {
         workspaceId,
         name,
@@ -472,21 +518,10 @@ export function applyCommand(
         archived: false,
         revision: 1,
         ...(template ? { templateId: template.templateId } : {}),
+        ...(command.status ? { status } : {}),
+        ...(now ? { createdAt: now, lastActivityAt: now } : {}),
+        ...(status === 'disposable' ? { ttlDays } : {}),
       };
-export interface CommandResult {
-  state: CatalogState;
-  createdWorkspace?: WorkspaceRef;
-  createdProject?: ProjectRef;
-  autoArchived?: WorkspaceRef[]; // جديد: نتيجة المسح لأجل "تراجع"
-}
-
-
-| { type: 'setWorkspaceStatus'; workspaceId: string; expected: number; to: WorkspaceStatus; now: string }
-| { type: 'setWorkspaceTtl'; workspaceId: string; expected: number; ttlDays: number | null }
-| { type: 'touchWorkspace'; workspaceId: string; now: string }
-| { type: 'sweepWorkspaceTtl'; now: string }
-
-
       // مشاريع البداية من القالب
       let projects = state.projects;
       let firstProject: ProjectRef | undefined;
@@ -526,113 +561,110 @@ export interface CommandResult {
       };
     }
 
-case 'setWorkspaceStatus': {
-  const ws = requireWorkspace(state, command.workspaceId, false);
-  checkRevision(ws.revision, command.expected, 'workspace');
-  const from = ws.status ?? 'active';
-  if (from === command.to) throw new Error('Workspace is already in this state.');
-  if (!workspaceTransitions[from].includes(command.to)) {
-    throw new Error(`Invalid workspace transition from ${from} to ${command.to}.`);
-  }
-  if (!Number.isFinite(Date.parse(command.now))) throw new Error('Provide a valid ISO timestamp.');
-  return { state: { ...state, workspaces: state.workspaces.map((w) =>
-    w.workspaceId === ws.workspaceId ? {
-      ...w, status: command.to, revision: w.revision + 1,
-      createdAt: w.createdAt ?? command.now, lastActivityAt: command.now,
-      ttlDays: command.to === 'disposable' ? (w.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS) : null,
-    } : w) } };
-}
+    case 'setWorkspaceStatus': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      const from = workspace.status ?? 'active';
+      if (!workspaceTransitions[from].includes(command.to)) {
+        throw new Error(`Invalid workspace transition from ${from} to ${command.to}.`);
+      }
+      const now = requireWorkspaceTime(command.now);
+      return {
+        state: updateWorkspace(state, {
+          ...workspace,
+          status: command.to,
+          ttlDays: command.to === 'disposable' ? DEFAULT_DISPOSABLE_TTL_DAYS : null,
+          lastActivityAt: now,
+          createdAt: workspace.createdAt ?? now,
+          revision: workspace.revision + 1,
+        }),
+      };
+    }
 
-case 'setWorkspaceTtl': {
-  const ws = requireWorkspace(state, command.workspaceId, false);
-  checkRevision(ws.revision, command.expected, 'workspace');
-  if (effectiveWorkspaceState(ws) !== 'disposable') {
-    throw new Error('TTL applies to disposable workspaces only.');
-  }
-  if (command.ttlDays !== null &&
-      (!Number.isInteger(command.ttlDays) || command.ttlDays < 1 || command.ttlDays > 90)) {
-    throw new Error('TTL must be a whole number of days between 1 and 90.');
-  }
-  return { state: { ...state, workspaces: state.workspaces.map((w) =>
-    w.workspaceId === ws.workspaceId ? { ...w, ttlDays: command.ttlDays, revision: w.revision + 1 } : w) } };
-}
+    case 'setWorkspaceTtl': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      if (workspace.status !== 'disposable') {
+        throw new Error('TTL applies to disposable workspaces only.');
+      }
+      const ttlDays = checkTtlDays(command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS);
+      if (workspace.ttlDays === ttlDays) return { state };
+      return {
+        state: updateWorkspace(state, { ...workspace, ttlDays, revision: workspace.revision + 1 }),
+      };
+    }
 
-case 'touchWorkspace': {
-  const ws = findWorkspace(state, command.workspaceId);
-  if (!ws || ws.archived || !Number.isFinite(Date.parse(command.now))) return { state };
-  // بيانات وصفية فقط: لا نرفع revision حتى لا تفشل النماذج المفتوحة (Stale Revision)
-  return { state: { ...state, workspaces: state.workspaces.map((w) =>
-    w.workspaceId === ws.workspaceId
-      ? { ...w, lastActivityAt: command.now, createdAt: w.createdAt ?? command.now } : w) } };
-}
+    case 'touchWorkspace': {
+      const workspace = findWorkspace(state, command.workspaceId);
+      if (!workspace || effectiveWorkspaceState(workspace) !== 'disposable') return { state };
+      const now = parseStrictUtcMs(command.now);
+      const previous = parseStrictUtcMs(workspace.lastActivityAt ?? workspace.createdAt);
+      if (
+        !Number.isFinite(now) ||
+        now <= previous ||
+        ttlDaysRemaining(workspace, command.now) === 0
+      ) {
+        return { state };
+      }
+      return {
+        state: updateWorkspace(state, {
+          ...workspace,
+          lastActivityAt: command.now,
+          createdAt: workspace.createdAt ?? command.now,
+        }),
+      };
+    }
 
-case 'sweepWorkspaceTtl': {
-  const expired = expiredWorkspaces(state, command.now);
-  if (expired.length === 0) return { state };
-  const ids = new Set(expired.map((w) => w.workspaceId));
-  return {
-    state: { ...state, workspaces: state.workspaces.map((w) =>
-      ids.has(w.workspaceId) ? {
-        ...w, archived: true, archivedAt: command.now, archivedBy: 'ttl',
-        statusBeforeArchive: w.status ?? 'active', revision: w.revision + 1,
-      } : w) },
-    autoArchived: expired.map((w) => ({ workspaceId: w.workspaceId })),
-  };
-}
-
+    case 'sweepWorkspaceTtl': {
+      const expired = expiredWorkspaces(state, command.now);
+      if (!expired.length) return { state };
+      const ids = new Set(expired.map((workspace) => workspace.workspaceId));
+      return {
+        state: {
+          ...state,
+          workspaces: state.workspaces.map((workspace) =>
+            ids.has(workspace.workspaceId)
+              ? archiveWorkspace(workspace, 'ttl', command.now)
+              : workspace,
+          ),
+        },
+        autoArchived: expired.map(({ workspaceId }) => ({ workspaceId })),
+      };
+    }
 
     case 'archiveWorkspace': {
       const workspace = requireWorkspace(state, command.workspaceId, true);
       checkRevision(workspace.revision, command.expected, 'workspace');
       if (workspace.archived) throw new Error('This workspace is already archived.');
       return {
-        state: {
-          ...state,
-          workspaces: state.workspaces.map((ws) =>
-            ws.workspaceId === workspace.workspaceId
-              ? { ...ws, archived: true, revision: ws.revision + 1 }
-              : ws,
+        state: updateWorkspace(
+          state,
+          archiveWorkspace(
+            workspace,
+            'user',
+            command.now === undefined ? null : requireWorkspaceTime(command.now),
           ),
-        },
+        ),
       };
     }
-
-
-// داخل case 'createWorkspace' الحالية، عند بناء الكائن:
-const status = command.status ?? 'active';
-if (status === 'disposable' && !Number.isFinite(Date.parse(command.now ?? ''))) {
-  throw new Error('Disposable workspaces require a valid creation timestamp.');
-}
-const workspace: Workspace = {
-  workspaceId, name, niche, tone, archived: false, revision: 1,
-  status, createdAt: command.now, lastActivityAt: command.now,
-  ttlDays: status === 'disposable' ? (command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS) : null,
-};
-
-// داخل case 'archiveWorkspace' الحالية، استبدل كائن التحديث:
-? { ...ws, archived: true, archivedBy: 'user', archivedAt: command.now ?? null,
-    statusBeforeArchive: ws.status ?? 'active', revision: ws.revision + 1 }
-
-// داخل case 'restoreWorkspace' الحالية — الاستعادة السريعة:
-? { ...ws, archived: false, archivedAt: null, archivedBy: undefined,
-    status: ws.statusBeforeArchive ?? ws.status ?? 'active',
-    statusBeforeArchive: undefined,
-    lastActivityAt: command.now ?? ws.lastActivityAt, // ← تصفير الخمول: بدون هذا يعيد المسح أرشفتها فورًا!
-    revision: ws.revision + 1 }
 
     case 'restoreWorkspace': {
       const workspace = requireWorkspace(state, command.workspaceId, true);
       checkRevision(workspace.revision, command.expected, 'workspace');
       if (!workspace.archived) throw new Error('This workspace is already active.');
+      const now =
+        command.now !== undefined || workspace.status === 'disposable'
+          ? requireWorkspaceTime(command.now)
+          : undefined;
       return {
-        state: {
-          ...state,
-          workspaces: state.workspaces.map((ws) =>
-            ws.workspaceId === workspace.workspaceId
-              ? { ...ws, archived: false, revision: ws.revision + 1 }
-              : ws,
-          ),
-        },
+        state: updateWorkspace(state, {
+          ...workspace,
+          archived: false,
+          archivedAt: null,
+          archivedBy: undefined,
+          lastActivityAt: now ?? workspace.lastActivityAt,
+          revision: workspace.revision + 1,
+        }),
       };
     }
 
