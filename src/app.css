@@ -170,11 +170,343 @@
   outline-offset: 2px;
 }
 
+/* ===== Live Collaborative Workspaces — التواجد الحي + مسارات الحركة ===== */
+.presence-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  overflow: hidden;
+}
+.presence-layer svg.presence-trails {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.presence-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  will-change: transform;
+  pointer-events: none;
+}
+.presence-cursor .p-pointer {
+  width: 14px;
+  height: 14px;
+  flex: none;
+
+}
+.presence-layer.has-glow .p-pointer { filter: drop-shadow(0 1px 2px #0009); }
+.presence-cursor .p-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 700;
+  color: #08131a;
+  border: 2px solid #0b1921;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--p-color) 65%, transparent),
+    0 2px 8px #0007;
+  background: var(--p-color);
+}
+.presence-cursor .p-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 8.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #dce7eb;
+  background: #0c1921ee;
+  border: 1px solid color-mix(in srgb, var(--p-color) 45%, #233640);
+  box-shadow: 0 4px 14px #0006;
+}
+.presence-cursor .p-name small {
+  font-size: 7px;
+  font-weight: 500;
+  color: #8196a3;
+}
+.presence-layer.is-playing .p-avatar::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--p-color);
+  animation: p-ping 2.4s ease-out infinite;
+}
+@keyframes p-ping {
+  0% { transform: scale(1); opacity: .7; }
+  70%, 100% { transform: scale(1.9); opacity: 0; }
+}
+
+/* ----- لوحة التحكم الدائمة (Presence Dock) ----- */
+.presence-dock {
+  position: fixed;
+  inset-inline-start: 16px;
+  bottom: 16px;
+  z-index: 35;
+  width: 272px;
+  max-height: min(72vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 18px 50px #000a;
+  overflow: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent, var(--teal)) 45%, #233640) transparent;
+}
+.presence-dock ::-webkit-scrollbar { width: 5px; }
+.presence-dock ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent, var(--teal)) 45%, #2a424f);
+  border-radius: 5px;
+}
+.presence-dock ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent, var(--teal));
+}
+.presence-dock > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  background: linear-gradient(120deg, #142630, #101f28 70%);
+  border-bottom: 1px solid var(--line);
+}
+.presence-dock .p-dock-toggle { font-size: 12px; font-weight: 650; color: inherit; background: transparent; padding: 4px; }
+.presence-dock :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.presence-dock > header .p-live {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #5fd39a;
+  box-shadow: 0 0 8px #5fd39a88;
+}
+.presence-dock > header .p-live.paused { background: #8196a3; box-shadow: none; }
+.presence-dock .p-body { padding: 11px 12px 13px; overflow-y: auto; }
+.presence-dock .p-avatars { display: flex; margin-bottom: 10px; }
+.presence-dock .p-avatars .p-avatar {
+  width: 26px; height: 26px; border-radius: 50%;
+  display: inline-grid; place-items: center;
+  font-size: 9px; font-weight: 700; color: #08131a;
+  border: 2px solid var(--panel);
+  background: var(--p-color);
+}
+.presence-dock .p-avatars .p-avatar + .p-avatar { margin-inline-start: -8px; }
+.presence-dock .p-status { font-size: 11px; color: var(--muted); margin-bottom: 11px; }
+.presence-dock .p-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.presence-dock .p-row > label { font-size: 11px; color: #b8d1d8; }
+.presence-dock .p-row output {
+  font-size: 8.5px; color: var(--accent, var(--teal));
+  font-variant-numeric: tabular-nums; min-width: 30px; text-align: left;
+}
+.presence-dock input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 14px;
+  appearance: none;
+  background: transparent;
+  accent-color: var(--accent, var(--teal));
+  cursor: pointer;
+}
+.presence-dock input[type='range']::-webkit-slider-runnable-track {
+  height: 3px; border-radius: 3px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent, var(--teal)) 65%, #233640), #233640);
+}
+.presence-dock input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px; height: 12px; margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--accent, var(--teal));
+  border: 2px solid #0b1921;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent, var(--teal)) 60%, transparent);
+}
+.presence-dock .p-stepper { display: inline-flex; align-items: center; gap: 6px; }
+.presence-dock .p-stepper .icon-button { width: 22px; height: 22px; }
+.presence-dock .p-stepper strong { font-size: 10px; min-width: 14px; text-align: center; }
+.presence-dock .p-switch {
+  appearance: none;
+  width: 28px; height: 16px;
+  border-radius: 9px;
+  background: #233640;
+  border: 1px solid #2b424e;
+  position: relative;
+  cursor: pointer;
+  transition: background var(--dur-fast, .12s);
+}
+.presence-dock .p-switch::after {
+  content: '';
+  position: absolute; top: 2px; left: 2px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #8196a3;
+  transition: transform var(--dur-base, .2s) var(--ease-spring, cubic-bezier(.2,.8,.2,1)),
+    background var(--dur-fast, .12s);
+}
+.presence-dock .p-switch:checked {
+  background: color-mix(in srgb, var(--accent, var(--teal)) 35%, #173c3c);
+  border-color: color-mix(in srgb, var(--accent, var(--teal)) 55%, transparent);
+}
+.presence-dock .p-switch:checked::after {
+  transform: translateX(12px);
+  background: var(--accent, var(--teal));
+}
+.presence-dock .p-actions { display: flex; gap: 6px; margin-top: 12px; }
+.presence-dock .p-actions .button { flex: 1; min-height: 32px; font-size: 11px; }
+.presence-dock .p-people { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.presence-dock .p-person {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 0; font-size: 9px;
+}
+.presence-dock .p-person .p-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--p-color); flex: none;
+}
+.presence-dock .p-person small { color: var(--muted); font-size: 7.5px; margin-inline-start: auto; }
+.presence-dock .p-note {
+  margin-top: 10px; font-size: 11px; line-height: 1.6; color: var(--muted);
+}
+@media (max-width: 760px) {
+  .presence-dock { inset-inline-start: 12px; bottom: 12px; width: min(272px, calc(100vw - 24px)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --dur-fast: 0ms;
     --dur-base: 0ms;
     --dur-slow: 0ms;
+    /* ===== Semantic Motion System — الرموز الموحّدة (مرآة CSS لـ motion.ts) ===== */
+:root {
+  /* المدد */
+  --dur-instant: 80ms;
+  --dur-fast: 150ms;
+  --dur-normal: 250ms;
+  --dur-slow: 400ms;
+  --dur-deliberate: 600ms;
+  /* المنحنيات */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1.2);
+  /* المسافات */
+  --dist-micro: 4px;
+  --dist-small: 8px;
+  --dist-medium: 16px;
+  --dist-large: 32px;
+  --dist-huge: 64px;
+  /* مركّبات دلالية جاهزة */
+  --motion-enter: var(--dur-normal) var(--ease-decelerate);
+  --motion-exit: var(--dur-fast) var(--ease-accelerate);
+  --motion-move: var(--dur-normal) var(--ease-standard);
+  --motion-feedback: var(--dur-instant) var(--ease-standard);
+  --motion-celebrate: var(--dur-deliberate) var(--ease-spring);
+}
+
+/* ===== Keyframes دلالية: الظهور فقط / المغادرة فقط ===== */
+@keyframes m-enter-kf {
+  from { opacity: 0; transform: translateY(var(--dist-small)) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes m-exit-kf {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(calc(-1 * var(--dist-micro))) scale(0.98); }
+}
+@keyframes m-fade-in-kf { from { opacity: 0; } to { opacity: 1; } }
+@keyframes m-pop-kf {
+  from { opacity: 0; transform: translateY(var(--dist-small)) scale(0.94); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes m-attention-kf {
+  0%, 100% { transform: none; }
+  30%      { transform: scale(1.02); }
+  60%      { transform: scale(0.995); }
+}
+
+/* أدوات صفّية تطبّق اللغة نفسها بدون JS في أي مكان */
+.m-enter     { animation: m-enter-kf var(--motion-enter) both; }
+.m-exit      { animation: m-exit-kf var(--motion-exit) both; }
+.m-pop       { animation: m-pop-kf var(--motion-celebrate) both; }
+.m-attention { animation: m-attention-kf var(--dur-deliberate) var(--ease-emphasized) both; }
+.m-move      { transition: transform var(--motion-move); }
+
+/* ===== ترحيل القواعد الحالية إلى الرموز (نفس السلوك، لغة واحدة) ===== */
+button, a {
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-spring);
+}
+button:active { transform: scale(0.97); transition-duration: var(--dur-instant); }
+
+.idea-card {
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    transform var(--motion-move),
+    box-shadow var(--motion-move);
+}
+.idea-card:hover { transform: translateY(calc(-1 * var(--dist-micro))); }
+
+.source-card { transition: border-color var(--dur-fast) var(--ease-standard); }
+.source-card .source-image > img { transition: transform var(--motion-enter); }
+
+.app-main { transition: margin-left var(--motion-move); }
+.sidebar { transition: width var(--motion-move), transform var(--motion-move); }
+
+.view-tabs a {
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard);
+}
+
+/* الظهور = دخول فقط (هذه العناصر تُركّب عند الظهور عبر {#if}) */
+.dropdown, .command-results, .notification-popover {
+  animation: m-enter-kf var(--motion-enter) both;
+  transform-origin: top right;
+}
+.idea-dialog[open] { animation: m-enter-kf var(--motion-enter) both; }
+.idea-dialog[open]::backdrop { animation: m-fade-in-kf var(--dur-fast) var(--ease-standard) both; }
+
+/* التأكيد = احتفاء (spring + deliberate) */
+.toast { animation: m-pop-kf var(--motion-celebrate) both; }
+
+/* ===== انتقالات الجذر بين الصفحات/مساحات العمل: القديم يخرج، الجديد يدخل ===== */
+::view-transition-old(root) { animation: m-exit-kf var(--motion-exit) both; }
+::view-transition-new(root) { animation: m-enter-kf var(--motion-enter) both; }
+::view-transition-group(*) { animation-duration: var(--dur-normal); }
+
+/* ===== تقليل الحركة: تصفير الرموز نفسها (يسري على كل ما سبق تلقائيًا) ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms; --dur-fast: 0ms; --dur-normal: 0ms;
+    --dur-slow: 0ms; --dur-deliberate: 0ms;
+  }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
+[data-motion='reduced'] {
+  --dur-instant: 0ms; --dur-fast: 0ms; --dur-normal: 0ms;
+  --dur-slow: 0ms; --dur-deliberate: 0ms;
+}
   }
   *, *::before, *::after {
     animation-duration: 0s !important;
@@ -198,4 +530,6 @@
   ::view-transition-new(*) {
     animation: none !important;
   }
+  .presence-layer .p-avatar::after { animation: none !important; }
+  .presence-trails { display: none; }
 }

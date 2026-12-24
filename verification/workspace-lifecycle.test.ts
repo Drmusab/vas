@@ -10,6 +10,8 @@ import {
   verifyContractLocal,
   contractAllowsChannel,
   contractAllowsAgentFamily,
+  defaultWorkspaceContextPolicy,
+  validateWorkspaceContextPolicy,
   type ContractDraft,
 } from '../src/lib/workspaces/catalog.ts';
 
@@ -6552,4 +6554,39 @@ test('Workspace SLO policy edits validate every threshold and preserve revision 
     }),
   );
   assert.equal(health.alerts.find((a) => a.dimension === 'runs')?.severity, 'warning');
+});
+
+test('workspace context policy validates bounds, justification and revision', () => {
+  const state = seedCatalog();
+  const workspace = state.workspaces[0];
+  const base = { ...defaultWorkspaceContextPolicy };
+  for (const ttlMinutes of [0, 1441, NaN, Infinity, 1.5]) {
+    assert.throws(() => validateWorkspaceContextPolicy({ ...base, ttlMinutes }), /TTL/);
+  }
+  assert.throws(
+    () => validateWorkspaceContextPolicy({ ...base, reviewCadenceDays: Infinity }),
+    /Review cadence/,
+  );
+  assert.throws(
+    () => validateWorkspaceContextPolicy({ ...base, defaultLifetime: 'persistent' }),
+    /justification/,
+  );
+  assert.throws(
+    () =>
+      applyCommand(state, {
+        type: 'setWorkspaceContextPolicy',
+        workspaceId: workspace.workspaceId,
+        expected: 999,
+        policy: base,
+      }),
+    /Stale/,
+  );
+  const { state: next } = applyCommand(state, {
+    type: 'setWorkspaceContextPolicy',
+    workspaceId: workspace.workspaceId,
+    expected: workspace.revision,
+    policy: { ...base, defaultLifetime: 'ttl', ttlMinutes: 5 },
+  });
+  assert.equal(next.workspaces[0].contextPolicy?.ttlMinutes, 5);
+  assert.equal(state.workspaces[0].contextPolicy, undefined);
 });

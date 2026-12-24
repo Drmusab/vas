@@ -2688,3 +2688,466 @@ export function validateImportedContextFixture(rawJson: string): {
     errors,
   };
 }
+
+// Session-lifetime context payloads. The browser owner supplies storage and change notifications.
+import {
+  validateWorkspaceContextPolicy,
+  type ContextLifetime,
+  type WorkspaceContextPolicy,
+} from '../workspaces/catalog.ts';
+import { parseStrictUtcMs } from '../calendar/time.ts';
+
+export type BurnReason = 'used' | 'ttl-expired' | 'manual' | 'session-end' | 'policy-change';
+export interface EphemeralContextMeta {
+  contextId: string;
+  workspaceId: string;
+  agentRef: string;
+  runRef: string | null;
+  requestId: string | null;
+  lifetime: ContextLifetime;
+  createdAt: string;
+  expiresAt: string | null;
+  burnedAt: string | null;
+  burnReason: BurnReason | null;
+  keyId: string | null;
+  storageKey: string | null;
+  reviewDueAt: string | null;
+  persistentJustification: string | null;
+  reviewCadenceDays: number;
+}
+export interface BurnAuditEntry {
+  id: string;
+  at: string;
+  contextId: string;
+  workspaceId: string;
+  reason: BurnReason;
+  localPayloadPurged: boolean;
+  keyDestroyed: boolean;
+  neverClaimsDeletedEverywhere: true;
+  unverifiedExternalTargets: string[];
+}
+export function purgeContextDraftHistory<T extends { requestId: string }>(
+  entries: readonly T[],
+  requestId: string,
+): T[] {
+  return entries.filter((entry) => entry.requestId !== requestId);
+}
+export interface ContextStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+  keys(): string[];
+}
+const contextPrefix = 'vas.ephemeralctx.v1.';
+const persistentPrefix = 'vas.persistentctx.v1.';
+const burnAuditPrefix = 'vas.context-burn-audit.v1.';
+function timeMs(iso: string): number {
+  const value = parseStrictUtcMs(iso);
+  if (!Number.isFinite(value)) throw new Error('Invalid UTC context timestamp.');
+  return value;
+}
+export function computeExpiresAt(
+  lifetime: ContextLifetime,
+  createdAt: string,
+  ttlMinutes: number,
+): string | null {
+  const created = timeMs(createdAt);
+  if (!Number.isSafeInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 1440)
+    throw new Error('Invalid context TTL.');
+  return lifetime === 'ttl' ? new Date(created + ttlMinutes * 60_000).toISOString() : null;
+}
+export function isContextExpired(meta: EphemeralContextMeta, now: string): boolean {
+  return meta.expiresAt !== null && timeMs(now) >= timeMs(meta.expiresAt);
+}
+export function canReuseContext(
+  meta: EphemeralContextMeta,
+  scope: { workspaceId: string; agentRef: string },
+  now: string,
+): { ok: true } | { ok: false; reason: string } {
+  timeMs(now);
+  if (meta.workspaceId !== scope.workspaceId || meta.agentRef !== scope.agentRef)
+    return { ok: false, reason: 'Context binding mismatch.' };
+  if (meta.burnedAt) return { ok: false, reason: 'Context is burned; reuse is blocked.' };
+  if (isContextExpired(meta, now)) return { ok: false, reason: 'Context TTL expired.' };
+  return { ok: true };
+}
+export function persistentReviewOverdue(meta: EphemeralContextMeta, now: string): boolean {
+  return (
+    meta.lifetime === 'persistent' && !!meta.reviewDueAt && timeMs(now) >= timeMs(meta.reviewDueAt)
+  );
+}
+export async function generateSessionKey(): Promise<CryptoKey> {
+  if (!globalThis.crypto?.subtle) throw new Error('Web Crypto unavailable in this context.');
+  return crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+function encodeBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+function decodeBase64(value: string): Uint8Array<ArrayBuffer> {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0)
+    throw new Error('Invalid encrypted context encoding.');
+  return Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+}
+export async function sealPayload(key: CryptoKey, plaintext: string, binding = '') {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(binding) },
+    key,
+    new TextEncoder().encode(plaintext),
+  );
+  return { ivB64: encodeBase64(iv), ciphertextB64: encodeBase64(new Uint8Array(ciphertext)) };
+}
+export async function openPayload(key: CryptoKey, sealed: unknown, binding = ''): Promise<string> {
+  if (
+    !sealed ||
+    typeof sealed !== 'object' ||
+    !('ivB64' in sealed) ||
+    !('ciphertextB64' in sealed) ||
+    typeof sealed.ivB64 !== 'string' ||
+    typeof sealed.ciphertextB64 !== 'string'
+  )
+    throw new Error('Invalid encrypted context payload.');
+  const iv = decodeBase64(sealed.ivB64);
+  const ciphertext = decodeBase64(sealed.ciphertextB64);
+  if (iv.length !== 12 || ciphertext.length < 16)
+    throw new Error('Invalid encrypted context payload.');
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(binding) },
+    key,
+    ciphertext,
+  );
+  return new TextDecoder().decode(plaintext);
+}
+export function memoryContextStorage(): ContextStorage {
+  const values = new Map<string, string>();
+  return {
+    get: (key) => values.get(key) ?? null,
+    set: (key, value) => {
+      values.set(key, value);
+    },
+    remove: (key) => {
+      values.delete(key);
+    },
+    keys: () => [...values.keys()],
+  };
+}
+function contextBinding(meta: EphemeralContextMeta) {
+  return JSON.stringify([
+    meta.contextId,
+    meta.workspaceId,
+    meta.agentRef,
+    meta.runRef,
+    meta.requestId,
+    meta.lifetime,
+    meta.createdAt,
+    meta.expiresAt,
+  ]);
+}
+function persistentRecord(
+  raw: string,
+  key: string,
+): { meta: EphemeralContextMeta; plaintext: string } {
+  const record = JSON.parse(raw);
+  const meta = record?.meta as EphemeralContextMeta | undefined;
+  if (
+    !meta ||
+    meta.lifetime !== 'persistent' ||
+    meta.keyId !== null ||
+    meta.burnedAt !== null ||
+    meta.storageKey !== key ||
+    key !== persistentPrefix + meta.contextId ||
+    typeof meta.workspaceId !== 'string' ||
+    !meta.workspaceId ||
+    typeof meta.agentRef !== 'string' ||
+    !meta.agentRef ||
+    typeof record.plaintext !== 'string' ||
+    typeof meta.persistentJustification !== 'string' ||
+    !meta.persistentJustification.trim() ||
+    !Number.isSafeInteger(meta.reviewCadenceDays) ||
+    meta.reviewCadenceDays < 1 ||
+    meta.reviewCadenceDays > 36500 ||
+    !meta.reviewDueAt
+  )
+    throw new Error('Invalid persistent context record.');
+  timeMs(meta.createdAt);
+  timeMs(meta.reviewDueAt);
+  return record;
+}
+
+export class ContextLifetimeRegistry {
+  private records: EphemeralContextMeta[] = [];
+  private entries: BurnAuditEntry[] = [];
+  private keys = new Map<string, CryptoKey>();
+  private consuming = new Set<string>();
+  private generation = 0;
+  private workspaceGeneration = new Map<string, number>();
+  private persistent: ContextStorage | null;
+  private transient: ContextStorage;
+  private changed: () => void;
+  private retired: (meta: EphemeralContextMeta) => void;
+  constructor(
+    transient = memoryContextStorage(),
+    persistent: ContextStorage | null = null,
+    changed = () => {},
+    retired: (meta: EphemeralContextMeta) => void = () => {},
+  ) {
+    this.transient = transient;
+    this.persistent = persistent;
+    this.changed = changed;
+    this.retired = retired;
+  }
+  get contexts(): readonly EphemeralContextMeta[] {
+    return this.records;
+  }
+  get audit(): readonly BurnAuditEntry[] {
+    return this.entries;
+  }
+  configureStorage(transient: ContextStorage, persistent: ContextStorage | null) {
+    this.transient = transient;
+    this.persistent = persistent;
+    // A tab reload cannot recover prior volatile keys. Remove only this tab's old ciphertext.
+    try {
+      for (const key of transient.keys()) if (key.startsWith(contextPrefix)) transient.remove(key);
+    } catch {
+      this.transient = memoryContextStorage();
+    }
+    if (persistent)
+      for (const key of persistent.keys()) {
+        try {
+          const raw = persistent.get(key);
+          if (!raw) continue;
+          if (key.startsWith(persistentPrefix)) this.records.push(persistentRecord(raw, key).meta);
+          else if (key.startsWith(burnAuditPrefix)) {
+            const entry = JSON.parse(raw) as BurnAuditEntry;
+            if (
+              entry.neverClaimsDeletedEverywhere === true &&
+              key === burnAuditPrefix + entry.id &&
+              typeof entry.workspaceId === 'string' &&
+              typeof entry.contextId === 'string' &&
+              typeof entry.localPayloadPurged === 'boolean' &&
+              typeof entry.keyDestroyed === 'boolean' &&
+              Array.isArray(entry.unverifiedExternalTargets)
+            ) {
+              timeMs(entry.at);
+              this.entries.push(entry);
+            }
+          }
+        } catch {
+          /* Invalid stored records cannot be reopened. */
+        }
+      }
+    const retiredIds = new Set(this.entries.map((entry) => entry.contextId));
+    this.records = this.records.filter((record) => !retiredIds.has(record.contextId));
+    this.changed();
+  }
+  private meta(id: string) {
+    const record = this.records.find((item) => item.contextId === id);
+    if (!record) throw new Error('Context not found.');
+    return record;
+  }
+  async create(input: {
+    workspaceId: string;
+    agentRef: string;
+    runRef: string | null;
+    requestId?: string | null;
+    payload: string;
+    policy: WorkspaceContextPolicy;
+    nowIso: string;
+  }): Promise<EphemeralContextMeta> {
+    validateWorkspaceContextPolicy(input.policy);
+    const created = timeMs(input.nowIso);
+    if (!input.workspaceId.trim() || !input.agentRef.trim() || !input.payload.trim())
+      throw new Error('Workspace, agent and context payload are required.');
+    const policy = { ...input.policy };
+    const generation = this.generation;
+    const workspaceGeneration = this.workspaceGeneration.get(input.workspaceId) ?? 0;
+    const contextId = crypto.randomUUID();
+    const lifetime = policy.defaultLifetime;
+    const storageKey = (lifetime === 'persistent' ? persistentPrefix : contextPrefix) + contextId;
+    const meta: EphemeralContextMeta = {
+      contextId,
+      workspaceId: input.workspaceId,
+      agentRef: input.agentRef,
+      runRef: input.runRef,
+      requestId: input.requestId ?? null,
+      lifetime,
+      createdAt: input.nowIso,
+      expiresAt: computeExpiresAt(lifetime, input.nowIso, policy.ttlMinutes),
+      burnedAt: null,
+      burnReason: null,
+      keyId: lifetime === 'persistent' ? null : crypto.randomUUID(),
+      storageKey,
+      reviewDueAt:
+        lifetime === 'persistent'
+          ? new Date(created + policy.reviewCadenceDays * 86_400_000).toISOString()
+          : null,
+      persistentJustification:
+        lifetime === 'persistent' ? policy.persistentJustification!.trim() : null,
+      reviewCadenceDays: policy.reviewCadenceDays,
+    };
+    if (lifetime === 'persistent') {
+      if (!this.persistent) throw new Error('Persistent browser storage is unavailable.');
+      this.persistent.set(storageKey, JSON.stringify({ meta, plaintext: input.payload }));
+    } else {
+      const key = await generateSessionKey();
+      const sealed = await sealPayload(key, input.payload, contextBinding(meta));
+      if (
+        generation !== this.generation ||
+        workspaceGeneration !== (this.workspaceGeneration.get(input.workspaceId) ?? 0)
+      )
+        throw new Error('Session or policy changed before context creation.');
+      this.transient.set(storageKey, JSON.stringify(sealed));
+      this.keys.set(meta.keyId!, key);
+    }
+    this.records = [...this.records, meta];
+    this.changed();
+    return { ...meta };
+  }
+  async read(
+    contextId: string,
+    scope: { workspaceId: string; agentRef: string },
+    now: string,
+  ): Promise<string> {
+    const meta = this.meta(contextId);
+    const guard = canReuseContext(meta, scope, now);
+    if (!guard.ok) {
+      if (
+        meta.workspaceId === scope.workspaceId &&
+        meta.agentRef === scope.agentRef &&
+        !meta.burnedAt &&
+        isContextExpired(meta, now)
+      )
+        this.burn(contextId, 'ttl-expired', now);
+      throw new Error(guard.reason);
+    }
+    const storage = meta.lifetime === 'persistent' ? this.persistent : this.transient;
+    const raw = meta.storageKey && storage?.get(meta.storageKey);
+    if (!raw) throw new Error('Context payload is gone.');
+    if (meta.lifetime === 'persistent') return persistentRecord(raw, meta.storageKey!).plaintext;
+    const key = meta.keyId && this.keys.get(meta.keyId);
+    if (!key) throw new Error('Session key is gone.');
+    const text = await openPayload(key, JSON.parse(raw), contextBinding(meta));
+    if (this.meta(contextId).burnedAt || !this.keys.has(meta.keyId!))
+      throw new Error('Context was burned during read.');
+    return text;
+  }
+  async consume(
+    contextId: string,
+    scope: { workspaceId: string; agentRef: string },
+    now: string,
+  ): Promise<string> {
+    if (this.consuming.has(contextId)) throw new Error('Context is already being consumed.');
+    this.consuming.add(contextId);
+    try {
+      const text = await this.read(contextId, scope, now);
+      if (this.meta(contextId).lifetime === 'burn-after-use') this.burn(contextId, 'used', now);
+      return text;
+    } finally {
+      this.consuming.delete(contextId);
+    }
+  }
+  burn(contextId: string, reason: BurnReason, now: string, external: string[] = []): void {
+    timeMs(now);
+    const meta = this.meta(contextId);
+    if (meta.burnedAt) return;
+    const keyDestroyed = meta.keyId !== null && this.keys.delete(meta.keyId);
+    let localPayloadPurged = false;
+    try {
+      const storage = meta.lifetime === 'persistent' ? this.persistent : this.transient;
+      if (storage && meta.storageKey) {
+        storage.remove(meta.storageKey);
+        localPayloadPurged = storage.get(meta.storageKey) === null;
+      }
+    } catch {
+      /* Retain a truthful receipt if browser storage denied removal. */
+    }
+    const next = {
+      ...meta,
+      burnedAt: now,
+      burnReason: reason,
+      keyId: null,
+      storageKey: localPayloadPurged ? null : meta.storageKey,
+    };
+    this.records = this.records.map((item) => (item.contextId === contextId ? next : item));
+    const audit: BurnAuditEntry = {
+      id: crypto.randomUUID(),
+      at: now,
+      contextId,
+      workspaceId: meta.workspaceId,
+      reason,
+      localPayloadPurged,
+      keyDestroyed,
+      neverClaimsDeletedEverywhere: true,
+      unverifiedExternalTargets: [...external],
+    };
+    this.entries = [...this.entries, audit];
+    try {
+      this.persistent?.set(burnAuditPrefix + audit.id, JSON.stringify(audit));
+    } catch {
+      /* Audit remains available in this session. */
+    }
+    this.retired(next);
+    this.changed();
+  }
+  burnForRun(workspaceId: string, runRef: string, reason: BurnReason, now: string): number {
+    const targets = this.records.filter(
+      (item) =>
+        item.workspaceId === workspaceId &&
+        item.runRef === runRef &&
+        !item.burnedAt &&
+        item.lifetime === 'burn-after-use',
+    );
+    for (const target of targets) this.burn(target.contextId, reason, now);
+    return targets.length;
+  }
+  burnForWorkspace(workspaceId: string, reason: BurnReason, now: string): number {
+    this.workspaceGeneration.set(workspaceId, (this.workspaceGeneration.get(workspaceId) ?? 0) + 1);
+    const targets = this.records.filter(
+      (item) =>
+        item.workspaceId === workspaceId && !item.burnedAt && item.lifetime !== 'persistent',
+    );
+    for (const target of targets) this.burn(target.contextId, reason, now);
+    return targets.length;
+  }
+  sweep(now: string): number {
+    const targets = this.records.filter((item) => !item.burnedAt && isContextExpired(item, now));
+    for (const target of targets) this.burn(target.contextId, 'ttl-expired', now);
+    return targets.length;
+  }
+  pendingReviews(now: string) {
+    return this.records.filter((item) => !item.burnedAt && persistentReviewOverdue(item, now));
+  }
+  review(contextId: string, scope: { workspaceId: string; agentRef: string }, now: string) {
+    const meta = this.meta(contextId);
+    if (
+      !canReuseContext(meta, scope, now).ok ||
+      meta.lifetime !== 'persistent' ||
+      !this.persistent ||
+      !meta.storageKey
+    )
+      throw new Error('Persistent review is unavailable.');
+    const raw = this.persistent.get(meta.storageKey);
+    if (!raw) throw new Error('Persistent context payload is gone.');
+    const record = persistentRecord(raw, meta.storageKey);
+    const next = {
+      ...meta,
+      reviewDueAt: new Date(timeMs(now) + meta.reviewCadenceDays * 86_400_000).toISOString(),
+    };
+    this.persistent.set(
+      meta.storageKey,
+      JSON.stringify({ meta: next, plaintext: record.plaintext }),
+    );
+    this.records = this.records.map((item) => (item.contextId === contextId ? next : item));
+    this.changed();
+  }
+  endSession(now: string) {
+    this.generation++;
+    for (const meta of this.records.filter(
+      (item) => !item.burnedAt && item.lifetime !== 'persistent',
+    ))
+      this.burn(meta.contextId, 'session-end', now);
+    this.keys.clear();
+  }
+}

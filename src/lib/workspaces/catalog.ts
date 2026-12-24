@@ -129,6 +129,37 @@ export interface Workspace extends WorkspaceRef {
   archivedBy?: 'user' | 'ttl';
   slo?: Partial<WorkspaceSloPolicy>;
   contractId?: string;
+  contextPolicy?: WorkspaceContextPolicy;
+}
+
+export type ContextLifetime = 'burn-after-use' | 'ttl' | 'persistent';
+export interface WorkspaceContextPolicy {
+  defaultLifetime: ContextLifetime;
+  ttlMinutes: number;
+  persistentJustification: string | null;
+  reviewCadenceDays: number;
+}
+export const defaultWorkspaceContextPolicy: Readonly<WorkspaceContextPolicy> = {
+  defaultLifetime: 'burn-after-use',
+  ttlMinutes: 15,
+  persistentJustification: null,
+  reviewCadenceDays: 30,
+};
+export function validateWorkspaceContextPolicy(policy: WorkspaceContextPolicy): void {
+  if (!policy || !['burn-after-use', 'ttl', 'persistent'].includes(policy.defaultLifetime))
+    throw new Error('Invalid context lifetime.');
+  if (!Number.isSafeInteger(policy.ttlMinutes) || policy.ttlMinutes < 1 || policy.ttlMinutes > 1440)
+    throw new Error('TTL must be a whole number between 1 and 1440 minutes.');
+  if (
+    !Number.isSafeInteger(policy.reviewCadenceDays) ||
+    policy.reviewCadenceDays < 1 ||
+    policy.reviewCadenceDays > 36500
+  )
+    throw new Error('Review cadence must be a whole number between 1 and 36500 days.');
+  if (policy.persistentJustification !== null && typeof policy.persistentJustification !== 'string')
+    throw new Error('Persistent justification must be text.');
+  if (policy.defaultLifetime === 'persistent' && !policy.persistentJustification?.trim())
+    throw new Error('Persistent context requires a written justification.');
 }
 
 export interface Project extends ProjectRef {
@@ -223,6 +254,12 @@ export type Command =
       slo: Partial<WorkspaceSloPolicy>;
     }
   | { type: 'touchWorkspace'; workspaceId: string; now: string }
+  | {
+      type: 'setWorkspaceContextPolicy';
+      workspaceId: string;
+      expected: number;
+      policy: WorkspaceContextPolicy;
+    }
   | {
       type: 'amendWorkspaceContract';
       workspaceId: string;
@@ -478,7 +515,6 @@ function sortMilestones(items: MilestoneTarget[]): MilestoneTarget[] {
       a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id),
   );
 }
-
 function requireWorkspace(
   state: CatalogState,
   workspaceId: string,
@@ -628,6 +664,23 @@ export function applyCommand(
           action: command.action,
           actor: command.actor.trim(),
           detail: command.detail.trim(),
+        }),
+      };
+    }
+    case 'setWorkspaceContextPolicy': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      requireWritableContract(state, workspace.workspaceId);
+      validateWorkspaceContextPolicy(command.policy);
+      const policy = {
+        ...command.policy,
+        persistentJustification: command.policy.persistentJustification?.trim() || null,
+      };
+      return {
+        state: updateWorkspace(state, {
+          ...workspace,
+          revision: workspace.revision + 1,
+          contextPolicy: policy,
         }),
       };
     }

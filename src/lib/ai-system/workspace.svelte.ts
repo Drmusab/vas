@@ -2,7 +2,15 @@
 // Uses $state and $derived discipline; never erases approved revisions or governance events on Undo/Redo.
 
 import { registrySnapshot } from './registry.generated.ts';
-import { productionSession } from '../integration/session';
+import { productionSession, type ProductionSession } from '../integration/session';
+import { untrack } from 'svelte';
+import {
+  ContextLifetimeRegistry,
+  memoryContextStorage,
+  purgeContextDraftHistory,
+  type ContextStorage,
+  type EphemeralContextMeta,
+} from './context-memory-v24-engine.ts';
 import { permitsSceneOperation, sceneOperation } from './scene-operation.ts';
 import {
   applyRunEvent,
@@ -335,6 +343,34 @@ class AiSystemWorkspaceStore {
   inspectorOpen = $state<boolean>(true);
   statusNotice = $state<string | null>(null);
 
+  purgeDraftStacksForRequest(requestId: string): void {
+    this.ctmDraftUndoStack = purgeContextDraftHistory(this.ctmDraftUndoStack, requestId);
+    this.ctmDraftRedoStack = purgeContextDraftHistory(this.ctmDraftRedoStack, requestId);
+  }
+
+  retireContext(meta: EphemeralContextMeta) {
+    if (meta.requestId) this.purgeDraftStacksForRequest(meta.requestId);
+    const purgeBlocks = (blocks: ContextBlock[]) =>
+      blocks.map((block) =>
+        block.payloadRef === meta.contextId
+          ? { ...block, includedByUser: false, sanitizedExcerpt: null }
+          : block,
+      );
+    this.ctmDraftUndoStack = this.ctmDraftUndoStack.map((entry) => ({
+      ...entry,
+      blocks: purgeBlocks(entry.blocks),
+    }));
+    this.ctmDraftRedoStack = this.ctmDraftRedoStack.map((entry) => ({
+      ...entry,
+      blocks: purgeBlocks(entry.blocks),
+    }));
+    this.v24ContextBlocksByRequestId = Object.fromEntries(
+      Object.entries(this.v24ContextBlocksByRequestId).map(([id, blocks]) => [
+        id,
+        purgeBlocks(blocks),
+      ]),
+    );
+  }
   // Canonical Session Repositories
   agents = $state(this.dataset.agents.slice());
   agentRevisions = $state<AgentRevision[]>(this.dataset.agentRevisions.slice());
@@ -6617,6 +6653,12 @@ class AiSystemWorkspaceStore {
         b.payloadRef === target.id ? { ...b, includedByUser: false, sanitizedExcerpt: null } : b,
       ),
     }));
+    this.ctmDraftRedoStack = this.ctmDraftRedoStack.map((entry) => ({
+      ...entry,
+      blocks: entry.blocks.map((b) =>
+        b.payloadRef === target.id ? { ...b, includedByUser: false, sanitizedExcerpt: null } : b,
+      ),
+    }));
 
     this.v24Caches = invalidateDependentPreviews({
       caches: this.v24Caches,
@@ -7511,5 +7553,84 @@ class AiSystemWorkspaceStore {
 }
 
 export function aiSystemWorkspace(): AiSystemWorkspaceStore {
-  return productionSession().owner(AiSystemWorkspaceStore);
+  const session = productionSession();
+  const store = session.owner(AiSystemWorkspaceStore);
+  ephemeralContexts(session).connect(store, session);
+  return store;
+}
+
+function browserContextStorage(storage: Storage): ContextStorage {
+  return {
+    get: (key) => storage.getItem(key),
+    set: (key, value) => storage.setItem(key, value),
+    remove: (key) => storage.removeItem(key),
+    keys: () =>
+      Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter(
+        (key): key is string => key !== null,
+      ),
+  };
+}
+
+export class EphemeralContextRegistry {
+  private version = $state(0);
+  private store: AiSystemWorkspaceStore | null = null;
+  private initialized = false;
+  readonly engine = new ContextLifetimeRegistry(
+    memoryContextStorage(),
+    null,
+    () => {
+      this.version++;
+    },
+    (meta) => this.store?.retireContext(meta),
+  );
+  get contexts() {
+    void this.version;
+    return this.engine.contexts;
+  }
+  get audit() {
+    void this.version;
+    return this.engine.audit;
+  }
+
+  connect(store: AiSystemWorkspaceStore, session: ProductionSession) {
+    if (this.store) return;
+    this.store = store;
+    const observer = () => {
+      const completed = store.runs
+        .filter((run) => run.status === 'completed')
+        .map((run) => ({ workspaceId: run.workspaceId, id: run.id }));
+      void this.version;
+      untrack(() => {
+        const now = new Date().toISOString();
+        for (const run of completed) this.engine.burnForRun(run.workspaceId, run.id, 'used', now);
+      });
+    };
+    session.monitors.update((monitors) => [...monitors, observer]);
+  }
+  initialize() {
+    if (this.initialized || typeof window === 'undefined') return;
+    this.initialized = true;
+    let transient: ContextStorage;
+    let persistent: ContextStorage | null;
+    try {
+      transient = browserContextStorage(window.sessionStorage);
+      transient.keys();
+    } catch {
+      transient = memoryContextStorage();
+    }
+    try {
+      persistent = browserContextStorage(window.localStorage);
+      persistent.keys();
+    } catch {
+      persistent = null;
+    }
+    this.engine.configureStorage(transient, persistent);
+  }
+  destroy() {
+    this.engine.endSession(new Date().toISOString());
+  }
+}
+
+export function ephemeralContexts(session = productionSession()): EphemeralContextRegistry {
+  return session.owner(EphemeralContextRegistry);
 }

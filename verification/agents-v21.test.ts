@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ContextLifetimeRegistry,
+  memoryContextStorage,
+  generateSessionKey,
+  sealPayload,
+  openPayload,
+  purgeContextDraftHistory,
+} from '../src/lib/ai-system/context-memory-v24-engine.ts';
+import {
+  defaultWorkspaceContextPolicy,
+  type WorkspaceContextPolicy,
+} from '../src/lib/workspaces/catalog.ts';
+import {
   AGENTS_V21_SCENARIOS_A_TO_U,
   AI_SYSTEM_WORKSPACES,
   createAiSystemFixtureDataset,
@@ -778,4 +790,132 @@ test('46.9 Manifest Import Security & Sanitized Export (Fixture I)', () => {
     dupConflictCheck.issues.some((i) => i.code === 'duplicate-identity'),
     true,
   );
+});
+
+test('burn after use verifies AES-GCM binding, non-extractable key and one-time consumption', async () => {
+  const transient = memoryContextStorage();
+  const persisted = memoryContextStorage();
+  const registry = new ContextLifetimeRegistry(transient, persisted);
+  const now = '2026-12-24T12:00:00.000Z';
+  const scope = { workspaceId: 'workspace-a', agentRef: 'agent-a' };
+  const meta = await registry.create({
+    ...scope,
+    runRef: 'run-a',
+    payload: 'sensitive local context',
+    policy: { ...defaultWorkspaceContextPolicy },
+    nowIso: now,
+  });
+  const stored = transient.get(meta.storageKey!);
+  assert.ok(stored && !stored.includes('sensitive local context'));
+  await assert.rejects(
+    registry.read(meta.contextId, { ...scope, workspaceId: 'workspace-b' }, now),
+    /binding mismatch/,
+  );
+  const key = await generateSessionKey();
+  assert.equal(key.extractable, false);
+  await assert.rejects(crypto.subtle.exportKey('raw', key));
+  const sealed = await sealPayload(key, 'secret', 'a');
+  await assert.rejects(openPayload(key, sealed, 'b'));
+  await assert.rejects(openPayload(key, { ivB64: 'bad', ciphertextB64: 'bad' }), /Invalid/);
+  assert.equal(await registry.consume(meta.contextId, scope, now), 'sensitive local context');
+  assert.equal(transient.get(meta.storageKey!), null);
+  await assert.rejects(registry.read(meta.contextId, scope, now), /burned/);
+  registry.burn(meta.contextId, 'manual', now);
+  assert.equal(registry.audit.length, 1);
+  assert.equal(registry.audit[0].keyDestroyed, true);
+  assert.equal(registry.audit[0].neverClaimsDeletedEverywhere, true);
+});
+
+test('TTL, persistent review, scoped run burn and reload preserve only permitted contexts', async () => {
+  const transient = memoryContextStorage();
+  const persistent = memoryContextStorage();
+  const scope = { workspaceId: 'workspace-a', agentRef: 'agent-a' };
+  const now = '2026-12-24T12:00:00.000Z';
+  const after = '2026-12-24T12:01:00.000Z';
+  const retired: string[] = [];
+  const registry = new ContextLifetimeRegistry(
+    transient,
+    persistent,
+    () => {},
+    (meta) => retired.push(meta.requestId ?? ''),
+  );
+  const create = (policy: WorkspaceContextPolicy, workspaceId = scope.workspaceId) =>
+    registry.create({
+      ...scope,
+      workspaceId,
+      runRef: 'run-1',
+      requestId: 'request-1',
+      payload: 'payload',
+      policy,
+      nowIso: now,
+    });
+  const burn = await create({ ...defaultWorkspaceContextPolicy });
+  const other = await create({ ...defaultWorkspaceContextPolicy }, 'workspace-b');
+  const ttl = await create({
+    ...defaultWorkspaceContextPolicy,
+    defaultLifetime: 'ttl',
+    ttlMinutes: 1,
+  });
+  const durable = await create({
+    ...defaultWorkspaceContextPolicy,
+    defaultLifetime: 'persistent',
+    persistentJustification: 'Reviewed research',
+    reviewCadenceDays: 1,
+  });
+  assert.equal(registry.burnForRun(scope.workspaceId, 'run-1', 'used', now), 1);
+  assert.deepEqual(retired, ['request-1']);
+  await assert.rejects(registry.read(burn.contextId, scope, now), /burned/);
+  assert.equal(
+    await registry.read(other.contextId, { ...scope, workspaceId: 'workspace-b' }, now),
+    'payload',
+  );
+  assert.equal(await registry.read(ttl.contextId, scope, now), 'payload');
+  assert.equal(registry.sweep(after), 1);
+  await assert.rejects(registry.read(ttl.contextId, scope, after), /burned/);
+  registry.endSession(after);
+  const reload = new ContextLifetimeRegistry();
+  reload.configureStorage(transient, persistent);
+  assert.equal(reload.contexts.length, 1);
+  assert.equal(await reload.read(durable.contextId, scope, after), 'payload');
+  assert.equal(reload.pendingReviews('2026-12-25T12:00:00.000Z').length, 1);
+  reload.review(durable.contextId, scope, '2026-12-25T12:00:00.000Z');
+  assert.equal(reload.pendingReviews('2026-12-25T12:00:00.000Z').length, 0);
+  assert.equal(reload.audit.length, 3);
+  assert.equal(new Set(reload.audit.map((entry) => entry.id)).size, 3);
+});
+
+test('burned request history cannot be restored through either draft stack', () => {
+  const undo = [
+    { requestId: 'burned', content: 'secret' },
+    { requestId: 'other', content: 'keep' },
+  ];
+  const redo = [
+    { requestId: 'other', content: 'keep' },
+    { requestId: 'burned', content: 'secret' },
+  ];
+  assert.deepEqual(purgeContextDraftHistory(undo, 'burned'), [
+    { requestId: 'other', content: 'keep' },
+  ]);
+  assert.deepEqual(purgeContextDraftHistory(redo, 'burned'), [
+    { requestId: 'other', content: 'keep' },
+  ]);
+});
+
+test('session-end and policy change cancel pending encryption', async () => {
+  const registry = new ContextLifetimeRegistry();
+  const input = {
+    workspaceId: 'a',
+    agentRef: 'b',
+    runRef: null,
+    payload: 'secret',
+    policy: { ...defaultWorkspaceContextPolicy },
+    nowIso: '2026-12-24T12:00:00.000Z',
+  };
+  const pending = registry.create(input);
+  registry.endSession(input.nowIso);
+  await assert.rejects(pending, /changed/);
+  const next = registry.create(input);
+  registry.burnForWorkspace('a', 'policy-change', input.nowIso);
+  await assert.rejects(next, /changed/);
+  assert.equal(registry.contexts.length, 0);
 });
