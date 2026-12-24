@@ -39,6 +39,10 @@ import {
   type RunwayCalendarEntry,
   type ScopedRunwaySchedule,
 } from './runway-calendar';
+import { browser } from '$app/environment';
+import { expiredWorkspaces, /* …البقية كما هي */ } from './catalog';
+
+
 
 export class WorkspaceRegistry {
   data = $state.raw<CatalogState>(seedCatalog());
@@ -54,7 +58,40 @@ export class WorkspaceRegistry {
   runwayCalendar(workspaceId?: string, displayZone = 'UTC'): RunwayCalendarEntry[] {
     return projectRunwayCalendarEntries(this.data, this.runwaySchedules, workspaceId, displayZone);
   }
+const STORAGE_KEY = 'vas.workspace-catalog.v1';
 
+function loadCatalog(): CatalogState {
+  if (!browser) return seedCatalog(); // حماية SSR/البناء المسبق
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return seedCatalog();
+    const parsed = JSON.parse(raw) as CatalogState;
+    if (!Array.isArray(parsed.workspaces) || !Array.isArray(parsed.projects) ||
+        typeof parsed.nextId !== 'number') return seedCatalog();
+    return parsed;
+  } catch { return seedCatalog(); }
+}
+
+// داخل الصنف WorkspaceRegistry:
+data = $state.raw<CatalogState>(loadCatalog()); // ← كان seedCatalog()
+
+persist(): void {
+  if (!browser) return;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data)); } catch { /* تجاهل */ }
+}
+
+sweep(nowIso = new Date().toISOString()): CommandResult | null {
+  if (expiredWorkspaces(this.data, nowIso).length === 0) return null; // لا ضجيج كل دقيقة
+  return this.dispatch({ type: 'sweepWorkspaceTtl', now: nowIso });
+}
+
+visit(ref: ProjectRef): void {
+  // ↓ اللمس قبل Early-return الموجود، حتى تتجددActivity عند تكرار الزيارة
+  this.dispatch({ type: 'touchWorkspace', workspaceId: ref.workspaceId, now: new Date().toISOString() });
+  if (this.recent[0] && sameScope(this.recent[0], ref)) return;
+  const next = [ref, ...this.recent.filter((item) => !sameScope(item, ref))].slice(0, 8);
+  this.recent = next;
+}
   syncScopedRunwaySchedule(scope: ProjectRef, schedule: ScopedRunwaySchedule | null): void {
     const prev = this.runwaySchedules.find(
       (item) => item.workspaceId === scope.workspaceId && item.projectId === scope.projectId,

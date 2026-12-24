@@ -2,7 +2,7 @@
   --vp-hair: #213641;
   --vp-sub: #9aafbc;
   --vp-ink: #e5eff1;
-  --vp-glow: #6ad9c4;
+  --vp-glow: var(--accent, #6ad9c4);
   display: block;
   min-height: calc(100dvh - 58px);
   color: var(--vp-ink);
@@ -124,7 +124,7 @@
 }
 
 .vp-primary:hover:not(:disabled) {
-  background: #89e8d7;
+  background: color-mix(in srgb, var(--vp-glow) 85%, white);
 }
 
 .vp-secondary {
@@ -172,7 +172,6 @@
 }
 
 .vp-space {
-  --tone: #6ad9c4;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -186,27 +185,15 @@
   background:
     radial-gradient(
       ellipse at top right,
-      color-mix(in srgb, var(--tone) 11%, transparent),
+      color-mix(in srgb, var(--ws-accent) 11%, transparent),
       transparent 72%
     ),
     #10212b;
   min-width: 0;
 }
 
-.vp-space[data-tone='blue'] {
-  --tone: #88bbff;
-}
-
-.vp-space[data-tone='amber'] {
-  --tone: #e9bd82;
-}
-
-.vp-space[data-tone='violet'] {
-  --tone: #baafff;
-}
-
 .vp-space:hover {
-  border-color: var(--tone);
+  border-color: var(--ws-accent);
 }
 
 .vp-space h2 {

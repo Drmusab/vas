@@ -1,6 +1,6 @@
-// Canonical Session-Scoped Calendar Repository retained inside ProductionSession (CAL-01 Slice 1, D1).
-// Delegates pure storage, clock, detached projection, and late-async guards to CalendarRepositoryCore
-// while adding Svelte 5 reactivity and direct read access to all ProductionSession owners.
+// Canonical Session-Scoped Calendar Repository retained inside ProductionSession (CAL-01 Slices 1–2, D1).
+// Delegates pure storage, unified validation, previews, commands, undo/redo, and late-async guards
+// to CalendarRepositoryCore while wiring Svelte 5 reactivity and all ProductionSession owners.
 
 import { channelsWorkspace } from '../channels/workspace.svelte.ts';
 import { productionSpaces } from '../integration/production-spaces.svelte.ts';
@@ -12,21 +12,24 @@ import {
 } from '../workspaces/runway-calendar.ts';
 import type { CalendarProjectionSources } from './adapters.ts';
 import type {
+  CalendarAuditEntry,
   CalendarBookingInput,
   CalendarBookingRef,
+  CalendarCommandResult,
+  CalendarConflictFinding,
+  CalendarDistributionScheduleInput,
   CalendarReadQuery,
   CalendarReadSnapshot,
+  CalendarRescheduleWindowInput,
+  CalendarScheduleImpactPreview,
   CalendarSchedulingWindow,
+  CalendarScopeQuery,
+  CalendarWindowRef,
 } from './model.ts';
 import type { CatalogState } from '../workspaces/catalog.ts';
-import { CalendarRepositoryCore } from './repository-core.ts';
+import { CalendarRepositoryCore, type CalendarCommandContext } from './repository-core.ts';
 import type { TemporalClock } from './time.ts';
 
-/**
- * Collects live scoped Runway schedules from ProductionSpaces (if already visited) merged cleanly
- * with WorkspaceRegistry.runwaySchedules (if Runway was not yet visited in the session).
- * Deduplicates strictly by (workspaceId, projectId), with live RunwayWorkspace taking precedence.
- */
 function collectSessionRunwaySchedules(
   session: ProductionSession,
 ): readonly ScopedRunwaySchedule[] {
@@ -57,11 +60,35 @@ function collectSessionRunwaySchedules(
 export class CalendarRepository {
   private readonly core = new CalendarRepositoryCore();
   revision = $state(0);
+  canUndo = $state(false);
+  canRedo = $state(false);
+
+  private syncState(): void {
+    this.revision = this.core.revision;
+    this.canUndo = this.core.canUndo;
+    this.canRedo = this.core.canRedo;
+  }
+
+  private sessionContext(session: ProductionSession): CalendarCommandContext {
+    const registry = workspaceRegistry(session);
+    const channels = channelsWorkspace(session);
+    return {
+      catalog: registry.data,
+      runwaySchedules: collectSessionRunwaySchedules(session),
+      channelsDataset: channels.dataset,
+      publishingV30Items: channels.publishingItems,
+    };
+  }
 
   /** Returns deeply frozen, detached copies of canonical Calendar windows. */
   get windows(): readonly CalendarSchedulingWindow[] {
     void this.revision;
     return this.core.windows;
+  }
+
+  get auditLog(): readonly CalendarAuditEntry[] {
+    void this.revision;
+    return this.core.auditLog;
   }
 
   setClock(clock: TemporalClock): void {
@@ -77,20 +104,146 @@ export class CalendarRepository {
     return this.core.findWindow(workspaceId, windowId);
   }
 
+  evaluateScopeConflicts(
+    session: ProductionSession,
+    scope: CalendarScopeQuery,
+  ): readonly CalendarConflictFinding[] {
+    void this.revision;
+    return this.core.evaluateConflicts(this.sessionContext(session), scope);
+  }
+
+  previewBookingSession(
+    session: ProductionSession,
+    input: CalendarBookingInput,
+    ref?: CalendarBookingRef,
+  ): CalendarScheduleImpactPreview {
+    void this.revision;
+    return this.core.previewBooking(this.sessionContext(session), input, ref);
+  }
+
   saveBooking(
     catalog: CatalogState,
     input: CalendarBookingInput,
     ref?: CalendarBookingRef,
+    session?: ProductionSession,
+    preview?: CalendarScheduleImpactPreview,
   ): CalendarSchedulingWindow {
-    const booking = this.core.saveBooking(catalog, input, ref);
-    this.revision = this.core.revision;
+    const extra = session
+      ? (() => {
+          const ctx = this.sessionContext(session);
+          return {
+            runwaySchedules: ctx.runwaySchedules,
+            channelsDataset: ctx.channelsDataset,
+            publishingV30Items: ctx.publishingV30Items,
+          };
+        })()
+      : undefined;
+    const booking = this.core.saveBooking(catalog, input, ref, extra, preview);
+    this.syncState();
     return booking;
   }
 
-  cancelBooking(catalog: CatalogState, ref: CalendarBookingRef): CalendarSchedulingWindow {
-    const booking = this.core.cancelBooking(catalog, ref);
-    this.revision = this.core.revision;
+  cancelBooking(
+    catalog: CatalogState,
+    ref: CalendarBookingRef,
+    session?: ProductionSession,
+    preview?: CalendarScheduleImpactPreview,
+  ): CalendarSchedulingWindow {
+    const extra = session
+      ? (() => {
+          const ctx = this.sessionContext(session);
+          return {
+            runwaySchedules: ctx.runwaySchedules,
+            channelsDataset: ctx.channelsDataset,
+            publishingV30Items: ctx.publishingV30Items,
+          };
+        })()
+      : undefined;
+    const booking = this.core.cancelBooking(catalog, ref, extra, preview);
+    this.syncState();
     return booking;
+  }
+
+  previewDistributionProposalSession(
+    session: ProductionSession,
+    input: CalendarDistributionScheduleInput,
+  ): CalendarScheduleImpactPreview {
+    void this.revision;
+    return this.core.previewDistributionProposal(this.sessionContext(session), input);
+  }
+
+  proposeDistributionWindowSession(
+    session: ProductionSession,
+    input: CalendarDistributionScheduleInput,
+    preview?: CalendarScheduleImpactPreview,
+  ): CalendarCommandResult {
+    const result = this.core.proposeDistributionWindow(
+      this.sessionContext(session),
+      input,
+      preview,
+    );
+    this.syncState();
+    return result;
+  }
+
+  previewConfirmDistributionWindowSession(
+    session: ProductionSession,
+    ref: CalendarWindowRef,
+  ): CalendarScheduleImpactPreview {
+    void this.revision;
+    return this.core.previewConfirmDistributionWindow(this.sessionContext(session), ref);
+  }
+
+  confirmDistributionWindowSession(
+    session: ProductionSession,
+    ref: CalendarWindowRef,
+    preview?: CalendarScheduleImpactPreview,
+  ): CalendarCommandResult {
+    const result = this.core.confirmDistributionWindow(this.sessionContext(session), ref, preview);
+    this.syncState();
+    return result;
+  }
+
+  previewRescheduleWindowSession(
+    session: ProductionSession,
+    ref: CalendarWindowRef,
+    next: CalendarRescheduleWindowInput,
+  ): CalendarScheduleImpactPreview {
+    void this.revision;
+    return this.core.previewRescheduleWindow(this.sessionContext(session), ref, next);
+  }
+
+  rescheduleWindowSession(
+    session: ProductionSession,
+    ref: CalendarWindowRef,
+    next: CalendarRescheduleWindowInput,
+    preview?: CalendarScheduleImpactPreview,
+  ): CalendarCommandResult {
+    const result = this.core.rescheduleWindow(this.sessionContext(session), ref, next, preview);
+    this.syncState();
+    return result;
+  }
+
+  cancelWindowSession(
+    session: ProductionSession,
+    ref: CalendarWindowRef,
+    preview?: CalendarScheduleImpactPreview,
+  ): CalendarCommandResult {
+    const result = this.core.cancelWindow(this.sessionContext(session), ref, preview);
+    this.syncState();
+    return result;
+  }
+
+  undoSession(session: ProductionSession): CalendarCommandResult {
+    const result = this.core.undo(this.sessionContext(session));
+    this.syncState();
+    return result;
+  }
+
+  redoSession(session: ProductionSession): CalendarCommandResult {
+    const result = this.core.redo(this.sessionContext(session));
+    this.syncState();
+    return result;
   }
 
   project(
@@ -125,6 +278,14 @@ export class CalendarRepository {
   }
 
   loadScopeAsync(
+    scopeKey: string,
+    run: () => Promise<CalendarReadSnapshot>,
+    onApply: (scopeKey: string, snapshot: CalendarReadSnapshot) => void,
+  ): Promise<boolean> {
+    return this.scopeLoaderLoad(scopeKey, run, onApply);
+  }
+
+  private scopeLoaderLoad(
     scopeKey: string,
     run: () => Promise<CalendarReadSnapshot>,
     onApply: (scopeKey: string, snapshot: CalendarReadSnapshot) => void,

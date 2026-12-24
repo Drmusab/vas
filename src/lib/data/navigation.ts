@@ -47,6 +47,7 @@ export interface ScopeWorkspaceOption {
 }
 
 export interface ScopeNavigationOptions {
+  workspaceHref?: (workspaceId: string) => string;
   workspaces?: readonly ScopeWorkspaceOption[];
   archivedCount?: number;
   activeWorkspaceId?: string;
@@ -464,9 +465,15 @@ export function navigationForScope(
         'folder',
         [
           ...activeWorkspaces.map((ws) =>
-            route(ws.name, `/home?workspace=${encodeURIComponent(ws.workspaceId)}`, 'folder', {
-              scope: 'workspace',
-            }),
+            route(
+              ws.name,
+              options.workspaceHref?.(ws.workspaceId) ??
+                `/home?workspace=${encodeURIComponent(ws.workspaceId)}`,
+              'folder',
+              {
+                scope: 'workspace',
+              },
+            ),
           ),
           route(archivedLabel, '/home?view=archive', 'bookmark', {
             scope: 'global',

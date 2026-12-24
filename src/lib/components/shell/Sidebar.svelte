@@ -19,10 +19,12 @@
   import { findProject, findWorkspace } from '$lib/workspaces/catalog';
   import { portalHref } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { getVisualMemory, resumeHref } from '$lib/workspaces/visual-memory';
 
   const session = productionSession();
   const workspaceLabel = session.workspaceLabel;
   const registry = workspaceRegistry(session);
+  const visualMemory = getVisualMemory();
 
   let {
     collapsed = $bindable(false),
@@ -80,6 +82,7 @@
       activeProjectId: resolvedProject?.projectId,
       activeProjectRevision: resolvedProject?.revision,
       currentPathname: page.url.pathname,
+      workspaceHref: (workspaceId) => resumeHref($visualMemory, registry.data, workspaceId),
     }),
   );
 
@@ -307,7 +310,7 @@
           <a
             class="switcher-row"
             class:current={resolvedWorkspace?.workspaceId === ws.workspaceId}
-            href={portalHref(ws)}
+            href={resumeHref($visualMemory, registry.data, ws.workspaceId)}
             onclick={() => {
               switcherOpen = false;
               mobileOpen = false;
@@ -474,8 +477,8 @@
     color: #eef7f9;
   }
   .switcher-row.current {
-    background: #163a38;
-    color: #82e2cf;
+    background: var(--accent-soft);
+    color: var(--accent);
     font-weight: 600;
   }
   .switcher-divider {
@@ -508,8 +511,8 @@
     background: #142a36;
   }
   .scope-pill-btn.active {
-    background: #163b39;
-    color: #84e4d0;
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .workspace-context-label {
     min-width: 0;

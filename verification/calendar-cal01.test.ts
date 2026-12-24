@@ -21,6 +21,11 @@ import {
   navigationForScope,
 } from '../src/lib/data/navigation.ts';
 import { CalendarRepositoryCore } from '../src/lib/calendar/repository-core.ts';
+import { validateSchedulingOperation } from '../src/lib/calendar/validation.ts';
+import {
+  buildDistributionIntent,
+  resolvePrerequisiteState,
+} from '../src/lib/channels/distribution-v29-engine.ts';
 import {
   calendarDayInZone,
   convertInstantToZones,
@@ -42,11 +47,13 @@ import {
   linkReleaseCalendarEvent,
   validateAuthorizationBinding,
   validateCalendarEventTemporalIntegrity,
+  validateCalendarReference,
 } from '../src/lib/channels/engine.ts';
 import { createChannelsFixtureDataset } from '../src/lib/channels/fixtures.ts';
 import {
   deadline as publishingDeadline,
   revision as createPublishingV30Revision,
+  routeEvidence as publishingRouteEvidence,
 } from '../src/lib/channels/publishing/contract.ts';
 import {
   initializeHistory as initializePublishingV30History,
@@ -57,6 +64,7 @@ import {
   createRelease as createPublishingV30Release,
   dispatch as dispatchPublishingV30,
   inspect as inspectPublishingV30,
+  intake as intakePublishingV30,
   invalidatePublishingAuthorizationsForCalendarChange,
   lock as lockPublishingV30,
 } from '../src/lib/channels/publishing/repository.ts';
@@ -1648,4 +1656,807 @@ test('CAL-01 S1.1 · Reconciled bookings enforce Paused/cancelled locks and cann
   assert.ok(w03);
   assert.equal(w03.proposalState, 'unresolved-request');
   assert.equal(w03.schedule.kind, 'unscheduled');
+});
+
+// ---------------------------------------------------------------------------
+// 12. CAL-01 SLICE 2: Operational Scheduling, Validation, Conflicts, Preview & Safe Undo/Redo
+// ---------------------------------------------------------------------------
+
+test('CAL-01 S2.1 · Distribution request -> idempotent proposal -> explicit confirmation without mutating immutable DistributionIntentPayload', () => {
+  const catalog = seedCatalog();
+  const ds = createChannelsFixtureDataset();
+  const wsId = 'ws-ai-learning-demo';
+  const clock = createFixedClock('2026-12-13T18:00:00.000Z');
+  const repo = new CalendarRepositoryCore([], clock);
+
+  // Snapshot Distribution intents before Calendar operations to prove immutability
+  const intentsBefore = structuredClone(ds.v29Distribution.intentPayloads);
+
+  // Initially CAL-REQ-S02-W03 is an unresolved proposal (never auto-confirmed)
+  const beforeSnap = repo.project(
+    { catalog, runwaySchedules: [], channelsDataset: ds },
+    {
+      scope: { mode: 'workspace', workspaceId: wsId },
+      displayZone: 'UTC',
+      includeLegacyFixtures: true,
+    },
+  );
+  const w03Before = beforeSnap.events.find(
+    (e): e is DistributionRequestProjection =>
+      e.kind === 'distribution-request' && e.calendarRequestRef === 'CAL-REQ-S02-W03',
+  );
+  assert.ok(w03Before);
+  assert.equal(w03Before.proposalState, 'unresolved-request');
+  assert.equal(w03Before.schedule.kind, 'unscheduled');
+
+  // Step 1: Preview & propose canonical window for CAL-REQ-S02-W03 (Wave W03)
+  const ctx = {
+    catalog,
+    runwaySchedules: [],
+    channelsDataset: ds,
+    allowNonCatalogLegacyWorkspace: true,
+  };
+  const proposalInput = {
+    workspaceId: wsId,
+    projectId: null,
+    calendarRequestRef: 'CAL-REQ-S02-W03',
+    waveRef: 'W03',
+    channelRef: 'CHN-YT-SHORTS',
+    title: 'Wave W03 — Shorts Launch Slot',
+    day: '2026-12-16',
+    time: '15:00',
+    zone: 'America/New_York',
+    durationMinutes: 90,
+    windowPolicy: 'grace' as const,
+    graceSeconds: 300,
+  };
+
+  const preview = repo.previewDistributionProposal(ctx, proposalInput);
+  assert.equal(preview.canCommit, true);
+  assert.equal(preview.previousSchedule, null);
+  assert.equal(preview.proposedPermittedWindow?.policy, 'grace');
+  assert.equal(preview.proposedPermittedWindow?.graceSeconds, 300);
+
+  const proposed = repo.proposeDistributionWindow(ctx, proposalInput, preview);
+  assert.equal(proposed.ok, true);
+  if (proposed.ok) {
+    assert.equal(proposed.window.status, 'proposed'); // Never silently confirmed!
+    assert.equal(proposed.window.bookingKind, undefined); // Distinct from manual creative bookings!
+    assert.equal(proposed.window.sourceRequestRef, 'CAL-REQ-S02-W03');
+    assert.equal(proposed.window.waveRef, 'W03');
+    assert.equal(proposed.window.channelRef, 'CHN-YT-SHORTS');
+  }
+
+  // Idempotent repeat of identical proposal creates zero duplicate windows
+  const repeated = repo.proposeDistributionWindow(ctx, proposalInput);
+  assert.equal(repeated.ok, true);
+  assert.equal(repo.windows.length, 1);
+  if (repeated.ok && proposed.ok) {
+    assert.equal(repeated.window.id, proposed.window.id);
+    assert.equal(repeated.window.revision, proposed.window.revision);
+  }
+
+  // Projection now reports 'proposed-window' (still NOT confirmed!)
+  const proposedSnap = repo.project(
+    { catalog, runwaySchedules: [], channelsDataset: ds },
+    {
+      scope: { mode: 'workspace', workspaceId: wsId },
+      displayZone: 'UTC',
+      includeLegacyFixtures: true,
+    },
+  );
+  const w03Proposed = proposedSnap.events.find(
+    (e): e is DistributionRequestProjection =>
+      e.kind === 'distribution-request' && e.calendarRequestRef === 'CAL-REQ-S02-W03',
+  );
+  assert.equal(w03Proposed?.proposalState, 'proposed-window');
+
+  // Step 2: Explicit confirmation transitions proposed -> confirmed
+  assert.ok(proposed.ok);
+  const ref = {
+    workspaceId: wsId,
+    projectId: null,
+    windowId: proposed.window.id,
+    expectedRevision: proposed.window.revision,
+  };
+  const confirmPreview = repo.previewConfirmDistributionWindow(ctx, ref);
+  assert.equal(confirmPreview.canCommit, true);
+  const confirmed = repo.confirmDistributionWindow(ctx, ref, confirmPreview);
+  assert.equal(confirmed.ok, true);
+  if (confirmed.ok) {
+    assert.equal(confirmed.window.status, 'confirmed');
+    assert.equal(confirmed.window.revision, proposed.window.revision + 1);
+  }
+
+  // Projection now reports 'confirmed-window' and DistributionIntentPayload remains strictly immutable
+  const confirmedSnap = repo.project(
+    { catalog, runwaySchedules: [], channelsDataset: ds },
+    {
+      scope: { mode: 'workspace', workspaceId: wsId },
+      displayZone: 'UTC',
+      includeLegacyFixtures: true,
+    },
+  );
+  const w03Confirmed = confirmedSnap.events.find(
+    (e): e is DistributionRequestProjection =>
+      e.kind === 'distribution-request' && e.calendarRequestRef === 'CAL-REQ-S02-W03',
+  );
+  assert.equal(w03Confirmed?.proposalState, 'confirmed-window');
+  assert.deepEqual(ds.v29Distribution.intentPayloads, intentsBefore);
+});
+
+test('CAL-01 S2.2 · Hard vs soft conflicts, dependency cycles, planned precedence vs handoff prerequisites, sibling resource redaction, and unknown resource capacity', () => {
+  let catalog = seedCatalog();
+  const ds = createChannelsFixtureDataset();
+  const clock = createFixedClock('2026-12-13T18:00:00.000Z');
+
+  // 1. Channel hard overlap vs soft congestion + suggested alternatives (zero auto-winner)
+  catalog = applyCommand(catalog, {
+    type: 'createWorkspace',
+    name: 'Conflict Lab',
+    niche: 'Verification',
+    tone: 'teal',
+  }).state;
+  const ws = catalog.workspaces.find((w) => w.name === 'Conflict Lab')!;
+  catalog = applyCommand(catalog, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'Project Alpha',
+    brief: 'Alpha',
+  }).state;
+  catalog = applyCommand(catalog, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'Project Beta Secret Name',
+    brief: 'Beta',
+  }).state;
+  const projA = catalog.projects.find(
+    (p) => p.workspaceId === ws.workspaceId && p.title === 'Project Alpha',
+  )!;
+  const projB = catalog.projects.find(
+    (p) => p.workspaceId === ws.workspaceId && p.title === 'Project Beta Secret Name',
+  )!;
+
+  ds.destinations = [
+    ...ds.destinations,
+    {
+      ...ds.destinations[0],
+      id: 'CH-CONF-YT',
+      displayName: 'Conflict Lab YouTube',
+      workspaceAccessRefs: [ws.workspaceId],
+    },
+  ];
+
+  // Build authoritative Runway resource capacity (capacity: 1) booked by sibling Project B!
+  const fxB = runwayFixture('Documentary');
+  const sharedResId = fxB.ctx.resources.rows[0].id;
+  const taskB = fxB.p.tasks[0];
+  const ctxB = {
+    ...fxB.ctx,
+    items: [
+      ...fxB.ctx.items,
+      {
+        ...fxB.ctx.items[0],
+        id: 'TASK-BETA-SECRET',
+        title: 'Secret Beta Studio Shoot',
+      },
+    ],
+  };
+  const rwPlanB = {
+    ...fxB.p,
+    revision: 'rw-beta-r1',
+    capacityOverrides: { [sharedResId]: 1 },
+    tasks: [
+      {
+        ...taskB,
+        id: 'TASK-BETA-SECRET',
+        demand: [
+          {
+            resource: sharedResId,
+            capability: fxB.ctx.resources.rows[0].capabilities[0],
+            units: 1,
+          },
+        ],
+      },
+    ],
+    edges: [],
+    milestones: [],
+  };
+  const schedB = buildScopedRunwaySchedule(
+    { workspaceId: ws.workspaceId, projectId: projB.projectId },
+    rwPlanB,
+    ctxB,
+  );
+  const taskBRow = schedB.result.rows[0];
+  const taskBStartIso = new Date(taskBRow.start * 60_000).toISOString();
+
+  const repo = new CalendarRepositoryCore([], clock);
+  const ctx = { catalog, runwaySchedules: [schedB], channelsDataset: ds };
+
+  // Project A attempts to reserve the same exclusive resource during Project B's task -> HARD BLOCK + REDACTED SIBLING DATA!
+  const resConflictPreview = repo.previewBooking(ctx, {
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    title: 'Alpha Studio Booking',
+    kind: 'Recording',
+    day: taskBStartIso.slice(0, 10),
+    time: taskBStartIso.slice(11, 16),
+    zone: 'UTC',
+    durationMinutes: 60,
+    resourceRefs: [sharedResId],
+  });
+  assert.equal(resConflictPreview.canCommit, false);
+  const resHard = resConflictPreview.conflicts.find((c) => c.kind === 'hard-exclusive-resource');
+  assert.ok(resHard);
+  assert.equal(resHard.hasRedactedSiblingConflict, true);
+  assert.equal(resHard.siblingConflictCount, 1);
+  // Zero leakage of sibling Project B's projectId, title, or taskId!
+  assert.equal(resHard.summary.includes(projB.projectId), false);
+  assert.equal(resHard.summary.includes('Project Beta Secret Name'), false);
+  assert.equal(resHard.summary.includes('TASK-BETA-SECRET'), false);
+  assert.equal(
+    resHard.ownEventRefs.some((r) => r.includes('TASK-BETA-SECRET')),
+    false,
+  );
+  assert.ok(resHard.suggestedAlternatives.length > 0);
+
+  // Unknown resource capacity is flagged as 'unknown' (not confirmed availability) and blocks confirmation!
+  const unknownResProp = repo.proposeDistributionWindow(ctx, {
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    calendarRequestRef: 'CAL-REQ-UNK-RES',
+    channelRef: 'CH-CONF-YT',
+    title: 'Unknown Resource Proposal',
+    day: '2026-12-20',
+    time: '12:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+    resourceRefs: ['RES-UNREGISTERED-CAMERA'],
+  });
+  assert.equal(unknownResProp.ok, true);
+  if (unknownResProp.ok) {
+    const confirmBlocked = repo.confirmDistributionWindow(ctx, {
+      workspaceId: ws.workspaceId,
+      projectId: projA.projectId,
+      windowId: unknownResProp.window.id,
+      expectedRevision: unknownResProp.window.revision,
+    });
+    assert.equal(confirmBlocked.ok, false);
+    if (!confirmBlocked.ok) {
+      assert.ok(confirmBlocked.reasonCodes.includes('UNKNOWN_RESOURCE_CAPACITY'));
+    }
+  }
+
+  // Channel same-slot hard overlap vs soft congestion (< 120 min)
+  const slot1 = repo.proposeDistributionWindow(ctx, {
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    calendarRequestRef: 'CAL-REQ-CH-1',
+    channelRef: 'CH-CONF-YT',
+    title: 'YouTube Release 1',
+    day: '2026-12-22',
+    time: '14:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(slot1.ok, true);
+
+  // Exact overlapping slot on same channel -> HARD BLOCK with alternatives
+  const overlapPreview = repo.previewDistributionProposal(ctx, {
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    calendarRequestRef: 'CAL-REQ-CH-2',
+    channelRef: 'CH-CONF-YT',
+    title: 'YouTube Release 2 Overlap',
+    day: '2026-12-22',
+    time: '14:30',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(overlapPreview.canCommit, false);
+  assert.ok(overlapPreview.conflicts.some((c) => c.kind === 'channel-same-slot-hard'));
+  assert.ok(overlapPreview.suggestedAlternatives.length > 0);
+
+  // Adjacent non-overlapping slot within 120m -> SOFT WARNING (allowed with advisory warning!)
+  const congPreview = repo.previewDistributionProposal(ctx, {
+    workspaceId: ws.workspaceId,
+    projectId: projA.projectId,
+    calendarRequestRef: 'CAL-REQ-CH-2',
+    channelRef: 'CH-CONF-YT',
+    title: 'YouTube Release 2 Close',
+    day: '2026-12-22',
+    time: '15:30',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(congPreview.canCommit, true);
+  assert.equal(congPreview.validation.outcome, 'valid-with-warnings');
+  assert.ok(congPreview.conflicts.some((c) => c.kind === 'channel-congestion-soft'));
+
+  // 2. Planned dependency precedence vs actual handoff prerequisite + dependency cycle blocking
+  const dsDep = createChannelsFixtureDataset();
+  const wsDemo = 'ws-ai-learning-demo';
+  const depRepo = new CalendarRepositoryCore([], clock);
+  const depCtx = {
+    catalog,
+    runwaySchedules: [],
+    channelsDataset: dsDep,
+    allowNonCatalogLegacyWorkspace: true,
+  };
+
+  // Wave W03 (DB-002@r2) depends on DB-001@r2 (CAL-EVT-204 @ 2026-12-14T15:00:00Z).
+  // Scheduling W03 BEFORE 2026-12-14T15:00:00Z -> HARD BLOCKED (planned dependency order violation)!
+  const beforePrereq = depRepo.previewDistributionProposal(depCtx, {
+    workspaceId: wsDemo,
+    projectId: null,
+    calendarRequestRef: 'CAL-REQ-S02-W03',
+    waveRef: 'W03',
+    channelRef: 'CHN-YT-SHORTS',
+    title: 'Too Early W03',
+    day: '2026-12-14',
+    time: '12:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(beforePrereq.canCommit, false);
+  assert.ok(beforePrereq.conflicts.some((c) => c.kind === 'planned-dependency-order'));
+
+  // Scheduling W03 AFTER prerequisite (even before prerequisite is actually published!) -> ALLOWED for future planning!
+  const afterPrereq = depRepo.previewDistributionProposal(depCtx, {
+    workspaceId: wsDemo,
+    projectId: null,
+    calendarRequestRef: 'CAL-REQ-S02-W03',
+    waveRef: 'W03',
+    channelRef: 'CHN-YT-SHORTS',
+    title: 'Ordered Future W03',
+    day: '2026-12-16',
+    time: '18:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(afterPrereq.canCommit, true);
+
+  // Actual `publishing-handoff` for W03 while mandatory prerequisite is STILL unpublished -> HARD BLOCKED!
+  const handoffBlocked = validateSchedulingOperation(
+    {
+      catalog,
+      runwaySchedules: [],
+      canonicalWindows: depRepo.windows,
+      repositoryRevision: depRepo.revision,
+      channelsDataset: dsDep,
+      clockIso: clock.nowIso(),
+    },
+    {
+      operation: 'publishing-handoff',
+      workspaceId: wsDemo,
+      projectId: null,
+      waveRef: 'W03',
+      channelRef: 'CHN-YT-SHORTS',
+      day: '2026-12-16',
+      time: '18:00',
+      zone: 'UTC',
+      durationMinutes: 60,
+      allowNonCatalogLegacyWorkspace: true,
+    },
+  );
+  assert.equal(handoffBlocked.validation.ok, false);
+  assert.ok(handoffBlocked.conflicts.some((c) => c.kind === 'handoff-prerequisite-pending'));
+
+  // Inject cyclic dependency DB-001@r2 -> W03 -> HARD BLOCKED via reused detectDependencyCycles!
+  dsDep.v29Distribution.dependencies = [
+    ...dsDep.v29Distribution.dependencies,
+    {
+      id: 'DEP-CYCLE-CAL-TEST',
+      planRevisionRef: 'DST-024@v2',
+      dependent: { kind: 'binding', ref: 'DB-001@r2' },
+      prerequisite: { kind: 'wave', ref: 'W03' },
+      condition: 'wave-prerequisite',
+      mandatory: true,
+      minimumDelaySeconds: null,
+      currentlySatisfiedInFixture: false,
+      futureConditionalAcceptable: true,
+      evidenceRefs: [],
+      notes: 'Test cycle',
+    },
+  ];
+  const cyclePreview = depRepo.previewDistributionProposal(depCtx, {
+    workspaceId: wsDemo,
+    projectId: null,
+    calendarRequestRef: 'CAL-REQ-S02-W03',
+    waveRef: 'W03',
+    channelRef: 'CHN-YT-SHORTS',
+    title: 'Blocked By Cycle',
+    day: '2026-12-16',
+    time: '18:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  assert.equal(cyclePreview.canCommit, false);
+  assert.ok(cyclePreview.conflicts.some((c) => c.kind === 'dependency-cycle'));
+});
+
+test('CAL-01 S2.3 · Unified handoff gates eliminate undocumented 1h grace/duration, enforce canonical window policies & Readiness, and invalidate V27/V30 authorizations without reactivation on restore or undo', async () => {
+  const catalog = seedCatalog();
+  const ds = createChannelsFixtureDataset();
+  const wsId = 'ws-ai-learning-demo';
+  const now = ds.evaluationClockIso; // 2026-12-13T18:00:00Z
+  const clock = createFixedClock(now);
+  const repo = new CalendarRepositoryCore([], clock);
+
+  // 1. Eliminated undocumented 1-hour past-window grace in validateCalendarReference:
+  //    Even 1 second in the past is strictly blocked when no canonical grace policy exists!
+  const relYt = ds.releasePackages.find((r) => r.revisionId === 'REL-ST024-YT-r1')!;
+  const oneSecPast = {
+    ...ds.calendarEvents.find((c) => c.id === 'CAL-EVT-204')!,
+    scheduledLocalIso: '2026-12-13T12:59:59-05:00',
+    normalizedUtcIso: '2026-12-13T17:59:59Z',
+  };
+  const pastCheck = validateCalendarReference({
+    release: relYt,
+    calendarEvent: oneSecPast,
+    clockIso: now,
+  });
+  assert.equal(pastCheck.outcome, 'calendar-blocked');
+  assert.ok(pastCheck.reasonCodes.includes('SCHEDULED_WINDOW_IN_PAST'));
+
+  // 2. Canonical window policy (3-hour duration + 300s grace) flows directly into Publishing V30 `intake` & `preflight`!
+  const ctx = {
+    catalog,
+    runwaySchedules: [],
+    channelsDataset: ds,
+    allowNonCatalogLegacyWorkspace: true,
+  };
+  const propRes = repo.proposeDistributionWindow(ctx, {
+    workspaceId: wsId,
+    projectId: null,
+    calendarRequestRef: 'CAL-EVT-204',
+    channelRef: 'CHN-YT-MAIN',
+    title: 'Canonical 3h Grace Window',
+    day: '2026-12-13',
+    time: '13:00',
+    zone: 'America/New_York', // 18:00Z -> 21:00Z (3 hours, NOT hardcoded 1h!)
+    durationMinutes: 180,
+    windowPolicy: 'grace',
+    graceSeconds: 300,
+  });
+  assert.equal(propRes.ok, true);
+  assert.ok(propRes.ok);
+  const confRes = repo.confirmDistributionWindow(ctx, {
+    workspaceId: wsId,
+    projectId: null,
+    windowId: propRes.window.id,
+    expectedRevision: propRes.window.revision,
+  });
+  assert.equal(confRes.ok, true);
+  assert.ok(confRes.ok);
+  const canonWin = confRes.window;
+
+  // Build valid handed-off V29 intent referencing CAL-EVT-204 and intake into Publishing V30 using canonical windows
+  const demoItems = await preparePublishingV30Demo(ds);
+  const v = ds.v29Distribution;
+  const plan = { ...v.plans[0], status: 'approved' as const };
+  v.plans[0] = plan;
+  const binding = v.bindings.find((b) => b.id === 'DB-001')!;
+  const intent = buildDistributionIntent({
+    plan,
+    binding,
+    variant: v.contentFamilyVariants.find(
+      (x) => x.revisionId === binding.contentVariantRevisionRef,
+    ),
+    wave: v.waves.find((w) => w.id === binding.waveRef),
+    bindingResolution: publishingRouteEvidence(ds, demoItems[0].head.payload.intent, now)!,
+    prerequisiteState: resolvePrerequisiteState({
+      binding,
+      dependencies: v.dependencies,
+      publications: ds.publicationRecords,
+    }),
+    validationDecision: {
+      outcome: 'planning-ready',
+      reasonCodes: [],
+      summary: 'Slice 2 canonical window intake test',
+      evidenceRefs: [],
+      affectedEntities: [],
+      recommendedRemediation: [],
+      limitations: [],
+    },
+    clockIso: now,
+  })!;
+  v.intentPayloads = [intent];
+  v.intentEvents = [
+    {
+      id: 'E-S2',
+      kind: 'handed-off',
+      intentRef: intent.id,
+      evidenceRefs: [],
+      reason: null,
+      occurredAt: now,
+    },
+  ];
+
+  const v30Rel = await intakePublishingV30(ds, intent, wsId, 'RP-S2-CANON', repo.windows);
+  // Exact 3-hour canonical duration + grace policy preserved (zero undocumented 1h duration!)
+  assert.equal(v30Rel.head.payload.window.open, '2026-12-13T18:00:00.000Z');
+  assert.equal(v30Rel.head.payload.window.end, '2026-12-13T21:00:00.000Z');
+  assert.equal(v30Rel.head.payload.window.policy, 'grace');
+  assert.equal(v30Rel.head.payload.window.graceSeconds, 300);
+
+  // Readiness gate enforcement on Publishing V30 preflight & validateCalendarReference
+  const staleReadiness = { status: 'STALE', current: false };
+  const goReadiness = {
+    status: 'GO',
+    current: true,
+    a: { decision: 'GO', scope: { allowed: ['publish'], prohibited: [], excluded: [] } },
+  };
+  assert.equal(
+    inspectPublishingV30(ds, v30Rel, wsId, {
+      canonicalWindows: repo.windows,
+      readinessSnapshot: staleReadiness,
+    }).checks.blockers.some((b) => b.gate === 'Schedule'),
+    true,
+  );
+  assert.equal(
+    validateCalendarReference({
+      release: relYt,
+      calendarEvent: undefined,
+      canonicalWindow: canonWin,
+      readinessSnapshot: staleReadiness,
+      clockIso: now,
+    }).outcome,
+    'calendar-blocked',
+  );
+  assert.equal(
+    validateCalendarReference({
+      release: relYt,
+      calendarEvent: undefined,
+      canonicalWindow: canonWin,
+      readinessSnapshot: goReadiness,
+      clockIso: now,
+    }).outcome,
+    'calendar-valid',
+  );
+
+  // Lock & authorize Publishing V30 release on canonical window
+  lockPublishingV30(ds, v30Rel, wsId, {
+    canonicalWindows: repo.windows,
+    readinessSnapshot: goReadiness,
+  });
+  authorizePublishingV30(ds, v30Rel, wsId, {
+    canonicalWindows: repo.windows,
+    readinessSnapshot: goReadiness,
+  });
+  assert.equal(
+    inspectPublishingV30(ds, v30Rel, wsId, {
+      canonicalWindows: repo.windows,
+      readinessSnapshot: goReadiness,
+    }).eligible,
+    true,
+  );
+
+  // Keep snapshot of historical publication records & receipts to prove preservation
+  const histPubsBefore = structuredClone(ds.publicationRecords);
+  const histReceiptsBefore = structuredClone(ds.publicationReceipts);
+  const v30SnapshotBefore = structuredClone(v30Rel.head.payload.window);
+  const v27AuthBefore = ds.authorizations.find((a) => a.releaseRevisionRef === 'REL-ST024-YT-r1')!;
+  assert.equal(v27AuthBefore.revoked, false);
+
+  // 3. Preview reschedule shows affected V27 & V30 releases and authorizations before commit
+  const fullCtx = { ...ctx, publishingV30Items: [v30Rel] };
+  const reschedRef = {
+    workspaceId: wsId,
+    projectId: null,
+    windowId: canonWin.id,
+    expectedRevision: canonWin.revision,
+  };
+  const reschedPreview = repo.previewRescheduleWindow(fullCtx, reschedRef, {
+    day: '2026-12-14',
+    time: '15:00',
+    zone: 'America/New_York',
+    durationMinutes: 180,
+  });
+  assert.equal(reschedPreview.canCommit, true);
+  assert.ok(reschedPreview.affectedReleaseRevisionRefs.includes('REL-ST024-YT-r1'));
+  assert.ok(reschedPreview.affectedReleaseRevisionRefs.includes(v30Rel.head.id));
+  assert.ok(reschedPreview.invalidatedAuthorizationIds.includes(v27AuthBefore.id));
+  assert.match(reschedPreview.atomicityNotice, /separate explicit human action/i);
+
+  // Commit reschedule -> revokes BOTH V27 & V30 authorizations; immutable snapshots & historical receipts preserved!
+  const reschedRes = repo.rescheduleWindow(
+    fullCtx,
+    reschedRef,
+    { day: '2026-12-14', time: '15:00', zone: 'America/New_York', durationMinutes: 180 },
+    reschedPreview,
+  );
+  assert.equal(reschedRes.ok, true);
+  if (reschedRes.ok) {
+    assert.ok(reschedRes.invalidatedV27AuthorizationIds.includes(v27AuthBefore.id));
+    assert.ok(reschedRes.invalidatedV30ReleaseIds.includes(v30Rel.id));
+    assert.ok(reschedRes.invalidatedV30AuthorizationIds.length > 0);
+  }
+  // Immutable Publishing V30 snapshot & historical receipts are completely untouched!
+  assert.deepEqual(v30Rel.head.payload.window, v30SnapshotBefore);
+  assert.deepEqual(ds.publicationRecords, histPubsBefore);
+  assert.deepEqual(ds.publicationReceipts, histReceiptsBefore);
+
+  // 4. Stale preview rejection: re-submitting `reschedPreview` after revision advanced MUST be rejected!
+  const staleRes = repo.rescheduleWindow(
+    fullCtx,
+    { ...reschedRef, expectedRevision: reschedRes.ok ? reschedRes.window.revision : 99 },
+    { day: '2026-12-15', time: '15:00', zone: 'America/New_York', durationMinutes: 180 },
+    reschedPreview,
+  );
+  assert.equal(staleRes.ok, false);
+  if (!staleRes.ok) {
+    assert.ok(staleRes.reasonCodes.includes('STALE_PREVIEW'));
+  }
+
+  // 5. Undo restores window back to EXACT previous time, yet revoked V27 & V30 authorizations stay PERMANENTLY REVOKED!
+  const undoRes = repo.undo(fullCtx);
+  assert.equal(undoRes.ok, true);
+  if (undoRes.ok) {
+    assert.equal(undoRes.window.permittedWindow?.openUtcIso, '2026-12-13T18:00:00.000Z');
+  }
+  const v27AuthAfterUndo = ds.authorizations.find((a) => a.id === v27AuthBefore.id)!;
+  assert.equal(v27AuthAfterUndo.revoked, true);
+  const v30AfterUndo = inspectPublishingV30(ds, v30Rel, wsId, {
+    canonicalWindows: repo.windows,
+    readinessSnapshot: goReadiness,
+  });
+  assert.equal(v30AfterUndo.authority, 'Revoked');
+  assert.equal(v30AfterUndo.eligible, false);
+  assert.throws(
+    () => dispatchPublishingV30(ds, v30Rel, wsId, { canonicalWindows: repo.windows }),
+    /Dispatch held|Authorization/i,
+  );
+});
+
+test('CAL-01 S2.4 · Safe Undo/Redo rejects intervening edits, Paused/archived lifecycle locks, and immutable publication history, and works cleanly in newly created empty workspaces', () => {
+  let catalog = seedCatalog();
+  const clock = createFixedClock('2026-12-20T12:00:00.000Z');
+  const repo = new CalendarRepositoryCore([], clock);
+
+  // Newly created arbitrary workspace & project starts completely empty with zero conflicts
+  catalog = applyCommand(catalog, {
+    type: 'createWorkspace',
+    name: 'Undo Safety Studio',
+    niche: 'Cinema',
+    tone: 'violet',
+  }).state;
+  const ws = catalog.workspaces.find((w) => w.name === 'Undo Safety Studio')!;
+  catalog = applyCommand(catalog, {
+    type: 'createProject',
+    workspaceId: ws.workspaceId,
+    title: 'Desert Lens',
+    brief: 'Fresh empty project',
+  }).state;
+  const proj = catalog.projects.find((p) => p.workspaceId === ws.workspaceId)!;
+
+  assert.equal(
+    repo.evaluateConflicts({ catalog }, { mode: 'workspace', workspaceId: ws.workspaceId }).length,
+    0,
+  );
+
+  // Create -> Reschedule -> Undo -> Redo cleanly with monotonic revisions
+  const created = repo.saveBooking(catalog, {
+    workspaceId: ws.workspaceId,
+    projectId: proj.projectId,
+    title: 'Initial Shoot',
+    kind: 'Recording',
+    day: '2026-12-26',
+    time: '10:00',
+    zone: 'Asia/Baghdad',
+    durationMinutes: 60,
+  });
+  const moved = repo.saveBooking(
+    catalog,
+    {
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      title: 'Moved Shoot',
+      kind: 'Recording',
+      day: '2026-12-27',
+      time: '11:00',
+      zone: 'Asia/Baghdad',
+      durationMinutes: 60,
+    },
+    {
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      windowId: created.id,
+      expectedRevision: created.revision,
+    },
+  );
+  assert.equal(moved.revision, 2);
+  assert.equal(repo.canUndo, true);
+
+  const undone = repo.undo({ catalog });
+  assert.equal(undone.ok, true);
+  if (undone.ok) {
+    assert.equal(undone.window.title, 'Initial Shoot');
+    assert.equal(undone.window.revision, 3);
+  }
+  assert.equal(repo.canRedo, true);
+
+  const redone = repo.redo({ catalog });
+  assert.equal(redone.ok, true);
+  if (redone.ok) {
+    assert.equal(redone.window.title, 'Moved Shoot');
+    assert.equal(redone.window.revision, 4);
+  }
+
+  // Pausing the project blocks Undo!
+  catalog = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: { workspaceId: ws.workspaceId, projectId: proj.projectId },
+    expected: proj.revision,
+    to: 'Active',
+  }).state;
+  const activeProj = findProject(catalog, {
+    workspaceId: ws.workspaceId,
+    projectId: proj.projectId,
+  })!;
+  catalog = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: { workspaceId: ws.workspaceId, projectId: proj.projectId },
+    expected: activeProj.revision,
+    to: 'Paused',
+  }).state;
+
+  const pausedUndo = repo.undo({ catalog });
+  assert.equal(pausedUndo.ok, false);
+  if (!pausedUndo.ok) {
+    assert.ok(pausedUndo.reasonCodes.includes('PROJECT_NOT_EDITABLE'));
+  }
+
+  // Resume project, inject an immutable historical PublicationRecord linked to the window -> Undo MUST block!
+  const pausedProj = findProject(catalog, {
+    workspaceId: ws.workspaceId,
+    projectId: proj.projectId,
+  })!;
+  catalog = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: { workspaceId: ws.workspaceId, projectId: proj.projectId },
+    expected: pausedProj.revision,
+    to: 'Active',
+  }).state;
+
+  const dsHist = createChannelsFixtureDataset();
+  dsHist.releasePackages = [
+    ...dsHist.releasePackages,
+    {
+      ...dsHist.releasePackages[0],
+      id: 'REL-HIST-BKG',
+      revisionId: 'REL-HIST-BKG-r1',
+      workspaceId: ws.workspaceId,
+      projectId: proj.projectId,
+      calendarEventRef: created.id,
+      status: 'authorized',
+    },
+  ];
+  dsHist.publicationRecords = [
+    ...dsHist.publicationRecords,
+    {
+      ...dsHist.publicationRecords[0],
+      id: 'PUB-HIST-BKG',
+      workspaceId: ws.workspaceId,
+      releasePackageRevisionRef: 'REL-HIST-BKG-r1',
+      publishedAt: '2026-12-20T12:00:00Z',
+    },
+  ];
+
+  const histBlockedUndo = repo.undo({ catalog, channelsDataset: dsHist });
+  assert.equal(histBlockedUndo.ok, false);
+  if (!histBlockedUndo.ok) {
+    assert.ok(histBlockedUndo.reasonCodes.includes('HISTORICAL_PUBLICATION_EVIDENCE_IMMUTABLE'));
+  }
+
+  // Audit log captures both committed & rejected outcomes faithfully
+  assert.ok(repo.auditLog.some((a) => a.outcome === 'undone'));
+  assert.ok(repo.auditLog.some((a) => a.outcome === 'redone'));
+  assert.ok(
+    repo.auditLog.some(
+      (a) =>
+        a.outcome === 'rejected' &&
+        a.reasonCodes.includes('HISTORICAL_PUBLICATION_EVIDENCE_IMMUTABLE'),
+    ),
+  );
 });

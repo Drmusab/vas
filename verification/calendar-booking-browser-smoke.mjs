@@ -90,6 +90,18 @@ await browserSuite(
         `document.querySelectorAll('${bookingRows}').length === 1 && document.querySelector('${bookingRows}').dataset.bookingId === ${JSON.stringify(id)} && document.querySelector('${bookingRows}').innerText.includes('revised Baghdad') && document.querySelector('.calendar-day.selected')?.getAttribute('aria-label').startsWith('Select 2027-01-17')`,
       ),
     );
+    await cssClick('button[aria-label="Undo calendar change"]');
+    await check('Undo reverts booking to previous title and date in History calendar', () =>
+      evaluate(
+        `document.querySelectorAll('${bookingRows}').length === 1 && document.querySelector('${bookingRows}').innerText.includes('Film the Baghdad video')`,
+      ),
+    );
+    await cssClick('button[aria-label="Redo calendar change"]');
+    await check('Redo restores revised booking title cleanly', () =>
+      evaluate(
+        `document.querySelectorAll('${bookingRows}').length === 1 && document.querySelector('${bookingRows}').innerText.includes('revised Baghdad')`,
+      ),
+    );
     for (const [width, height] of [
       [1440, 900],
       [1069, 589],

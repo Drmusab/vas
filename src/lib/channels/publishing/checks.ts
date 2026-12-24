@@ -1,9 +1,10 @@
+import { validatePublishingWindowGate } from '../../calendar/handoff-gate.ts';
+import type { CalendarSchedulingWindow } from '../../calendar/model.ts';
 import type { ChannelsFixtureDataset as Dataset } from '../domain.ts';
-import { resolvePrerequisiteState } from '../distribution-v29-engine.ts';
-import { isValidIanaTimezone } from '../engine.ts';
+import { detectDependencyCycles, resolvePrerequisiteState } from '../distribution-v29-engine.ts';
+import type { ReadinessSnapshotLike } from '../scoped-bridge.ts';
 import {
   utc,
-  deadline,
   intentIssue,
   available,
   routeEvidence,
@@ -14,6 +15,11 @@ import {
   type Check,
 } from './contract.ts';
 
+export interface PublishingPreflightOptions {
+  readonly canonicalWindows?: readonly CalendarSchedulingWindow[];
+  readonly readinessSnapshot?: ReadinessSnapshotLike | null;
+}
+
 export function preflight(
   d: Dataset,
   r: Revision,
@@ -23,6 +29,7 @@ export function preflight(
   authorization: string,
   held: boolean,
   simulation: boolean,
+  options?: PublishingPreflightOptions,
 ) {
   const p = r.payload,
     i = p.intent,
@@ -294,9 +301,18 @@ export function preflight(
       publications: d.publicationRecords,
     });
   const refs = [...new Set([...i.dependencyRefs, ...i.pendingPrerequisiteRefs])];
+  const cycleCheck =
+    !simulation && plan
+      ? detectDependencyCycles({
+          bindings: v.bindings.filter((b) => b.planId === plan.id && b.workspaceId === workspace),
+          waves: v.waves.filter((w) => w.planId === plan.id),
+          dependencies: v.dependencies.filter((dep) => dep.planRevisionRef === plan.revisionId),
+        })
+      : null;
   const satisfied = simulation
     ? refs.every((ref) => ['DEP-W03-ON-DB001', 'DEP-W04-ON-W02', 'DEP-OPT-W01'].includes(ref))
-    : deps?.allMandatorySatisfiedNow &&
+    : !cycleCheck?.hasCycle &&
+      deps?.allMandatorySatisfiedNow &&
       refs.every((ref) =>
         v.dependencies.some((x) => x.id === ref && (!x.mandatory || x.currentlySatisfiedInFixture)),
       );
@@ -304,40 +320,33 @@ export function preflight(
     'Dependencies',
     risk !== 'Pending dependency' && !!satisfied,
     [...refs, ...(simulation && refs.length ? ['Historical rehearsal clearance only'] : [])],
-    'Mandatory prerequisite pending',
+    cycleCheck?.hasCycle
+      ? (cycleCheck.blockingReason ?? 'Circular mandatory prerequisite detected')
+      : 'Mandatory prerequisite pending',
     'Distribution',
     'Confirm anchor evidence and required delays',
   );
-  const event = d.calendarEvents.find((e) => e.id === p.window.ref && e.workspaceId === workspace);
-  const timing = deadline(p.window, now);
-  const zoneValid = isValidIanaTimezone(p.window.zone);
-  const scheduleMatches = simulation || p.window.ref === i.calendarRequestRef;
-  const executable =
-    p.route === 'manual' ? p.window.owner === 'manual' : p.window.owner === 'local';
+  const scheduleGate = validatePublishingWindowGate({
+    workspaceId: workspace,
+    releaseRevisionId: r.id,
+    route: p.route,
+    window: p.window,
+    expectedCalendarRequestRef: i.calendarRequestRef,
+    simulation,
+    riskMissedDeadline: risk === 'Missed deadline',
+    nowIso: now,
+    canonicalWindows: options?.canonicalWindows,
+    legacyCalendarEvents: d.calendarEvents,
+    readinessSnapshot: options?.readinessSnapshot,
+  });
   gate(
     'Schedule',
-    risk !== 'Missed deadline' &&
-      zoneValid &&
-      scheduleMatches &&
-      executable &&
-      !timing &&
-      (!p.window.ref ||
-        (!!event &&
-          isValidIanaTimezone(event.timezone) &&
-          event.status === 'confirmed' &&
-          !event.dstAmbiguous &&
-          event.normalizedUtcIso === p.window.open &&
-          event.timezone === p.window.zone)),
-    [p.window.ref ?? 'Immediate fixture window', p.window.owner],
-    !zoneValid
-      ? 'Invalid IANA timezone'
-      : timing ||
-          (!executable
-            ? 'Execution owner unavailable in this simulation'
-            : 'Calendar window missed or unconfirmed'),
+    scheduleGate.pass,
+    scheduleGate.evidence,
+    scheduleGate.reason,
     'Calendar',
     'Request a new authorized window',
-    p.window.end,
+    scheduleGate.validUntil,
   );
   gate(
     'Hold',

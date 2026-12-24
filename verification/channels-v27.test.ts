@@ -284,15 +284,16 @@ test('V27.4 Immutable Release Revisions, Fingerprint Binding, 15 Non-Compensator
   assert.equal(igStages.releasePreflight, 'blocked');
   assert.equal(igStages.headlineVerdict, 'blocked');
 
-  // Calendar DST ambiguity warning & past-window block
+  // Calendar DST ambiguity hard-block (D4 unified temporal policy) & past-window block
   const dstCal = ds.calendarEvents.find((c) => c.id === 'CAL-EVT-DST-WARN')!;
   const dstCheck = validateCalendarReference({
     release: { ...relYt, calendarEventRef: dstCal.id },
     calendarEvent: dstCal,
     clockIso: CHANNELS_EVALUATION_CLOCK,
   });
-  assert.equal(dstCheck.outcome, 'calendar-warning');
+  assert.equal(dstCheck.outcome, 'calendar-blocked');
   assert.ok(dstCheck.reasonCodes.includes('DST_TRANSITION_AMBIGUITY'));
+  assert.ok(dstCheck.reasonCodes.includes('UNRESOLVED_DST_FOLD'));
 
   // Release Collision Detector: hard duplicate vs reviewed intentional repost
   const dupCollisions = detectReleaseCollisions({

@@ -11,7 +11,9 @@
     History,
     X,
   } from 'lucide-svelte';
+  import { calendarRepository } from '$lib/calendar/repository.svelte';
   import { channelsWorkspace } from '$lib/channels/workspace.svelte';
+  import { productionSession } from '$lib/integration/session';
   import { modal } from '$lib/components/shared/modal';
   import { ensurePublishingDemo } from '$lib/channels/publishing/fixtures';
   import { intentIssue, revision } from '$lib/channels/publishing/contract';
@@ -27,7 +29,9 @@
   import Details from './publishing/Details.svelte';
   import './publishing/workbench.css';
   let { legacy }: { legacy: () => void } = $props();
-  const s = channelsWorkspace(),
+  const session = productionSession(),
+    calendarRepo = calendarRepository(session),
+    s = channelsWorkspace(session),
     d = s.dataset,
     ws = s.activeWorkspaceId;
   let selected = $state(''),
@@ -54,7 +58,9 @@
   let items = $derived(s.publishingItems.filter((x) => x.head.payload.workspace === ws));
   let batches = $derived([...new Set(items.map((x) => x.batch))]);
   let rows = $derived(
-    items.filter((x) => x.batch === (batch || batches[0])).map((x) => inspect(d, x, ws)),
+    items
+      .filter((x) => x.batch === (batch || batches[0]))
+      .map((x) => inspect(d, x, ws, { canonicalWindows: calendarRepo.windows })),
   );
   let visible = $derived(
     rows.filter(
@@ -82,7 +88,7 @@
       (x) =>
         x.simulation &&
         x.attempts.at(-1)?.revision.id === x.head.id &&
-        inspect(d, x, ws).hasProof &&
+        inspect(d, x, ws, { canonicalWindows: calendarRepo.windows }).hasProof &&
         x.head.payload.format.kind === 'video',
     ),
   );
@@ -146,11 +152,14 @@
               ),
               true,
             )
-          : await intake(d, incoming!, ws, id);
+          : await intake(d, incoming!, ws, id, calendarRepo.windows);
       if (!current()) return;
       if (incoming && intentIssue(d, incoming, ws))
         throw Error('Intent changed during compilation');
-      if (redistribution && (!prior || !inspect(d, prior, ws).hasProof))
+      if (
+        redistribution &&
+        (!prior || !inspect(d, prior, ws, { canonicalWindows: calendarRepo.windows }).hasProof)
+      )
         throw Error('Previous publication requires review');
       item.note = prior ? 'Reviewed redistribution of ' + prior.head.id : '';
       insert(s.publishingItems, item, ws);

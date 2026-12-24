@@ -23,6 +23,7 @@ import {
   portalHref,
   resolvePortalLocation,
 } from '../src/lib/workspaces/navigation.ts';
+import { resumableHref, resumeHref } from '../src/lib/workspaces/visual-memory.ts';
 import {
   applyBundleImport,
   exportProjectBundle,
@@ -5998,4 +5999,37 @@ test('32 · WPI-01 Slice 7 End-to-End Acceptance Journey on newly created worksp
   });
   catalog = restored.state;
   assert.equal(findProject(catalog, projRef)!.status, 'Paused');
+});
+
+test('Workspace memory preserves supported views and rejects foreign or unavailable destinations', () => {
+  const state = seedCatalog();
+  const id = 'medical-media';
+  const timeline = '/pre-production/ideas?workspace=medical-media&view=timeline';
+  assert.equal(resumableHref(state, id, timeline + '&new=workspace&source=handoff'), timeline);
+  assert.equal(
+    resumableHref(state, id, '/calendar?workspace=medical-media&day=2027-01-15'),
+    '/calendar?workspace=medical-media&day=2027-01-15',
+  );
+
+  for (const href of [
+    '//example.com/home?workspace=medical-media',
+    'https://example.com/home?workspace=medical-media',
+    '/home?workspace=history-atlas',
+    '/home?workspace=medical-media&workspace=history-atlas',
+    '/home?workspace=medical-media&project=medieval-trade-maps',
+    '/home?workspace=medical-media&view=missing',
+    '/channels/unknown-page?workspace=medical-media',
+  ]) {
+    assert.equal(resumableHref(state, id, href), null, href);
+  }
+
+  const projectHref = '/home?workspace=medical-media&project=ct-windowing-guide';
+  const memory = new Map([[id, projectHref]]);
+  assert.equal(resumeHref(memory, state, id), projectHref);
+  const archived = applyCommand(state, {
+    type: 'archiveProject',
+    ref: { workspaceId: id, projectId: 'ct-windowing-guide' },
+    expected: 1,
+  }).state;
+  assert.equal(resumeHref(memory, archived, id), '/home?workspace=medical-media');
 });

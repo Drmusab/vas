@@ -1395,6 +1395,12 @@ export function projectCalendarWindows(
       windowId: win.id,
       windowStatus: win.status,
       ...(win.bookingKind ? { bookingKind: win.bookingKind } : {}),
+      ...(win.sourceRequestRef ? { sourceRequestRef: win.sourceRequestRef } : {}),
+      ...(win.waveRef ? { waveRef: win.waveRef } : {}),
+      ...(win.intentRef ? { intentRef: win.intentRef } : {}),
+      ...(win.resourceRefs && win.resourceRefs.length > 0
+        ? { resourceRefs: [...win.resourceRefs] }
+        : {}),
       linkedReleaseRevisionRefs: linkedReleases,
       scope: buildScopeDescriptor(catalog, win.workspaceId, win.projectId, channelsDataset),
       channelRef: win.channelRef,
@@ -1544,6 +1550,9 @@ export function buildCalendarReadSnapshot(
     }
     const key = `${w.workspaceId}:${w.id}`;
     windowLookup.set(key, w);
+    if (w.sourceRequestRef && w.status !== 'cancelled') {
+      windowLookup.set(`${w.workspaceId}:${w.sourceRequestRef}`, w);
+    }
     const iss: CalendarProjectionIssue[] = [];
     if (w.schedule.kind === 'wall-clock-intent') {
       if (w.schedule.resolution.kind === 'ambiguous' && !w.schedule.selectedUtcIso) {
@@ -1581,9 +1590,17 @@ export function buildCalendarReadSnapshot(
       }
     }
     windowIssues.set(key, iss);
+    if (w.sourceRequestRef && w.status !== 'cancelled') {
+      windowIssues.set(`${w.workspaceId}:${w.sourceRequestRef}`, iss);
+    }
   }
 
-  const allScopedWindows = [...windowLookup.values()];
+  // Deduplicate allScopedWindows strictly by (workspaceId, window.id)
+  const uniqueScopedWindows = new Map<string, CalendarSchedulingWindow>();
+  for (const w of windowLookup.values()) {
+    uniqueScopedWindows.set(`${w.workspaceId}:${w.id}`, w);
+  }
+  const allScopedWindows = [...uniqueScopedWindows.values()];
   const channels = includeChannels
     ? projectChannelIdentities(
         sources.catalog,

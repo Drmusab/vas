@@ -34,6 +34,7 @@ export interface CalendarBookingInput {
   zone: string;
   durationMinutes: number;
   disambiguation?: 'earlier' | 'later';
+  resourceRefs?: readonly string[];
 }
 
 export interface CalendarBookingRef {
@@ -42,6 +43,198 @@ export interface CalendarBookingRef {
   windowId: string;
   expectedRevision: number;
 }
+
+export interface CalendarWindowRef {
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly windowId: string;
+  readonly expectedRevision: number;
+}
+
+export interface CalendarDistributionScheduleInput {
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly calendarRequestRef: string;
+  readonly intentId?: string | null;
+  readonly waveRef?: string | null;
+  readonly channelRef: string | null;
+  readonly title: string;
+  readonly day: string;
+  readonly time: string;
+  readonly zone: string;
+  readonly durationMinutes: number;
+  readonly disambiguation?: 'earlier' | 'later';
+  readonly windowPolicy?: SchedulingWindowSpec['policy'];
+  readonly graceSeconds?: number;
+  readonly expectedPlanRevisionRef?: string | null;
+  readonly expectedBindingRevisionRef?: string | null;
+  readonly resourceRefs?: readonly string[];
+}
+
+export interface CalendarRescheduleWindowInput {
+  readonly title?: string;
+  readonly day: string;
+  readonly time: string;
+  readonly zone: string;
+  readonly durationMinutes: number;
+  readonly disambiguation?: 'earlier' | 'later';
+  readonly windowPolicy?: SchedulingWindowSpec['policy'];
+  readonly graceSeconds?: number;
+  readonly resourceRefs?: readonly string[];
+}
+
+export type CalendarOperationKind =
+  | 'create-booking'
+  | 'reschedule-booking'
+  | 'cancel-booking'
+  | 'propose-distribution-window'
+  | 'confirm-distribution-window'
+  | 'reschedule-window'
+  | 'cancel-window'
+  | 'publishing-handoff'
+  | 'undo'
+  | 'redo';
+
+export type CalendarValidationSeverity = 'hard-block' | 'advisory-warning' | 'unknown';
+
+export type CalendarValidationCategory =
+  | 'scope'
+  | 'revision'
+  | 'lifecycle'
+  | 'window'
+  | 'temporal'
+  | 'dependency'
+  | 'resource'
+  | 'channel'
+  | 'readiness'
+  | 'authorization'
+  | 'source';
+
+export interface CalendarValidationFinding {
+  readonly code: string;
+  readonly severity: CalendarValidationSeverity;
+  readonly category: CalendarValidationCategory;
+  readonly summary: string;
+  readonly sourceRef: string | null;
+  readonly ownerModule: CalendarSourceModule | 'Readiness' | 'Channels' | 'Governance';
+  readonly remediation: string;
+  readonly affectedRefs: readonly string[];
+}
+
+export interface CalendarAlternativeSlot {
+  readonly label: string;
+  readonly startUtcIso: string;
+  readonly endUtcIso: string;
+  readonly zone: string;
+  readonly offsetLabel: string;
+  readonly localIso: string;
+  readonly day: string;
+  readonly time: string;
+  readonly reason: string;
+  readonly tradeoff: string;
+  readonly withinPermittedWindow: boolean;
+}
+
+export interface CalendarValidationResult {
+  readonly ok: boolean;
+  readonly operation: CalendarOperationKind;
+  readonly outcome: 'valid' | 'valid-with-warnings' | 'blocked';
+  readonly hardBlockers: readonly CalendarValidationFinding[];
+  readonly advisoryWarnings: readonly CalendarValidationFinding[];
+  readonly unknowns: readonly CalendarValidationFinding[];
+  readonly evaluatedAtUtcIso: string;
+  readonly evaluatedRevisions: Readonly<Record<string, string>>;
+  readonly affectedRefs: readonly string[];
+  readonly alternatives: readonly CalendarAlternativeSlot[];
+}
+
+export type CalendarConflictKind =
+  | 'hard-exclusive-resource'
+  | 'soft-resource-congestion'
+  | 'unknown-resource-capacity'
+  | 'hard-window-violation'
+  | 'dependency-cycle'
+  | 'planned-dependency-order'
+  | 'handoff-prerequisite-pending'
+  | 'channel-same-slot-hard'
+  | 'channel-congestion-soft'
+  | 'release-collision';
+
+export interface CalendarConflictFinding {
+  readonly id: string;
+  readonly kind: CalendarConflictKind;
+  readonly severity: 'hard-block' | 'soft-warning' | 'unknown';
+  readonly summary: string;
+  readonly scopeMode: CalendarScopeQuery['mode'];
+  readonly ownEventRefs: readonly string[];
+  readonly hasRedactedSiblingConflict: boolean;
+  readonly siblingConflictCount: number;
+  readonly resourceRef: string | null;
+  readonly channelRef: string | null;
+  readonly cyclePath?: readonly string[];
+  readonly policyReason: string;
+  readonly remediation: string;
+  readonly suggestedAlternatives: readonly CalendarAlternativeSlot[];
+}
+
+export interface CalendarScheduleImpactPreview {
+  readonly previewId: string;
+  readonly operation: CalendarOperationKind;
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly targetWindowId: string | null;
+  readonly previousSchedule: SchedulePoint | null;
+  readonly previousPermittedWindow: SchedulingWindowSpec | null;
+  readonly proposedSchedule: SchedulePoint | null;
+  readonly proposedPermittedWindow: SchedulingWindowSpec | null;
+  readonly validation: CalendarValidationResult;
+  readonly conflicts: readonly CalendarConflictFinding[];
+  readonly affectedEventRefs: readonly string[];
+  readonly affectedDependencyRefs: readonly string[];
+  readonly affectedReleaseRevisionRefs: readonly string[];
+  readonly invalidatedAuthorizationIds: readonly string[];
+  readonly suggestedAlternatives: readonly CalendarAlternativeSlot[];
+  readonly expectedSourceRevisions: Readonly<Record<string, string>>;
+  readonly atomicityNotice: string;
+  readonly canCommit: boolean;
+  readonly evaluatedAtUtcIso: string;
+}
+
+export interface CalendarAuditEntry {
+  readonly id: string;
+  readonly operation: CalendarOperationKind;
+  readonly outcome: 'committed' | 'rejected' | 'undone' | 'redone';
+  readonly workspaceId: string;
+  readonly projectId: string | null;
+  readonly windowId: string | null;
+  readonly fromRevision: number | null;
+  readonly toRevision: number | null;
+  readonly invalidatedAuthorizationIds: readonly string[];
+  readonly reasonCodes: readonly string[];
+  readonly summary: string;
+  readonly occurredAtUtcIso: string;
+}
+
+export type CalendarCommandResult =
+  | {
+      readonly ok: true;
+      readonly window: CalendarSchedulingWindow;
+      readonly commandId: string;
+      readonly invalidatedV27ReleaseRevisionIds: readonly string[];
+      readonly invalidatedV27AuthorizationIds: readonly string[];
+      readonly invalidatedV30ReleaseIds: readonly string[];
+      readonly invalidatedV30AuthorizationIds: readonly string[];
+      readonly preview: CalendarScheduleImpactPreview;
+      readonly auditEntry: CalendarAuditEntry;
+    }
+  | {
+      readonly ok: false;
+      readonly reasonCodes: readonly string[];
+      readonly summary: string;
+      readonly validation: CalendarValidationResult;
+      readonly preview: CalendarScheduleImpactPreview | null;
+      readonly auditEntry: CalendarAuditEntry;
+    };
 
 export interface CalendarProjectionIssue {
   readonly code:
@@ -79,6 +272,11 @@ export interface CalendarSchedulingWindow {
   readonly permittedWindow: SchedulingWindowSpec | null;
   readonly status: 'proposed' | 'confirmed' | 'cancelled' | 'past-window' | 'conflict-flagged';
   readonly sourceRequestRef: string | null;
+  readonly waveRef?: string | null;
+  readonly intentRef?: string | null;
+  readonly planRevisionRef?: string | null;
+  readonly bindingRevisionRef?: string | null;
+  readonly resourceRefs?: readonly string[];
   readonly ownerModule: 'Calendar';
   readonly provenance: 'calendar-repository' | 'legacy-channels-v27-fixture';
   readonly readOnly: boolean;
@@ -191,6 +389,10 @@ export interface CalendarWindowProjection extends CalendarEventBase {
   readonly windowId: string;
   readonly windowStatus: CalendarSchedulingWindow['status'];
   readonly bookingKind?: CalendarBookingKind;
+  readonly sourceRequestRef?: string | null;
+  readonly waveRef?: string | null;
+  readonly intentRef?: string | null;
+  readonly resourceRefs?: readonly string[];
   readonly linkedReleaseRevisionRefs: readonly string[];
 }
 

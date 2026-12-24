@@ -4,10 +4,14 @@
   import { modal } from '$lib/components/shared/modal';
   import {
     bookingKinds,
+    type CalendarAlternativeSlot,
     type CalendarBookingInput,
     type CalendarBookingRef,
     type CalendarBookingKind,
+    type CalendarDistributionScheduleInput,
+    type CalendarScheduleImpactPreview,
     type CalendarSchedulingWindow,
+    type DistributionRequestProjection,
   } from '$lib/calendar/model';
   import { parseCalendarDay, resolveWallDateTime } from '$lib/calendar/time';
   import { canEdit, type CatalogState, type Workspace } from '$lib/workspaces/catalog';
@@ -18,8 +22,12 @@
     day,
     displayZone,
     booking = null,
+    proposalRequest = null,
+    previewImpact,
+    previewProposal,
     onclose,
     onsave,
+    onpropose,
     oncancelbooking,
   }: {
     workspace: Workspace;
@@ -27,13 +35,28 @@
     day: string;
     displayZone: string;
     booking?: CalendarSchedulingWindow | null;
+    proposalRequest?: DistributionRequestProjection | null;
+    previewImpact?: (
+      input: CalendarBookingInput,
+      ref?: CalendarBookingRef,
+    ) => CalendarScheduleImpactPreview;
+    previewProposal?: (input: CalendarDistributionScheduleInput) => CalendarScheduleImpactPreview;
     onclose: () => void;
-    onsave: (input: CalendarBookingInput, ref?: CalendarBookingRef) => void;
+    onsave: (
+      input: CalendarBookingInput,
+      ref?: CalendarBookingRef,
+      preview?: CalendarScheduleImpactPreview,
+    ) => void;
+    onpropose?: (
+      input: CalendarDistributionScheduleInput,
+      preview?: CalendarScheduleImpactPreview,
+    ) => void;
     oncancelbooking: (ref: CalendarBookingRef) => void;
   } = $props();
 
-  const initial = untrack(() => ({ booking, day, displayZone }));
+  const initial = untrack(() => ({ booking, proposalRequest, day, displayZone }));
   const original = initial.booking;
+  const reqTarget = initial.proposalRequest;
   const fixed = original?.schedule.kind === 'fixed-instant' ? original.schedule : null;
   const ref: CalendarBookingRef | undefined = original
     ? {
@@ -43,12 +66,12 @@
         expectedRevision: original.revision,
       }
     : undefined;
-  let title = $state(original?.title ?? '');
+  let title = $state(original?.title ?? reqTarget?.title ?? '');
   let kind = $state<CalendarBookingKind>(original?.bookingKind ?? 'Video production');
-  let projectId = $state(original?.projectId ?? '');
+  let projectId = $state(original?.projectId ?? reqTarget?.scope.projectId ?? '');
   let date = $state(fixed?.localIso.slice(0, 10) ?? initial.day);
   let start = $state(fixed?.localIso.slice(11, 16) ?? '09:00');
-  let zone = $state(fixed?.schedulingZone ?? initial.displayZone);
+  let zone = $state(fixed?.schedulingZone ?? reqTarget?.channelTimezone ?? initial.displayZone);
   let duration = $state<number | undefined>(
     original?.permittedWindow && fixed
       ? Math.round(
@@ -77,10 +100,91 @@
     );
   });
 
+  let impactPreview = $derived.by<CalendarScheduleImpactPreview | null>(() => {
+    if (!title.trim() || !date || !start || !zone) return null;
+    if (reqTarget && previewProposal) {
+      return previewProposal({
+        workspaceId: workspace.workspaceId,
+        projectId: reqTarget.scope.projectId,
+        calendarRequestRef: reqTarget.calendarRequestRef ?? reqTarget.id,
+        intentId: reqTarget.intentId,
+        waveRef: reqTarget.waveRef,
+        channelRef: reqTarget.channelRef,
+        title,
+        day: date,
+        time: start,
+        zone,
+        durationMinutes: duration ?? 0,
+        ...(occurrence ? { disambiguation: occurrence } : {}),
+        expectedPlanRevisionRef: reqTarget.planRevisionRef,
+        expectedBindingRevisionRef: reqTarget.bindingRevisionRef,
+      });
+    }
+    if (!reqTarget && previewImpact) {
+      return previewImpact(
+        {
+          workspaceId: workspace.workspaceId,
+          projectId: projectId || null,
+          title,
+          kind,
+          day: date,
+          time: start,
+          zone,
+          durationMinutes: duration ?? 0,
+          ...(occurrence ? { disambiguation: occurrence } : {}),
+        },
+        ref,
+      );
+    }
+    return null;
+  });
+
+  let showPreviewBox = $derived(
+    Boolean(
+      impactPreview &&
+      (impactPreview.validation.hardBlockers.length > 0 ||
+        impactPreview.validation.advisoryWarnings.length > 0 ||
+        impactPreview.validation.unknowns.length > 0 ||
+        impactPreview.invalidatedAuthorizationIds.length > 0 ||
+        impactPreview.suggestedAlternatives.length > 0 ||
+        Boolean(reqTarget)),
+    ),
+  );
+
+  function applyAlternative(alt: CalendarAlternativeSlot) {
+    date = alt.day;
+    start = alt.time;
+    zone = alt.zone;
+    occurrence = '';
+    error = '';
+  }
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     error = '';
     try {
+      if (reqTarget && onpropose) {
+        onpropose(
+          {
+            workspaceId: workspace.workspaceId,
+            projectId: reqTarget.scope.projectId,
+            calendarRequestRef: reqTarget.calendarRequestRef ?? reqTarget.id,
+            intentId: reqTarget.intentId,
+            waveRef: reqTarget.waveRef,
+            channelRef: reqTarget.channelRef,
+            title,
+            day: date,
+            time: start,
+            zone,
+            durationMinutes: duration ?? 0,
+            ...(occurrence ? { disambiguation: occurrence } : {}),
+            expectedPlanRevisionRef: reqTarget.planRevisionRef,
+            expectedBindingRevisionRef: reqTarget.bindingRevisionRef,
+          },
+          impactPreview ?? undefined,
+        );
+        return;
+      }
       onsave(
         {
           workspaceId: workspace.workspaceId,
@@ -94,6 +198,7 @@
           ...(occurrence ? { disambiguation: occurrence } : {}),
         },
         ref,
+        impactPreview ?? undefined,
       );
     } catch (err) {
       error = err instanceof Error ? err.message : 'Unable to save the booking.';
@@ -119,8 +224,18 @@
     <div class="booking-heading">
       <span class="booking-icon"><CalendarDays size={20} /></span>
       <div>
-        <h2 id="booking-heading">{original ? 'Edit booking' : 'Book a video or activity'}</h2>
-        <p dir="auto">{workspace.name} · Appears in global calendar</p>
+        <h2 id="booking-heading">
+          {reqTarget
+            ? 'Propose publication window'
+            : original
+              ? 'Edit booking'
+              : 'Book a video or activity'}
+        </h2>
+        <p dir="auto">
+          {reqTarget
+            ? `${workspace.name} · Distribution request ${reqTarget.calendarRequestRef ?? reqTarget.source.entityId} (proposal only)`
+            : `${workspace.name} · Appears in global calendar`}
+        </p>
       </div>
     </div>
     <button type="button" class="vp-secondary close" aria-label="Close booking" onclick={onclose}>
@@ -138,28 +253,30 @@
       />
     </label>
     <div class="booking-fields">
-      <label>
-        Activity
-        <select aria-label="Activity" bind:value={kind}>
-          {#each bookingKinds as option}<option value={option}>{option}</option>{/each}
-        </select>
-      </label>
-      <label>
-        Linked project (optional)
-        <select
-          aria-label="Linked project"
-          bind:value={projectId}
-          onchange={() => {
-            if (!title.trim())
-              title = projects.find((project) => project.projectId === projectId)?.title ?? '';
-          }}
-        >
-          <option value="">Workspace activity</option>
-          {#each projects as project (project.projectId)}
-            <option value={project.projectId}>{project.title}</option>
-          {/each}
-        </select>
-      </label>
+      {#if !reqTarget}
+        <label>
+          Activity
+          <select aria-label="Activity" bind:value={kind}>
+            {#each bookingKinds as option (option)}<option value={option}>{option}</option>{/each}
+          </select>
+        </label>
+        <label>
+          Linked project (optional)
+          <select
+            aria-label="Linked project"
+            bind:value={projectId}
+            onchange={() => {
+              if (!title.trim())
+                title = projects.find((project) => project.projectId === projectId)?.title ?? '';
+            }}
+          >
+            <option value="">Workspace activity</option>
+            {#each projects as project (project.projectId)}
+              <option value={project.projectId}>{project.title}</option>
+            {/each}
+          </select>
+        </label>
+      {/if}
       <label>
         Date
         <input
@@ -225,23 +342,67 @@
         America/New_York.
       </p>
     {/if}
+
+    {#if showPreviewBox && impactPreview}
+      <section class="impact-preview" aria-label="Schedule impact preview">
+        <div class="impact-head">
+          <strong>Schedule impact preview</strong>
+          <span class="impact-badge" class:blocked={!impactPreview.canCommit}>
+            {impactPreview.canCommit ? 'Ready to commit' : 'Blocked'}
+          </span>
+        </div>
+        {#each impactPreview.validation.hardBlockers as item (item.code + item.summary)}
+          <p class="impact-row block" role="alert">{item.summary}</p>
+        {/each}
+        {#each impactPreview.validation.advisoryWarnings as item (item.code + item.summary)}
+          <p class="impact-row warn">{item.summary}</p>
+        {/each}
+        {#each impactPreview.validation.unknowns as item (item.code + item.summary)}
+          <p class="impact-row unknown">{item.summary}</p>
+        {/each}
+        {#if impactPreview.invalidatedAuthorizationIds.length > 0}
+          <p class="impact-row warn">
+            Will invalidate authorizations: {impactPreview.invalidatedAuthorizationIds.join(', ')}.
+          </p>
+        {/if}
+        {#if impactPreview.suggestedAlternatives.length > 0}
+          <div class="impact-alts">
+            <span>Suggested alternatives (require confirmation):</span>
+            {#each impactPreview.suggestedAlternatives as alt (alt.startUtcIso)}
+              <button
+                type="button"
+                class="vp-secondary alt-btn"
+                onclick={() => applyAlternative(alt)}
+              >
+                Use {alt.label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        {#if reqTarget || impactPreview.affectedReleaseRevisionRefs.length > 0}
+          <p class="impact-note">{impactPreview.atomicityNotice}</p>
+        {/if}
+      </section>
+    {/if}
+
     <p class="booking-note">
-      This reserves time on your creative calendar. It does not publish content or trigger
-      execution.
+      {reqTarget
+        ? 'Creates a proposed canonical window only. Separate explicit confirmation and Publishing authorization remain required.'
+        : 'This reserves time on your creative calendar. It does not publish content or trigger execution.'}
     </p>
     {#if confirmCancel}<p class="booking-warning">Remove this booking from both calendars?</p>{/if}
     {#if error}<p class="booking-error" role="alert">{error}</p>{/if}
     <footer>
-      {#if original}
+      {#if original && !reqTarget}
         <button type="button" class="vp-danger-ghost" onclick={cancelBooking}>
           {confirmCancel ? 'Confirm cancellation' : 'Cancel booking'}
         </button>
       {/if}
       <span class="booking-spacer"></span>
       <button type="button" class="vp-secondary" onclick={onclose}>Close</button>
-      <button type="submit" class="vp-primary"
-        >{original ? 'Save changes' : 'Create booking'}</button
-      >
+      <button type="submit" class="vp-primary">
+        {reqTarget ? 'Propose window' : original ? 'Save changes' : 'Create booking'}
+      </button>
     </footer>
   </form>
 </dialog>
@@ -329,6 +490,67 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
+  }
+  .impact-preview {
+    display: grid;
+    gap: 7px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #2e4b58;
+    background: #0b1c26;
+    font-size: 12px;
+  }
+  .impact-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .impact-badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: #9fe7da;
+    background: #17403b;
+  }
+  .impact-badge.blocked {
+    color: #f6c2b7;
+    background: #362529;
+  }
+  .impact-row {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 5px;
+    line-height: 1.35;
+  }
+  .impact-row.block {
+    color: #f6c2b7;
+    background: #362529;
+  }
+  .impact-row.warn {
+    color: #f0d79d;
+    background: #332c19;
+  }
+  .impact-row.unknown {
+    color: #bfd6e4;
+    background: #172a36;
+  }
+  .impact-alts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: #a8c1ce;
+    font-size: 11px;
+  }
+  .alt-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .impact-note {
+    margin: 0;
+    color: #8ea9b7;
+    font-size: 11px;
   }
   footer {
     margin-top: 4px;

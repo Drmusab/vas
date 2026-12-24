@@ -1,11 +1,14 @@
 // Pure TypeScript Validators, Selectors & Deterministic Projections for VAS — Channels V27.
 // Zero Svelte component coupling, zero live network/OAuth/API side effects, zero unexplained Booleans.
 
+import { validateReleaseCalendarHandoff } from '../calendar/handoff-gate.ts';
+import type { CalendarSchedulingWindow } from '../calendar/model.ts';
 import {
   isValidIanaTimezone as kernelIsValidIanaTimezone,
   parseStrictUtcMs,
   validateExplicitOffsetInstant,
 } from '../calendar/time.ts';
+import type { ReadinessSnapshotLike } from './scoped-bridge.ts';
 import {
   ALL_DISTRIBUTION_FORMAT_CATEGORIES,
   type ApprovedAssetRevisionRef,
@@ -1404,86 +1407,35 @@ export function validateAuthorizationBinding(input: {
 export function validateCalendarReference(input: {
   release: ReleasePackage;
   calendarEvent: CanonicalCalendarEventRef | undefined;
+  canonicalWindow?: CalendarSchedulingWindow | undefined;
+  readinessSnapshot?: ReadinessSnapshotLike | null;
   clockIso: string;
 }): ChannelsDecisionAssessment<
   'calendar-valid' | 'calendar-warning' | 'calendar-blocked' | 'calendar-unscheduled'
 > {
-  if (!input.release.calendarEventRef) {
-    return {
-      outcome: 'calendar-unscheduled',
-      reasonCodes: ['CALENDAR_EVENT_NOT_BOUND'],
-      summary: 'No canonical Calendar event is linked yet.',
-      evidenceRefs: [input.release.revisionId],
-      affectedEntities: [input.release.revisionId],
-      recommendedRemediation: [
-        'Link an existing Calendar event or use immediate/manual handoff window.',
-      ],
-      limitations: ['Calendar owns canonical scheduling events.'],
-    };
-  }
-  if (!input.calendarEvent || input.calendarEvent.workspaceId !== input.release.workspaceId) {
-    return {
-      outcome: 'calendar-blocked',
-      reasonCodes: ['CALENDAR_EVENT_MISSING_OR_FOREIGN'],
-      summary: `Referenced Calendar event ${input.release.calendarEventRef} is missing or belongs to another workspace.`,
-      evidenceRefs: [input.release.revisionId],
-      affectedEntities: [input.release.revisionId],
-      recommendedRemediation: ['Bind a valid Calendar event in the active workspace.'],
-      limitations: ['Cross-module reference check.'],
-    };
-  }
-  if (!input.calendarEvent.timezone.trim()) {
-    return {
-      outcome: 'calendar-blocked',
-      reasonCodes: ['CALENDAR_TIMEZONE_MISSING'],
-      summary: `Calendar event ${input.calendarEvent.id} is missing an explicit timezone.`,
-      evidenceRefs: [input.calendarEvent.id],
-      affectedEntities: [input.release.revisionId],
-      recommendedRemediation: ['Specify explicit IANA timezone in Calendar.'],
-      limitations: ['Timezone integrity guard.'],
-    };
-  }
-  const nowMs = parseIsoMs(input.clockIso);
-  const eventMs = parseIsoMs(input.calendarEvent.normalizedUtcIso);
-  if (
-    input.calendarEvent.status === 'past-window' ||
-    (nowMs !== null && eventMs !== null && eventMs < nowMs - 3_600_000)
-  ) {
-    return {
-      outcome: 'calendar-blocked',
-      reasonCodes: ['SCHEDULED_WINDOW_IN_PAST'],
-      summary: `Calendar event ${input.calendarEvent.id} (${input.calendarEvent.scheduledLocalIso} ${input.calendarEvent.timezone}) is in the past.`,
-      evidenceRefs: [input.calendarEvent.id],
-      affectedEntities: [input.release.revisionId],
-      recommendedRemediation: [
-        'Propose a new Calendar window; past scheduled releases are never assumed eligible indefinitely.',
-      ],
-      limitations: ['Dispatch-time schedule guard.'],
-    };
-  }
-  if (input.calendarEvent.dstAmbiguous || input.calendarEvent.status === 'conflict-flagged') {
-    return {
-      outcome: 'calendar-warning',
-      reasonCodes: input.calendarEvent.dstAmbiguous
-        ? ['DST_TRANSITION_AMBIGUITY']
-        : ['CALENDAR_CONFLICT_FLAGGED'],
-      summary: input.calendarEvent.dstAmbiguous
-        ? `Calendar event ${input.calendarEvent.id} falls in a daylight-saving transition hour; verify UTC timestamp (${input.calendarEvent.normalizedUtcIso}).`
-        : `Calendar event ${input.calendarEvent.id} has a scheduling conflict warning.`,
-      evidenceRefs: [input.calendarEvent.id],
-      affectedEntities: [input.release.revisionId],
-      recommendedRemediation: ['Confirm normalized UTC timestamp in Calendar before dispatch.'],
-      limitations: ['Calendar handoff preview only.'],
-    };
-  }
+  const unified = validateReleaseCalendarHandoff({
+    release: input.release,
+    calendarEvent: input.calendarEvent,
+    canonicalWindow: input.canonicalWindow,
+    readinessSnapshot: input.readinessSnapshot,
+    clockIso: input.clockIso,
+  });
+  const outcome =
+    unified.outcome === 'valid'
+      ? 'calendar-valid'
+      : unified.outcome === 'unscheduled'
+        ? 'calendar-unscheduled'
+        : 'calendar-blocked';
   return {
-    outcome: 'calendar-valid',
-    reasonCodes: ['CALENDAR_REFERENCE_VERIFIED'],
-    summary: `Linked to Calendar event ${input.calendarEvent.id} (${input.calendarEvent.scheduledLocalIso} ${input.calendarEvent.timezone}).`,
-    evidenceRefs: [input.calendarEvent.id],
+    outcome,
+    reasonCodes: unified.reasonCodes,
+    summary: unified.summary,
+    evidenceRefs: unified.evidenceRefs,
     affectedEntities: [input.release.revisionId],
-    recommendedRemediation: [],
-    limitations: ['Read-only reference to canonical Calendar module.'],
+    recommendedRemediation: unified.recommendedRemediation,
+    limitations: [
+      'Evaluated through unified Calendar scheduling handoff gate (D1/D2/D4; zero undocumented past-window grace).',
+    ],
   };
 }
 

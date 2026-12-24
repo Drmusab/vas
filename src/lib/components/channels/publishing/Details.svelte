@@ -18,7 +18,9 @@
     RotateCcw,
     RotateCw,
   } from 'lucide-svelte';
+  import { calendarRepository } from '$lib/calendar/repository.svelte';
   import { channelsWorkspace } from '$lib/channels/workspace.svelte';
+  import { productionSession } from '$lib/integration/session';
   import { diff, material, type Payload, type Visibility } from '$lib/channels/publishing/contract';
   import { expected, progress } from '$lib/channels/publishing/evidence';
   import {
@@ -66,7 +68,9 @@
     clear: () => void;
     choose: (x: Row) => void;
   } = $props();
-  const s = channelsWorkspace(),
+  const appSession = productionSession(),
+    calendarRepo = calendarRepository(appSession),
+    s = channelsWorkspace(appSession),
     d = s.dataset,
     ws = s.activeWorkspaceId;
   let { item, p, r, flow, checks, report, attempt, authority } = $derived(row);
@@ -332,8 +336,10 @@
           class="primary"
           disabled={busy || !checks.contentReady || row.occupied}
           onclick={() =>
-            run(() => lock(d, item, ws), 'Revision locked. Review the action separately.')}
-          >Lock revision</button
+            run(
+              () => lock(d, item, ws, { canonicalWindows: calendarRepo.windows }),
+              'Revision locked. Review the action separately.',
+            )}>Lock revision</button
         >{/if}
       {#if mode === 'Approval Review' && item.locked}
         <button
@@ -345,7 +351,7 @@
             ['Expired approval', 'Revoked approval'].includes(item.risk)}
           onclick={() =>
             run(
-              () => authorize(d, item, ws),
+              () => authorize(d, item, ws, { canonicalWindows: calendarRepo.windows }),
               'Simulated Governance binding recorded for this revision.',
             )}>Simulate {row.action} authorization</button
         >
@@ -564,7 +570,11 @@
         <button
           class="primary"
           disabled={!row.eligible || busy}
-          onclick={() => run(() => dispatch(d, item, ws), 'Simulated attempt recorded.')}
+          onclick={() =>
+            run(
+              () => dispatch(d, item, ws, { canonicalWindows: calendarRepo.windows }),
+              'Simulated attempt recorded.',
+            )}
           >{row.action === 'retry'
             ? 'Simulate retry'
             : manual

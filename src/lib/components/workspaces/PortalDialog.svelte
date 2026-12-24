@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import { X } from 'lucide-svelte';
+  import { findTemplate, workspaceTemplates } from '$lib/workspaces/templates';
   import type { ResearchBrief } from '$lib/types/ideas';
   import {
     episodeProject,
@@ -66,7 +67,12 @@
     inbox?: readonly WorkspaceInboxItem[];
     episodes: EpisodeOption[] | null;
     onclose: () => void;
-    oncreateworkspace: (name: string, niche: string, tone: WorkspaceTone) => void;
+    oncreateworkspace: (
+      name: string,
+      niche: string,
+      tone: WorkspaceTone,
+      templateId: string | null,
+    ) => void;
     oncreateproject: (payload: {
       workspaceId: string;
       title: string;
@@ -118,7 +124,11 @@
   let wsName = $state('');
   let wsNiche = $state('');
   let wsTone = $state<WorkspaceTone>('teal');
-
+  let wsTemplate = $state<string | null>(null);
+let wsKind = $state<'active' | 'draft' | 'disposable'>('active');
+let wsTtl = $state(7);
+// داخل submit عند 'new-workspace':
+oncreateworkspace(wsName, wsNiche, wsTone, wsKind, wsTtl);
   let title = $state(
     initial.kind === 'edit-project'
       ? initial.project.title
@@ -169,6 +179,18 @@
     parsedBundle = null;
     importPreview = null;
     error = '';
+  }
+
+  function pickTemplate(id: string | null) {
+    const previous = wsTemplate ? findTemplate(wsTemplate) : undefined;
+    const next = id ? findTemplate(id) : undefined;
+    wsTemplate = id;
+    if (!wsNiche.trim() || wsNiche === previous?.defaultNiche) {
+      wsNiche = next?.defaultNiche ?? '';
+    }
+    if (wsTone === (previous?.defaultTone ?? 'teal')) {
+      wsTone = next?.defaultTone ?? 'teal';
+    }
   }
 
   function validateBundleInput(): boolean {
@@ -290,7 +312,7 @@
     error = '';
     try {
       if (dialog.kind === 'new-workspace') {
-        oncreateworkspace(wsName, wsNiche, wsTone);
+        oncreateworkspace(wsName, wsNiche, wsTone, wsTemplate);
         return;
       }
       if (dialog.kind === 'new-project') {
@@ -459,6 +481,33 @@
           bind:value={wsName}
         />
       </label>
+      <fieldset class="vp-template-picker">
+        <legend>ابدأ من قالب (Template)</legend>
+        <button type="button" aria-pressed={wsTemplate === null} onclick={() => pickTemplate(null)}>
+          مساحة فارغة
+        </button>
+        {#each workspaceTemplates as t (t.templateId)}
+          <button
+            type="button"
+            aria-pressed={wsTemplate === t.templateId}
+            onclick={() => pickTemplate(t.templateId)}
+          >
+            <strong>{t.nameAr}</strong>
+            <small>{t.descriptionAr}</small>
+          </button>
+        {/each}
+      </fieldset>
+
+      <!-- 5) معاينة شفافة لما سيُنشأ -->
+      {#if wsTemplate}
+        {@const t = workspaceTemplates.find((x) => x.templateId === wsTemplate)}
+        {#if t}
+          <p class="vp-template-preview" dir="rtl">
+            سيُنشأ تلقائيًا: {t.projects.length} مشروع/مشاريع بداية، ومواعيد محسوبة من تاريخ اليوم. القنوات
+            والوكلاء توصيات للمراجعة لاحقًا.
+          </p>
+        {/if}
+      {/if}
       <label>
         Niche description
         <input
@@ -470,6 +519,20 @@
       </label>
       <label>
         Accent color
+        <label>
+  نوع المساحة
+  <select aria-label="Workspace kind" bind:value={wsKind}>
+    <option value="active">دائمة (Active)</option>
+    <option value="draft">مسودة (Draft)</option>
+    <option value="disposable">استكشافية (Disposable)</option>
+  </select>
+</label>
+{#if wsKind === 'disposable'}
+  <label>
+    تُؤرشف تلقائيًا بعد (يوم من آخر نشاط)
+    <input type="number" min="1" max="90" aria-label="TTL days" bind:value={wsTtl} />
+  </label>
+{/if}
         <select aria-label="Workspace accent" bind:value={wsTone}>
           {#each workspaceTones as tone (tone)}
             <option value={tone}>{tone}</option>
@@ -850,6 +913,23 @@
 </dialog>
 
 <style>
+  .vp-template-picker {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .vp-template-picker button {
+    display: grid;
+    gap: 2px;
+    text-align: start;
+    padding: 8px 10px;
+    border: 1px solid #354e5b;
+    border-radius: 6px;
+  }
+  .vp-template-picker button[aria-pressed='true'] {
+    border-color: var(--accent, #72dfc5);
+    background: #173a3b;
+  }
   .vp-dialog {
     margin: auto;
     max-width: min(490px, 94vw);

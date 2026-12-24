@@ -7,6 +7,8 @@
     Clock3,
     Plus,
     ArrowUpRight,
+    RotateCcw,
+    RotateCw,
   } from 'lucide-svelte';
   import { productionSession } from '$lib/integration/session';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
@@ -22,9 +24,13 @@
   import type {
     CalendarBookingInput,
     CalendarBookingRef,
+    CalendarDistributionScheduleInput,
     CalendarEventProjection,
+    CalendarScheduleImpactPreview,
     CalendarScopeQuery,
     CalendarSchedulingWindow,
+    CalendarWindowProjection,
+    DistributionRequestProjection,
   } from '$lib/calendar/model';
   import type { Workspace } from '$lib/workspaces/catalog';
   import CalendarBookingDialog from './CalendarBookingDialog.svelte';
@@ -49,7 +55,9 @@
   let bookingOpen = $state(false);
   let bookingDay = $state(initialToday);
   let editing = $state<CalendarSchedulingWindow | null>(null);
+  let proposingRequest = $state<DistributionRequestProjection | null>(null);
   let notice = $state('');
+  let actionError = $state('');
 
   let scope = $derived<CalendarScopeQuery>(
     workspace
@@ -65,9 +73,22 @@
       scope,
       displayZone,
       includeLegacyFixtures: false,
-      includeUnscheduled: false,
+      includeUnscheduled: true,
     }),
   );
+  let unresolvedRequests = $derived(
+    snapshot.events.filter(
+      (event): event is DistributionRequestProjection =>
+        event.kind === 'distribution-request' && event.proposalState === 'unresolved-request',
+    ),
+  );
+  let proposedDistributionWindows = $derived(
+    snapshot.events.filter(
+      (event): event is CalendarWindowProjection =>
+        event.kind === 'calendar-window' && !event.bookingKind && event.windowStatus === 'proposed',
+    ),
+  );
+  let scopeConflicts = $derived(repository.evaluateScopeConflicts(session, scope));
   let allEvents = $derived(
     snapshot.events
       .filter(
@@ -201,6 +222,17 @@
   function openBooking() {
     if (!workspace) return;
     editing = null;
+    proposingRequest = null;
+    actionError = '';
+    bookingDay = selectedDay ?? (month === today.slice(0, 7) + '-01' ? today : month);
+    bookingOpen = true;
+  }
+
+  function openProposalDialog(req: DistributionRequestProjection) {
+    if (!workspace) return;
+    editing = null;
+    proposingRequest = req;
+    actionError = '';
     bookingDay = selectedDay ?? (month === today.slice(0, 7) + '-01' ? today : month);
     bookingOpen = true;
   }
@@ -217,15 +249,23 @@
     const booking = repository.findWindow(workspace.workspaceId, event.windowId);
     if (!booking) return;
     editing = booking;
+    proposingRequest = null;
+    actionError = '';
     bookingDay = event.displayDay ?? today;
     bookingOpen = true;
   }
 
-  function saveBooking(input: CalendarBookingInput, ref?: CalendarBookingRef) {
-    const saved = repository.saveBooking(registry.data, input, ref);
+  function saveBooking(
+    input: CalendarBookingInput,
+    ref?: CalendarBookingRef,
+    preview?: CalendarScheduleImpactPreview,
+  ) {
+    actionError = '';
+    const saved = repository.saveBooking(registry.data, input, ref, session, preview);
     registry.markChanged();
     bookingOpen = false;
     editing = null;
+    proposingRequest = null;
     if (saved.schedule.kind === 'fixed-instant') {
       const displayDay = calendarDayInZone(saved.schedule.utcIso, displayZone);
       if (displayDay) selectDay(displayDay);
@@ -235,8 +275,75 @@
       : 'Booking added to this workspace and the global calendar.';
   }
 
+  function proposeDistribution(
+    input: CalendarDistributionScheduleInput,
+    preview?: CalendarScheduleImpactPreview,
+  ) {
+    actionError = '';
+    const res = repository.proposeDistributionWindowSession(session, input, preview);
+    if (!res.ok) {
+      throw new Error(res.summary);
+    }
+    registry.markChanged();
+    bookingOpen = false;
+    proposingRequest = null;
+    if (res.window.schedule.kind === 'fixed-instant') {
+      const displayDay = calendarDayInZone(res.window.schedule.utcIso, displayZone);
+      if (displayDay) selectDay(displayDay);
+    }
+    notice = res.auditEntry.summary;
+  }
+
+  function confirmProposal(event: CalendarWindowProjection) {
+    if (!workspace) return;
+    actionError = '';
+    const win = repository.findWindow(workspace.workspaceId, event.windowId);
+    if (!win) {
+      actionError = 'Proposed window no longer exists.';
+      return;
+    }
+    const ref = {
+      workspaceId: win.workspaceId,
+      projectId: win.projectId,
+      windowId: win.id,
+      expectedRevision: win.revision,
+    };
+    const preview = repository.previewConfirmDistributionWindowSession(session, ref);
+    if (!preview.canCommit) {
+      actionError = preview.validation.hardBlockers[0]?.summary ?? 'Confirmation blocked.';
+      return;
+    }
+    const res = repository.confirmDistributionWindowSession(session, ref, preview);
+    if (!res.ok) {
+      actionError = res.summary;
+      return;
+    }
+    registry.markChanged();
+    notice = res.auditEntry.summary;
+  }
+
+  function runHistoryStep(direction: 'undo' | 'redo') {
+    actionError = '';
+    const res =
+      direction === 'undo' ? repository.undoSession(session) : repository.redoSession(session);
+    if (!res.ok) {
+      actionError = res.summary;
+      return;
+    }
+    registry.markChanged();
+    if (
+      res.window.workspaceId === workspace?.workspaceId &&
+      res.window.schedule.kind === 'fixed-instant'
+    ) {
+      const day = calendarDayInZone(res.window.schedule.utcIso, displayZone);
+      if (day) selectDay(day);
+    }
+    notice = res.auditEntry.summary;
+  }
+
   function cancelBooking(ref: CalendarBookingRef) {
-    repository.cancelBooking(registry.data, ref);
+    actionError = '';
+    repository.cancelBooking(registry.data, ref, session);
     registry.markChanged();
     bookingOpen = false;
     editing = null;
@@ -283,6 +390,20 @@
         ><CalendarDays size={15} />All workspaces calendar</a
       >
       <a class="vp-secondary" href={portalHref(workspace)}>Back to workspace</a>
+      <button
+        class="vp-secondary"
+        type="button"
+        aria-label="Undo calendar change"
+        disabled={!repository.canUndo}
+        onclick={() => runHistoryStep('undo')}><RotateCcw size={15} />Undo</button
+      >
+      <button
+        class="vp-secondary"
+        type="button"
+        aria-label="Redo calendar change"
+        disabled={!repository.canRedo}
+        onclick={() => runHistoryStep('redo')}><RotateCw size={15} />Redo</button
+      >
       <button class="vp-primary" type="button" onclick={openBooking}
         ><Plus size={17} />Book time</button
       >
@@ -427,6 +548,54 @@
     </div>
   </div>
   {#if notice}<p class="calendar-notice" role="status">{notice}</p>{/if}
+  {#if actionError}<p class="calendar-error" role="alert">{actionError}</p>{/if}
+  {#if scopeConflicts.length > 0}
+    <div class="calendar-conflicts" aria-label="Scheduling conflicts">
+      <strong>Scheduling conflicts ({scopeConflicts.length})</strong>
+      {#each scopeConflicts as item (item.id)}
+        <p class="conflict-item" class:hard={item.severity === 'hard-block'}>
+          <span
+            >{item.severity === 'hard-block'
+              ? 'Hard block'
+              : item.severity === 'soft-warning'
+                ? 'Advisory'
+                : 'Unknown'}</span
+          >
+          {item.summary}
+        </p>
+      {/each}
+    </div>
+  {/if}
+  {#if workspace && (unresolvedRequests.length > 0 || proposedDistributionWindows.length > 0)}
+    <div class="calendar-requests" aria-label="Distribution scheduling requests">
+      <strong>
+        Distribution requests & proposals ({unresolvedRequests.length +
+          proposedDistributionWindows.length})
+      </strong>
+      {#each unresolvedRequests as req (req.id)}
+        <div class="request-row" data-request-ref={req.calendarRequestRef ?? req.id}>
+          <span class="vp-grow">
+            <strong dir="auto">{req.title}</strong>
+            <small>{req.subtitle} · Unresolved proposal (awaiting Calendar window)</small>
+          </span>
+          <button type="button" class="vp-secondary" onclick={() => openProposalDialog(req)}>
+            Propose window
+          </button>
+        </div>
+      {/each}
+      {#each proposedDistributionWindows as prop (prop.id)}
+        <div class="request-row" data-proposed-window={prop.windowId}>
+          <span class="vp-grow">
+            <strong dir="auto">{prop.title}</strong>
+            <small>{prop.displayDay} · {timeLabel(prop)} · Proposed (unconfirmed)</small>
+          </span>
+          <button type="button" class="vp-primary" onclick={() => confirmProposal(prop)}>
+            Confirm window
+          </button>
+        </div>
+      {/each}
+    </div>
+  {/if}
   {#if agenda.length}
     <div class="vp-agenda-list">
       {#each agenda as event (event.id)}
@@ -505,11 +674,16 @@
     day={bookingDay}
     {displayZone}
     booking={editing}
+    proposalRequest={proposingRequest}
+    previewImpact={(input, ref) => repository.previewBookingSession(session, input, ref)}
+    previewProposal={(input) => repository.previewDistributionProposalSession(session, input)}
     onclose={() => {
       bookingOpen = false;
       editing = null;
+      proposingRequest = null;
     }}
     onsave={saveBooking}
+    onpropose={proposeDistribution}
     oncancelbooking={cancelBooking}
   />
 {/if}
@@ -731,6 +905,56 @@
     background: #17403b;
     border-radius: 6px;
     font-size: 12px;
+  }
+  .calendar-error {
+    padding: 9px 12px;
+    color: #f6c2b7;
+    background: #362529;
+    border-radius: 6px;
+    font-size: 12px;
+  }
+  .calendar-conflicts,
+  .calendar-requests {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid #2b4450;
+    background: #0d1f28;
+    font-size: 12px;
+  }
+  .conflict-item {
+    margin: 0;
+    color: #e9d59e;
+  }
+  .conflict-item.hard {
+    color: #f6c2b7;
+  }
+  .conflict-item span {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #1d323d;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .request-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #1e333e;
+  }
+  .request-row strong,
+  .request-row small {
+    display: block;
+  }
+  .request-row small {
+    color: #93acb9;
+    font-size: 11px;
   }
   @media (max-width: 760px) {
     .calendar-panel {

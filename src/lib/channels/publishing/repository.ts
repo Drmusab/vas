@@ -1,3 +1,5 @@
+import { resolveCanonicalWindowForIntake } from '../../calendar/handoff-gate.ts';
+import type { CalendarSchedulingWindow } from '../../calendar/model.ts';
 import type { ChannelsFixtureDataset as Dataset, PublicationRecord } from '../domain.ts';
 import type { DistributionIntentPayload as Intent } from '../distribution-v29-domain.ts';
 import { freeze } from '../../script/models.ts';
@@ -15,7 +17,7 @@ import {
   type Payload,
   type WindowSpec,
 } from './contract.ts';
-import { preflight } from './checks.ts';
+import { preflight, type PublishingPreflightOptions } from './checks.ts';
 import {
   reduceEvents,
   proof,
@@ -150,7 +152,13 @@ export function localWindow(d: Dataset, mode: Payload['route']): WindowSpec {
     zone: 'UTC',
   };
 }
-export async function intake(d: Dataset, i: Intent, workspace: string, id: string) {
+export async function intake(
+  d: Dataset,
+  i: Intent,
+  workspace: string,
+  id: string,
+  canonicalWindows?: readonly CalendarSchedulingWindow[],
+) {
   const issue = intentIssue(d, i, workspace);
   if (issue) throw Error(issue);
   const binding = d.v29Distribution.bindings.find(
@@ -160,17 +168,15 @@ export async function intake(d: Dataset, i: Intent, workspace: string, id: strin
     (x) => x.id === i.metadataRevisionRef && x.workspaceId === workspace,
   );
   if (!meta) throw Error('Exact metadata revision unavailable. Return to Distribution.');
-  const window = localWindow(d, i.deliveryModePreference);
-  if (i.calendarRequestRef) {
-    window.ref = i.calendarRequestRef;
-    const ev = d.calendarEvents.find((e) => e.id === window.ref && e.workspaceId === workspace);
-    if (ev && Number.isFinite(utc(ev.normalizedUtcIso))) {
-      window.open = ev.normalizedUtcIso;
-      window.zone = ev.timezone;
-      window.end = new Date(utc(window.open) + 3600000).toISOString();
-    }
-  }
-  const p = compile(d, i, binding.occurrenceRef, meta, window);
+  const resolvedWindow = resolveCanonicalWindowForIntake({
+    workspaceId: workspace,
+    calendarRequestRef: i.calendarRequestRef,
+    deliveryMode: i.deliveryModePreference,
+    canonicalWindows,
+    legacyCalendarEvents: d.calendarEvents,
+    fallbackWindow: localWindow(d, i.deliveryModePreference),
+  });
+  const p = compile(d, i, binding.occurrenceRef, meta, resolvedWindow.window);
   return createRelease(
     id,
     'Intake · ' + i.distributionPlanRevisionRef,
@@ -249,7 +255,12 @@ function bindingAuth(d: Dataset, r: Revision, action: Authorization['action']): 
     origin: 'synthetic-fixture',
   });
 }
-export function inspect(d: Dataset, item: Release, workspace: string) {
+export function inspect(
+  d: Dataset,
+  item: Release,
+  workspace: string,
+  options?: PublishingPreflightOptions,
+) {
   const r = item.head,
     p = r.payload,
     now = d.evaluationClockIso;
@@ -284,7 +295,17 @@ export function inspect(d: Dataset, item: Release, workspace: string) {
     (x) => x.releaseRevisionRef === r.id || item.history.some((h) => h.id === x.releaseRevisionRef),
   ) as Authorization | undefined;
   const authority = approval(auth, r, now, action, item.risk);
-  const checks = preflight(d, r, workspace, now, item.risk, authority, item.held, item.simulation);
+  const checks = preflight(
+    d,
+    r,
+    workspace,
+    now,
+    item.risk,
+    authority,
+    item.held,
+    item.simulation,
+    options,
+  );
   const records = d.publicationRecords.filter(
     (x) => x.publicationIntentRef === p.occurrence && x.workspaceId === workspace,
   );
@@ -435,8 +456,8 @@ export function portfolio(rows: Row[]) {
                 : 'Not started',
   };
 }
-export function lock(d: Dataset, item: Release, ws: string) {
-  const x = inspect(d, item, ws);
+export function lock(d: Dataset, item: Release, ws: string, options?: PublishingPreflightOptions) {
+  const x = inspect(d, item, ws, options);
   if (item.locked || x.occupied || !x.checks.contentReady)
     throw Error('Lock blocked. Resolve content and prior operations first.');
   item.history.push(item.head);
@@ -444,8 +465,13 @@ export function lock(d: Dataset, item: Release, ws: string) {
   item.undo = [];
   item.redo = [];
 }
-export function authorize(d: Dataset, item: Release, ws: string) {
-  const x = inspect(d, item, ws);
+export function authorize(
+  d: Dataset,
+  item: Release,
+  ws: string,
+  options?: PublishingPreflightOptions,
+) {
+  const x = inspect(d, item, ws, options);
   if (
     !x.locked ||
     x.occupied ||
@@ -491,9 +517,14 @@ function start(
   item.attempts.push(freeze(attempt));
   append(d, item, p.route === 'manual' ? 'manual handoff' : 'dispatching');
 }
-export function dispatch(d: Dataset, item: Release, ws: string) {
+export function dispatch(
+  d: Dataset,
+  item: Release,
+  ws: string,
+  options?: PublishingPreflightOptions,
+) {
   // One synchronous claim and append. No yield between validation and reservation.
-  const x = inspect(d, item, ws);
+  const x = inspect(d, item, ws, options);
   if (!x.eligible || !x.auth || !Object.isFrozen(item.head.payload))
     throw Error(
       'Dispatch held · ' +

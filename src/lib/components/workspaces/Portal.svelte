@@ -69,6 +69,7 @@
     seriesWorkspaceHref,
   } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { getVisualMemory, resumeHref } from '$lib/workspaces/visual-memory';
   import AgendaList from './AgendaList.svelte';
   import CalendarWorkbench from './CalendarWorkbench.svelte';
   import PortalDialog, { type DialogState } from './PortalDialog.svelte';
@@ -80,6 +81,7 @@
 
   const session = productionSession();
   const registry = workspaceRegistry(session);
+  const visualMemory = getVisualMemory();
   const ideas = ideasSpaces(session);
   const research = researchSpaces(session);
   const series = seriesSpaces(session);
@@ -100,6 +102,45 @@
   let location = $derived(
     resolvePortalLocation(registry.data, hydrated ? page.url.search : '', defaultView),
   );
+
+import { effectiveWorkspaceState, ttlDaysRemaining, findWorkspace } from '$lib/workspaces/catalog';
+
+let simOffsetDays = $state(0);                 // محاكاة مرور الزمن (تصفَر عند إعادة التحميل)
+let autoArchivedNotice = $state<string[]>([]); // أسماء المساحات المؤرشفة تلقائيًا
+const nowIso = () => new Date(Date.now() + simOffsetDays * 86_400_000).toISOString();
+
+function handleCreateWorkspace(name: string, niche: string, tone: WorkspaceTone,
+                               kind: 'active' | 'draft' | 'disposable', ttlDays: number) {
+  const result = registry.dispatch({ type: 'createWorkspace', name, niche, tone,
+    status: kind, ttlDays, now: nowIso() });
+  // … أكمل بقية الدالة كما هي
+}
+
+function runSweep() {
+  const result = registry.sweep(nowIso());
+  if (result?.autoArchived?.length) {
+    autoArchivedNotice = result.autoArchived.map(
+      (r) => findWorkspace(registry.data, r.workspaceId)?.name ?? r.workspaceId);
+  }
+}
+
+onMount(() => {
+  runSweep(); // عند الفتح
+  const id = setInterval(runSweep, 60_000); // كل دقيقة
+  const onVis = () => { if (document.visibilityState === 'visible') runSweep(); };
+  document.addEventListener('visibilitychange', onVis);
+  return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
+});
+
+function undoAutoArchive() {
+  for (const name of autoArchivedNotice) {
+    const ws = registry.data.workspaces.find((w) => w.name === name && w.archived);
+    if (ws) registry.dispatch({ type: 'restoreWorkspace',
+      workspaceId: ws.workspaceId, expected: ws.revision, now: nowIso() });
+  }
+  autoArchivedNotice = [];
+}
+
 
   let activeWorkspace = $derived(
     location.kind === 'workspace' ||
@@ -315,8 +356,19 @@
     await goto(href);
   }
 
-  function handleCreateWorkspace(name: string, niche: string, tone: WorkspaceTone) {
-    const result = registry.dispatch({ type: 'createWorkspace', name, niche, tone });
+  function handleCreateWorkspace(
+    name: string,
+    niche: string,
+    tone: WorkspaceTone,
+    templateId: string | null,
+  ) {
+    const result = registry.dispatch({
+      type: 'createWorkspace',
+      name,
+      niche,
+      tone,
+      ...(templateId ? { templateId, today: new Date().toISOString().slice(0, 10) } : {}),
+    });
     dialog = null;
     if (result.createdWorkspace) {
       showToast(`Created workspace "${name.trim()}".`);
@@ -373,6 +425,41 @@
     dialog = null;
     showToast('Saved project details.');
   }
+
+// 1) الحفظ: داخل $effect الموجود الذي يبدأ بـ if (!registry.changed) return;
+//    أضف في نهايته: registry.persist();
+
+// 2) أزرار الحالة في رأس المساحة (بجوار Archive الموجود):
+function setWorkspaceStatus(ws: Workspace, to: WorkspaceStatus) {
+  registry.dispatch({ type: 'setWorkspaceStatus',
+    workspaceId: ws.workspaceId, expected: ws.revision, to, now: nowIso() });
+}
+
+
+<!-- 3) شارة الحالة بجانب اسم كل مساحة في القوائم -->
+{@const state = effectiveWorkspaceState(ws)}
+{@const left = ttlDaysRemaining(ws, nowIso())}
+<span class="vp-chip" data-state={state}>{state}</span>
+{#if left !== null}<small>يُؤرشف خلال {left} يوم</small>{/if}
+
+<!-- 4) شريط التراجع (أعلى الصفحة) -->
+{#if autoArchivedNotice.length}
+  <p role="status" dir="rtl">
+    أرشفنا تلقائيًا (TTL): {autoArchivedNotice.join('، ')}
+    <button type="button" onclick={undoAutoArchive}>تراجع — استعادة سريعة</button>
+  </p>
+{/if}
+
+<!-- 5) في عرض الأرشيف: سبب الأرشفة + محاكاة -->
+<small>{ws.archivedBy === 'ttl' ? 'أرشفة تلقائية (TTL)' : 'أرشفة يدوية'}</small>
+<!-- زر الاستعادة الموجود: مرّر now: nowIso() في أمر restoreWorkspace -->
+<label dir="rtl">
+  محاكاة مرور الزمن (للتجربة فقط):
+  <input type="number" min="0" max="90" bind:value={simOffsetDays} />
+  <button type="button" onclick={runSweep}>تشغيل المسح الآن</button>
+</label>
+
+
 
   function handleAddMilestone(payload: {
     project: Project;
@@ -779,7 +866,11 @@
           <section class="vp-cards" aria-label="Active workspaces">
             {#each activeWorkspaces as ws (ws.workspaceId)}
               {@const count = nonArchivedCount(ws.workspaceId)}
-              <a class="vp-space" data-tone={ws.tone} href={portalHref(ws)}>
+              <a
+                class="vp-space"
+                data-tone={ws.tone}
+                href={resumeHref($visualMemory, registry.data, ws.workspaceId)}
+              >
                 <WorkspaceBadge tone={ws.tone} large />
                 <h2 dir="auto">{ws.name}</h2>
                 <p class="vp-niche" dir="auto">{ws.niche}</p>
