@@ -177,14 +177,34 @@
             <button
               type="button"
               class="chn-btn"
+              disabled={store.readOnly}
               onclick={() =>
                 store.linkCalendarEventToRelease(
                   store.selectedRelease!.revisionId,
                   selectedCalendarId,
+                  store.selectedRelease!.revision,
                 )}
             >
-              Link Calendar Event
+              {store.selectedRelease.immutableLocked ||
+              store.selectedRelease.status === 'authorized'
+                ? 'Test Direct Calendar Link on Locked Release (Must Block)'
+                : 'Link Calendar Event'}
             </button>
+            {#if store.selectedRelease.immutableLocked || store.selectedRelease.status === 'authorized'}
+              <button
+                type="button"
+                class="chn-btn"
+                disabled={store.readOnly}
+                onclick={() =>
+                  store.branchReleaseForCalendarEvent(
+                    store.selectedRelease!.revisionId,
+                    selectedCalendarId,
+                    store.selectedRelease!.revision,
+                  )}
+              >
+                Branch Draft for Calendar Slot
+              </button>
+            {/if}
           </div>
         </div>
 

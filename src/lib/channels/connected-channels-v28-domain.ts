@@ -71,6 +71,7 @@ export interface V28ChannelDestination {
   registrationStatus: 'active' | 'archived';
   readonly registeredAt: string;
   readonly lastIdentityCheckAt: string | null;
+  readonly configuredTimezone?: string | null;
   readonly origin: ChannelDataOrigin;
 }
 

@@ -939,3 +939,60 @@ export function escalate(d: Dataset, item: Release, ws: string) {
   if (!d.incidents.some((z) => z.id === proposal.id)) d.incidents.push(proposal);
   return proposal.id;
 }
+
+/**
+ * Permanently revokes active authorizations on un-dispatched Publishing V30 releases referencing
+ * a changed Calendar window, ensuring that restoring previous schedule values later can NEVER
+ * silently reactivate a revoked authorization while preserving historical delivery evidence untouched.
+ */
+export function invalidatePublishingAuthorizationsForCalendarChange(
+  d: Dataset,
+  items: readonly Release[],
+  workspace: string,
+  calendarEventId: string,
+): {
+  readonly invalidatedReleaseIds: readonly string[];
+  readonly invalidatedAuthorizationIds: readonly string[];
+  readonly preservedHistoricalReleaseIds: readonly string[];
+} {
+  const affectedRevs = new Set<string>();
+  const invalidatedReleaseIds: string[] = [];
+  const preservedHistoricalReleaseIds: string[] = [];
+
+  for (const item of items) {
+    const p = item.head.payload;
+    if (p.workspace !== workspace || p.window.ref !== calendarEventId) continue;
+    const hasHistory =
+      item.attempts.length > 0 ||
+      item.events.length > 0 ||
+      d.publicationRecords.some(
+        (rec) => rec.workspaceId === workspace && rec.publicationIntentRef === p.occurrence,
+      );
+    if (hasHistory) {
+      preservedHistoricalReleaseIds.push(item.id);
+      continue;
+    }
+    affectedRevs.add(item.head.id);
+    for (const h of item.history) {
+      if (h.payload.window.ref === calendarEventId) affectedRevs.add(h.id);
+    }
+    invalidatedReleaseIds.push(item.id);
+  }
+
+  const invalidatedAuthorizationIds: string[] = [];
+  if (affectedRevs.size > 0) {
+    d.authorizations = d.authorizations.map((auth) => {
+      if (affectedRevs.has(auth.releaseRevisionRef) && !auth.revoked) {
+        invalidatedAuthorizationIds.push(auth.id);
+        return freeze({ ...auth, revoked: true });
+      }
+      return auth;
+    });
+  }
+
+  return {
+    invalidatedReleaseIds,
+    invalidatedAuthorizationIds,
+    preservedHistoricalReleaseIds,
+  };
+}

@@ -152,6 +152,10 @@
   function run(fn: () => unknown, message: string) {
     try {
       if (!current() || busy) return;
+      if (s.readOnly) {
+        flash('Project is read-only. Resume it before modifying releases.');
+        return;
+      }
       fn();
       clear();
       choose(row);
@@ -162,6 +166,10 @@
   }
   async function draft(patch: Parameters<typeof edit>[1]) {
     if (busy) return;
+    if (s.readOnly) {
+      flash('Project is read-only. Resume it before editing draft releases.');
+      return;
+    }
     const target = item,
       old = r,
       wasLocked = item.locked;

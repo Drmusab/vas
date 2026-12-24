@@ -1,5 +1,6 @@
 import type { ChannelsFixtureDataset as Dataset } from '../domain.ts';
 import { resolvePrerequisiteState } from '../distribution-v29-engine.ts';
+import { isValidIanaTimezone } from '../engine.ts';
 import {
   utc,
   deadline,
@@ -309,26 +310,31 @@ export function preflight(
   );
   const event = d.calendarEvents.find((e) => e.id === p.window.ref && e.workspaceId === workspace);
   const timing = deadline(p.window, now);
+  const zoneValid = isValidIanaTimezone(p.window.zone);
   const scheduleMatches = simulation || p.window.ref === i.calendarRequestRef;
   const executable =
     p.route === 'manual' ? p.window.owner === 'manual' : p.window.owner === 'local';
   gate(
     'Schedule',
     risk !== 'Missed deadline' &&
+      zoneValid &&
       scheduleMatches &&
       executable &&
       !timing &&
       (!p.window.ref ||
         (!!event &&
+          isValidIanaTimezone(event.timezone) &&
           event.status === 'confirmed' &&
           !event.dstAmbiguous &&
           event.normalizedUtcIso === p.window.open &&
           event.timezone === p.window.zone)),
     [p.window.ref ?? 'Immediate fixture window', p.window.owner],
-    timing ||
-      (!executable
-        ? 'Execution owner unavailable in this simulation'
-        : 'Calendar window missed or unconfirmed'),
+    !zoneValid
+      ? 'Invalid IANA timezone'
+      : timing ||
+          (!executable
+            ? 'Execution owner unavailable in this simulation'
+            : 'Calendar window missed or unconfirmed'),
     'Calendar',
     'Request a new authorized window',
     p.window.end,

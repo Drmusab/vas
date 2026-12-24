@@ -1,3 +1,7 @@
+import {
+  formatCalendarDay as kernelFormatCalendarDay,
+  isCalendarDay as kernelIsCalendarDay,
+} from '../calendar/time.ts';
 import { sameScope, type ProjectRef, type WorkspaceRef } from '../types/production.ts';
 
 export type { WorkspaceRef, ProjectRef };
@@ -223,45 +227,11 @@ export function createLatestLoader<K, T>(): LatestLoader<K, T> {
 }
 
 export function isCalendarDay(value: string): boolean {
-  const trimmed = value.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
-  const probe = new Date(Date.UTC(year, month - 1, day));
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  );
+  return kernelIsCalendarDay(value);
 }
 
-const UTC_MONTHS = [
-  'JAN',
-  'FEB',
-  'MAR',
-  'APR',
-  'MAY',
-  'JUN',
-  'JUL',
-  'AUG',
-  'SEP',
-  'OCT',
-  'NOV',
-  'DEC',
-] as const;
-
 export function formatCalendarDay(date: string): { month: string; day: string; full: string } {
-  if (!isCalendarDay(date)) return { month: '---', day: '--', full: date };
-  const [year, month, day] = date.trim().split('-').map(Number);
-  const label = UTC_MONTHS[month - 1] ?? '---';
-  return {
-    month: label,
-    day: String(day).padStart(2, '0'),
-    full: `${label} ${String(day).padStart(2, '0')}, ${year}`,
-  };
+  return kernelFormatCalendarDay(date);
 }
 
 export function findWorkspace(state: CatalogState, workspaceId: string): Workspace | undefined {

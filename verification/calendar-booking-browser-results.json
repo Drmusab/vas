@@ -1,0 +1,63 @@
+{
+  "checkedAt": "2026-12-24T01:35:07.688Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "History owns a separate month calendar",
+      "passed": true
+    },
+    {
+      "name": "Booked video appears on selected date in workspace",
+      "passed": true
+    },
+    {
+      "name": "Global calendar displays the identical booking with its workspace",
+      "passed": true
+    },
+    {
+      "name": "Other workspace has no foreign booking",
+      "passed": true
+    },
+    {
+      "name": "Global booking opens its owning workspace and date",
+      "passed": true
+    },
+    {
+      "name": "Reschedule preserves one booking identity",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 1440",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 1069",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 748",
+      "passed": true
+    },
+    {
+      "name": "Cancellation removes the workspace booking",
+      "passed": true
+    },
+    {
+      "name": "Cancellation also removes it globally",
+      "passed": true
+    },
+    {
+      "name": "Ideas timeline no longer has the production-status strip",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

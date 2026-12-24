@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   assessDispatchEligibility,
   assessMetricComparability,
+  branchReleaseWithCalendarEvent,
   calculateDistributionCoverage,
   calculateNativeEngagementRate,
   calculateReleaseBlastRadius,
@@ -19,8 +20,12 @@ import {
   evaluateReleaseGates,
   evaluateRetryEligibility,
   inspectMessageIntegrityEvidence,
+  invalidateAuthorizationsForSchedulingChange,
+  isValidIanaTimezone,
+  linkReleaseCalendarEvent,
   resolveEffectiveCapability,
   validateAuthorizationBinding,
+  validateCalendarEventTemporalIntegrity,
   validateCalendarReference,
   validateChannelDestination,
   validateCommunityHandoff,
@@ -532,5 +537,363 @@ test('V27.6 Native Metric Semantics, Community Question Routing & Competitor Ant
   assert.equal(privateBlocked.outcome, 'blocked-private-or-unsourced');
   assert.ok(
     privateBlocked.reasonCodes.includes('PROHIBITED_PRIVATE_COMPETITOR_METRIC_FABRICATION'),
+  );
+});
+
+test('CAL-01 Slice 0.1: Guarded Calendar linking blocks locked releases, silent rebinding, cross-workspace refs, stale revisions & D4 temporal violations', () => {
+  const ds = createChannelsFixtureDataset();
+  const relYt = ds.releasePackages.find((r) => r.revisionId === 'REL-ST024-YT-r1')!;
+  const authYt = ds.authorizations.find((a) => a.releaseRevisionRef === relYt.revisionId)!;
+  const relSubDraft = ds.releasePackages.find((r) => r.revisionId === 'REL-ST024-SUB-r1')!;
+  const validCal = ds.calendarEvents.find((c) => c.id === 'CAL-EVT-208-YTS')!;
+  const dstCal = ds.calendarEvents.find((c) => c.id === 'CAL-EVT-DST-WARN')!;
+  const medCal = {
+    ...validCal,
+    id: 'CAL-MED-901',
+    workspaceId: 'ws-medical-media',
+    title: 'Medical Media Foreign Slot',
+  };
+
+  // 1. Direct Calendar link on immutable/authorized release MUST be rejected with ZERO silent authorization rebinding
+  const lockedAttempt = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relYt.revisionId,
+    expectedRevision: relYt.revision,
+    expectedFingerprint: relYt.releaseFingerprint,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    workspaceBindings: ds.v28Connected.workspaceBindings,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(lockedAttempt.outcome, 'blocked');
+  assert.ok(
+    lockedAttempt.assessment.reasonCodes.includes('LOCKED_OR_AUTHORIZED_RELEASE_IMMUTABLE'),
+  );
+  const unchangedRel = lockedAttempt.nextReleases.find((r) => r.revisionId === relYt.revisionId)!;
+  const unchangedAuth = lockedAttempt.nextAuthorizations.find((a) => a.id === authYt.id)!;
+  assert.equal(unchangedRel.calendarEventRef, 'CAL-EVT-204');
+  assert.equal(unchangedRel.releaseFingerprint, relYt.releaseFingerprint);
+  assert.equal(unchangedAuth.releaseFingerprint, authYt.releaseFingerprint);
+  assert.equal(unchangedAuth.revoked, false);
+
+  // 2. Read-only, workspaceArchived, projectArchived, denied permission & read-only channel binding MUST block
+  for (const guardPatch of [
+    { readOnly: true, code: 'PROJECT_OR_WORKSPACE_READ_ONLY' },
+    { workspaceArchived: true, code: 'WORKSPACE_ARCHIVED' },
+    { projectArchived: true, code: 'PROJECT_ARCHIVED' },
+    { canSchedulePermission: false, code: 'SCHEDULE_PERMISSION_DENIED' },
+  ] as const) {
+    const blocked = linkReleaseCalendarEvent({
+      workspaceId: 'ws-ai-learning-demo',
+      releaseRevisionId: relSubDraft.revisionId,
+      calendarEventId: validCal.id,
+      releases: ds.releasePackages,
+      calendarEvents: ds.calendarEvents,
+      authorizations: ds.authorizations,
+      publications: ds.publicationRecords,
+      clockIso: CHANNELS_EVALUATION_CLOCK,
+      ...guardPatch,
+    });
+    assert.equal(blocked.outcome, 'blocked');
+    assert.ok(blocked.assessment.reasonCodes.includes(guardPatch.code));
+  }
+
+  const readOnlyBindingAttempt = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    workspaceBindings: ds.v28Connected.workspaceBindings.map((b) =>
+      b.destinationRef === relSubDraft.targetChannelRef
+        ? { ...b, accessLevel: 'read-only' as const }
+        : b,
+    ),
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(readOnlyBindingAttempt.outcome, 'blocked');
+  assert.ok(
+    readOnlyBindingAttempt.assessment.reasonCodes.includes('CHANNEL_BINDING_READ_ONLY_OR_INACTIVE'),
+  );
+
+  // 3. Cross-workspace Calendar event reference & mismatched projectId MUST block (D2)
+  const crossWsCal = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    calendarEventId: medCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: [...ds.calendarEvents, medCal],
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(crossWsCal.outcome, 'blocked');
+  assert.ok(crossWsCal.assessment.reasonCodes.includes('CALENDAR_EVENT_MISSING_OR_FOREIGN'));
+
+  const wrongProject = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    projectId: 'proj-different-sibling',
+    releaseRevisionId: relSubDraft.revisionId,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(wrongProject.outcome, 'blocked');
+  assert.ok(wrongProject.assessment.reasonCodes.includes('RELEASE_NOT_FOUND_OR_OUT_OF_SCOPE'));
+
+  // 4. Stale revision and mismatched fingerprint MUST block
+  const staleRev = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    expectedRevision: relSubDraft.revision + 5,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(staleRev.outcome, 'blocked');
+  assert.ok(staleRev.assessment.reasonCodes.includes('STALE_RELEASE_REVISION'));
+
+  const staleFp = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    expectedFingerprint: 'rfp-v27-stale00000000000',
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(staleFp.outcome, 'blocked');
+  assert.ok(staleFp.assessment.reasonCodes.includes('STALE_RELEASE_FINGERPRINT'));
+
+  // 5. D4 Unified Temporal Policy: unresolved DST fold, spring-forward gap, invalid zone, inconsistent offset, past window MUST block
+  assert.equal(isValidIanaTimezone('America/New_York'), true);
+  assert.equal(isValidIanaTimezone('Asia/Baghdad'), true);
+  assert.equal(isValidIanaTimezone('Mars/Olympus'), false);
+
+  const dstBlocked = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    calendarEventId: dstCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(dstBlocked.outcome, 'blocked');
+  assert.ok(dstBlocked.assessment.reasonCodes.includes('UNRESOLVED_DST_AMBIGUITY'));
+
+  // Spring-forward nonexistent local time (2027-03-14 02:30 America/New_York does not exist)
+  const gapEvent = {
+    ...validCal,
+    id: 'CAL-GAP-TEST',
+    scheduledLocalIso: '2027-03-14T02:30:00-05:00',
+    timezone: 'America/New_York',
+    normalizedUtcIso: '2027-03-14T07:30:00Z',
+    dstAmbiguous: false,
+  };
+  assert.ok(
+    validateCalendarEventTemporalIntegrity(
+      gapEvent,
+      CHANNELS_EVALUATION_CLOCK,
+    ).reasonCodes.includes('OFFSET_MISMATCH_FOR_IANA_ZONE'),
+  );
+
+  // Inconsistent offset between local ISO and normalized UTC ISO
+  const badOffsetEvent = {
+    ...validCal,
+    id: 'CAL-BAD-OFFSET',
+    scheduledLocalIso: '2026-12-15T12:00:00-04:00',
+    normalizedUtcIso: '2026-12-15T17:00:00Z',
+  };
+  assert.ok(
+    validateCalendarEventTemporalIntegrity(
+      badOffsetEvent,
+      CHANNELS_EVALUATION_CLOCK,
+    ).reasonCodes.includes('INCONSISTENT_OFFSET_OR_LOCAL_ISO'),
+  );
+
+  // Invalid IANA timezone
+  const badZoneEvent = { ...validCal, id: 'CAL-BAD-ZONE', timezone: 'Mars/Olympus' };
+  assert.ok(
+    validateCalendarEventTemporalIntegrity(
+      badZoneEvent,
+      CHANNELS_EVALUATION_CLOCK,
+    ).reasonCodes.includes('INVALID_IANA_TIMEZONE'),
+  );
+
+  // Explicitly resolved DST fold instant (dstAmbiguous: false, valid offset -04:00 at 2027-11-07 01:30 EDT = 05:30Z) PASSES
+  const resolvedFoldEvent = {
+    ...dstCal,
+    id: 'CAL-FOLD-RESOLVED',
+    scheduledLocalIso: '2027-11-07T01:30:00-04:00',
+    normalizedUtcIso: '2027-11-07T05:30:00Z',
+    dstAmbiguous: false,
+    status: 'confirmed' as const,
+  };
+  assert.equal(
+    validateCalendarEventTemporalIntegrity(resolvedFoldEvent, CHANNELS_EVALUATION_CLOCK).outcome,
+    'temporal-valid',
+  );
+
+  // 6. Editable unlocked draft link succeeds and produces a deterministic fingerprint without granting authority
+  const draftLinked = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relSubDraft.revisionId,
+    expectedRevision: relSubDraft.revision,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    workspaceBindings: ds.v28Connected.workspaceBindings,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(draftLinked.outcome, 'linked');
+  assert.equal(draftLinked.updatedRelease?.calendarEventRef, validCal.id);
+  assert.notEqual(draftLinked.updatedRelease?.releaseFingerprint, relSubDraft.releaseFingerprint);
+  assert.equal(draftLinked.updatedRelease?.status, 'draft');
+  assert.equal(draftLinked.updatedRelease?.immutableLocked, false);
+
+  // 7. Safe branching of locked/authorized un-dispatched release creates -r2 draft, preserves -r1 snapshot, revokes old auth & requires fresh authorization
+  const branched = branchReleaseWithCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: relYt.revisionId,
+    expectedRevision: relYt.revision,
+    calendarEventId: validCal.id,
+    releases: ds.releasePackages,
+    calendarEvents: ds.calendarEvents,
+    authorizations: ds.authorizations,
+    publications: ds.publicationRecords,
+    workspaceBindings: ds.v28Connected.workspaceBindings,
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(branched.outcome, 'branched');
+  assert.equal(branched.updatedRelease?.revisionId, 'REL-ST024-YT-r2');
+  assert.equal(branched.updatedRelease?.status, 'draft');
+  assert.equal(branched.updatedRelease?.immutableLocked, false);
+  assert.equal(branched.updatedRelease?.calendarEventRef, validCal.id);
+  assert.notEqual(branched.updatedRelease?.releaseFingerprint, relYt.releaseFingerprint);
+  assert.deepEqual(branched.invalidatedAuthorizationIds, [authYt.id]);
+
+  // Prior revision snapshot stays immutable (original calendarEventRef & fingerprint preserved) and old auth is revoked
+  const preservedR1 = branched.nextReleases.find((r) => r.revisionId === relYt.revisionId)!;
+  assert.equal(preservedR1.calendarEventRef, 'CAL-EVT-204');
+  assert.equal(preservedR1.releaseFingerprint, relYt.releaseFingerprint);
+  assert.equal(preservedR1.status, 'superseded');
+  const revokedAuth = branched.nextAuthorizations.find((a) => a.id === authYt.id)!;
+  assert.equal(revokedAuth.revoked, true);
+  assert.equal(revokedAuth.releaseFingerprint, authYt.releaseFingerprint);
+
+  // Stale authorization CANNOT authorize the new revision OR replay on the old revision
+  assert.equal(
+    validateAuthorizationBinding({
+      release: branched.updatedRelease!,
+      authorization: revokedAuth,
+      clockIso: CHANNELS_EVALUATION_CLOCK,
+    }).outcome,
+    'authorization-invalid',
+  );
+  assert.equal(
+    validateAuthorizationBinding({
+      release: preservedR1,
+      authorization: revokedAuth,
+      clockIso: CHANNELS_EVALUATION_CLOCK,
+    }).outcome,
+    'authorization-invalid',
+  );
+
+  // 8. Calendar scheduling change invalidates un-dispatched authorized releases WITHOUT touching historical published records/receipts/timestamps
+  const historicalPub = {
+    id: 'PUB-HIST-YT-01',
+    workspaceId: 'ws-ai-learning-demo',
+    releasePackageRevisionRef: 'REL-HIST-YT-r1',
+    destinationChannelRef: 'CHN-YT-MAIN',
+    publicationIntentRef: 'INTENT-HIST-YT',
+    operationRef: 'RUN-HIST-1',
+    attemptRefs: ['ATT-HIST-1'],
+    providerIdempotencySupported: true,
+    externalPublicationId: 'ext-yt-hist-01',
+    externalUrl: 'https://youtube.demo/watch?v=hist01',
+    receiptRefs: ['RCPT-HIST-1'],
+    executionState: 'completed' as const,
+    publicationOutcome: 'published' as const,
+    verificationState: 'verified' as const,
+    reconciliationState: 'resolved' as const,
+    publishedAt: '2026-12-10T15:00:00Z',
+    lastVerifiedAt: '2026-12-10T15:05:00Z',
+    origin: 'synthetic-fixture' as const,
+  };
+  const historicalRel = {
+    ...relYt,
+    id: 'REL-HIST-YT',
+    revisionId: 'REL-HIST-YT-r1',
+    calendarEventRef: 'CAL-EVT-204',
+  };
+  const historicalAuth = {
+    ...authYt,
+    id: 'AUTH-HIST-YT',
+    releaseRevisionRef: 'REL-HIST-YT-r1',
+  };
+
+  const invalidation = invalidateAuthorizationsForSchedulingChange({
+    workspaceId: 'ws-ai-learning-demo',
+    calendarEventId: 'CAL-EVT-204',
+    releases: [...ds.releasePackages, historicalRel],
+    authorizations: [...ds.authorizations, historicalAuth],
+    publications: [...ds.publicationRecords, historicalPub],
+  });
+  assert.deepEqual(invalidation.invalidatedReleaseRevisionIds, ['REL-ST024-YT-r1']);
+  assert.deepEqual(invalidation.invalidatedAuthorizationIds, ['AUTH-YT-024']);
+  assert.deepEqual(invalidation.preservedHistoricalReleaseRevisionIds, ['REL-HIST-YT-r1']);
+
+  // Un-dispatched authorized release is suspended with original snapshot preserved & auth revoked
+  const suspendedYt = invalidation.nextReleases.find((r) => r.revisionId === 'REL-ST024-YT-r1')!;
+  assert.equal(suspendedYt.status, 'suspended');
+  assert.equal(suspendedYt.immutableLocked, true);
+  assert.equal(suspendedYt.releaseFingerprint, relYt.releaseFingerprint);
+  assert.equal(suspendedYt.calendarEventRef, 'CAL-EVT-204');
+  assert.equal(invalidation.nextAuthorizations.find((a) => a.id === 'AUTH-YT-024')?.revoked, true);
+
+  // Historical published release, its authorization, and its publication record remain completely untouched
+  const intactHistoricalRel = invalidation.nextReleases.find(
+    (r) => r.revisionId === 'REL-HIST-YT-r1',
+  )!;
+  assert.equal(intactHistoricalRel.status, 'authorized');
+  assert.equal(intactHistoricalRel.releaseFingerprint, historicalRel.releaseFingerprint);
+  assert.equal(
+    invalidation.nextAuthorizations.find((a) => a.id === 'AUTH-HIST-YT')?.revoked,
+    false,
+  );
+  assert.equal(historicalPub.publishedAt, '2026-12-10T15:00:00Z');
+  assert.equal(historicalPub.verificationState, 'verified');
+
+  // Direct link on a published release revision is also strictly blocked
+  const mutatePublished = linkReleaseCalendarEvent({
+    workspaceId: 'ws-ai-learning-demo',
+    releaseRevisionId: historicalRel.revisionId,
+    calendarEventId: validCal.id,
+    releases: [{ ...historicalRel, immutableLocked: false, status: 'draft' }],
+    calendarEvents: ds.calendarEvents,
+    authorizations: [],
+    publications: [historicalPub],
+    clockIso: CHANNELS_EVALUATION_CLOCK,
+  });
+  assert.equal(mutatePublished.outcome, 'blocked');
+  assert.ok(
+    mutatePublished.assessment.reasonCodes.includes('HISTORICAL_PUBLICATION_EVIDENCE_IMMUTABLE'),
   );
 });

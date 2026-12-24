@@ -1,30 +1,28 @@
+import {
+  MS_PER_MINUTE,
+  resolveWallDateTime,
+  utcMinuteToZonedWallMinute,
+} from '../calendar/time.ts';
 import { DAY, MIN, iso, type Calendar } from './models.ts';
-const formatter = new Map<string, Intl.DateTimeFormat>();
-function wallAt(m: number, zone: string) {
-  if (zone === 'UTC') return m;
-  let fmt = formatter.get(zone);
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat('en-CA', {
-      timeZone: zone,
-      calendar: 'iso8601',
-      numberingSystem: 'latn',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    });
-    formatter.set(zone, fmt);
-  }
-  const p = Object.fromEntries(fmt.formatToParts(m * MIN).map((v) => [v.type, v.value]));
-  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) / MIN;
-}
+
 export function wallInstant(wall: number, zone: string) {
   if (zone === 'UTC') return wall;
-  const offsets = new Set([wall - DAY, wall, wall + DAY].map((t) => wallAt(t, zone) - t));
-  const matches = [...offsets].map((o) => wall - o).filter((t) => wallAt(t, zone) === wall);
-  if (matches.length !== 1)
+  const d = new Date(wall * MIN);
+  const res = resolveWallDateTime(
+    {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      hour: d.getUTCHours(),
+      minute: d.getUTCMinutes(),
+      second: 0,
+    },
+    zone,
+  );
+  if (res.kind === 'invalid-zone') {
+    throw new RangeError('Invalid time zone specified: ' + zone);
+  }
+  if (res.kind !== 'valid') {
     throw Error(
       'Ambiguous or nonexistent shift boundary in ' +
         zone +
@@ -32,7 +30,19 @@ export function wallInstant(wall: number, zone: string) {
         iso(wall).slice(0, 16) +
         '. Supply a calendar exception.',
     );
-  return matches[0];
+  }
+  // Confirm whole-minute round-trip consistency via shared kernel helper
+  const minute = Math.round(res.instant.utcMs / MS_PER_MINUTE);
+  if (utcMinuteToZonedWallMinute(minute, zone) !== wall) {
+    throw Error(
+      'Ambiguous or nonexistent shift boundary in ' +
+        zone +
+        ' at ' +
+        iso(wall).slice(0, 16) +
+        '. Supply a calendar exception.',
+    );
+  }
+  return minute;
 }
 export function lower(lo: number, hi: number, test: (n: number) => boolean) {
   while (lo < hi) {

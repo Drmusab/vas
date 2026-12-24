@@ -496,3 +496,130 @@ test('Mismatch, rights withdrawal, correction and withdrawal preserve negative a
   assert.equal(item.reports.length, 3);
   assert.throws(() => R.dispatch(d, item, ws));
 });
+
+test('CAL-01 Slice 0.1: Publishing V30 blocks stale schedule changes, invalid zones and preserves historical receipts across revisions', async () => {
+  const { d, items, now } = await setup();
+  const v = d.v29Distribution;
+  const binding = v.bindings.find((b) => b.id === 'DB-001')!;
+  const plan = { ...v.plans[0], status: 'approved' as const };
+  v.plans[0] = plan;
+  const variant = v.contentFamilyVariants.find(
+    (x) => x.revisionId === binding.contentVariantRevisionRef,
+  )!;
+  const intent = buildDistributionIntent({
+    plan,
+    binding,
+    variant,
+    wave: v.waves.find((w) => w.id === binding.waveRef),
+    bindingResolution: C.routeEvidence(d, items[0].head.payload.intent, now)!,
+    prerequisiteState: resolvePrerequisiteState({
+      binding,
+      dependencies: v.dependencies,
+      publications: d.publicationRecords,
+    }),
+    validationDecision: {
+      outcome: 'planning-ready',
+      reasonCodes: [],
+      summary: 'CAL-01 Slice 0.1 review',
+      evidenceRefs: [],
+      affectedEntities: [],
+      recommendedRemediation: [],
+      limitations: [],
+    },
+    clockIso: now,
+  })!;
+  v.intentPayloads = [intent];
+  v.intentEvents = [
+    {
+      id: 'E-CAL01',
+      kind: 'handed-off',
+      intentRef: intent.id,
+      evidenceRefs: [],
+      reason: null,
+      occurredAt: now,
+    },
+  ];
+  // Move CAL-EVT-204 to open at `now` so RP-CAL-1 can lock & authorize on exact pinned window snapshot
+  const origSlot = d.calendarEvents.find((c) => c.id === 'CAL-EVT-204')!;
+  d.calendarEvents = d.calendarEvents.map((c) =>
+    c.id === 'CAL-EVT-204' ? { ...c, normalizedUtcIso: now } : c,
+  );
+  const rel = await R.intake(d, intent, ws, 'RP-CAL-1');
+  R.lock(d, rel, ws);
+  R.authorize(d, rel, ws);
+  const r1 = rel.head;
+  const auth1 = R.inspect(d, rel, ws).auth!;
+  assert.equal(R.inspect(d, rel, ws).eligible, true);
+
+  // 1. Direct saveDraft on locked release MUST throw
+  const forged = await R.edit(
+    rel,
+    { window: { ...r1.payload.window, end: '2026-12-15T01:00:00Z' } },
+    now,
+  );
+  assert.throws(() => R.saveDraft(rel, forged), /Locked revision/);
+
+  // 2. External Calendar window mutation after authorization MUST immediately block Schedule gate & dispatch without rewriting r1 snapshot or auth1
+  d.calendarEvents = d.calendarEvents.map((c) =>
+    c.id === 'CAL-EVT-204' ? { ...c, normalizedUtcIso: '2026-12-14T15:00:00Z' } : c,
+  );
+  const afterCalMove = R.inspect(d, rel, ws);
+  assert.equal(afterCalMove.eligible, false);
+  assert.ok(afterCalMove.checks.blockers.some((b) => b.gate === 'Schedule'));
+  assert.equal(rel.head.payload.window.open, now);
+  assert.equal(auth1.releaseFingerprint, r1.fingerprint);
+  assert.throws(() => R.dispatch(d, rel, ws), /Schedule/);
+
+  // 3. Invalid IANA timezone on window MUST fail closed in Schedule gate (D4)
+  d.calendarEvents = d.calendarEvents.map((c) =>
+    c.id === 'CAL-EVT-204' ? { ...origSlot, normalizedUtcIso: now, timezone: 'Mars/Olympus' } : c,
+  );
+  const invalidZoneDraft = await R.edit(
+    rel,
+    { window: { ...r1.payload.window, zone: 'Mars/Olympus' } },
+    now,
+  );
+  rel.head = invalidZoneDraft;
+  rel.locked = false;
+  const badZoneInspect = R.inspect(d, rel, ws);
+  assert.ok(
+    badZoneInspect.checks.blockers.some(
+      (b) => b.gate === 'Schedule' && b.reason.includes('Invalid IANA timezone'),
+    ),
+  );
+  assert.equal(badZoneInspect.authority, 'Revision mismatch');
+
+  // 4. Branching a new revision with valid updated window requires fresh authorization; stale auth1 cannot transfer
+  d.calendarEvents = d.calendarEvents.map((c) =>
+    c.id === 'CAL-EVT-204' ? { ...origSlot, normalizedUtcIso: now } : c,
+  );
+  const validR2 = await R.edit(
+    rel,
+    {
+      window: {
+        ...r1.payload.window,
+        end: new Date(C.utc(now) + 2 * 3600000).toISOString(),
+      },
+    },
+    now,
+  );
+  rel.head = validR2;
+  rel.locked = false;
+  R.lock(d, rel, ws);
+  assert.equal(R.inspect(d, rel, ws).authority, 'Revision mismatch');
+  assert.throws(() => R.dispatch(d, rel, ws), /Authorization/);
+  R.authorize(d, rel, ws);
+  assert.equal(R.inspect(d, rel, ws).eligible, true);
+  assert.equal(rel.history[0].id, r1.id);
+  assert.equal(rel.history[0].fingerprint, r1.fingerprint);
+
+  // 5. Historical delivery receipts, publishedAt & verification proof remain strictly preserved on verified release
+  const verifiedItem = items[1];
+  const beforeRec = R.inspect(d, verifiedItem, ws).records[0];
+  const beforeReport = verifiedItem.reports[0];
+  assert.ok(beforeRec.publishedAt);
+  assert.equal(beforeRec.verificationState, 'verified');
+  assert.throws(() => R.dispatch(d, verifiedItem, ws));
+  assert.equal(R.inspect(d, verifiedItem, ws).records[0].publishedAt, beforeRec.publishedAt);
+  assert.equal(verifiedItem.reports[0], beforeReport);
+});

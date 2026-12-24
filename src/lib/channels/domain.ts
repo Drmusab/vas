@@ -142,6 +142,7 @@ export interface ChannelDestination {
   externalChannelId: string | null;
   connectionRef: string | null;
   readonly workspaceAccessRefs: readonly string[];
+  readonly configuredTimezone?: string | null;
   readonly origin: ChannelDataOrigin;
 }
 

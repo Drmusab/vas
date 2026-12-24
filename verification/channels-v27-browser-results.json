@@ -1,7 +1,7 @@
 {
   "module": "VAS — Channels V27",
   "mode": "preview",
-  "passed": 13,
+  "passed": 14,
   "errors": [],
   "offOrigin": [],
   "viewportsVerified": ["1920x1080", "1440x900", "1280x800", "960x640"],
@@ -20,6 +20,10 @@
     },
     {
       "name": "Publishing: Direct mutation of immutable authorized release REL-ST024-YT-r1 is deterministically blocked",
+      "passed": true
+    },
+    {
+      "name": "CAL-01 Slice 0.1: Direct Calendar link on locked release REL-ST024-YT-r1 is blocked with zero silent authorization rebinding",
       "passed": true
     },
     {

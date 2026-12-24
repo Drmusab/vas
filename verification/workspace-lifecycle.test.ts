@@ -1658,7 +1658,8 @@ test('16 · Calendar projects read-only Runway schedule items strictly by (works
         entry.workspaceId === 'vas-workspace' &&
         entry.projectId === 'vsa-ep1-production' &&
         isCalendarDay(entry.date) &&
-        entry.runwayHref === '/pre-production/production-plan/runway',
+        entry.runwayHref ===
+          '/pre-production/production-plan/runway?workspace=vas-workspace&project=vsa-ep1-production',
     ),
   );
   assert.ok(globalEntries.some((entry) => entry.itemKind === 'Runway milestone'));
@@ -3725,7 +3726,11 @@ test('25 · WPI-01 Slice 4 closure: live scoped Runway -> Calendar projection an
   const vasEntries = projectRunwayCalendarEntries(state, schedules, 'vas-workspace');
   assert.ok(
     vasEntries.length > 0 &&
-      vasEntries.every((e) => e.runwayHref === '/pre-production/production-plan/runway'),
+      vasEntries.every(
+        (e) =>
+          e.runwayHref ===
+          '/pre-production/production-plan/runway?workspace=vas-workspace&project=vsa-ep1-production',
+      ),
   );
 
   // Completing the project removes its Runway projection from active Calendar automatically

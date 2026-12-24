@@ -51,8 +51,8 @@ export class WorkspaceRegistry {
   changed = $state(false);
   private scriptKeys = new Map<string, object>();
 
-  runwayCalendar(workspaceId?: string): RunwayCalendarEntry[] {
-    return projectRunwayCalendarEntries(this.data, this.runwaySchedules, workspaceId);
+  runwayCalendar(workspaceId?: string, displayZone = 'UTC'): RunwayCalendarEntry[] {
+    return projectRunwayCalendarEntries(this.data, this.runwaySchedules, workspaceId, displayZone);
   }
 
   syncScopedRunwaySchedule(scope: ProjectRef, schedule: ScopedRunwaySchedule | null): void {

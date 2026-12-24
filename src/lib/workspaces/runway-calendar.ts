@@ -1,10 +1,10 @@
+import { calendarDayInZone, isValidIanaTimezone } from '../calendar/time.ts';
 import { assessment } from '../runway/analysis.ts';
 import { fixture as runwayFixture } from '../runway/fixtures.ts';
 import { iso, type Context, type Plan, type Result } from '../runway/models.ts';
 import {
   findProject,
   findWorkspace,
-  isCalendarDay,
   type CatalogState,
   type ProjectStatus,
   type WorkspaceTone,
@@ -36,11 +36,13 @@ export interface RunwayCalendarEntry {
   readonly note: string;
   readonly revision: string;
   readonly runwayHref: string;
+  readonly startUtcIso?: string;
+  readonly endUtcIso?: string;
+  readonly schedulingZone?: string;
 }
 
-function dayFromIso(timestamp: string): string | null {
-  const day = timestamp.slice(0, 10);
-  return isCalendarDay(day) ? day : null;
+function dayInDisplayZone(timestamp: string, displayZone: string): string | null {
+  return calendarDayInZone(timestamp, isValidIanaTimezone(displayZone) ? displayZone : 'UTC');
 }
 
 /**
@@ -59,6 +61,7 @@ export function createSeededScopedRunwaySchedules(): ScopedRunwaySchedule[] {
       plan: seeded.p,
       ctx: seeded.ctx,
       result: evaluated.result,
+      scopedRoute: true,
     },
   ];
 }
@@ -111,9 +114,11 @@ export function projectRunwayCalendarEntries(
   catalog: CatalogState,
   schedules: readonly ScopedRunwaySchedule[],
   workspaceId?: string,
+  displayZone = 'UTC',
 ): RunwayCalendarEntry[] {
   const entries: RunwayCalendarEntry[] = [];
   const seenKeys = new Set<string>();
+  const zone = isValidIanaTimezone(displayZone) ? displayZone : 'UTC';
 
   for (const schedule of schedules) {
     if (workspaceId && schedule.workspaceId !== workspaceId) continue;
@@ -128,17 +133,18 @@ export function projectRunwayCalendarEntries(
     if (!project || project.archived) continue;
     if (project.status === 'Completed' || project.status === 'Cancelled') continue;
 
-    const runwayHref = schedule.scopedRoute
-      ? `/pre-production/production-plan/runway?workspace=${encodeURIComponent(workspace.workspaceId)}&project=${encodeURIComponent(project.projectId)}`
-      : '/pre-production/production-plan/runway';
+    const runwayHref = `/pre-production/production-plan/runway?workspace=${encodeURIComponent(workspace.workspaceId)}&project=${encodeURIComponent(project.projectId)}`;
 
     const itemById = new Map(schedule.ctx.items.map((item) => [item.id, item]));
     const taskById = new Map(schedule.plan.tasks.map((task) => [task.id, task]));
     const gateById = new Map(schedule.result.gates.map((gate) => [gate.id, gate]));
+    const calZoneById = new Map(schedule.ctx.calendars.map((c) => [c.id, c.zone]));
+    const planZone = calZoneById.get(schedule.plan.calendar) ?? 'UTC';
 
     for (const ms of schedule.plan.milestones) {
       const gate = gateById.get(ms.id);
-      const day = dayFromIso(gate ? iso(gate.at) : ms.target);
+      const instantUtc = gate ? iso(gate.at) : ms.target;
+      const day = dayInDisplayZone(instantUtc, zone);
       if (!day) continue;
       const key = `${workspace.workspaceId}:${project.projectId}:ms:${ms.id}`;
       if (seenKeys.has(key)) continue;
@@ -159,12 +165,17 @@ export function projectRunwayCalendarEntries(
         note: `${ms.protected ? 'Protected Runway gate' : 'Runway gate'} · ${gate?.late ? 'At risk' : 'On schedule'}`,
         revision: schedule.revision,
         runwayHref,
+        startUtcIso: instantUtc,
+        endUtcIso: instantUtc,
+        schedulingZone: planZone,
       });
     }
 
     for (const row of schedule.result.rows) {
       if (!row.critical) continue;
-      const day = dayFromIso(iso(row.finish));
+      const startUtc = iso(row.start);
+      const finishUtc = iso(row.finish);
+      const day = dayInDisplayZone(finishUtc, zone);
       if (!day) continue;
       const item = itemById.get(row.id);
       const task = taskById.get(row.id);
@@ -187,6 +198,9 @@ export function projectRunwayCalendarEntries(
         note: `${task?.lane ?? 'Critical path'} · ${row.id} · Edit in Runway`,
         revision: schedule.revision,
         runwayHref,
+        startUtcIso: startUtc,
+        endUtcIso: finishUtc,
+        schedulingZone: (task && calZoneById.get(task.calendar)) ?? planZone,
       });
     }
   }

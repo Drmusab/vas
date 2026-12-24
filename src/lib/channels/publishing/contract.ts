@@ -10,6 +10,7 @@ import {
   deriveIntentLifecycle,
   resolveBindingEligibility,
 } from '../distribution-v29-engine.ts';
+import { evaluateSchedulingWindow, parseStrictUtcMs } from '../../calendar/time.ts';
 import { freeze } from '../../script/models.ts';
 
 export const demoWorkspace = 'ws-ai-learning-demo';
@@ -85,15 +86,7 @@ export type Finding = {
   validUntil: string | null;
   code: string;
 };
-export const utc = (value: string) => {
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?Z$/.test(value)) return NaN;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) &&
-    new Date(ms).toISOString() ===
-      value.replace(/(\d\d)Z$/, (s) => (value.includes('.') ? s : s.slice(0, 2) + '.000Z'))
-    ? ms
-    : NaN;
-};
+export const utc = (value: string) => parseStrictUtcMs(value);
 export function canonical(value: unknown): string {
   if (
     value === null ||
@@ -376,21 +369,26 @@ export function compile(
   };
 }
 export function deadline(w: WindowSpec, now: string) {
-  const start = utc(w.open),
-    end = utc(w.end),
-    clock = utc(now);
-  if (
-    ![start, end, clock, w.graceSeconds].every(Number.isFinite) ||
-    start >= end ||
-    !Number.isSafeInteger(w.graceSeconds) ||
-    w.graceSeconds < 0
-  )
-    return 'Invalid UTC window';
+  const evaluated = evaluateSchedulingWindow(
+    {
+      openUtcIso: w.open,
+      endUtcIso: w.end,
+      zone: w.zone,
+      inclusivity: 'half-open',
+      policy: w.policy,
+      graceSeconds: w.graceSeconds,
+    },
+    now,
+  );
+  if (!evaluated.valid) {
+    return evaluated.reasonCode === 'INVALID_IANA_TIMEZONE'
+      ? 'Invalid IANA timezone'
+      : 'Invalid UTC window';
+  }
   if (!['local', 'manual', 'external', 'platform'].includes(w.owner))
     return 'Unknown execution owner';
-  if (clock < start) return 'Window has not opened';
-  if (clock >= end && !(w.policy === 'grace' && clock < end + w.graceSeconds * 1000))
-    return 'Expired · ' + w.policy + ' · request Calendar review';
+  if (evaluated.state === 'before-open') return 'Window has not opened';
+  if (evaluated.state === 'expired') return 'Expired · ' + w.policy + ' · request Calendar review';
   return '';
 }
 export function routeEvidence(d: Dataset, i: Intent, now: string) {

@@ -352,6 +352,9 @@ export function detectRouteScope(pathname: string, search = ''): NavScope {
     if (hasWorkspace) return 'workspace';
     return 'global';
   }
+  if (normalized === '/calendar' && hasWorkspace) {
+    return hasProject ? 'project' : 'workspace';
+  }
   if (
     normalized === '/calendar' ||
     normalized === '/settings' ||
@@ -590,17 +593,25 @@ export function isNavItemActive(
   const currentNew = currentParams.get('new') ?? '';
 
   if (path === '/calendar') {
-    if (canonicalPath === '/calendar') return true;
+    if (canonicalPath === '/calendar') return !currentWorkspace;
     return canonicalPath === '/home' && currentView === 'agenda' && !currentWorkspace;
   }
 
   if (path === '/home') {
-    if (canonicalPath !== '/home') return false;
     const itemParams = new URLSearchParams(query ?? '');
     const itemView = itemParams.get('view') ?? '';
     const itemWorkspace = itemParams.get('workspace') ?? '';
     const itemProject = itemParams.get('project') ?? '';
     const itemNew = itemParams.get('new') ?? '';
+    if (canonicalPath === '/calendar') {
+      return (
+        itemView === 'agenda' &&
+        itemWorkspace === currentWorkspace &&
+        !itemProject &&
+        !currentProject
+      );
+    }
+    if (canonicalPath !== '/home') return false;
     return (
       itemView === currentView &&
       itemWorkspace === currentWorkspace &&

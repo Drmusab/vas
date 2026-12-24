@@ -54,6 +54,7 @@ import {
 import {
   assessDispatchEligibility,
   assessMetricComparability,
+  branchReleaseWithCalendarEvent,
   buildConnectionRecoveryProposal,
   buildCrossModuleHandoff,
   buildDisconnectPreview,
@@ -87,6 +88,8 @@ import {
   evaluateReleaseGates,
   evaluateRetryEligibility,
   inspectMessageIntegrityEvidence,
+  invalidateAuthorizationsForSchedulingChange,
+  linkReleaseCalendarEvent,
   normalizeCapabilityEvidence,
   resolveAssistedEligibility,
   resolveDirectEligibility,
@@ -96,6 +99,7 @@ import {
   routeAudienceCategoryToDestination,
   runConnectionTestLab,
   validateAdapterMigration,
+  validateCalendarEventTemporalIntegrity,
   validateCommunityHandoff,
   validateCompetitorObservation,
   validatePublicationTransition,
@@ -505,8 +509,8 @@ export class ChannelsWorkspaceController {
       const settings = this.dataset.publicationSettings.find(
         (ps) => ps.id === rel.publicationSettingsRef,
       );
-      const authorization = this.dataset.authorizations.find(
-        (au) => au.releaseRevisionRef === rel.revisionId && !au.revoked,
+      const authorization = this.dataset.authorizations.findLast(
+        (au) => au.releaseRevisionRef === rel.revisionId,
       );
       const calendarEvent = this.dataset.calendarEvents.find(
         (ce) => ce.id === rel.calendarEventRef,
@@ -1317,6 +1321,7 @@ export class ChannelsWorkspaceController {
   }
 
   restoreMissingQualificationOnVariant(variantId: string) {
+    if (!this.guardWritable('updating variant metadata')) return;
     const binding = this.workspaceVariants.find((v) => v.id === variantId);
     const story = this.selectedStory;
     if (!binding || !story) return;
@@ -1342,7 +1347,11 @@ export class ChannelsWorkspaceController {
     if (!this.guardWritable('branching release revisions')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
-    const nextMetaId = `${rel.metadataRevisionRef}-draft-r${rel.revision + 1}`;
+    const maxRev = this.workspaceReleases
+      .filter((r) => r.id === rel.id)
+      .reduce((max, r) => Math.max(max, r.revision), rel.revision);
+    const nextRevNumber = maxRev + 1;
+    const nextMetaId = `${rel.metadataRevisionRef}-draft-r${nextRevNumber}`;
     const currentMeta = this.dataset.metadataSnapshots.find(
       (m) => m.id === rel.metadataRevisionRef,
     );
@@ -1352,23 +1361,27 @@ export class ChannelsWorkspaceController {
         {
           ...currentMeta,
           id: nextMetaId,
-          revisionId: `r${rel.revision + 1}`,
+          revisionId: `r${nextRevNumber}`,
         },
       ];
     }
     const { nextDraft } = createReleaseRevision({
-      previous: rel,
+      previous: { ...rel, revision: maxRev },
       changes: {
         metadataRevisionRef: currentMeta ? nextMetaId : rel.metadataRevisionRef,
         ...(requestedDeliveryMode ? { deliveryMode: requestedDeliveryMode } : {}),
       },
       createdAt: this.dataset.evaluationClockIso,
     });
-    this.dataset.releasePackages = [...this.dataset.releasePackages, nextDraft];
-    this.selectedReleaseRevisionId = nextDraft.revisionId;
+    const finalDraft: ReleasePackage = {
+      ...nextDraft,
+      supersedesRevisionId: rel.revisionId,
+    };
+    this.dataset.releasePackages = [...this.dataset.releasePackages, finalDraft];
+    this.selectedReleaseRevisionId = finalDraft.revisionId;
     this.statusBanner = {
       tone: 'info',
-      message: `Created draft revision ${nextDraft.revisionId} (${nextDraft.releaseFingerprint}) superseding ${rel.revisionId}. Previous authorization ${rel.revisionId} remains preserved in history and does NOT transfer automatically.`,
+      message: `Created draft revision ${finalDraft.revisionId} (${finalDraft.releaseFingerprint}) superseding ${rel.revisionId}. Previous authorization ${rel.revisionId} remains preserved in history and does NOT transfer automatically.`,
     };
   }
 
@@ -1376,6 +1389,53 @@ export class ChannelsWorkspaceController {
     if (!this.guardWritable('authorizing release packages')) return;
     const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
     if (!rel) return;
+    if (rel.status === 'superseded' || rel.status === 'suspended') {
+      this.statusBanner = {
+        tone: 'block',
+        message: `AUTHORIZATION BLOCKED: Release ${rel.revisionId} is "${rel.status}". Branch a new draft revision before authorizing.`,
+      };
+      return;
+    }
+    const alreadyPublished = this.workspacePublications.some(
+      (p) => p.releasePackageRevisionRef === rel.revisionId,
+    );
+    if (alreadyPublished) {
+      this.statusBanner = {
+        tone: 'block',
+        message: `AUTHORIZATION BLOCKED: Release ${rel.revisionId} already has historical publication evidence.`,
+      };
+      return;
+    }
+    const existingActiveAuth = this.dataset.authorizations.find(
+      (a) => a.releaseRevisionRef === rel.revisionId && !a.revoked,
+    );
+    if (rel.immutableLocked && rel.status === 'authorized' && existingActiveAuth) {
+      this.statusBanner = {
+        tone: 'info',
+        message: `Release ${rel.revisionId} is already locked and authorized under ${existingActiveAuth.id}.`,
+      };
+      return;
+    }
+    if (rel.calendarEventRef) {
+      const cal = this.dataset.calendarEvents.find(
+        (c) => c.id === rel.calendarEventRef && c.workspaceId === rel.workspaceId,
+      );
+      if (!cal) {
+        this.statusBanner = {
+          tone: 'block',
+          message: `AUTHORIZATION BLOCKED: Referenced Calendar event ${rel.calendarEventRef} is missing or out of workspace scope.`,
+        };
+        return;
+      }
+      const temporal = validateCalendarEventTemporalIntegrity(cal, this.dataset.evaluationClockIso);
+      if (temporal.outcome !== 'temporal-valid') {
+        this.statusBanner = {
+          tone: 'block',
+          message: `AUTHORIZATION BLOCKED: ${temporal.summary}`,
+        };
+        return;
+      }
+    }
     const gates = this.gatesByReleaseId.get(rel.revisionId) ?? [];
     const nonAuthBlocks = gates.filter(
       (g) =>
@@ -1392,10 +1452,16 @@ export class ChannelsWorkspaceController {
     }
 
     const fp = calculateReleaseFingerprint(rel);
-    const authId = `AUTH-SIM-${rel.revisionId}`;
+    const priorForRev = this.dataset.authorizations.filter(
+      (a) => a.releaseRevisionRef === rel.revisionId,
+    ).length;
+    const authId =
+      priorForRev === 0
+        ? `AUTH-SIM-${rel.revisionId}`
+        : `AUTH-SIM-${rel.revisionId}-${priorForRev + 1}`;
     const newAuth: ReleaseAuthorizationBinding = {
       id: authId,
-      governanceAuthorizationRef: `GOV-SIM-${Date.now().toString().slice(-4)}`,
+      governanceAuthorizationRef: `GOV-SIM-${rel.revisionId}-${this.dataset.authorizations.length + 1}`,
       releaseRevisionRef: rel.revisionId,
       releaseFingerprint: fp,
       destinationChannelRef: rel.targetChannelRef,
@@ -1407,10 +1473,8 @@ export class ChannelsWorkspaceController {
       revoked: false,
       origin: 'synthetic-fixture',
     };
-    this.dataset.authorizations = [
-      ...this.dataset.authorizations.filter((a) => a.releaseRevisionRef !== rel.revisionId),
-      newAuth,
-    ];
+    // Preserve historical authorizations in audit log; append new binding without erasing revoked/prior entries.
+    this.dataset.authorizations = [...this.dataset.authorizations, newAuth];
     this.dataset.releasePackages = this.dataset.releasePackages.map((r) =>
       r.revisionId === rel.revisionId
         ? { ...r, releaseFingerprint: fp, immutableLocked: true, status: 'authorized' }
@@ -1422,29 +1486,97 @@ export class ChannelsWorkspaceController {
     };
   }
 
-  linkCalendarEventToRelease(releaseRevisionId: string, calendarEventId: string) {
-    const rel = this.workspaceReleases.find((r) => r.revisionId === releaseRevisionId);
-    const cal = this.dataset.calendarEvents.find((c) => c.id === calendarEventId);
-    if (!rel || !cal) return;
-
-    const updated = {
-      ...rel,
-      calendarEventRef: cal.id,
-      releaseWindowLabel: cal.windowLabel,
-    };
-    const nextFp = calculateReleaseFingerprint(updated);
-
-    // Updating calendarEventRef changes the fingerprint, so rebind simulated authorization if already authorized
-    this.dataset.releasePackages = this.dataset.releasePackages.map((r) =>
-      r.revisionId === rel.revisionId ? { ...updated, releaseFingerprint: nextFp } : r,
-    );
-    this.dataset.authorizations = this.dataset.authorizations.map((a) =>
-      a.releaseRevisionRef === rel.revisionId ? { ...a, releaseFingerprint: nextFp } : a,
-    );
+  linkCalendarEventToRelease(
+    releaseRevisionId: string,
+    calendarEventId: string,
+    expectedRevision?: number,
+  ) {
+    const result = linkReleaseCalendarEvent({
+      workspaceId: this.activeWorkspaceId,
+      projectId: this.scopedProjectId,
+      readOnly: this.readOnly,
+      releaseRevisionId,
+      expectedRevision,
+      calendarEventId,
+      releases: this.dataset.releasePackages,
+      calendarEvents: this.dataset.calendarEvents,
+      authorizations: this.dataset.authorizations,
+      publications: this.dataset.publicationRecords,
+      workspaceBindings: this.dataset.v28Connected.workspaceBindings,
+      clockIso: this.dataset.evaluationClockIso,
+    });
+    if (result.outcome !== 'linked') {
+      this.statusBanner = {
+        tone: 'block',
+        message: result.assessment.summary,
+      };
+      return result;
+    }
+    this.dataset.releasePackages = [...result.nextReleases];
+    this.dataset.authorizations = [...result.nextAuthorizations];
     this.statusBanner = {
       tone: 'ok',
-      message: `Linked canonical Calendar event ${cal.id} (${cal.windowLabel}) and updated fingerprint ${nextFp}.`,
+      message: result.assessment.summary,
     };
+    return result;
+  }
+
+  branchReleaseForCalendarEvent(
+    releaseRevisionId: string,
+    calendarEventId: string,
+    expectedRevision?: number,
+  ) {
+    const result = branchReleaseWithCalendarEvent({
+      workspaceId: this.activeWorkspaceId,
+      projectId: this.scopedProjectId,
+      readOnly: this.readOnly,
+      releaseRevisionId,
+      expectedRevision,
+      calendarEventId,
+      releases: this.dataset.releasePackages,
+      calendarEvents: this.dataset.calendarEvents,
+      authorizations: this.dataset.authorizations,
+      publications: this.dataset.publicationRecords,
+      workspaceBindings: this.dataset.v28Connected.workspaceBindings,
+      clockIso: this.dataset.evaluationClockIso,
+    });
+    if (result.outcome !== 'branched' || !result.updatedRelease) {
+      this.statusBanner = {
+        tone: 'block',
+        message: result.assessment.summary,
+      };
+      return result;
+    }
+    this.dataset.releasePackages = [...result.nextReleases];
+    this.dataset.authorizations = [...result.nextAuthorizations];
+    this.selectedReleaseRevisionId = result.updatedRelease.revisionId;
+    this.statusBanner = {
+      tone: 'info',
+      message: result.assessment.summary,
+    };
+    return result;
+  }
+
+  invalidateReleasesForCalendarScheduleChange(calendarEventId: string) {
+    const result = invalidateAuthorizationsForSchedulingChange({
+      workspaceId: this.activeWorkspaceId,
+      calendarEventId,
+      releases: this.dataset.releasePackages,
+      authorizations: this.dataset.authorizations,
+      publications: this.dataset.publicationRecords,
+    });
+    if (
+      result.invalidatedReleaseRevisionIds.length > 0 ||
+      result.invalidatedAuthorizationIds.length > 0
+    ) {
+      this.dataset.releasePackages = [...result.nextReleases];
+      this.dataset.authorizations = [...result.nextAuthorizations];
+      this.statusBanner = {
+        tone: 'warn',
+        message: `Calendar window ${calendarEventId} changed: invalidated ${result.invalidatedAuthorizationIds.length} authorization(s) across ${result.invalidatedReleaseRevisionIds.join(', ')}. Historical delivery records preserved untouched; branch and authorize a new release revision to proceed.`,
+      };
+    }
+    return result;
   }
 
   // Section 32.3 Steps 14–17: Simulated Dispatch -> Processing -> Synthetic Receipt -> Verification
@@ -1499,6 +1631,7 @@ export class ChannelsWorkspaceController {
   }
 
   simulateMediaProcessing(releaseRevisionId: string) {
+    if (!this.guardWritable('advancing simulated media processing')) return;
     const pub = this.workspacePublications.find(
       (p) => p.releasePackageRevisionRef === releaseRevisionId,
     );
@@ -1573,6 +1706,7 @@ export class ChannelsWorkspaceController {
 
   // Section 15: Manual Publishing Passport Operations
   openOrCopyManualPassport(passportId: string) {
+    if (!this.guardWritable('preparing manual publishing handoff')) return;
     const mp = this.workspaceManualPackages.find((m) => m.id === passportId);
     if (!mp) return;
     const transition = validatePublicationTransition({
@@ -1602,6 +1736,7 @@ export class ChannelsWorkspaceController {
   }
 
   reportManualPublicationUrl(passportId: string, externalUrl: string) {
+    if (!this.guardWritable('recording manual publication evidence')) return;
     const mp = this.workspaceManualPackages.find((m) => m.id === passportId);
     if (!mp) return;
     if (!externalUrl.trim()) {

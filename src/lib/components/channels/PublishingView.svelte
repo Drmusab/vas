@@ -121,6 +121,10 @@
   });
   async function add(intentId: string, redistribution = false) {
     if (busy) return;
+    if (s.readOnly) {
+      flash('Project is read-only. Resume it before creating release packages.');
+      return;
+    }
     busy = true;
     try {
       const id = 'RP-' + String(s.publishingItems.length + 1).padStart(3, '0');

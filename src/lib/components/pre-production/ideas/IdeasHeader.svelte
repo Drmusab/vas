@@ -29,13 +29,6 @@
     mutation: 'Mutation Canvas',
     vault: 'Idea Vault',
   };
-  const stages = [
-    { name: 'Idea', sub: 'Current stage', icon: 'bulb', color: 'teal' },
-    { name: 'Research', sub: 'Awaiting handoff', icon: 'flask', color: 'blue' },
-    { name: 'Script', sub: 'Not started', icon: 'file', color: 'purple' },
-    { name: 'Storyboard', sub: 'Not started', icon: 'board', color: 'amber' },
-    { name: 'Production Plan', sub: 'Not started', icon: 'clipboard', color: 'blue' },
-  ];
   let metrics = $derived([
     { label: 'Total ideas', value: ideas.length, icon: 'bulb', color: '#ac92d9' },
     { label: 'Active clusters', value: clusterCount, icon: 'layers', color: '#6dbcc7' },
@@ -114,19 +107,6 @@
       </div>
     {/if}
   </div>
-  <ol class="production-pipeline" aria-label="Project production status">
-    {#each stages as stage, index (stage.name)}<li
-        class="pipeline-stage"
-        class:current={index === 0}
-        aria-current={index === 0 ? 'step' : undefined}
-      >
-        <span class="pipeline-icon {stage.color}"><Icon name={stage.icon} size={18} /></span>
-        <div><strong>{stage.name}</strong><small>{stage.sub}</small></div>
-      </li>
-      {#if index < stages.length - 1}<li class="pipeline-separator">
-          <Icon name="right" size={12} />
-        </li>{/if}{/each}
-  </ol>
 </section>
 <div class="ideas-summary" aria-label="Ideas Lab summary">
   {#each metrics as metric (metric.label)}<div class="panel metric">
@@ -165,21 +145,6 @@
   }
   .project-header {
     margin-bottom: 12px;
-  }
-  .production-pipeline {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  .pipeline-separator {
-    color: var(--dim);
-    display: flex;
-  }
-  .pipeline-stage:hover {
-    background: transparent;
-  }
-  .pipeline-stage.current:hover {
-    background: #163733;
   }
   .ideas-summary {
     display: grid;
@@ -227,10 +192,6 @@
     .project-header {
       flex-wrap: wrap;
     }
-    .production-pipeline {
-      width: 100%;
-      flex-basis: 100%;
-    }
   }
   @media (max-width: 760px) {
     .page-heading {
@@ -258,15 +219,6 @@
     }
     .project-identity {
       min-width: 0;
-    }
-    .production-pipeline {
-      overflow-x: auto;
-    }
-    .pipeline-stage {
-      min-width: 105px;
-    }
-    .pipeline-stage strong {
-      font-size: 10px;
     }
   }
 </style>

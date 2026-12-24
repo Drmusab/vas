@@ -185,7 +185,9 @@ export function resolvePortalLocation(
     }
 
     if (!view) {
-      return { kind: 'workspace', workspace };
+      return defaultView === 'agenda'
+        ? { kind: 'workspace-agenda', workspace }
+        : { kind: 'workspace', workspace };
     }
     if (view === 'projects') {
       return { kind: 'workspace-projects', workspace };

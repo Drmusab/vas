@@ -70,6 +70,7 @@
   } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import AgendaList from './AgendaList.svelte';
+  import CalendarWorkbench from './CalendarWorkbench.svelte';
   import PortalDialog, { type DialogState } from './PortalDialog.svelte';
   import ProjectScript from './ProjectScript.svelte';
   import WorkspaceBadge from './WorkspaceBadge.svelte';
@@ -88,11 +89,9 @@
   let dialog = $state<DialogState | null>(null);
   let toast = $state('');
   let actionError = $state('');
-  let calendarFilterWorkspaceId = $state('');
   let expandedStoryId = $state('');
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
   let projectStatusFilter = $state<'All' | ProjectStatus>('All');
-  let showRunwayOverlay = $state(true);
 
   const episodeLoader = createLatestLoader<string, EpisodeOption[] | null>();
   let loadedEpisodesFor = $state('');
@@ -178,20 +177,8 @@
       }));
   });
 
-  let globalAgenda = $derived(
-    calendarAgenda(registry.data, calendarFilterWorkspaceId || undefined),
-  );
-
-  let globalRunwayAgenda = $derived(
-    registry.runwayCalendar(calendarFilterWorkspaceId || undefined),
-  );
-
   let workspaceAgenda = $derived(
     activeWorkspace ? calendarAgenda(registry.data, activeWorkspace.workspaceId) : [],
-  );
-
-  let workspaceRunwayAgenda = $derived(
-    activeWorkspace ? registry.runwayCalendar(activeWorkspace.workspaceId) : [],
   );
 
   let workspaceInbox = $derived(
@@ -265,7 +252,6 @@
     search = '';
     dialog = null;
     actionError = '';
-    calendarFilterWorkspaceId = '';
     expandedStoryId = '';
     homeWorkspaceFilter = 'active';
     projectStatusFilter = 'All';
@@ -1324,7 +1310,10 @@
                 <div class="vp-tool-item">
                   <div>
                     <strong>Calendar</strong>
-                    <small>Reads the same project dates in workspace and global views.</small>
+                    <small
+                      >Book video production and workspace activities, with dates shared to the
+                      global calendar.</small
+                    >
                   </div>
                   <a class="vp-secondary" href={portalHref(ws, 'agenda')}>
                     <Calendar size={14} />
@@ -1369,56 +1358,12 @@
           </div>
         </div>
       {:else if location.kind === 'workspace-agenda'}
-        {@const ws = location.workspace}
-        <header class="vp-title-bar">
-          <div class="vp-title-main">
-            <WorkspaceBadge tone={ws.tone} large />
-            <div>
-              <h1 dir="auto">{ws.name} · Calendar</h1>
-              <p class="vp-sub">
-                Workspace perspective reading directly from active project dates. Completed,
-                cancelled, and archived projects stay hidden here without losing their dates.
-              </p>
-            </div>
-          </div>
-          <div class="vp-actions">
-            <a class="vp-secondary" href={portalHref(undefined, 'agenda')}>
-              <Calendar size={15} />
-              <span>All workspaces calendar</span>
-            </a>
-            <a class="vp-secondary" href={portalHref(ws)}>
-              <FolderKanban size={15} />
-              <span>Back to workspace</span>
-            </a>
-          </div>
-        </header>
-
-        <section class="vp-panel" aria-label="Workspace calendar agenda">
-          <div class="vp-head">
-            <h2>
-              Scheduled dates ({workspaceAgenda.length +
-                (showRunwayOverlay ? workspaceRunwayAgenda.length : 0)})
-            </h2>
-            <div class="vp-actions">
-              <button
-                type="button"
-                class="vp-filter-pill"
-                class:active={showRunwayOverlay}
-                aria-pressed={showRunwayOverlay}
-                onclick={() => (showRunwayOverlay = !showRunwayOverlay)}
-              >
-                Runway overlay ({workspaceRunwayAgenda.length})
-              </button>
-              <span class="vp-chip">Calendar days · Runway read-only</span>
-            </div>
-          </div>
-          <AgendaList
-            entries={workspaceAgenda}
-            runwayEntries={showRunwayOverlay ? workspaceRunwayAgenda : []}
-            showWorkspace={false}
-            emptyText="No active dates in this workspace. Open a Draft or Active project to schedule one."
+        {#key location.workspace.workspaceId}
+          <CalendarWorkbench
+            workspace={location.workspace}
+            initialDay={hydrated ? page.url.searchParams.get('day') : null}
           />
-        </section>
+        {/key}
       {:else if location.kind === 'project'}
         {@const ws = location.workspace}
         {@const proj = location.project}
@@ -1873,66 +1818,7 @@
           {/each}
         </div>
       {:else if location.kind === 'agenda'}
-        <header class="vp-title-bar">
-          <div>
-            <h1>Calendar</h1>
-            <p class="vp-sub">
-              Unified agenda reading directly from active project dates across workspaces. Paused
-              projects stay visible with a clear badge; completed, cancelled, and archived items are
-              hidden without deleting their dates.
-            </p>
-          </div>
-        </header>
-
-        <div class="vp-filter-bar" role="group" aria-label="Filter calendar by workspace">
-          <button
-            type="button"
-            class="vp-filter-pill"
-            class:active={calendarFilterWorkspaceId === ''}
-            aria-pressed={calendarFilterWorkspaceId === ''}
-            onclick={() => (calendarFilterWorkspaceId = '')}
-          >
-            All workspaces
-          </button>
-          {#each activeWorkspaces as ws (ws.workspaceId)}
-            <button
-              type="button"
-              class="vp-filter-pill"
-              class:active={calendarFilterWorkspaceId === ws.workspaceId}
-              aria-pressed={calendarFilterWorkspaceId === ws.workspaceId}
-              dir="auto"
-              onclick={() => (calendarFilterWorkspaceId = ws.workspaceId)}
-            >
-              {ws.name}
-            </button>
-          {/each}
-        </div>
-
-        <section class="vp-panel" aria-label="Global calendar agenda">
-          <div class="vp-head">
-            <h2>
-              Upcoming dates ({globalAgenda.length +
-                (showRunwayOverlay ? globalRunwayAgenda.length : 0)})
-            </h2>
-            <div class="vp-actions">
-              <button
-                type="button"
-                class="vp-filter-pill"
-                class:active={showRunwayOverlay}
-                aria-pressed={showRunwayOverlay}
-                onclick={() => (showRunwayOverlay = !showRunwayOverlay)}
-              >
-                Runway overlay ({globalRunwayAgenda.length})
-              </button>
-              <span class="vp-chip">Calendar days · Runway read-only</span>
-            </div>
-          </div>
-          <AgendaList
-            entries={globalAgenda}
-            runwayEntries={showRunwayOverlay ? globalRunwayAgenda : []}
-            showWorkspace={calendarFilterWorkspaceId === ''}
-          />
-        </section>
+        <CalendarWorkbench initialDay={hydrated ? page.url.searchParams.get('day') : null} />
       {:else if location.kind === 'archive'}
         <header class="vp-title-bar">
           <div>

@@ -2,6 +2,11 @@
 // Zero Svelte component coupling, zero live network/OAuth/API side effects, zero unexplained Booleans.
 
 import {
+  isValidIanaTimezone as kernelIsValidIanaTimezone,
+  parseStrictUtcMs,
+  validateExplicitOffsetInstant,
+} from '../calendar/time.ts';
+import {
   ALL_DISTRIBUTION_FORMAT_CATEGORIES,
   type ApprovedAssetRevisionRef,
   type ApprovedStorySourceRef,
@@ -49,6 +54,7 @@ import {
   type RemotePublicationDriftRecord,
   type RightsEvidenceRecordRef,
   type VariantMetadataSnapshot,
+  type WorkspaceChannelBinding,
 } from './domain.ts';
 
 const MS_PER_DAY = 86_400_000;
@@ -1478,6 +1484,606 @@ export function validateCalendarReference(input: {
     affectedEntities: [input.release.revisionId],
     recommendedRemediation: [],
     limitations: ['Read-only reference to canonical Calendar module.'],
+  };
+}
+
+export function isValidIanaTimezone(zone: string | null | undefined): boolean {
+  return kernelIsValidIanaTimezone(zone);
+}
+
+export function validateCalendarEventTemporalIntegrity(
+  event: CanonicalCalendarEventRef,
+  clockIso: string,
+): ChannelsDecisionAssessment<'temporal-valid' | 'temporal-blocked'> {
+  const zone = event.timezone.trim();
+  if (!kernelIsValidIanaTimezone(zone)) {
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: ['INVALID_IANA_TIMEZONE'],
+      summary: `Calendar event ${event.id} has an invalid or missing IANA timezone ("${event.timezone}").`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: ['Configure a valid IANA timezone before linking this window.'],
+      limitations: ['D4 unified temporal policy fails closed on invalid zones.'],
+    };
+  }
+
+  const utcMs = parseStrictUtcMs(event.normalizedUtcIso);
+  if (!Number.isFinite(utcMs)) {
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: ['INVALID_NORMALIZED_UTC_ISO'],
+      summary: `Calendar event ${event.id} does not contain a valid strict UTC instant ("${event.normalizedUtcIso}").`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: ['Resolve the event to an unambiguous UTC instant in Calendar.'],
+      limitations: ['D4 unified temporal policy requires strict UTC execution instants.'],
+    };
+  }
+
+  const explicit = validateExplicitOffsetInstant(
+    event.scheduledLocalIso,
+    zone,
+    event.normalizedUtcIso,
+  );
+  if (!explicit.ok) {
+    const mappedCode =
+      explicit.code === 'OFFSET_MISMATCH_FOR_IANA_ZONE'
+        ? 'OFFSET_MISMATCH_FOR_IANA_ZONE'
+        : 'INCONSISTENT_OFFSET_OR_LOCAL_ISO';
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: [mappedCode],
+      summary: `Calendar event ${event.id}: ${explicit.message}`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: [
+        'Choose a valid local wall-clock instant and explicit offset for the configured IANA timezone.',
+      ],
+      limitations: ['D4 unified temporal policy blocks nonexistent gaps and inconsistent offsets.'],
+    };
+  }
+
+  if (event.dstAmbiguous) {
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: ['UNRESOLVED_DST_AMBIGUITY'],
+      summary: `Calendar event ${event.id} falls in an unresolved DST transition fold (${event.scheduledLocalIso} ${zone}); explicit disambiguation is required before confirmation.`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: [
+        'Explicitly select the earlier or later DST instant in Calendar and clear ambiguity before linking.',
+      ],
+      limitations: ['D4 unified temporal policy blocks unresolved DST folds.'],
+    };
+  }
+
+  if (event.status === 'conflict-flagged') {
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: ['CALENDAR_CONFLICT_FLAGGED'],
+      summary: `Calendar event ${event.id} is conflict-flagged and cannot be linked until resolved.`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: ['Resolve the scheduling conflict in Calendar before linking.'],
+      limitations: ['Prevents confirming conflict-flagged windows.'],
+    };
+  }
+
+  const nowMs = parseIsoMs(clockIso);
+  if (event.status === 'past-window' || (nowMs !== null && utcMs <= nowMs)) {
+    return {
+      outcome: 'temporal-blocked',
+      reasonCodes: ['SCHEDULED_WINDOW_IN_PAST'],
+      summary: `Calendar event ${event.id} (${event.normalizedUtcIso}) is already in the past relative to ${clockIso}.`,
+      evidenceRefs: [event.id],
+      affectedEntities: [event.id],
+      recommendedRemediation: ['Select or create a future confirmed Calendar window.'],
+      limitations: ['Past windows cannot be confirmed for upcoming dispatch.'],
+    };
+  }
+
+  return {
+    outcome: 'temporal-valid',
+    reasonCodes: ['CALENDAR_TEMPORAL_INTEGRITY_VERIFIED'],
+    summary: `Calendar event ${event.id} verified at ${event.normalizedUtcIso} (${zone}).`,
+    evidenceRefs: [event.id],
+    affectedEntities: [event.id],
+    recommendedRemediation: [],
+    limitations: ['D4 temporal validation over explicit UTC instant and IANA zone.'],
+  };
+}
+
+export interface ReleaseCalendarMutationInput {
+  readonly workspaceId: string;
+  readonly projectId?: string | null;
+  readonly readOnly?: boolean;
+  readonly workspaceArchived?: boolean;
+  readonly projectArchived?: boolean;
+  readonly canSchedulePermission?: boolean;
+  readonly releaseRevisionId: string;
+  readonly expectedRevision?: number;
+  readonly expectedFingerprint?: string | null;
+  readonly calendarEventId: string;
+  readonly releases: readonly ReleasePackage[];
+  readonly calendarEvents: readonly CanonicalCalendarEventRef[];
+  readonly authorizations: readonly ReleaseAuthorizationBinding[];
+  readonly publications: readonly PublicationRecord[];
+  readonly workspaceBindings?: readonly WorkspaceChannelBinding[];
+  readonly clockIso: string;
+}
+
+export interface ReleaseCalendarMutationResult {
+  readonly outcome: 'linked' | 'branched' | 'blocked';
+  readonly updatedRelease: ReleasePackage | null;
+  readonly nextReleases: readonly ReleasePackage[];
+  readonly nextAuthorizations: readonly ReleaseAuthorizationBinding[];
+  readonly invalidatedAuthorizationIds: readonly string[];
+  readonly assessment: ChannelsDecisionAssessment<'linked' | 'branched' | 'blocked'>;
+}
+
+function guardReleaseCalendarScopeAndTarget(input: ReleaseCalendarMutationInput):
+  | {
+      readonly ok: true;
+      readonly release: ReleasePackage;
+      readonly calendarEvent: CanonicalCalendarEventRef;
+      readonly hasHistoricalPublication: boolean;
+      readonly activeAuthorizations: readonly ReleaseAuthorizationBinding[];
+    }
+  | {
+      readonly ok: false;
+      readonly assessment: ChannelsDecisionAssessment<'blocked'>;
+    } {
+  const block = (
+    reasonCodes: readonly string[],
+    summary: string,
+    evidenceRefs: readonly string[],
+    affectedEntities: readonly string[],
+    recommendedRemediation: readonly string[],
+  ) => ({
+    ok: false as const,
+    assessment: {
+      outcome: 'blocked' as const,
+      reasonCodes,
+      summary,
+      evidenceRefs,
+      affectedEntities,
+      recommendedRemediation,
+      limitations: ['CAL-01 Slice 0.1 fail-closed scheduling safety guard.'],
+    },
+  });
+
+  if (input.readOnly || input.workspaceArchived || input.projectArchived) {
+    const reasons: string[] = [];
+    if (input.readOnly) reasons.push('PROJECT_OR_WORKSPACE_READ_ONLY');
+    if (input.workspaceArchived) reasons.push('WORKSPACE_ARCHIVED');
+    if (input.projectArchived) reasons.push('PROJECT_ARCHIVED');
+    return block(
+      reasons,
+      `BLOCKED: Cannot modify release scheduling in a read-only or archived scope (${reasons.join(', ')}).`,
+      [input.workspaceId, input.releaseRevisionId],
+      [input.releaseRevisionId],
+      ['Restore the workspace/project or resume it to Draft/Active before scheduling changes.'],
+    );
+  }
+
+  if (input.canSchedulePermission === false) {
+    return block(
+      ['SCHEDULE_PERMISSION_DENIED'],
+      `BLOCKED: Current scope lacks permission to modify scheduling for ${input.releaseRevisionId}.`,
+      [input.releaseRevisionId],
+      [input.releaseRevisionId],
+      ['Obtain scheduling permission in the active workspace before updating release windows.'],
+    );
+  }
+
+  const release = input.releases.find((r) => r.revisionId === input.releaseRevisionId);
+  if (
+    !release ||
+    release.workspaceId !== input.workspaceId ||
+    (input.projectId && release.projectId !== input.projectId)
+  ) {
+    return block(
+      ['RELEASE_NOT_FOUND_OR_OUT_OF_SCOPE'],
+      `BLOCKED: Release ${input.releaseRevisionId} does not exist in active workspace "${input.workspaceId}"${input.projectId ? ` / project "${input.projectId}"` : ''}.`,
+      [input.workspaceId, input.releaseRevisionId],
+      [input.releaseRevisionId],
+      ['Select a release package belonging strictly to the active workspace and project.'],
+    );
+  }
+
+  if (input.workspaceBindings && input.workspaceBindings.length > 0) {
+    const binding = input.workspaceBindings.find(
+      (b) => b.workspaceId === input.workspaceId && b.destinationRef === release.targetChannelRef,
+    );
+    if (binding && (binding.status !== 'active' || binding.accessLevel === 'read-only')) {
+      return block(
+        ['CHANNEL_BINDING_READ_ONLY_OR_INACTIVE'],
+        `BLOCKED: Channel destination ${release.targetChannelRef} binding is "${binding.status}" (${binding.accessLevel}) in workspace ${input.workspaceId}.`,
+        [binding.id, release.revisionId],
+        [release.revisionId],
+        ['Activate a writable workspace channel binding in Connected Channels before scheduling.'],
+      );
+    }
+  }
+
+  if (input.expectedRevision !== undefined && release.revision !== input.expectedRevision) {
+    return block(
+      ['STALE_RELEASE_REVISION'],
+      `BLOCKED: Stale revision for ${release.revisionId} (expected r${input.expectedRevision}, current r${release.revision}).`,
+      [release.revisionId],
+      [release.revisionId],
+      ['Reload the latest release revision before submitting scheduling changes.'],
+    );
+  }
+
+  if (
+    input.expectedFingerprint !== undefined &&
+    release.releaseFingerprint !== input.expectedFingerprint
+  ) {
+    return block(
+      ['STALE_RELEASE_FINGERPRINT'],
+      `BLOCKED: Release ${release.revisionId} fingerprint changed since preview (expected ${input.expectedFingerprint ?? 'null'}, current ${release.releaseFingerprint ?? 'null'}).`,
+      [release.revisionId],
+      [release.revisionId],
+      ['Re-inspect the latest release revision and fingerprint before proceeding.'],
+    );
+  }
+
+  const calendarEvent = input.calendarEvents.find((c) => c.id === input.calendarEventId);
+  if (
+    !calendarEvent ||
+    calendarEvent.workspaceId !== input.workspaceId ||
+    calendarEvent.workspaceId !== release.workspaceId
+  ) {
+    return block(
+      ['CALENDAR_EVENT_MISSING_OR_FOREIGN'],
+      `BLOCKED: Calendar event "${input.calendarEventId}" does not exist in workspace "${input.workspaceId}" (cross-workspace references are prohibited).`,
+      [input.releaseRevisionId, input.calendarEventId],
+      [input.releaseRevisionId],
+      ['Select a canonical Calendar event owned by the same workspace as the release package.'],
+    );
+  }
+
+  const temporalCheck = validateCalendarEventTemporalIntegrity(calendarEvent, input.clockIso);
+  if (temporalCheck.outcome !== 'temporal-valid') {
+    return block(
+      temporalCheck.reasonCodes,
+      `BLOCKED: ${temporalCheck.summary}`,
+      [...temporalCheck.evidenceRefs, release.revisionId],
+      [release.revisionId, calendarEvent.id],
+      temporalCheck.recommendedRemediation,
+    );
+  }
+
+  const hasHistoricalPublication = input.publications.some(
+    (p) =>
+      p.workspaceId === release.workspaceId && p.releasePackageRevisionRef === release.revisionId,
+  );
+  const activeAuthorizations = input.authorizations.filter(
+    (a) => a.releaseRevisionRef === release.revisionId && !a.revoked,
+  );
+
+  return {
+    ok: true,
+    release,
+    calendarEvent,
+    hasHistoricalPublication,
+    activeAuthorizations,
+  };
+}
+
+/**
+ * Links a validated same-workspace Calendar event strictly to an UNLOCKED, UNPUBLISHED draft release.
+ * Rejects locked/authorized/published/superseded releases, never rebinds authorizations silently,
+ * and revokes any stale authorization record if a draft fingerprint changes.
+ */
+export function linkReleaseCalendarEvent(
+  input: ReleaseCalendarMutationInput,
+): ReleaseCalendarMutationResult {
+  const checked = guardReleaseCalendarScopeAndTarget(input);
+  if (!checked.ok) {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: checked.assessment,
+    };
+  }
+
+  const { release, calendarEvent, hasHistoricalPublication, activeAuthorizations } = checked;
+
+  if (hasHistoricalPublication) {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: {
+        outcome: 'blocked',
+        reasonCodes: ['HISTORICAL_PUBLICATION_EVIDENCE_IMMUTABLE'],
+        summary: `BLOCKED: Release ${release.revisionId} already has historical delivery/publication evidence and cannot be mutated in place.`,
+        evidenceRefs: [release.revisionId, calendarEvent.id],
+        affectedEntities: [release.revisionId],
+        recommendedRemediation: [
+          'Preserve historical publication receipts untouched and branch a new occurrence/draft revision if a new release is intended.',
+        ],
+        limitations: ['Historical receipts, publishedAt timestamps, and proof remain immutable.'],
+      },
+    };
+  }
+
+  if (release.status === 'superseded' || release.status === 'suspended') {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: {
+        outcome: 'blocked',
+        reasonCodes: ['RELEASE_REVISION_NOT_EDITABLE'],
+        summary: `BLOCKED: Release ${release.revisionId} is "${release.status}" and cannot be edited directly.`,
+        evidenceRefs: [release.revisionId],
+        affectedEntities: [release.revisionId],
+        recommendedRemediation: [
+          'Branch a new draft release revision and obtain fresh human authorization.',
+        ],
+        limitations: ['Superseded and suspended revisions are immutable history.'],
+      },
+    };
+  }
+
+  if (
+    release.immutableLocked ||
+    release.status === 'authorized' ||
+    activeAuthorizations.length > 0
+  ) {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: {
+        outcome: 'blocked',
+        reasonCodes: ['LOCKED_OR_AUTHORIZED_RELEASE_IMMUTABLE'],
+        summary: `BLOCKED: Release ${release.revisionId} is immutable/authorized (${release.releaseFingerprint}). Direct Calendar edits and silent authorization rebinding are prohibited; branch a new draft revision and obtain fresh human authorization.`,
+        evidenceRefs: [
+          release.revisionId,
+          calendarEvent.id,
+          ...activeAuthorizations.map((a) => a.id),
+        ],
+        affectedEntities: [release.revisionId],
+        recommendedRemediation: [
+          'Use "Branch Draft for Calendar Slot" to create a new draft revision and explicitly authorize its new fingerprint.',
+        ],
+        limitations: [
+          'Approved release snapshots are immutable and existing authorizations never transfer.',
+        ],
+      },
+    };
+  }
+
+  const updatedBase: ReleasePackage = {
+    ...release,
+    calendarEventRef: calendarEvent.id,
+    releaseWindowLabel: calendarEvent.windowLabel,
+  };
+  const nextFp = calculateReleaseFingerprint(updatedBase);
+  const updatedRelease: ReleasePackage = {
+    ...updatedBase,
+    releaseFingerprint: nextFp,
+  };
+
+  const fingerprintChanged = nextFp !== release.releaseFingerprint;
+  const invalidatedAuthorizationIds: string[] = [];
+  const nextAuthorizations = input.authorizations.map((a) => {
+    if (a.releaseRevisionRef === release.revisionId && !a.revoked && fingerprintChanged) {
+      invalidatedAuthorizationIds.push(a.id);
+      return { ...a, revoked: true };
+    }
+    return a;
+  });
+
+  const nextReleases = input.releases.map((r) =>
+    r.revisionId === release.revisionId ? updatedRelease : r,
+  );
+
+  return {
+    outcome: 'linked',
+    updatedRelease,
+    nextReleases,
+    nextAuthorizations,
+    invalidatedAuthorizationIds,
+    assessment: {
+      outcome: 'linked',
+      reasonCodes: ['DRAFT_CALENDAR_EVENT_LINKED'],
+      summary: `Linked canonical Calendar event ${calendarEvent.id} (${calendarEvent.windowLabel}) to draft ${release.revisionId} with fingerprint ${nextFp}. Human authorization is required before dispatch.`,
+      evidenceRefs: [release.revisionId, calendarEvent.id],
+      affectedEntities: [release.revisionId],
+      recommendedRemediation: [
+        'Review all preflight gates and explicitly authorize this draft fingerprint.',
+      ],
+      limitations: ['Linking a Calendar event on a draft never grants publishing authority.'],
+    },
+  };
+}
+
+/**
+ * Safely branches a new unlocked draft release revision with an updated Calendar window,
+ * preserving the prior revision snapshot and all historical publication evidence untouched,
+ * and revoking any active authorization on an un-dispatched superseded revision.
+ */
+export function branchReleaseWithCalendarEvent(
+  input: ReleaseCalendarMutationInput,
+): ReleaseCalendarMutationResult {
+  const checked = guardReleaseCalendarScopeAndTarget(input);
+  if (!checked.ok) {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: checked.assessment,
+    };
+  }
+
+  const { release, calendarEvent, hasHistoricalPublication } = checked;
+
+  if (release.status === 'superseded') {
+    return {
+      outcome: 'blocked',
+      updatedRelease: null,
+      nextReleases: input.releases,
+      nextAuthorizations: input.authorizations,
+      invalidatedAuthorizationIds: [],
+      assessment: {
+        outcome: 'blocked',
+        reasonCodes: ['CANNOT_BRANCH_SUPERSEDED_REVISION'],
+        summary: `BLOCKED: Release ${release.revisionId} is already superseded. Select the latest revision before branching.`,
+        evidenceRefs: [release.revisionId],
+        affectedEntities: [release.revisionId],
+        recommendedRemediation: ['Open the latest non-superseded revision of this release.'],
+        limitations: ['Prevents branching from stale superseded history.'],
+      },
+    };
+  }
+
+  const maxRev = input.releases
+    .filter((r) => r.workspaceId === release.workspaceId && r.id === release.id)
+    .reduce((max, r) => Math.max(max, r.revision), release.revision);
+
+  const { nextDraft: rawDraft } = createReleaseRevision({
+    previous: { ...release, revision: maxRev },
+    changes: {
+      calendarEventRef: calendarEvent.id,
+      releaseWindowLabel: calendarEvent.windowLabel,
+    },
+    createdAt: input.clockIso,
+  });
+  const nextDraft: ReleasePackage = {
+    ...rawDraft,
+    supersedesRevisionId: release.revisionId,
+  };
+
+  const invalidatedAuthorizationIds: string[] = [];
+  const nextAuthorizations = input.authorizations.map((a) => {
+    if (!hasHistoricalPublication && a.releaseRevisionRef === release.revisionId && !a.revoked) {
+      invalidatedAuthorizationIds.push(a.id);
+      return { ...a, revoked: true };
+    }
+    return a;
+  });
+
+  // Preserve historical published revisions completely untouched; mark un-dispatched prior revision superseded
+  // while keeping its immutable snapshot fields (fingerprint, calendarEventRef, releaseWindowLabel) intact.
+  const nextReleases = [
+    ...input.releases.map((r) =>
+      !hasHistoricalPublication && r.revisionId === release.revisionId
+        ? { ...r, status: 'superseded' as const }
+        : r,
+    ),
+    nextDraft,
+  ];
+
+  return {
+    outcome: 'branched',
+    updatedRelease: nextDraft,
+    nextReleases,
+    nextAuthorizations,
+    invalidatedAuthorizationIds,
+    assessment: {
+      outcome: 'branched',
+      reasonCodes: [
+        'RELEASE_BRANCHED_FOR_CALENDAR_CHANGE',
+        ...(invalidatedAuthorizationIds.length > 0
+          ? ['PRIOR_AUTHORIZATION_INVALIDATED_NO_TRANSFER']
+          : []),
+      ],
+      summary: `Created draft revision ${nextDraft.revisionId} (${nextDraft.releaseFingerprint}) linked to ${calendarEvent.id}. Prior revision ${release.revisionId} snapshot and historical evidence preserved${invalidatedAuthorizationIds.length > 0 ? `; invalidated ${invalidatedAuthorizationIds.length} prior authorization(s) without transfer` : ''}. Fresh human authorization required.`,
+      evidenceRefs: [release.revisionId, nextDraft.revisionId, calendarEvent.id],
+      affectedEntities: [release.revisionId, nextDraft.revisionId],
+      recommendedRemediation: [
+        'Inspect preflight gates on the new draft revision and issue a fresh human authorization.',
+      ],
+      limitations: ['Prior authorization never transfers across scheduling revisions.'],
+    },
+  };
+}
+
+/**
+ * Invalidates active authorizations and suspends un-dispatched approved releases when an external
+ * Calendar scheduling change alters the referenced window contract, while strictly preserving
+ * approved release snapshots and all historical delivery receipts / timestamps / verification proof.
+ */
+export function invalidateAuthorizationsForSchedulingChange(input: {
+  readonly workspaceId: string;
+  readonly calendarEventId: string;
+  readonly releases: readonly ReleasePackage[];
+  readonly authorizations: readonly ReleaseAuthorizationBinding[];
+  readonly publications: readonly PublicationRecord[];
+}): {
+  readonly invalidatedReleaseRevisionIds: readonly string[];
+  readonly invalidatedAuthorizationIds: readonly string[];
+  readonly preservedHistoricalReleaseRevisionIds: readonly string[];
+  readonly nextReleases: readonly ReleasePackage[];
+  readonly nextAuthorizations: readonly ReleaseAuthorizationBinding[];
+} {
+  const invalidatedReleaseRevisionIds: string[] = [];
+  const preservedHistoricalReleaseRevisionIds: string[] = [];
+  const publishedRevisionSet = new Set(
+    input.publications
+      .filter((p) => p.workspaceId === input.workspaceId)
+      .map((p) => p.releasePackageRevisionRef),
+  );
+
+  const nextReleases = input.releases.map((rel) => {
+    if (
+      rel.workspaceId !== input.workspaceId ||
+      rel.calendarEventRef !== input.calendarEventId ||
+      rel.status === 'superseded'
+    ) {
+      return rel;
+    }
+
+    if (publishedRevisionSet.has(rel.revisionId)) {
+      preservedHistoricalReleaseRevisionIds.push(rel.revisionId);
+      return rel;
+    }
+
+    const hasActiveAuth = input.authorizations.some(
+      (a) => a.releaseRevisionRef === rel.revisionId && !a.revoked,
+    );
+    if (rel.immutableLocked || rel.status === 'authorized' || hasActiveAuth) {
+      invalidatedReleaseRevisionIds.push(rel.revisionId);
+      // Preserve immutable approved snapshot fields untouched; suspend dispatch until a new revision is authorized.
+      return { ...rel, status: 'suspended' as const };
+    }
+
+    return rel;
+  });
+
+  const invSet = new Set(invalidatedReleaseRevisionIds);
+  const invalidatedAuthorizationIds: string[] = [];
+  const nextAuthorizations = input.authorizations.map((a) => {
+    if (invSet.has(a.releaseRevisionRef) && !a.revoked) {
+      invalidatedAuthorizationIds.push(a.id);
+      return { ...a, revoked: true };
+    }
+    return a;
+  });
+
+  return {
+    invalidatedReleaseRevisionIds,
+    invalidatedAuthorizationIds,
+    preservedHistoricalReleaseRevisionIds,
+    nextReleases,
+    nextAuthorizations,
   };
 }
 

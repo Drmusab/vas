@@ -266,6 +266,15 @@ try {
       ),
   );
 
+  await clickButtonContaining('Test Direct Calendar Link on Locked Release (Must Block)');
+  await check(
+    'CAL-01 Slice 0.1: Direct Calendar link on locked release REL-ST024-YT-r1 is blocked with zero silent authorization rebinding',
+    () =>
+      evaluate(
+        `document.body.innerText.includes('Direct Calendar edits and silent authorization rebinding are prohibited') && document.body.innerText.includes('CAL-EVT-204')`,
+      ),
+  );
+
   await clickButtonContaining('1. Simulate Authorized Dispatch');
   await clickButtonContaining('2. Simulate Remote Processing');
   await clickButtonContaining('3. Load Synthetic Receipt & Verify');

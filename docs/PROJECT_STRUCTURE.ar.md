@@ -1,10 +1,14 @@
 # هيكل مشروع VAS
 
-**14 ديسمبر 2026** · **804 ملفات** · [شجرة المجلدات](#directory-tree) · [نظام الذكاء الاصطناعي](#ai-system) · [إعداد المشروع](#project-setup)
+**22 ديسمبر 2026** · **1,017 ملفاً** · [شجرة المجلدات](#directory-tree) · [مساحات العمل والمشاريع](#workspace-lifecycle) · [الاستراتيجية](#strategy) · [نظام الذكاء الاصطناعي](#ai-system) · [إعداد المشروع](#project-setup)
 
-> هذه ترجمة عربية لملف [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md). أسماء الملفات والمسارات والروابط بقيت كما هي دون ترجمة.
+> بدأ هذا الدليل بوصفه ترجمة عربية لملف [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md)، ويعكس الآن حالة المستودع الحالية. بقيت أسماء الملفات والمسارات والروابط الأصلية دون ترجمة.
 
-يستخدم Video Agent Studio إطار SvelteKit للتطبيق، وخدمة Python محلية لتفريغ الكلام إلى نص. ابدأ بشجرة المجلدات لتجد أي ملف، أو اختر ميزة من القائمة أدناه لترى مساراتها ومنطقها وواجهتها وتوثيقها واختباراتها في مكان واحد.
+يستخدم Video Agent Studio إطار SvelteKit وSvelte 5 وTypeScript للتطبيق، وخدمة Python محلية لتفريغ الكلام باستخدام Whisper. تعرض شجرة المجلدات وملخصات الملفات المسارات والمنطق والواجهات والتوثيق والاختبارات.
+
+اكتمل تكامل الواجهة الأمامية WPI-01 عبر البوابة ومساحات العمل والمشاريع ومراحل الإنتاج والقنوات وAnalyze وStrategy ونظام الذكاء الاصطناعي. تربط جلسة الإنتاج السجلات الأصلية بمراجع النطاق والمراجعة، وتمنع تسرب العينات بين المشاريع الجديدة. تعرض الوحدات حالات البيانات الفارغة، وتفرض قيود دورة الحياة والمراجعة البشرية والتفويض وإبطال الموافقات عند تغيّر الأدلة. تُحاكى عمليات النشر والتنفيذ والتسليم محلياً.
+
+يسجّل [BUILD_LEDGER.md](./BUILD_LEDGER.md) في 22 ديسمبر 2026 نجاح بوابة التكامل WPI-01 مع 712 اختباراً آلياً، و91 فحص مسار HTTP، و1,473 فحصاً ضمن 45 مجموعة اختبارات متصفح. تشمل الحدود المؤجلة التخزين الدائم والخدمات الخلفية وواجهات المنصات الحية وTauri IPC. يشرح [تقرير بوابة التكامل](./pre-production-integration-gate.md) مراحلها ونتائجها.
 
 <a id="file-index"></a>
 ## فهرس الملفات (File index)
@@ -13,12 +17,14 @@
 | --- | --- |
 | الذكاء الاصطناعي وسير العمل | [نظام الذكاء الاصطناعي](#ai-system) · [سير العمل الإبداعي](#creative-workflows) |
 | التطبيق | [إعداد المشروع](#project-setup) · [التنقل المشترك](#shared-navigation) · [تكامل الإنتاج](#production-integration) |
+| مساحات العمل والمشاريع | [بوابة Home ودورة حياة المشروع والتقويم](#workspace-lifecycle) |
 | الأفكار والبحث | [مختبر الأفكار](#ideas-lab) · [مختبر البحث](#research-lab) · [استوديو السلاسل](#series-studio) · [النص المفرّغ](#transcript) |
 | ذكاء القصة | [البنية السردية](#narrative-structure) · [اللحظات المهمة](#key-moments) · [المشاهد والمواضيع](#scenes-and-topics) · [التسلسل التعليمي](#teaching-flow) · [تشخيص القصة](#story-diagnostics) · [مقارنة النسخ](#compare-versions) |
 | الكتابة والتخطيط البصري | [السيناريو](#script) · [لوحة القصة المصوّرة](#storyboard) · [قائمة اللقطات](#shot-list) |
 | خطة الإنتاج | [المخطط](#blueprint) · [الجدولة](#runway) · [الجاهزية](#readiness) |
 | الوسائط والتنفيذ | [المكتبة](#library) · [ذكاء الوسائط](#media-intelligence) · [القوالب](#templates) · [الاستوديو](#studio) |
 | التحليل والتوزيع | [التحليل](#analyze) · [القنوات](#channels) |
+| الاستراتيجية | [العقيدة والتموضع وفرص النمو وخطط التدخل وتحقيق الدخل والاقتصاديات](#strategy) |
 | ملفات مساندة | [الملفات الثابتة](#static-assets) · [أدوات التحقق](#verification-tools) |
 
 يذكر عنوان كل جدول المجلد نسبةً إلى `vas/`. اختر اسم ملف لفتحه. ملفات نتائج المتصفح تسجّل تشغيلات سابقة، وسكربتات الفحص السريع المقابلة لها تختبر تلك الواجهات.
@@ -34,10 +40,15 @@ vas/
 ├── src/
 │   ├── lib/
 │   │   ├── ai-system/    سياسات الذكاء الاصطناعي والسيناريوهات وسجل المهارات والحالة
+│   │   ├── analyze/      المقاييس والأدلة والتجارب والتعلّم
+│   │   ├── channels/     الاتصالات والتوزيع والنشر والجمهور والمنافسون والعمليات
 │   │   ├── components/   عناصر التحكم المشتركة وواجهات الميزات
 │   │   ├── data/         بيانات التنقل ومختبر الأفكار
 │   │   ├── integration/  الجلسات المشتركة وروابط النسخ والتسليمات
-│   │   └── types/        تعريفات مشتركة للأفكار والإنتاج
+│   │   ├── shared/       خدمات مشتركة تشمل حسابات الاقتصاديات المالية
+│   │   ├── strategy/     عقيدة القناة وتخصيص النمو والتدخلات والاقتصاديات
+│   │   ├── types/        تعريفات مشتركة للأفكار والإنتاج
+│   │   └── workspaces/   سجل مساحات العمل والمشاريع والتقويم
 │   ├── routes/           صفحات SvelteKit والتخطيطات والمحمّلات وإعادة التوجيه
 │   ├── app.css           الأنماط العامة
 │   └── app.html          هيكل مستند HTML
@@ -48,7 +59,7 @@ vas/
 تعرض هذه النظرة العامة المجلدات الرئيسية فقط. أما الشجرة الموسّعة فتشمل كل ملف في المشروع يدرجه Git، بما في ذلك الإضافات المحلية وهذا الدليل. ولا تشمل بيانات Git الوصفية، ولا الاعتماديات المثبّتة، ولا ملفات البناء المولّدة، ولا النماذج المحلية، ولا الذاكرات المؤقتة، ولا لقطات الشاشة المتجاهَلة.
 
 <details>
-<summary>عرض الشجرة الكاملة (804 ملفات في 116 مجلداً فرعياً)</summary>
+<summary>عرض الشجرة الكاملة (1,017 ملفاً في 137 مجلداً فرعياً)</summary>
 
 ```text
 vas/
@@ -57,26 +68,36 @@ vas/
 │   ├── ai-system-v20.md
 │   ├── analyze-v14.md
 │   ├── audience-v17.md
+│   ├── audience-v31.md
 │   ├── BUILD_LEDGER.md
 │   ├── channels-v27.md
 │   ├── compare-versions-v5.md
+│   ├── competitors-v32.md
+│   ├── connected-channels-v28.md
 │   ├── content-retention-v15.md
 │   ├── context-memory-v24.md
 │   ├── creative-workflows-v12.md
+│   ├── distribution-v29.md
 │   ├── evolution-lab-v26.md
 │   ├── experiments-v18.md
+│   ├── growth-opportunities-v5.md
+│   ├── growth-playbooks-v5.md
 │   ├── ideas-lab-v3.md
 │   ├── key-moments-v7.md
 │   ├── learning-v19.md
 │   ├── library-v7.md
 │   ├── media-intelligence-v7.md
+│   ├── monetization-v5.md
 │   ├── narrative-structure-v4.md
+│   ├── operations-v33.md
 │   ├── opportunities-v16.md
 │   ├── pre-production-integration-gate.md
 │   ├── production-blueprint-v6.md
 │   ├── production-readiness-v7.md
 │   ├── production-runway-v6.md
+│   ├── PROJECT_STRUCTURE.ar.md
 │   ├── PROJECT_STRUCTURE.md
+│   ├── publishing-v30.md
 │   ├── research-integration-blueprint.md
 │   ├── research-lab-v3.1.md
 │   ├── scenes-topics-v3.1.md
@@ -87,6 +108,7 @@ vas/
 │   ├── story-diagnostics-v6.md
 │   ├── story-intelligence-navigation-v4.md
 │   ├── storyboard-intelligence-v5.md
+│   ├── strategy-v5.md
 │   ├── studio-v13.md
 │   ├── teaching-flow-v4.md
 │   ├── templates-v7.md
@@ -119,6 +141,7 @@ vas/
 │   │   │   ├── registry.generated.ts
 │   │   │   ├── runs-evolution-engine.ts
 │   │   │   ├── scene-operation.ts
+│   │   │   ├── scoped-context.ts
 │   │   │   ├── skills-tools-v22-domain.ts
 │   │   │   ├── skills-tools-v22-engine.ts
 │   │   │   ├── skills-tools-v22-fixtures.ts
@@ -135,6 +158,8 @@ vas/
 │   │   │   ├── experiments-v18-engine.ts
 │   │   │   ├── experiments-v18-fixtures.ts
 │   │   │   ├── fixtures.ts
+│   │   │   ├── growth-opportunities.ts
+│   │   │   ├── intervention-references.ts
 │   │   │   ├── learning-v19-domain.ts
 │   │   │   ├── learning-v19-engine.ts
 │   │   │   ├── learning-v19-fixtures.ts
@@ -147,7 +172,9 @@ vas/
 │   │   │   ├── retention-v15-domain.ts
 │   │   │   ├── retention-v15-engine.ts
 │   │   │   ├── retention-v15-fixtures.ts
+│   │   │   ├── scoped-release-evidence.ts
 │   │   │   ├── skills-platforms.ts
+│   │   │   ├── strategy-references.ts
 │   │   │   ├── workspace.css
 │   │   │   └── workspace.svelte.ts
 │   │   ├── blueprint/
@@ -161,10 +188,49 @@ vas/
 │   │   │   ├── workspace.css
 │   │   │   └── workspace.svelte.ts
 │   │   ├── channels/
+│   │   │   ├── audience/
+│   │   │   │   ├── context.ts
+│   │   │   │   ├── domain.ts
+│   │   │   │   ├── feedback.ts
+│   │   │   │   ├── fixtures.ts
+│   │   │   │   ├── registry.ts
+│   │   │   │   ├── response.ts
+│   │   │   │   ├── view.ts
+│   │   │   │   └── workspace.css
+│   │   │   ├── competitors/
+│   │   │   │   ├── benchmark.ts
+│   │   │   │   ├── domain.ts
+│   │   │   │   ├── fixtures.ts
+│   │   │   │   ├── registry.ts
+│   │   │   │   ├── selectors.ts
+│   │   │   │   ├── transfer.ts
+│   │   │   │   └── workspace.css
+│   │   │   ├── operations/
+│   │   │   │   ├── actions.ts
+│   │   │   │   ├── domain.ts
+│   │   │   │   ├── fixtures.ts
+│   │   │   │   ├── impact.ts
+│   │   │   │   ├── review.ts
+│   │   │   │   ├── safety.ts
+│   │   │   │   ├── selectors.ts
+│   │   │   │   └── workspace.css
+│   │   │   ├── publishing/
+│   │   │   │   ├── checks.ts
+│   │   │   │   ├── contract.ts
+│   │   │   │   ├── evidence.ts
+│   │   │   │   ├── fixtures.ts
+│   │   │   │   └── repository.ts
+│   │   │   ├── connected-channels-v28-domain.ts
+│   │   │   ├── connected-channels-v28-engine.ts
+│   │   │   ├── connected-channels-v28-fixtures.ts
+│   │   │   ├── distribution-v29-domain.ts
+│   │   │   ├── distribution-v29-engine.ts
+│   │   │   ├── distribution-v29-fixtures.ts
 │   │   │   ├── domain.ts
 │   │   │   ├── engine.ts
 │   │   │   ├── fixtures.ts
 │   │   │   ├── navigation.ts
+│   │   │   ├── scoped-bridge.ts
 │   │   │   ├── workspace.css
 │   │   │   └── workspace.svelte.ts
 │   │   ├── compare-versions/
@@ -272,6 +338,46 @@ vas/
 │   │   │   │   ├── OpportunitiesView.svelte
 │   │   │   │   └── OverviewView.svelte
 │   │   │   ├── channels/
+│   │   │   │   ├── audience/
+│   │   │   │   │   ├── Bridge.svelte
+│   │   │   │   │   ├── Conversation.svelte
+│   │   │   │   │   ├── Lens.svelte
+│   │   │   │   │   ├── Safety.svelte
+│   │   │   │   │   └── Signals.svelte
+│   │   │   │   ├── competitors/
+│   │   │   │   │   ├── Benchmarks.svelte
+│   │   │   │   │   ├── Evidence.svelte
+│   │   │   │   │   ├── Gallery.svelte
+│   │   │   │   │   ├── Intelligence.svelte
+│   │   │   │   │   ├── Landscape.svelte
+│   │   │   │   │   ├── Registry.svelte
+│   │   │   │   │   └── Transfer.svelte
+│   │   │   │   ├── connected-channels/
+│   │   │   │   │   ├── ConnectedChannelsDriftImpactAndWizard.svelte
+│   │   │   │   │   ├── ConnectedChannelsLeftRegistry.svelte
+│   │   │   │   │   ├── ConnectedChannelsPermissionAndHealth.svelte
+│   │   │   │   │   ├── ConnectedChannelsRightInspector.svelte
+│   │   │   │   │   └── ConnectedChannelsTopologyAndMatrix.svelte
+│   │   │   │   ├── distribution/
+│   │   │   │   │   ├── DistributionAtlasAndMatrixModes.svelte
+│   │   │   │   │   ├── DistributionContextualBottomDock.svelte
+│   │   │   │   │   ├── DistributionLeftPortfolioAndFamily.svelte
+│   │   │   │   │   ├── DistributionRightInspector.svelte
+│   │   │   │   │   ├── DistributionScenariosLifecycleAndHandoffModes.svelte
+│   │   │   │   │   └── DistributionWavesCoverageAndJourneyModes.svelte
+│   │   │   │   ├── operations/
+│   │   │   │   │   ├── Dependencies.svelte
+│   │   │   │   │   ├── Evidence.svelte
+│   │   │   │   │   ├── Incidents.svelte
+│   │   │   │   │   ├── Postmortem.svelte
+│   │   │   │   │   ├── Reconciliation.svelte
+│   │   │   │   │   ├── Recovery.svelte
+│   │   │   │   │   └── Reliability.svelte
+│   │   │   │   ├── publishing/
+│   │   │   │   │   ├── Artwork.svelte
+│   │   │   │   │   ├── Board.svelte
+│   │   │   │   │   ├── Details.svelte
+│   │   │   │   │   └── workbench.css
 │   │   │   │   ├── ChannelsAudienceView.svelte
 │   │   │   │   ├── ChannelsBottomDock.svelte
 │   │   │   │   ├── ChannelsContextHeader.svelte
@@ -282,6 +388,7 @@ vas/
 │   │   │   │   ├── CompetitorsView.svelte
 │   │   │   │   ├── ConnectedChannelsView.svelte
 │   │   │   │   ├── DistributionView.svelte
+│   │   │   │   ├── PublishingV27View.svelte
 │   │   │   │   └── PublishingView.svelte
 │   │   │   ├── library/
 │   │   │   │   ├── AssetBrowser.svelte
@@ -428,8 +535,10 @@ vas/
 │   │   │   │   ├── series/
 │   │   │   │   │   ├── ArcTimeline.svelte
 │   │   │   │   │   ├── EpisodePlanner.svelte
+│   │   │   │   │   ├── EpisodePlanOptionsPanel.svelte
 │   │   │   │   │   ├── SeriesBible.svelte
 │   │   │   │   │   ├── SeriesBuilder.svelte
+│   │   │   │   │   ├── SeriesChangePreviewDialog.svelte
 │   │   │   │   │   ├── SeriesCouncil.svelte
 │   │   │   │   │   ├── SeriesEditDialog.svelte
 │   │   │   │   │   ├── SeriesHandoffDialog.svelte
@@ -504,9 +613,41 @@ vas/
 │   │   │   ├── shell/
 │   │   │   │   ├── LegacySeriesRedirect.svelte
 │   │   │   │   ├── LegacyStoryRedirect.svelte
+│   │   │   │   ├── ScopeSupportBanner.svelte
 │   │   │   │   ├── Sidebar.svelte
 │   │   │   │   ├── Topbar.svelte
 │   │   │   │   └── WorkspacePlaceholder.svelte
+│   │   │   ├── strategy/
+│   │   │   │   ├── Allocation.svelte
+│   │   │   │   ├── AllocationHistory.svelte
+│   │   │   │   ├── AllocationInbox.svelte
+│   │   │   │   ├── AllocationInspector.svelte
+│   │   │   │   ├── AllocationReview.svelte
+│   │   │   │   ├── Command.svelte
+│   │   │   │   ├── Commercial.svelte
+│   │   │   │   ├── CommercialEditor.svelte
+│   │   │   │   ├── CommercialLab.svelte
+│   │   │   │   ├── CommercialReview.svelte
+│   │   │   │   ├── CommercialRisk.svelte
+│   │   │   │   ├── CommercialValue.svelte
+│   │   │   │   ├── CommitmentDetails.svelte
+│   │   │   │   ├── Composer.svelte
+│   │   │   │   ├── Doctrine.svelte
+│   │   │   │   ├── Economics.svelte
+│   │   │   │   ├── Editor.svelte
+│   │   │   │   ├── Growth.svelte
+│   │   │   │   ├── Handoffs.svelte
+│   │   │   │   ├── InterventionEditor.svelte
+│   │   │   │   ├── InterventionMap.svelte
+│   │   │   │   ├── InterventionOutcome.svelte
+│   │   │   │   ├── InterventionPackets.svelte
+│   │   │   │   ├── Landscape.svelte
+│   │   │   │   ├── Playbooks.svelte
+│   │   │   │   ├── Positioning.svelte
+│   │   │   │   ├── Reassessment.svelte
+│   │   │   │   ├── Skills.svelte
+│   │   │   │   ├── ThesisEditor.svelte
+│   │   │   │   └── Workspace.svelte
 │   │   │   ├── studio/
 │   │   │   │   ├── CommandAuthorizationModal.svelte
 │   │   │   │   ├── CreativeApplicationsView.svelte
@@ -536,6 +677,13 @@ vas/
 │   │   │   │   ├── TemplateInspector.svelte
 │   │   │   │   ├── TemplatePosterPreview.svelte
 │   │   │   │   └── TemplatesWorkspace.svelte
+│   │   │   ├── workspaces/
+│   │   │   │   ├── AgendaList.svelte
+│   │   │   │   ├── portal.css
+│   │   │   │   ├── Portal.svelte
+│   │   │   │   ├── PortalDialog.svelte
+│   │   │   │   ├── ProjectScript.svelte
+│   │   │   │   └── WorkspaceBadge.svelte
 │   │   │   └── Icon.svelte
 │   │   ├── creative-workflows/
 │   │   │   ├── domain.ts
@@ -552,6 +700,7 @@ vas/
 │   │   ├── data/
 │   │   │   ├── ideas.handoff.ts
 │   │   │   ├── ideas.mock.ts
+│   │   │   ├── ideas.scoped.ts
 │   │   │   ├── ideas.state.ts
 │   │   │   ├── mutations.mock.ts
 │   │   │   ├── navigation.ts
@@ -560,15 +709,20 @@ vas/
 │   │   │   └── story-navigation.ts
 │   │   ├── integration/
 │   │   │   ├── graph.ts
+│   │   │   ├── ideas-spaces.svelte.ts
 │   │   │   ├── lifetime.svelte.ts
 │   │   │   ├── links.ts
+│   │   │   ├── media-studio-spaces.svelte.ts
 │   │   │   ├── owners.svelte.ts
 │   │   │   ├── packages.ts
 │   │   │   ├── planning.svelte.ts
+│   │   │   ├── production-spaces.svelte.ts
+│   │   │   ├── project-scope.ts
 │   │   │   ├── research-spaces.svelte.ts
 │   │   │   ├── review.ts
 │   │   │   ├── series-spaces.svelte.ts
-│   │   │   └── session.ts
+│   │   │   ├── session.ts
+│   │   │   └── story-spaces.svelte.ts
 │   │   ├── key-moments/
 │   │   │   ├── domain.ts
 │   │   │   ├── fixtures.ts
@@ -663,6 +817,11 @@ vas/
 │   │   │   ├── series.state.svelte.ts
 │   │   │   ├── services.ts
 │   │   │   └── validators.ts
+│   │   ├── shared/
+│   │   │   └── economics/
+│   │   │       ├── money.ts
+│   │   │       ├── scenarios.ts
+│   │   │       └── validation.ts
 │   │   ├── shot-list/
 │   │   │   ├── adapters.ts
 │   │   │   ├── commands.ts
@@ -685,6 +844,42 @@ vas/
 │   │   │   ├── models.ts
 │   │   │   ├── planning.ts
 │   │   │   ├── workspace.css
+│   │   │   └── workspace.svelte.ts
+│   │   ├── strategy/
+│   │   │   ├── allocation-draft.ts
+│   │   │   ├── allocation-handoffs.ts
+│   │   │   ├── allocation-rules.ts
+│   │   │   ├── allocation-seed.ts
+│   │   │   ├── allocation-workflow.ts
+│   │   │   ├── allocation.css
+│   │   │   ├── allocation.ts
+│   │   │   ├── assessment.ts
+│   │   │   ├── capacity.ts
+│   │   │   ├── commercial-analysis.ts
+│   │   │   ├── commercial-costs.ts
+│   │   │   ├── commercial-evidence.ts
+│   │   │   ├── commercial-review.ts
+│   │   │   ├── commercial-revisions.ts
+│   │   │   ├── commercial-seed.ts
+│   │   │   ├── commercial-selectors.ts
+│   │   │   ├── commercial.css
+│   │   │   ├── commercial.ts
+│   │   │   ├── decisions.ts
+│   │   │   ├── doctrine.ts
+│   │   │   ├── domain.ts
+│   │   │   ├── economics.ts
+│   │   │   ├── fixtures.ts
+│   │   │   ├── handoffs.ts
+│   │   │   ├── intervention-delivery.ts
+│   │   │   ├── intervention-insights.ts
+│   │   │   ├── intervention-outcome.ts
+│   │   │   ├── intervention-review.ts
+│   │   │   ├── intervention-rules.ts
+│   │   │   ├── intervention-source.ts
+│   │   │   ├── intervention.css
+│   │   │   ├── intervention.ts
+│   │   │   ├── landscape.ts
+│   │   │   ├── styles.css
 │   │   │   └── workspace.svelte.ts
 │   │   ├── studio/
 │   │   │   ├── capabilities-routing.ts
@@ -722,9 +917,16 @@ vas/
 │   │   │   ├── scene-reference-fixtures.ts
 │   │   │   ├── transcript.css
 │   │   │   └── transcript.state.svelte.ts
-│   │   └── types/
-│   │       ├── ideas.ts
-│   │       └── production.ts
+│   │   ├── types/
+│   │   │   ├── ideas.ts
+│   │   │   └── production.ts
+│   │   └── workspaces/
+│   │       ├── bundle.ts
+│   │       ├── catalog.ts
+│   │       ├── inbox.ts
+│   │       ├── navigation.ts
+│   │       ├── registry.svelte.ts
+│   │       └── runway-calendar.ts
 │   ├── routes/
 │   │   ├── [...section]/
 │   │   │   ├── +page.svelte
@@ -739,11 +941,15 @@ vas/
 │   │   │   │   ├── +page.svelte
 │   │   │   │   └── +page.ts
 │   │   │   └── +page.ts
+│   │   ├── calendar/
+│   │   │   └── +page.svelte
 │   │   ├── channels/
 │   │   │   ├── [view]/
 │   │   │   │   ├── +page.svelte
 │   │   │   │   └── +page.ts
 │   │   │   └── +page.ts
+│   │   ├── home/
+│   │   │   └── +page.svelte
 │   │   ├── library/
 │   │   │   └── +page.svelte
 │   │   ├── media-intelligence/
@@ -813,6 +1019,12 @@ vas/
 │   │   │   │   └── +page.ts
 │   │   │   ├── +layout.svelte
 │   │   │   └── +page.ts
+│   │   ├── strategy/
+│   │   │   ├── doctrine-positioning/
+│   │   │   │   └── +page.svelte
+│   │   │   ├── growth-monetization/
+│   │   │   │   └── +page.svelte
+│   │   │   └── +page.ts
 │   │   ├── studio/
 │   │   │   ├── [view]/
 │   │   │   │   ├── +page.svelte
@@ -830,14 +1042,6 @@ vas/
 │   │   ├── moment-reference.png
 │   │   ├── reference-0.png
 │   │   ├── reference-1.png
-│   │   ├── reference-2.png
-│   │   ├── reference-3.png
-│   │   ├── reference-4.png
-│   │   ├── reference-5.png
-│   │   ├── reference-6.png
-│   │   ├── reference-7.png
-│   │   ├── reference-8.png
-│   │   ├── reference-9.png
 │   │   ├── reference-10.png
 │   │   ├── reference-11.png
 │   │   ├── reference-12.png
@@ -845,7 +1049,15 @@ vas/
 │   │   ├── reference-14.png
 │   │   ├── reference-15.png
 │   │   ├── reference-16.png
-│   │   └── reference-17.png
+│   │   ├── reference-17.png
+│   │   ├── reference-2.png
+│   │   ├── reference-3.png
+│   │   ├── reference-4.png
+│   │   ├── reference-5.png
+│   │   ├── reference-6.png
+│   │   ├── reference-7.png
+│   │   ├── reference-8.png
+│   │   └── reference-9.png
 │   └── favicon.svg
 ├── verification/
 │   ├── agents-v21-browser-results.json
@@ -861,6 +1073,9 @@ vas/
 │   ├── audience-v17-browser-results.json
 │   ├── audience-v17-browser-smoke.mjs
 │   ├── audience-v17.test.ts
+│   ├── audience-v31-browser-results.json
+│   ├── audience-v31-browser-smoke.mjs
+│   ├── audience-v31.test.ts
 │   ├── blueprint-browser-results.json
 │   ├── blueprint-browser-smoke.mjs
 │   ├── blueprint-state.test.ts
@@ -871,6 +1086,12 @@ vas/
 │   ├── compare-versions-browser-results.json
 │   ├── compare-versions-browser-smoke.mjs
 │   ├── compare-versions-state.test.ts
+│   ├── competitors-v32-browser-results.json
+│   ├── competitors-v32-browser-smoke.mjs
+│   ├── competitors-v32.test.ts
+│   ├── connected-channels-v28-browser-results.json
+│   ├── connected-channels-v28-browser-smoke.mjs
+│   ├── connected-channels-v28.test.ts
 │   ├── content-retention-v15-browser-results.json
 │   ├── content-retention-v15-browser-smoke.mjs
 │   ├── content-retention-v15.test.ts
@@ -881,12 +1102,21 @@ vas/
 │   ├── creative-workflows-browser-results.json
 │   ├── creative-workflows-browser-smoke.mjs
 │   ├── creative-workflows-state.test.ts
+│   ├── distribution-v29-browser-results.json
+│   ├── distribution-v29-browser-smoke.mjs
+│   ├── distribution-v29.test.ts
 │   ├── evolution-lab-v26-browser-results.json
 │   ├── evolution-lab-v26-browser-smoke.mjs
 │   ├── evolution-lab-v26.test.ts
 │   ├── experiments-v18-browser-results.json
 │   ├── experiments-v18-browser-smoke.mjs
 │   ├── experiments-v18.test.ts
+│   ├── growth-opportunities-v5-browser-results.json
+│   ├── growth-opportunities-v5-browser-smoke.mjs
+│   ├── growth-opportunities-v5.test.ts
+│   ├── growth-playbooks-v5-browser-results.json
+│   ├── growth-playbooks-v5-browser-smoke.mjs
+│   ├── growth-playbooks-v5.test.ts
 │   ├── ideas-state.test.ts
 │   ├── import-skills-map.mjs
 │   ├── key-moments-browser-results.json
@@ -901,15 +1131,24 @@ vas/
 │   ├── media-intelligence-browser-results.json
 │   ├── media-intelligence-browser-smoke.mjs
 │   ├── media-intelligence-state.test.ts
+│   ├── monetization-v5-browser-results.json
+│   ├── monetization-v5-browser-smoke.mjs
+│   ├── monetization-v5.test.ts
 │   ├── narrative-browser-results.json
 │   ├── narrative-browser-smoke.mjs
 │   ├── narrative-state.test.ts
+│   ├── operations-v33-browser-results.json
+│   ├── operations-v33-browser-smoke.mjs
+│   ├── operations-v33.test.ts
 │   ├── opportunities-v16-browser-results.json
 │   ├── opportunities-v16-browser-smoke.mjs
 │   ├── opportunities-v16.test.ts
 │   ├── production-integration-browser-results.json
 │   ├── production-integration-browser-smoke.mjs
 │   ├── production-integration.test.ts
+│   ├── publishing-v30-browser-results.json
+│   ├── publishing-v30-browser-smoke.mjs
+│   ├── publishing-v30.test.ts
 │   ├── readiness-browser-results.json
 │   ├── readiness-browser-smoke.mjs
 │   ├── readiness-state.test.ts
@@ -946,6 +1185,9 @@ vas/
 │   ├── storyboard-browser-results.json
 │   ├── storyboard-browser-smoke.mjs
 │   ├── storyboard-state.test.ts
+│   ├── strategy-v5-browser-results.json
+│   ├── strategy-v5-browser-smoke.mjs
+│   ├── strategy-v5.test.ts
 │   ├── studio-browser-results.json
 │   ├── studio-browser-smoke.mjs
 │   ├── studio-state.test.ts
@@ -959,6 +1201,9 @@ vas/
 │   ├── transcript-browser-smoke.mjs
 │   ├── transcript-state.test.ts
 │   ├── workspace-browser-harness.mjs
+│   ├── workspace-lifecycle-browser-results.json
+│   ├── workspace-lifecycle-browser-smoke.mjs
+│   ├── workspace-lifecycle.test.ts
 │   ├── workspace-navigation-v7-browser-results.json
 │   ├── workspace-navigation-v7-browser-smoke.mjs
 │   └── workspace-navigation-v7.test.ts
@@ -979,7 +1224,7 @@ vas/
 <a id="ai-system"></a>
 ## نظام الذكاء الاصطناعي (AI System)
 
-**97 ملفاً** · [العودة إلى الفهرس](#file-index)
+**98 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 يفتح المسار `/ai-system` واجهة Command Center. يتحقق مُحمّل `[view]` من الصفحة المطلوبة مقابل `navigation.ts`، ثم يعرض `AiSystemShell.svelte` العرض المطابق. لمتابعة طلب مشهد مُحاكى، تتبّع المسار `CommandCenterView.svelte` → `workspace.svelte.ts` → `scene-operation.ts` لترى كيف يتحقق التطبيق من المراجعة المستهدفة والسياسة.
 
@@ -996,7 +1241,7 @@ vas/
 | [`agents-v21-engine.ts`](../src/lib/ai-system/agents-v21-engine.ts) | يتحقق من صحة إعدادات الوكلاء، ويختار أعضاء المجالس، ويقيّم التغييرات قبل الترحيل أو الإيقاف النهائي. |
 | [`agents-v21-fixtures.ts`](../src/lib/ai-system/agents-v21-fixtures.ts) | يوفّر نماذج للوكلاء، والعقود، والمراجعات، وسيناريوهات المجالس لمنصة عمل Agents. |
 | [`capabilities-routing-engine.ts`](../src/lib/ai-system/capabilities-routing-engine.ts) | يطابق القدرات ويرتّب مسارات النماذج المؤهلة حسب الخصوصية والسعة والتكلفة. |
-| [`context-governance-budget-engine.ts`](../src/lib/ai-system/context-governance-budget-engine.ts) | يبني حزم السياق، ويتحقق من منح الموافقات، ويُسوّي الميزانيات المحجوزة. |
+| [`context-governance-budget-engine.ts`](../src/lib/ai-system/context-governance-budget-engine.ts) | يقيّم سياسات السياق وإمكانية مشاركة المصادر وحدود الميزانية والنطاق وعزل المشروع، ويفحص مقتضيات التفويض. |
 | [`context-memory-v24-domain.ts`](../src/lib/ai-system/context-memory-v24-domain.ts) | يعرّف طلبات السياق محددة النطاق، وسجلات الاسترجاع، ومراجعات الذاكرة، وسياسات الاحتفاظ. |
 | [`context-memory-v24-engine.ts`](../src/lib/ai-system/context-memory-v24-engine.ts) | يصفّي المصادر، ويخصّص ميزانيات الرموز (tokens)، ويجمّع اللقطات، ويتحقق من تعارضات الذاكرة وحداثتها. |
 | [`context-memory-v24-fixtures.ts`](../src/lib/ai-system/context-memory-v24-fixtures.ts) | يوفّر نماذج للمصادر، وسجلات الذاكرة، وسيناريوهات لاختبار قرارات السياق. |
@@ -1014,14 +1259,15 @@ vas/
 | [`skills-tools-v22-engine.ts`](../src/lib/ai-system/skills-tools-v22-engine.ts) | يتحقق من صحة القدرات المستوردة، ويفحص الاعتماديات، ويرتّب المهارات المؤهلة للمهام. |
 | [`skills-tools-v22-fixtures.ts`](../src/lib/ai-system/skills-tools-v22-fixtures.ts) | يوفّر مراجعات القدرات، وأمثلة الأدوات، والشهادات، وسيناريوهات الحل والمطابقة. |
 | [`workspace.css`](../src/lib/ai-system/workspace.css) | ينسّق لوحات نظام الذكاء الاصطناعي، ومؤشرات الحالة، وعناصر التحكم، وتخطيطات منصات العمل المتجاوبة. |
-| [`workspace.svelte.ts`](../src/lib/ai-system/workspace.svelte.ts) | ينسّق الاختيارات التفاعلية، والعمليات المُحاكاة، والموافقات، والميزانيات، وسجل التشغيل. |
+| [`workspace.svelte.ts`](../src/lib/ai-system/workspace.svelte.ts) | يدير حالة AI System والقدرات وحزم السياق والذاكرة ومقترحات التنفيذ والتفويضات المرتبطة بالمشروع، مع قيود دورة الحياة والاستهلاك لمرة واحدة. |
+| [`scoped-context.ts`](../src/lib/ai-system/scoped-context.ts) | يجمع عناصر سياق المشروع من المراجع الأصلية، ويتحقق من عزل السياق ويُنشئ مرشحات الذاكرة ومقترحات التنفيذ الخاضعة للمراجعة. |
 
 | `src/lib/components/ai-system/` | الغرض |
 | --- | --- |
 | [`AgentsView.svelte`](../src/lib/components/ai-system/AgentsView.svelte) | ينسّق عروض Agents، والسجل، وفاحص الصلاحيات، وحوارات الإنشاء. |
-| [`AiSystemContextHeader.svelte`](../src/lib/components/ai-system/AiSystemContextHeader.svelte) | يتحكم في نطاق مساحة العمل، وفترة إعداد التقارير، والبحث في البيانات الوصفية لنظام الذكاء الاصطناعي. |
+| [`AiSystemContextHeader.svelte`](../src/lib/components/ai-system/AiSystemContextHeader.svelte) | يعرض محددات سياق AI System والنطاق النشط وسيناريوهات العرض وقيود المشروع. |
 | [`AiSystemRightInspector.svelte`](../src/lib/components/ai-system/AiSystemRightInspector.svelte) | يعرض تفاصيل عنصر لوحة التحكم المحدد في فاحص مشترك. |
-| [`AiSystemShell.svelte`](../src/lib/components/ai-system/AiSystemShell.svelte) | يختار منصة العمل النشطة ويرتّب عناصر التحكم المشتركة والميزانية والفاحص. |
+| [`AiSystemShell.svelte`](../src/lib/components/ai-system/AiSystemShell.svelte) | ينسّق عروض AI System وسجل القدرات العام وسياق مساحات العمل والمشاريع وعروض المراجعة المحلية. |
 | [`BudgetGovernorStrip.svelte`](../src/lib/components/ai-system/BudgetGovernorStrip.svelte) | يعرض سعة الإنفاق المتاحة، والحجوزات، وتحذيرات الميزانية. |
 | [`CommandCenterView.svelte`](../src/lib/components/ai-system/CommandCenterView.svelte) | يلخّص العمليات ويحاكي انتقال مشهد معتمد من Storyboard إلى Library. |
 | [`ContextMemoryView.svelte`](../src/lib/components/ai-system/ContextMemoryView.svelte) | يجمع بين تكوين السياق، والاسترجاع، ومراجعة الذاكرة مع لوحات جانبية سياقية. |
@@ -1090,27 +1336,27 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`agents-v21-browser-results.json`](../verification/agents-v21-browser-results.json) | يسجّل 10 فحوصات متصفح لإنشاء الوكلاء، واختيار المجالس، ومقارنة المراجعات. |
+| [`agents-v21-browser-results.json`](../verification/agents-v21-browser-results.json) | يوثّق 10 فحوصات في المتصفح لإنشاء الوكلاء، واختيار المجالس، ومقارنة المراجعات. |
 | [`agents-v21-browser-smoke.mjs`](../verification/agents-v21-browser-smoke.mjs) | يختبر إنشاء الوكلاء، واختيار المجالس، ومقارنة المراجعات في المتصفح. |
 | [`agents-v21.test.ts`](../verification/agents-v21.test.ts) | يختبر أهلية الوكلاء، والإصدارات غير القابلة للتغيير، وحدود الأدوار، والتحقق من صحة بيانات التعريف (manifests). |
 | [`ai-system-browser-results.json`](../verification/ai-system-browser-results.json) | يسجّل جولة الفحص المنفصلة المكوّنة من 26 فحصاً التي تغطّي سيناريوهات Command Center والتخطيطات المدمجة. |
-| [`ai-system-v20-browser-results.json`](../verification/ai-system-v20-browser-results.json) | يسجّل 15 فحص متصفح للتنقل في الذكاء الاصطناعي، وتفريع الوكلاء، وميزانيات السياق، وبوابات الإصدار. |
+| [`ai-system-v20-browser-results.json`](../verification/ai-system-v20-browser-results.json) | يوثّق 15 فحصاً في المتصفح للتنقل في الذكاء الاصطناعي، وتفريع الوكلاء، وميزانيات السياق، وبوابات الإصدار. |
 | [`ai-system-v20-browser-smoke.mjs`](../verification/ai-system-v20-browser-smoke.mjs) | يختبر التنقل في الذكاء الاصطناعي، وتفريع الوكلاء، وميزانيات السياق، وبوابات الإصدار في المتصفح. |
 | [`ai-system-v20.test.ts`](../verification/ai-system-v20.test.ts) | يختبر حوكمة الوكلاء، والتوجيه، والميزانيات، وانتقالات التشغيل، وضوابط الإصدار. |
-| [`context-memory-v24-browser-results.json`](../verification/context-memory-v24-browser-results.json) | يسجّل 10 فحوصات متصفح لتجميع السياق، وتعارضات الذاكرة، واستعادة نقاط الحفظ. |
+| [`context-memory-v24-browser-results.json`](../verification/context-memory-v24-browser-results.json) | يوثّق 10 فحوصات في المتصفح لتجميع السياق، وتعارضات الذاكرة، واستعادة نقاط الحفظ. |
 | [`context-memory-v24-browser-smoke.mjs`](../verification/context-memory-v24-browser-smoke.mjs) | يختبر تجميع السياق، وتعارضات الذاكرة، واستعادة نقاط الحفظ في المتصفح. |
 | [`context-memory-v24.test.ts`](../verification/context-memory-v24.test.ts) | يختبر محاسبة الرموز (tokens)، والوصول إلى المصادر، والصلاحية الزمنية، وعزل الذاكرة. |
-| [`evolution-lab-v26-browser-results.json`](../verification/evolution-lab-v26-browser-results.json) | يسجّل 10 فحوصات متصفح لمقارنات المرشحين، ومعايرة المقيّمين، ومراجعات الإصدار. |
+| [`evolution-lab-v26-browser-results.json`](../verification/evolution-lab-v26-browser-results.json) | يوثّق 10 فحوصات في المتصفح لمقارنات المرشحين، ومعايرة المقيّمين، ومراجعات الإصدار. |
 | [`evolution-lab-v26-browser-smoke.mjs`](../verification/evolution-lab-v26-browser-smoke.mjs) | يختبر مقارنات المرشحين، ومعايرة المقيّمين، ومراجعات الإصدار في المتصفح. |
 | [`evolution-lab-v26.test.ts`](../verification/evolution-lab-v26.test.ts) | يختبر البروتوكولات المقفلة، واستقلالية بيانات التحقق، والنتائج المقترنة، وبوابات التراجع. |
-| [`skills-tools-v22-browser-results.json`](../verification/skills-tools-v22-browser-results.json) | يسجّل 10 فحوصات متصفح لصيانة القدرات، والاعتماد، وفحص الثقة. |
+| [`skills-tools-v22-browser-results.json`](../verification/skills-tools-v22-browser-results.json) | يوثّق 10 فحوصات في المتصفح لصيانة القدرات، والاعتماد، وفحص الثقة. |
 | [`skills-tools-v22-browser-smoke.mjs`](../verification/skills-tools-v22-browser-smoke.mjs) | يختبر صيانة القدرات، والاعتماد، وفحص الثقة في المتصفح. |
 | [`skills-tools-v22.test.ts`](../verification/skills-tools-v22.test.ts) | يختبر تطبيع بيانات التعريف (manifests)، وفحوصات التعليمات، والتحقق من الاعتماديات، واختيار المهارات. |
 
 <a id="project-setup"></a>
 ## إعداد المشروع (Project setup)
 
-**14 ملفاً** · [العودة إلى الفهرس](#file-index)
+**15 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 يسرد ملف `package.json` أوامر التطوير والبناء والاختبار. يوجد التخطيط المشترك ومعالجة المسارات ضمن قسم [التنقل المشترك](#shared-navigation).
 
@@ -1134,27 +1380,28 @@ vas/
 
 | `docs/` | الغرض |
 | --- | --- |
-| [`BUILD_LEDGER.md`](./BUILD_LEDGER.md) | يتتبّع معالم الواجهة الأمامية، وجولات التحقق، والقيود المعروفة حسب الإصدار. |
-| [`PROJECT_STRUCTURE.md`](./PROJECT_STRUCTURE.md) | يرسم خريطة شجرة المستودع ويشرح غرض كل ملف في المشروع. |
+| [`BUILD_LEDGER.md`](./BUILD_LEDGER.md) | يتتبّع معالم الواجهة الأمامية وإصدارات الوحدات وشرائح WPI-01 ونتائج التحقق والقيود المعروفة. |
+| [`PROJECT_STRUCTURE.md`](./PROJECT_STRUCTURE.md) | يقدّم الدليل الإنجليزي السابق لشجرة المستودع وملخصات الملفات. |
+| [`PROJECT_STRUCTURE.ar.md`](./PROJECT_STRUCTURE.ar.md) | الدليل العربي المحدث لشجرة المشروع وملخصات الملفات وروابطها. |
 
 <a id="shared-navigation"></a>
 ## التنقل المشترك (Shared navigation)
 
-**26 ملفاً** · [العودة إلى الفهرس](#file-index)
+**27 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 | `src/routes/` | الغرض |
 | --- | --- |
 | [`[...section]/+page.svelte`](../src/routes/%5B...section%5D/+page.svelte) | يحل روابط القصة والسلاسل القديمة أو يعرض عنصر نائب لمساحة العمل. |
 | [`[...section]/+page.ts`](../src/routes/%5B...section%5D/+page.ts) | يعطّل التصيير المسبق للمسار الشامل (catch-all). |
-| [`+layout.svelte`](../src/routes/+layout.svelte) | يوفّر جلسة الإنتاج المشتركة، وهيكل التنقل، والهدف الخاص بالسجل المرتبط. |
+| [`+layout.svelte`](../src/routes/+layout.svelte) | يوفّر جلسة الإنتاج المشتركة وهيكل التنقل، ويحل نطاق Home أو مساحة العمل أو المشروع وحالة الوصول والمراجعة قبل عرض الوحدة. |
 | [`+layout.ts`](../src/routes/+layout.ts) | يفعّل التصيير على الخادم والتصيير المسبق افتراضياً عبر التطبيق. |
-| [`+page.ts`](../src/routes/+page.ts) | يعيد توجيه جذر الموقع إلى مختبر الأفكار (Ideas Lab). |
+| [`+page.ts`](../src/routes/+page.ts) | يعيد توجيه جذر التطبيق إلى بوابة Home (`/home`). |
 | [`pre-production/story/[view]/+page.svelte`](../src/routes/pre-production/story/%5Bview%5D/+page.svelte) | يوفّر مكوّناً بديلاً لمسار القصة الاحتياطي. |
 | [`pre-production/story/[view]/+page.ts`](../src/routes/pre-production/story/%5Bview%5D/+page.ts) | يعيد الخطأ 404 لمسارات القصة خارج العروض الستة المخصّصة. |
 
 | `src/lib/data/` | الغرض |
 | --- | --- |
-| [`navigation.ts`](../src/lib/data/navigation.ts) | يعرّف شجرة الشريط الجانبي، والمسارات النشطة، ومسارات التنقل التفصيلية (breadcrumbs)، ووجهات لوحة الأوامر. |
+| [`navigation.ts`](../src/lib/data/navigation.ts) | يعرّف شجرة التنقل المشتركة بحسب نطاق Home ومساحة العمل والمشروع، ويمرّر هوية السياق في الروابط ويضبط الوجهات ومسارات التنقل ولوحة الأوامر. |
 | [`series-navigation.ts`](../src/lib/data/series-navigation.ts) | يربط عروض Series Studio ويحوّل الروابط القديمة إلى وجهاتها الحالية. |
 | [`story-navigation.ts`](../src/lib/data/story-navigation.ts) | يربط صفحات Story Intelligence ويعيد توجيه مسارات القصة القديمة. |
 
@@ -1171,9 +1418,10 @@ vas/
 | --- | --- |
 | [`LegacySeriesRedirect.svelte`](../src/lib/components/shell/LegacySeriesRedirect.svelte) | يعيد توجيه مسارات Series Studio القديمة مع الحفاظ على معاملات الاستعلام والأجزاء (fragments). |
 | [`LegacyStoryRedirect.svelte`](../src/lib/components/shell/LegacyStoryRedirect.svelte) | يعيد توجيه مسارات Story Intelligence القديمة مع الحفاظ على معاملات الاستعلام والأجزاء (fragments). |
-| [`Sidebar.svelte`](../src/lib/components/shell/Sidebar.svelte) | يعرض تنقل مساحات العمل القابل للتوسيع، والمسارات النشطة، وعناصر التحكم في قائمة الجوال. |
-| [`Topbar.svelte`](../src/lib/components/shell/Topbar.svelte) | يعرض مسارات التنقل التفصيلية لمساحة العمل، وعناصر البحث الشامل، والإشعارات. |
-| [`WorkspacePlaceholder.svelte`](../src/lib/components/shell/WorkspacePlaceholder.svelte) | يعرض محتوى بديلاً خاصاً بالمسار لمساحات العمل غير المكتملة أو غير المعروفة. |
+| [`Sidebar.svelte`](../src/lib/components/shell/Sidebar.svelte) | يعرض شجرة التنقل الموحّدة بحسب السياق النشط، مع التوسيع والمسارات النشطة وعناصر التحكم في العرض الضيق. |
+| [`Topbar.svelte`](../src/lib/components/shell/Topbar.svelte) | يعرض مسارات التنقل ومحدد السياق وروابط المشروع والحلقة والبحث الشامل والإشعارات. |
+| [`WorkspacePlaceholder.svelte`](../src/lib/components/shell/WorkspacePlaceholder.svelte) | يعرض حالة مساحة العمل أو المسار غير المكتمل بما يتوافق مع النطاق النشط. |
+| [`ScopeSupportBanner.svelte`](../src/lib/components/shell/ScopeSupportBanner.svelte) | يوضح حالات المسار أو النطاق غير الصالح أو غير المدعوم، ويعرض روابط استعادة السياق الآمن. |
 
 | `docs/` | الغرض |
 | --- | --- |
@@ -1182,32 +1430,73 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`story-navigation-browser-results.json`](../verification/story-navigation-browser-results.json) | يسجّل 54 فحص متصفح لموضع القصة في الشريط الجانبي، والصفحات الأساسية، والروابط القديمة. |
+| [`story-navigation-browser-results.json`](../verification/story-navigation-browser-results.json) | يوثّق 55 فحصاً في المتصفح لموضع القصة في الشريط الجانبي، والصفحات الأساسية، والروابط القديمة. |
 | [`story-navigation-browser-smoke.mjs`](../verification/story-navigation-browser-smoke.mjs) | يختبر موضع القصة في الشريط الجانبي، والصفحات الأساسية، والروابط القديمة في المتصفح. |
 | [`story-navigation.test.ts`](../verification/story-navigation.test.ts) | يختبر ترتيب صفحات القصة، وتفرّد الوجهات، وحل الروابط القديمة. |
-| [`workspace-navigation-v7-browser-results.json`](../verification/workspace-navigation-v7-browser-results.json) | يسجّل 20 فحص متصفح لتجميع الشريط الجانبي، ومسارات تنقل الوسائط، والتبديل بين مساحات العمل. |
-| [`workspace-navigation-v7-browser-smoke.mjs`](../verification/workspace-navigation-v7-browser-smoke.mjs) | يختبر تجميع الشريط الجانبي، ومسارات تنقل الوسائط، والتبديل بين مساحات العمل في المتصفح. |
+| [`workspace-navigation-v7-browser-results.json`](../verification/workspace-navigation-v7-browser-results.json) | يوثّق 25 فحصاً في المتصفح لتجميع الشريط الجانبي، ومسارات تنقل الوسائط، والتبديل بين مساحات العمل. |
+| [`workspace-navigation-v7-browser-smoke.mjs`](../verification/workspace-navigation-v7-browser-smoke.mjs) | يختبر تجميع الشريط الجانبي والتنقل الموحّد وروابط السياق في المتصفح. |
 | [`workspace-navigation-v7.test.ts`](../verification/workspace-navigation-v7.test.ts) | يختبر التسلسل الهرمي لمساحات العمل، وهوية المسارات، وعزل السياق. |
+
+<a id="workspace-lifecycle"></a>
+## مساحات العمل والمشاريع (Workspace lifecycle)
+
+**17 ملفاً** · [العودة إلى الفهرس](#file-index)
+
+تفتح بوابة Home سجل مساحات العمل والمشاريع وصندوق الإشارات والأرشيف. يحدد المشروع النشط المراجع والقدرات المتاحة للوحدات. يمكن ربط المشروع بحلقة من Series Studio وتصدير حزم محلية واستيرادها بعد فحص التعارضات. يعرض Calendar المعالم وإسقاط جدول Runway المرتبط بالمشروع.
+
+| `src/lib/workspaces/` | الغرض |
+| --- | --- |
+| [`bundle.ts`](../src/lib/workspaces/bundle.ts) | يصدر حزمة المشروع ويحلّلها ويعاين تعارضات الاستيراد ويطبّق خيارات حلها. |
+| [`catalog.ts`](../src/lib/workspaces/catalog.ts) | يعرّف مساحة العمل والمشروع ودورة حالتهما والمعالم والروابط بالحلقات وأوامر التعديل. |
+| [`inbox.ts`](../src/lib/workspaces/inbox.ts) | يدير صندوق إشارات مساحة العمل وترقيتها إلى مشاريع وإعداد موجز بحث المشروع. |
+| [`navigation.ts`](../src/lib/workspaces/navigation.ts) | يحل روابط البوابة والحلقات ونطاقات الوحدات ويتحقق من صلاحية الوصول والمراجعة. |
+| [`registry.svelte.ts`](../src/lib/workspaces/registry.svelte.ts) | يملك سجل مساحات العمل والمشاريع في الجلسة وينسّق أوامره وصندوق الإشارات والحزم وإسقاط الجدول الزمني. |
+| [`runway-calendar.ts`](../src/lib/workspaces/runway-calendar.ts) | يحوّل جداول Runway مرتبطة بالمشروع إلى عناصر قراءة في التقويم ويحافظ على المراجع. |
+
+| `src/lib/components/workspaces/` | الغرض |
+| --- | --- |
+| [`AgendaList.svelte`](../src/lib/components/workspaces/AgendaList.svelte) | يعرض معالم المشاريع ومواعيد التقويم وإشارات الجدولة. |
+| [`portal.css`](../src/lib/components/workspaces/portal.css) | ينسّق بوابة مساحات العمل وبطاقات المشاريع والتقويم ومربعات الحوار. |
+| [`Portal.svelte`](../src/lib/components/workspaces/Portal.svelte) | يعرض بوابة Home ومساحات العمل والمشاريع والأخبار والتقويم والأرشيف ويربط الإجراءات بالسجل. |
+| [`PortalDialog.svelte`](../src/lib/components/workspaces/PortalDialog.svelte) | يعرض نماذج إنشاء وتعديل مساحات العمل والمشاريع وإجراءات البوابة. |
+| [`ProjectScript.svelte`](../src/lib/components/workspaces/ProjectScript.svelte) | يعرض سيناريو المشروع المرتبط بالسجل الأصلي ومراجعاته وحالة السماح بالتحرير. |
+| [`WorkspaceBadge.svelte`](../src/lib/components/workspaces/WorkspaceBadge.svelte) | يعرض هوية مساحة العمل أو المشروع وألوان السياق في البوابة. |
+
+| `src/routes/` | الغرض |
+| --- | --- |
+| [`calendar/+page.svelte`](../src/routes/calendar/+page.svelte) | يفتح بوابة مساحات العمل في عرض التقويم والمواعيد. |
+| [`home/+page.svelte`](../src/routes/home/+page.svelte) | يفتح بوابة Home لاختيار مساحة العمل وإدارة المشاريع. |
+
+| `verification/` | الغرض |
+| --- | --- |
+| [`workspace-lifecycle-browser-results.json`](../verification/workspace-lifecycle-browser-results.json) | يوثّق 217 فحصاً في المتصفح حول بوابة Home ونطاقات التنقل ودورة حياة المشروع وعزل الوحدات والتسليمات المتكاملة. |
+| [`workspace-lifecycle-browser-smoke.mjs`](../verification/workspace-lifecycle-browser-smoke.mjs) | يختبر في المتصفح بوابة Home ونطاقات التنقل ودورة حياة المشروع وعزل الوحدات والتسليمات المتكاملة. |
+| [`workspace-lifecycle.test.ts`](../verification/workspace-lifecycle.test.ts) | يختبر سجل مساحات العمل والمشاريع والحزم والتقويم وعزل النطاق والمراجعات وتكامل الوحدات WPI-01. |
 
 <a id="production-integration"></a>
 ## تكامل الإنتاج (Production integration)
 
-**19 ملفاً** · [العودة إلى الفهرس](#file-index)
+**24 ملفاً** · [العودة إلى الفهرس](#file-index)
 
-تحتفظ جلسة الإنتاج بحالة مساحة العمل أثناء تنقّل المستخدمين بين الصفحات. تربط مراجع المراجعة المواد المصدرية بالسجلات اللاحقة، وتتتبّع قوائم المراجعة عمليات التسليم.
+تحتفظ جلسة الإنتاج بالمخازن الأصلية حسب مساحة العمل والمشروع أثناء الانتقال بين الصفحات. تربط مراجع المراجعة المواد المصدرية بالسجلات اللاحقة، وتتتبّع قوائم المراجعة عمليات التسليم والإبطال عند تغيّر المصادر. تتكامل Ideas Lab وResearch Lab وSeries Studio وStory Intelligence والتخطيط والوسائط والاستوديو مع السجل المشترك.
 
 | `src/lib/integration/` | الغرض |
 | --- | --- |
-| [`graph.ts`](../src/lib/integration/graph.ts) | يبني رسم اعتماديات المشروع من سجلات البحث، والقصة، والسيناريو، والإنتاج. |
+| [`graph.ts`](../src/lib/integration/graph.ts) | يبني رسم الاعتماديات محددة النطاق ويربط مراجعات البحث والقصة والسيناريو ومراحل الإنتاج اللاحقة. |
 | [`lifetime.svelte.ts`](../src/lib/integration/lifetime.svelte.ts) | يحافظ على الحالة المشتركة نشطة عبر تغيّرات العروض ويدير تسميات مساحات العمل. |
 | [`links.ts`](../src/lib/integration/links.ts) | يرمّز ويقرأ الروابط العميقة المؤدية إلى سجلات ومراجعات إنتاج محددة. |
-| [`owners.svelte.ts`](../src/lib/integration/owners.svelte.ts) | يربط مخازن مساحات العمل بحيث يمكن تتبّع التغييرات عبر مراحل الإنتاج. |
+| [`owners.svelte.ts`](../src/lib/integration/owners.svelte.ts) | يربط المخازن الأصلية لمراحل الإنتاج، ويتتبّع تغيّر المراجعات داخل المشروع وآثاره على وحدات الإنتاج التابعة. |
 | [`packages.ts`](../src/lib/integration/packages.ts) | يتحقق من حزمة Blueprint المُجمّعة مقابل نطاقها الحالي، ومحتوياتها، ومراجعها. |
-| [`planning.svelte.ts`](../src/lib/integration/planning.svelte.ts) | ينسّق مراجعة الحزم عبر المخطط (Blueprint)، والجدولة (Runway)، وبوابات الجاهزية (Readiness). |
-| [`research-spaces.svelte.ts`](../src/lib/integration/research-spaces.svelte.ts) | يحتفظ بمخازن بحث منفصلة لمساحة العمل النشطة وسياق Ideas Lab. |
+| [`planning.svelte.ts`](../src/lib/integration/planning.svelte.ts) | ينسّق مراجعة حزم Blueprint وRunway وReadiness وإبطال الجاهزية عند تغيّر المصادر. |
+| [`research-spaces.svelte.ts`](../src/lib/integration/research-spaces.svelte.ts) | يدير مخازن البحث المعزولة لمساحات العمل والمشاريع، ويربط الأفكار وموجزات المشروع والمواد البحثية بنطاقها الصحيح. |
 | [`review.ts`](../src/lib/integration/review.ts) | يحل مراجع المراجعة، ويتتبّع السجلات المتأثرة، ويُدرج عمليات التسليم في قائمة انتظار المراجعة. |
-| [`series-spaces.svelte.ts`](../src/lib/integration/series-spaces.svelte.ts) | يختار مخزن Series Studio النشط ويعزل بيانات السلاسل الخاصة بكل مساحة عمل. |
-| [`session.ts`](../src/lib/integration/session.ts) | يملك المخازن المشتركة، وقوائم المراجعة، وعمليات التنظيف لجلسة إنتاج واحدة. |
+| [`series-spaces.svelte.ts`](../src/lib/integration/series-spaces.svelte.ts) | يدير مخازن Series Studio المعزولة لكل مساحة عمل، بما فيها المساحات المنشأة داخل الجلسة. |
+| [`session.ts`](../src/lib/integration/session.ts) | يحتفظ بالمخازن المشتركة وقوائم المراجعة وعمليات التنظيف طوال جلسة الإنتاج الواحدة. |
+| [`ideas-spaces.svelte.ts`](../src/lib/integration/ideas-spaces.svelte.ts) | يحتفظ بمخازن Ideas Lab المنفصلة لكل مساحة عمل ويربط ترقيات الأفكار بالمشاريع الأصلية. |
+| [`media-studio-spaces.svelte.ts`](../src/lib/integration/media-studio-spaces.svelte.ts) | يحتفظ بمخازن Library وMedia Intelligence وTemplates وCreative Workflows وStudio المرتبطة بنطاق المشروع. |
+| [`production-spaces.svelte.ts`](../src/lib/integration/production-spaces.svelte.ts) | يدير مخازن Storyboard وShot List وBlueprint وRunway وReadiness لكل مشروع مع ربط المراجعات. |
+| [`project-scope.ts`](../src/lib/integration/project-scope.ts) | يحل سياق المشروع ومساحة العمل، وحالة النطاق، وروابط الانتقال المحددة للمراجعة. |
+| [`story-spaces.svelte.ts`](../src/lib/integration/story-spaces.svelte.ts) | يربط مخازن Transcript وStory Intelligence الأصلية بالمشروع ويحافظ على العزل وحالة المراجعات. |
 
 | `src/lib/types/` | الغرض |
 | --- | --- |
@@ -1222,22 +1511,22 @@ vas/
 
 | `docs/` | الغرض |
 | --- | --- |
-| [`pre-production-integration-gate.md`](./pre-production-integration-gate.md) | يوثّق كيف تشارك وحدات ما قبل الإنتاج المراجعات، وتراجع عمليات التسليم، وتكشف المدخلات القديمة. |
+| [`pre-production-integration-gate.md`](./pre-production-integration-gate.md) | يوثّق بوابات تكامل الإنتاج ومسار WPI-01 بكامل مراحله، وملكية البيانات، وعزل النطاق، ومراجعات التسليم، ونتائج الاختبارات. |
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`production-integration-browser-results.json`](../verification/production-integration-browser-results.json) | يسجّل 24 فحص متصفح للروابط العميقة للبحث، والحزم المقبولة، وسيناريوهات Runway. |
+| [`production-integration-browser-results.json`](../verification/production-integration-browser-results.json) | يوثّق 24 فحصاً في المتصفح للروابط العميقة للبحث، والحزم المقبولة، وسيناريوهات Runway. |
 | [`production-integration-browser-smoke.mjs`](../verification/production-integration-browser-smoke.mjs) | يختبر الروابط العميقة للبحث، والحزم المقبولة، وسيناريوهات Runway في المتصفح. |
 | [`production-integration.test.ts`](../verification/production-integration.test.ts) | يختبر عمليات التسليم بين الوحدات، وملكية المراجعات، وعزل مساحات العمل. |
 
 <a id="ideas-lab"></a>
 ## مختبر الأفكار (Ideas Lab)
 
-**22 ملفاً** · [العودة إلى الفهرس](#file-index)
+**23 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 | `src/routes/` | الغرض |
 | --- | --- |
-| [`pre-production/ideas/+page.svelte`](../src/routes/pre-production/ideas/+page.svelte) | ينسّق طرق عرض Ideas Lab، والأفكار المحفوظة، ومقترحات المهارات، وعمليات التسليم للمراحل اللاحقة. |
+| [`pre-production/ideas/+page.svelte`](../src/routes/pre-production/ideas/+page.svelte) | يربط عروض Ideas Lab بالأفكار المحفوظة ومقترحات المهارات والترقية إلى المشروع بحسب نطاق مساحة العمل. |
 
 | `src/lib/data/` | الغرض |
 | --- | --- |
@@ -1246,6 +1535,7 @@ vas/
 | [`ideas.state.ts`](../src/lib/data/ideas.state.ts) | يتحقق من صحة الأفكار المحفوظة، ويزامن المجموعات، ويطبّق مقترحات المهارات المعتمدة. |
 | [`mutations.mock.ts`](../src/lib/data/mutations.mock.ts) | يحاكي تنويعات لفكرة بذرية عبر الأبعاد الإبداعية المختلفة. |
 | [`skills.adapter.ts`](../src/lib/data/skills.adapter.ts) | يعرض قدرات مهارات Ideas Lab ويحاكي طلبات المقترحات المدعومة. |
+| [`ideas.scoped.ts`](../src/lib/data/ideas.scoped.ts) | يعرّف بيانات الأفكار محددة النطاق ويُنشئ السجلات ويرقّيها إلى مشاريع مع منع التكرار. |
 
 | `src/lib/types/` | الغرض |
 | --- | --- |
@@ -1257,7 +1547,7 @@ vas/
 | [`IdeaBriefDialog.svelte`](../src/lib/components/pre-production/ideas/IdeaBriefDialog.svelte) | يجهّز ملخصات بحثية أو ملخصات سلاسل قابلة للمراجعة من الأفكار المحددة ومراجع المصادر. |
 | [`IdeaCard.svelte`](../src/lib/components/pre-production/ideas/IdeaCard.svelte) | يعرض أولوية الفكرة ووسومها وعدد مصادرها وحالتها التحريرية وإجراء الحفظ. |
 | [`IdeaDialog.svelte`](../src/lib/components/pre-production/ideas/IdeaDialog.svelte) | يجمع العنوان والمجموعة والجمهور والأولوية ومرحلة اللوحة للأفكار الجديدة أو المعدّلة. |
-| [`IdeaInbox.svelte`](../src/lib/components/pre-production/ideas/IdeaInbox.svelte) | يرشّح إشارات البحث والمواد المصدرية لتطوير أفكار جديدة. |
+| [`IdeaInbox.svelte`](../src/lib/components/pre-production/ideas/IdeaInbox.svelte) | يعرض الإشارات والأفكار الواردة ويتيح تنظيمها وترقيتها وفق نطاق مساحة العمل. |
 | [`IdeaInspector.svelte`](../src/lib/components/pre-production/ideas/IdeaInspector.svelte) | يعرض الجمهور والزاوية التحريرية ومخرجات التعلم والأفكار ذات الصلة والمصادر المرفقة. |
 | [`IdeaMutationCanvas.svelte`](../src/lib/components/pre-production/ideas/IdeaMutationCanvas.svelte) | يستكشف تنويعات لفكرة بذرية ويقارن التغييرات الإبداعية المقترحة. |
 | [`IdeasBoard.svelte`](../src/lib/components/pre-production/ideas/IdeasBoard.svelte) | يجمّع الأفكار حسب المرحلة ويدفع المرشّحات نحو الجاهزية البحثية. |
@@ -1272,7 +1562,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`browser-results.json`](../verification/browser-results.json) | يسجّل 55 فحص متصفح لـ Ideas Lab تشمل التنقل والخط الزمني والخزينة وضمانات المقترحات. |
+| [`browser-results.json`](../verification/browser-results.json) | يوثّق 55 فحصاً في المتصفح لـ Ideas Lab تشمل التنقل والخط الزمني والخزينة وضمانات المقترحات. |
 | [`ideas-state.test.ts`](../verification/ideas-state.test.ts) | يفحص ترحيل الأفكار والتحقق من صحة البيانات المخزّنة وتحديثات المجموعات والمقترحات الموجهة للمراحل اللاحقة. |
 
 <a id="research-lab"></a>
@@ -1321,14 +1611,14 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`research-browser-results.json`](../verification/research-browser-results.json) | يسجّل 34 فحص متصفح لعمليات تشغيل البحث والتفضيلات المحفوظة والوصول إلى المجلس عبر لوحة المفاتيح. |
+| [`research-browser-results.json`](../verification/research-browser-results.json) | يوثّق 34 فحصاً في المتصفح لعمليات تشغيل البحث والتفضيلات المحفوظة والوصول إلى المجلس عبر لوحة المفاتيح. |
 | [`research-registry.test.mjs`](../verification/research-registry.test.mjs) | يتحقق من استيرادات Skills Map وعدادات الفهرس والمعرّفات الفريدة ورفض البيانات غير المكتملة. |
 | [`research-state.test.ts`](../verification/research-state.test.ts) | يفحص عزل المشاريع ومراجعات المصادر غير القابلة للتعديل وسلامة سلسلة نسب الأدلة. |
 
 <a id="series-studio"></a>
 ## استوديو السلاسل (Series Studio)
 
-**31 ملفاً** · [العودة إلى الفهرس](#file-index)
+**33 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 | `src/routes/` | الغرض |
 | --- | --- |
@@ -1355,7 +1645,7 @@ vas/
 | `src/lib/components/pre-production/series/` | الغرض |
 | --- | --- |
 | [`ArcTimeline.svelte`](../src/lib/components/pre-production/series/ArcTimeline.svelte) | يربط الخيوط السردية عبر الحلقات ويصل النبضات بالأدلة والنتائج. |
-| [`EpisodePlanner.svelte`](../src/lib/components/pre-production/series/EpisodePlanner.svelte) | يخطّط أسئلة الحلقات ووعود المشاهد والأمثلة والاعتمادات وجاهزية الإصدار. |
+| [`EpisodePlanner.svelte`](../src/lib/components/pre-production/series/EpisodePlanner.svelte) | يعرض تخطيط الحلقات وخيارات الخطة والاعتماديات والجاهزية وروابط إنشاء أو فتح المشاريع المرتبطة بالحلقات. |
 | [`SeriesBible.svelte`](../src/lib/components/pre-production/series/SeriesBible.svelte) | ينظّم المرجع الأساسي للسلسلة وقواعد الجمهور والمعايير التحريرية والإرشادات البصرية. |
 | [`SeriesBuilder.svelte`](../src/lib/components/pre-production/series/SeriesBuilder.svelte) | يعرّف فرضية السلسلة والجمهور والنطاق وأهداف الموسم وينشئ الحلقات. |
 | [`SeriesCouncil.svelte`](../src/lib/components/pre-production/series/SeriesCouncil.svelte) | يعرض فحوص الاستمرارية والتوصيات التحريرية وسجل التقييمات المحلية. |
@@ -1364,7 +1654,9 @@ vas/
 | [`SeriesImpactDialog.svelte`](../src/lib/components/pre-production/series/SeriesImpactDialog.svelte) | يحدّد الحلقات والخيوط السردية المتأثرة بتغيير مقترح في السلسلة. |
 | [`SeriesResearchDialog.svelte`](../src/lib/components/pre-production/series/SeriesResearchDialog.svelte) | يراجع مراجع البحث المحفوظة ويحدّث معلومات مصادرها الداعمة. |
 | [`SeriesReviewDialog.svelte`](../src/lib/components/pre-production/series/SeriesReviewDialog.svelte) | يقارن التغييرات المقترحة بتأثيرها ويطبّق التعديلات المعتمدة. |
-| [`SeriesShell.svelte`](../src/lib/components/pre-production/series/SeriesShell.svelte) | ينسّق اختيار مساحة العمل والسلسلة والموسم والحالة المحفوظة وإظهار Council. |
+| [`SeriesShell.svelte`](../src/lib/components/pre-production/series/SeriesShell.svelte) | ينسّق عروض Series Studio وسياق مساحة العمل النشطة وحالات البداية الفارغة للمساحات الجديدة. |
+| [`EpisodePlanOptionsPanel.svelte`](../src/lib/components/pre-production/series/EpisodePlanOptionsPanel.svelte) | يقارن الخطة الحالية للحلقة بخيار بديل ويعرض فروق الهدف والوعد والأمثلة ومعيار النجاح وأثر التغيير. |
+| [`SeriesChangePreviewDialog.svelte`](../src/lib/components/pre-production/series/SeriesChangePreviewDialog.svelte) | يقدّم معاينة لتغييرات السلسلة وآثارها قبل اعتمادها. |
 
 | `docs/` | الغرض |
 | --- | --- |
@@ -1372,7 +1664,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`series-browser-results.json`](../verification/series-browser-results.json) | يسجّل 37 فحص متصفح للتنقل بين السلاسل وتعديلات القواعد التحريرية وإنشاء الحلقات. |
+| [`series-browser-results.json`](../verification/series-browser-results.json) | يوثّق 59 فحصاً في المتصفح للتنقل بين السلاسل وتعديلات القواعد التحريرية وإنشاء الحلقات. |
 | [`series-browser-smoke.mjs`](../verification/series-browser-smoke.mjs) | يختبر التنقل بين السلاسل وتعديلات القواعد التحريرية وإنشاء الحلقات في المتصفح. |
 | [`series-state.test.ts`](../verification/series-state.test.ts) | يختبر عزل السلاسل والمواسم وروابط الحلقات وتحديثات المحوّلات للقراءة فقط. |
 
@@ -1405,7 +1697,7 @@ vas/
 | --- | --- |
 | [`BottomDock.svelte`](../src/lib/components/pre-production/creative-workflows/BottomDock.svelte) | يجمع تشخيصات الرسم البياني وقرارات المرشّحات وعناصر تحكم إعادة التشغيل وتفاصيل الميزانية المحاكاة. |
 | [`ContextualInspector.svelte`](../src/lib/components/pre-production/creative-workflows/ContextualInspector.svelte) | يفحص إعدادات العُقد ومقترحات الرسم البياني والتشخيصات وسلسلة نسب المخرجات وتسليمات Studio. |
-| [`CreativeWorkflowsShell.svelte`](../src/lib/components/pre-production/creative-workflows/CreativeWorkflowsShell.svelte) | يشارك حالة سير العمل عبر المسارات ويكيّف لوحة التشخيصات للشاشات الضيقة. |
+| [`CreativeWorkflowsShell.svelte`](../src/lib/components/pre-production/creative-workflows/CreativeWorkflowsShell.svelte) | ينسّق مكتبة الرسوم الإبداعية والمحرّر والسجل ضمن نطاق المشروع، مع إظهار قيود التنفيذ وآثار تغيّر المراجعات. |
 | [`ExecutionHistoryView.svelte`](../src/lib/components/pre-production/creative-workflows/ExecutionHistoryView.svelte) | يربط عمليات التشغيل المحاكاة بالمحاولات والمرشّحات مع دعم الإلغاء وإعادة المحاولة وإعادة تشغيل الأحداث. |
 | [`ExecutionPlanModal.svelte`](../src/lib/components/pre-production/creative-workflows/ExecutionPlanModal.svelte) | يراجع نطاق التنفيذ والاعتمادات والميزانية المقدّرة قبل اعتماد المحاكاة. |
 | [`GraphCanvas.svelte`](../src/lib/components/pre-production/creative-workflows/GraphCanvas.svelte) | يعرض عُقداً قابلة للسحب وروابط محدّدة الأنواع وعناصر تحكم التكبير وخريطة مصغّرة قابلة للتنقل. |
@@ -1423,7 +1715,7 @@ vas/
 | `verification/` | الغرض |
 | --- | --- |
 | [`creative-workflows-benchmark.mjs`](../verification/creative-workflows-benchmark.mjs) | يقيس الزمن الذي يستغرقه التحقق من صحة الرسوم البيانية على رسوم سير عمل مولّدة. |
-| [`creative-workflows-browser-results.json`](../verification/creative-workflows-browser-results.json) | يسجّل 24 فحص متصفح لتحرير سير العمل والروابط المرفوضة وتسليمات Studio. |
+| [`creative-workflows-browser-results.json`](../verification/creative-workflows-browser-results.json) | يوثّق 24 فحصاً في المتصفح لتحرير سير العمل والروابط المرفوضة وتسليمات Studio. |
 | [`creative-workflows-browser-smoke.mjs`](../verification/creative-workflows-browser-smoke.mjs) | يختبر تحرير سير العمل والروابط المرفوضة وتسليمات Studio في المتصفح. |
 | [`creative-workflows-state.test.ts`](../verification/creative-workflows-state.test.ts) | يختبر سلامة الرسم البياني وهوية خطة التنفيذ والتحقق من الاستيراد وسجل المرشّحات. |
 
@@ -1475,7 +1767,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`transcript-browser-results.json`](../verification/transcript-browser-results.json) | يسجّل 41 فحص متصفح للتنقل في النص المفرّغ والمقتطفات المقتبسة ومراجعة التوصيات. |
+| [`transcript-browser-results.json`](../verification/transcript-browser-results.json) | يوثّق 41 فحصاً في المتصفح للتنقل في النص المفرّغ والمقتطفات المقتبسة ومراجعة التوصيات. |
 | [`transcript-browser-smoke.mjs`](../verification/transcript-browser-smoke.mjs) | يختبر التنقل في النص المفرّغ والمقتطفات المقتبسة ومراجعة التوصيات في المتصفح. |
 | [`transcript-state.test.ts`](../verification/transcript-state.test.ts) | يختبر البحث عن العبارات المحاذية وروابط النص المفرّغ والطوابع الزمنية للتسجيلات الطويلة. |
 
@@ -1513,7 +1805,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`narrative-browser-results.json`](../verification/narrative-browser-results.json) | يسجل 53 فحص متصفح للتنقل بين النبضات السردية والمراجع المفقودة ومراجعة الجاهزية. |
+| [`narrative-browser-results.json`](../verification/narrative-browser-results.json) | يوثّق 53 فحصاً في المتصفح للتنقل بين النبضات السردية والمراجع المفقودة ومراجعة الجاهزية. |
 | [`narrative-browser-smoke.mjs`](../verification/narrative-browser-smoke.mjs) | يختبر التنقل بين النبضات السردية والمراجع المفقودة ومراجعة الجاهزية في المتصفح. |
 | [`narrative-state.test.ts`](../verification/narrative-state.test.ts) | يختبر ترتيب النبضات السردية ومراجع الادعاءات والتحقق من مخططات القصص الأكبر حجماً. |
 
@@ -1554,7 +1846,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`key-moments-browser-results.json`](../verification/key-moments-browser-results.json) | يسجل 32 فحص متصفح لمعاينات اللحظات وسجل الموافقات واختيار المحفظة. |
+| [`key-moments-browser-results.json`](../verification/key-moments-browser-results.json) | يوثّق 32 فحصاً في المتصفح لمعاينات اللحظات وسجل الموافقات واختيار المحفظة. |
 | [`key-moments-browser-smoke.mjs`](../verification/key-moments-browser-smoke.mjs) | يختبر معاينات اللحظات وسجل الموافقات واختيار المحفظة في المتصفح. |
 | [`key-moments-state.test.ts`](../verification/key-moments-state.test.ts) | يختبر حدود زمن المصدر وثبات هويات اللحظات وسلوك التراجع. |
 
@@ -1598,7 +1890,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`scenes-browser-results.json`](../verification/scenes-browser-results.json) | يسجل 52 فحص متصفح لاختيار المشاهد وتكبير الخط الزمني وتوصيات المستشار. |
+| [`scenes-browser-results.json`](../verification/scenes-browser-results.json) | يوثّق 52 فحصاً في المتصفح لاختيار المشاهد وتكبير الخط الزمني وتوصيات المستشار. |
 | [`scenes-browser-smoke.mjs`](../verification/scenes-browser-smoke.mjs) | يختبر اختيار المشاهد وتكبير الخط الزمني وتوصيات المستشار في المتصفح. |
 | [`scenes-state.test.ts`](../verification/scenes-state.test.ts) | يختبر هويات المشاهد وتداخل الفترات والمشاريع الفارغة ومصفوفات المواضيع الكبيرة. |
 
@@ -1640,7 +1932,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`teaching-flow-browser-results.json`](../verification/teaching-flow-browser-results.json) | يسجل 39 فحص متصفح لمراجعة المتطلبات المسبقة وإعادة الترتيب عبر لوحة المفاتيح وتفاصيل المهارات. |
+| [`teaching-flow-browser-results.json`](../verification/teaching-flow-browser-results.json) | يوثّق 39 فحصاً في المتصفح لمراجعة المتطلبات المسبقة وإعادة الترتيب عبر لوحة المفاتيح وتفاصيل المهارات. |
 | [`teaching-flow-browser-smoke.mjs`](../verification/teaching-flow-browser-smoke.mjs) | يختبر مراجعة المتطلبات المسبقة وإعادة الترتيب عبر لوحة المفاتيح وتفاصيل المهارات في المتصفح. |
 | [`teaching-flow-state.test.ts`](../verification/teaching-flow-state.test.ts) | يختبر مدة المراحل وتغطية أهداف التعلم والعناصر المرئية غير المتاحة. |
 
@@ -1679,7 +1971,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`story-diagnostics-browser-results.json`](../verification/story-diagnostics-browser-results.json) | يسجل 41 فحص متصفح للتنقل بين النتائج ومقترحات الإصلاح وعمليات التسليم غير المرسلة. |
+| [`story-diagnostics-browser-results.json`](../verification/story-diagnostics-browser-results.json) | يوثّق 41 فحصاً في المتصفح للتنقل بين النتائج ومقترحات الإصلاح وعمليات التسليم غير المرسلة. |
 | [`story-diagnostics-browser-smoke.mjs`](../verification/story-diagnostics-browser-smoke.mjs) | يختبر التنقل بين النتائج ومقترحات الإصلاح وعمليات التسليم غير المرسلة في المتصفح. |
 | [`story-diagnostics-state.test.ts`](../verification/story-diagnostics-state.test.ts) | يختبر التوصيات المخصصة لكل نتيجة واستقلالية سجل المراجعة ومحتوى تصدير التشخيص. |
 
@@ -1717,7 +2009,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`compare-versions-browser-results.json`](../verification/compare-versions-browser-results.json) | يسجل 39 فحص متصفح للعروض المنقسمة والفروقات الموحدة والتبديل بين الفروع. |
+| [`compare-versions-browser-results.json`](../verification/compare-versions-browser-results.json) | يوثّق 39 فحصاً في المتصفح للعروض المنقسمة والفروقات الموحدة والتبديل بين الفروع. |
 | [`compare-versions-browser-smoke.mjs`](../verification/compare-versions-browser-smoke.mjs) | يختبر العروض المنقسمة والفروقات الموحدة والتبديل بين الفروع في المتصفح. |
 | [`compare-versions-state.test.ts`](../verification/compare-versions-state.test.ts) | يختبر ثبات اللقطات وتوافق التعديلات واستقلالية قرارات الاعتماد. |
 
@@ -1907,7 +2199,7 @@ vas/
 | [`models.ts`](../src/lib/runway/models.ts) | يعرّف مسارات الجدولة وأنواع الاعتماديات وإعدادات السيناريوهات المسبقة ومساعدات تحويل الوقت. |
 | [`repository.ts`](../src/lib/runway/repository.ts) | يتتبّع مراجعات الجدول الزمني وخطوط الأساس المعتمدة وقرارات التعافي والبيانات المصدَّرة. |
 | [`workspace.css`](../src/lib/runway/workspace.css) | ينسّق مساحة عمل الجدولة ولوحات المهام والمقاييس وحوارات التحرير. |
-| [`workspace.svelte.ts`](../src/lib/runway/workspace.svelte.ts) | ينسّق تحديد المهام وتحميل العقود وتعديلات الجدول الزمني ومعاينات النقل. |
+| [`workspace.svelte.ts`](../src/lib/runway/workspace.svelte.ts) | يدير جدولة المشروع والمهام والسيناريوهات والمراجعات ويربطها بمراجع Blueprint والجاهزية. |
 
 | `src/lib/components/pre-production/runway/` | الغرض |
 | --- | --- |
@@ -1916,7 +2208,7 @@ vas/
 | [`Edit.svelte`](../src/lib/components/pre-production/runway/Edit.svelte) | يحرّر تقديرات المهام والتقاويم والاعتماديات والمعالم مع تأكيد التأثير على الجدول الزمني. |
 | [`Gantt.svelte`](../src/lib/components/pre-production/runway/Gantt.svelte) | يعرض مهام الإنتاج في جدول UTC قابل للتكبير مع التنقل بالمؤشر ولوحة المفاتيح. |
 | [`Inspector.svelte`](../src/lib/components/pre-production/runway/Inspector.svelte) | يعرض تفاصيل تواريخ المهام والجهد وقيود التقويم وهامش المرونة المتاح في الجدولة. |
-| [`Workspace.svelte`](../src/lib/components/pre-production/runway/Workspace.svelte) | ينسّق مجموعات بيانات الجدول وتحديد السيناريو ومرشّحات الحزم وسجل المراجعات والتراجع. |
+| [`Workspace.svelte`](../src/lib/components/pre-production/runway/Workspace.svelte) | يعرض تخطيط وجدولة المشروع ومفتّش المهام والسيناريوهات ويُسقط الجدول المرتبط على التقويم. |
 
 | `docs/` | الغرض |
 | --- | --- |
@@ -1946,7 +2238,7 @@ vas/
 | [`models.ts`](../src/lib/readiness/models.ts) | يعرّف سجلات الجاهزية ومساعدات هوية الأدلة ووقت التقييم والمراجعين. |
 | [`repository.ts`](../src/lib/readiness/repository.ts) | يتتبّع تقييمات البوابات ومسودات القرارات والتوقيعات والإعفاءات وتحديثات السياسات. |
 | [`workspace.css`](../src/lib/readiness/workspace.css) | ينسّق التنقل بين البوابات وتفاصيل القرارات وإجراءات العوائق وحوارات المراجعة. |
-| [`workspace.svelte.ts`](../src/lib/readiness/workspace.svelte.ts) | ينسّق تحديد البوابات واستيراد الحزم وفحص الأدلة وتصدير القرارات. |
+| [`workspace.svelte.ts`](../src/lib/readiness/workspace.svelte.ts) | يدير قرارات الجاهزية للسياق النشط ومراجعات الأدلة ونطاقات التصريح والإبطال عند تغيّر المصادر. |
 
 | `src/lib/components/pre-production/readiness/` | الغرض |
 | --- | --- |
@@ -1955,7 +2247,7 @@ vas/
 | [`Inspector.svelte`](../src/lib/components/pre-production/readiness/Inspector.svelte) | يشرح حكم الجاهزية المحدد وأسبابه والإجراءات المحظورة. |
 | [`Lower.svelte`](../src/lib/components/pre-production/readiness/Lower.svelte) | يجمّع إيصالات الأدلة والتفويضات المحلية والتغييرات الجوهرية وسجل القرارات. |
 | [`Navigator.svelte`](../src/lib/components/pre-production/readiness/Navigator.svelte) | يسرد بوابات الإنتاج والمتطلبات غير المحلولة وتفاصيل سياسة التفويض المحدد. |
-| [`Workspace.svelte`](../src/lib/components/pre-production/readiness/Workspace.svelte) | يجمع بين تحديد الأهداف وتصفية المتطلبات وقرارات البوابات وأدلة الجاهزية. |
+| [`Workspace.svelte`](../src/lib/components/pre-production/readiness/Workspace.svelte) | يعرض بوابات جاهزية المشروع والأدلة والموافقات وحدود التصريح وحالات التقادم الناتجة عن تغيّر المصادر. |
 
 | `docs/` | الغرض |
 | --- | --- |
@@ -2004,7 +2296,7 @@ vas/
 | [`IngestWizard.svelte`](../src/lib/components/library/IngestWizard.svelte) | يرشد عمليات استيراد الأصول المحاكاة عبر خيارات التخزين والترخيص وإضافة الوسوم. |
 | [`LibraryAdvisorDrawer.svelte`](../src/lib/components/library/LibraryAdvisorDrawer.svelte) | يبرز مشكلات دورة حياة الأصول ويعرض إجراءات المهارات ذات الصلة. |
 | [`LibraryHeader.svelte`](../src/lib/components/library/LibraryHeader.svelte) | يبحث في الأصول حسب الفئة ضمن مساحة عمل المكتبة المحددة. |
-| [`LibraryWorkspace.svelte`](../src/lib/components/library/LibraryWorkspace.svelte) | ينسّق تصفّح الأصول وفحصها والأدراج المتجاوبة واختصارات لوحة المفاتيح. |
+| [`LibraryWorkspace.svelte`](../src/lib/components/library/LibraryWorkspace.svelte) | يعرض مكتبة الأصول وسجل الحقوق والتصفية والفحص بحسب مساحة العمل والمشروع وحالة السماح بالتحرير. |
 | [`PortabilityManifestModal.svelte`](../src/lib/components/library/PortabilityManifestModal.svelte) | يعاين أو ينسخ أو ينزّل بيان أصول المشروع القابل للنقل بصيغة JSON. |
 | [`RelinkResolver.svelte`](../src/lib/components/library/RelinkResolver.svelte) | يراجع المصادر البديلة ويصنّف التطابقات للوسائط المفقودة. |
 
@@ -2014,7 +2306,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`library-browser-results.json`](../verification/library-browser-results.json) | يسجّل 21 فحصاً في المتصفح للملفات الأصلية غير المتصلة وحماية النسخة الأخيرة والتعديلات الجماعية على الوسوم. |
+| [`library-browser-results.json`](../verification/library-browser-results.json) | يوثّق 21 فحصاً في المتصفح للملفات الأصلية غير المتصلة وحماية النسخة الأخيرة والتعديلات الجماعية على الوسوم. |
 | [`library-browser-smoke.mjs`](../verification/library-browser-smoke.mjs) | يختبر الملفات الأصلية غير المتصلة وحماية النسخة الأخيرة والتعديلات الجماعية على الوسوم في المتصفح. |
 | [`library-state.test.ts`](../verification/library-state.test.ts) | يختبر هوية الأصول وتسلسل الإصدارات والمراجع المثبّتة وضوابط الأرشفة. |
 
@@ -2055,7 +2347,7 @@ vas/
 | [`HandoffPreview.svelte`](../src/lib/components/media-intelligence/discovery/HandoffPreview.svelte) | يعاين وينسخ نتيجة وسائط محددة لاستخدامها في مراحل لاحقة. |
 | [`IndexHealth.svelte`](../src/lib/components/media-intelligence/discovery/IndexHealth.svelte) | يرفع تقارير عن تغطية فهرس الوسائط وحداثته وفجوات الفهرسة. |
 | [`MediaDetail.svelte`](../src/lib/components/media-intelligence/discovery/MediaDetail.svelte) | يفحص تفاصيل الوسائط وتصحيحات النص المفرّغ والطبقات السياقية. |
-| [`MediaIntelligenceWorkspace.svelte`](../src/lib/components/media-intelligence/discovery/MediaIntelligenceWorkspace.svelte) | ينسّق بحث الوسائط والمجموعات الذكية وفحص الخط الزمني والأدراج المتجاوبة. |
+| [`MediaIntelligenceWorkspace.svelte`](../src/lib/components/media-intelligence/discovery/MediaIntelligenceWorkspace.svelte) | ينسّق البحث الدلالي والمجموعات الذكية مع مراجع أصول Library الأصلية وحقوقها ومراجعاتها. |
 | [`MediaSourceViewer.svelte`](../src/lib/components/media-intelligence/discovery/MediaSourceViewer.svelte) | يحاكي تشغيل المصدر والانتقال الزمني داخله لنتيجة الوسائط المحددة. |
 | [`RetrievalPassport.svelte`](../src/lib/components/media-intelligence/discovery/RetrievalPassport.svelte) | يحدّد الأصل المصدر والمراجعة والنطاق الزمني الكامن وراء التطابق. |
 | [`SearchResultList.svelte`](../src/lib/components/media-intelligence/discovery/SearchResultList.svelte) | يرتّب نتائج بحث الوسائط ويعرضها بتخطيط القائمة أو الشبكة. |
@@ -2069,7 +2361,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`media-intelligence-browser-results.json`](../verification/media-intelligence-browser-results.json) | يسجّل 28 فحصاً في المتصفح للبحث الدلالي والمجموعات المحفوظة وأدوات الاكتشاف. |
+| [`media-intelligence-browser-results.json`](../verification/media-intelligence-browser-results.json) | يوثّق 28 فحصاً في المتصفح للبحث الدلالي والمجموعات المحفوظة وأدوات الاكتشاف. |
 | [`media-intelligence-browser-smoke.mjs`](../verification/media-intelligence-browser-smoke.mjs) | يختبر البحث الدلالي والمجموعات المحفوظة وأدوات الاكتشاف في المتصفح. |
 | [`media-intelligence-state.test.ts`](../verification/media-intelligence-state.test.ts) | يختبر المطابقة متعددة اللغات والنطاقات الزمنية وحدود التشغيل وتسليمات الوسائط. |
 
@@ -2108,7 +2400,7 @@ vas/
 | [`TemplateHealthDock.svelte`](../src/lib/components/templates/TemplateHealthDock.svelte) | يعرض حالة سلامة القوالب وتأثيرات التغييرات في النسخ الحالية. |
 | [`TemplateInspector.svelte`](../src/lib/components/templates/TemplateInspector.svelte) | يراجع تجاوزات معاملات القالب والفروقات البصرية والاعتماديات والحقوق. |
 | [`TemplatePosterPreview.svelte`](../src/lib/components/templates/TemplatePosterPreview.svelte) | يعرض عناوين تجريبية وأشرطة تعريف سفلية (lower thirds) مع أدلة المناطق الآمنة. |
-| [`TemplatesWorkspace.svelte`](../src/lib/components/templates/TemplatesWorkspace.svelte) | ينسّق تصفّح القوالب وفحصها ومربعات الحوار والأدراج والتنقل عبر لوحة المفاتيح. |
+| [`TemplatesWorkspace.svelte`](../src/lib/components/templates/TemplatesWorkspace.svelte) | يعرض القوالب ضمن النطاق النشط ويراجع توافقها مع الأصول والمشروع قبل استخدامها. |
 
 | `docs/` | الغرض |
 | --- | --- |
@@ -2116,7 +2408,7 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`templates-browser-results.json`](../verification/templates-browser-results.json) | يسجّل 23 فحصاً في المتصفح لتصفّح القوالب والتصديرات المقيّدة ومعاينات Studio. |
+| [`templates-browser-results.json`](../verification/templates-browser-results.json) | يوثّق 23 فحصاً في المتصفح لتصفّح القوالب والتصديرات المقيّدة ومعاينات Studio. |
 | [`templates-browser-smoke.mjs`](../verification/templates-browser-smoke.mjs) | يختبر تصفّح القوالب والتصديرات المقيّدة ومعاينات Studio في المتصفح. |
 | [`templates-state.test.ts`](../verification/templates-state.test.ts) | يختبر مخططات القوالب وسلامة الإصدارات وعزل النسخ الحالية. |
 
@@ -2143,7 +2435,7 @@ vas/
 | [`sessions-reconciliation.ts`](../src/lib/studio/sessions-reconciliation.ts) | يعالج أحداث الجلسات والمهام ويتحقق من الإيصالات ويفحص ما إذا كانت إعادة المحاولة آمنة. |
 | [`skills-adapters.ts`](../src/lib/studio/skills-adapters.ts) | يربط مهارات Studio بالبيانات الوصفية في السجل ويزوّد مزوّداً وهمياً حتمياً للاختبار. |
 | [`workspace.css`](../src/lib/studio/workspace.css) | ينسّق معاينة Studio ومؤشرات الحالة والشريط السفلي والأدراج على الأجهزة المحمولة. |
-| [`workspace.svelte.ts`](../src/lib/studio/workspace.svelte.ts) | يدير مسودات Studio وموافقات المرشّحين وعمليات التسجيل المحاكاة واستيراد وتصدير بيانات التسليم. |
+| [`workspace.svelte.ts`](../src/lib/studio/workspace.svelte.ts) | يدير حالة Studio محددة النطاق وحزم التنفيذ المقترحة والموافقات والمحاكاة والمراجعة والتسليم، ويربط جاهزية المشروع والمراجعات المصدرية. |
 
 | `src/lib/components/studio/` | الغرض |
 | --- | --- |
@@ -2159,7 +2451,7 @@ vas/
 | [`StudioHeader.svelte`](../src/lib/components/studio/StudioHeader.svelte) | يبدّل مشاهد Studio والمستندات المرتبطة والسيناريوهات التجريبية مع عناصر التحكم في السجل. |
 | [`StudioPreview.svelte`](../src/lib/components/studio/StudioPreview.svelte) | يعاين الوسائط المتاحة أو يعرض تشخيصات الإطارات غير المتصلة ورمز التوقيت (timecode). |
 | [`StudioRightInspector.svelte`](../src/lib/components/studio/StudioRightInspector.svelte) | يجمع بين اقتراحات التحرير بالذكاء الاصطناعي والتطبيق الموجّه وأدوات المراجعة في Studio. |
-| [`StudioShell.svelte`](../src/lib/components/studio/StudioShell.svelte) | ينسّق عروض Studio وحالة مساحة العمل المشتركة ومربعات الحوار والإشعارات. |
+| [`StudioShell.svelte`](../src/lib/components/studio/StudioShell.svelte) | ينسّق عروض Studio ومخزن المشروع وقيود دورة حياته وحالات جاهزية التنفيذ والمراجعة. |
 | [`StudioStatusStrip.svelte`](../src/lib/components/studio/StudioStatusStrip.svelte) | يلخّص المزامنة وملكية المراجعة وجلسة Studio النشطة. |
 
 | `docs/` | الغرض |
@@ -2168,14 +2460,14 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`studio-browser-results.json`](../verification/studio-browser-results.json) | يسجّل 21 فحصاً في المتصفح لتفويض Studio والوسائط غير المتصلة ومراجعة التسليم. |
+| [`studio-browser-results.json`](../verification/studio-browser-results.json) | يوثّق 21 فحصاً في المتصفح لتفويض Studio والوسائط غير المتصلة ومراجعة التسليم. |
 | [`studio-browser-smoke.mjs`](../verification/studio-browser-smoke.mjs) | يختبر تفويض Studio والوسائط غير المتصلة ومراجعة التسليم في المتصفح. |
 | [`studio-state.test.ts`](../verification/studio-state.test.ts) | يختبر مسارات التنفيذ وحدود القدرات وسيناريوهات الإنتاج المحاكاة. |
 
 <a id="analyze"></a>
 ## التحليل (Analyze)
 
-**87 ملفاً** · [العودة إلى الفهرس](#file-index)
+**91 ملفاً** · [العودة إلى الفهرس](#file-index)
 
 | `src/routes/` | الغرض |
 | --- | --- |
@@ -2201,7 +2493,7 @@ vas/
 | [`metric-baseline-engine.ts`](../src/lib/analyze/metric-baseline-engine.ts) | يزيل المشاهدات المكررة ويحسب تغيّرات المقاييس وينشئ خطوط أساس أداء قابلة للمقارنة. |
 | [`navigation.ts`](../src/lib/analyze/navigation.ts) | يربط صفحات Analyze بالمسارات ويحدد مساحة العمل الحالية من مسارها. |
 | [`opportunities-v16-domain.ts`](../src/lib/analyze/opportunities-v16-domain.ts) | يعرّف إشارات الفرص والأدلة والافتراضات وحالات دورة الحياة وسجلات القرارات. |
-| [`opportunities-v16-engine.ts`](../src/lib/analyze/opportunities-v16-engine.ts) | يتحقق من جودة الإشارات ويكشف الفرص المتعارضة ويعتمد صحة القرارات قبل التسليم. |
+| [`opportunities-v16-engine.ts`](../src/lib/analyze/opportunities-v16-engine.ts) | يقيّم فرص الأداء والأدلة وقابلية التنفيذ ويحسب العائد ونقطة التعادل باستخدام الحسابات النقدية المشتركة مع Strategy. |
 | [`opportunities-v16-fixtures.ts`](../src/lib/analyze/opportunities-v16-fixtures.ts) | يوفّر سيناريوهات فرص نموذجية وحالات حدّية عبر المجالات التحليلية. |
 | [`retention-evidence-engine.ts`](../src/lib/analyze/retention-evidence-engine.ts) | يوائم منحنيات الاستبقاء مع المحتوى المنشور ويتحقق من الأدلة الداعمة للنتائج. |
 | [`retention-v15-domain.ts`](../src/lib/analyze/retention-v15-domain.ts) | ينمذج عينات الاستبقاء وأحداث التشخيص ومنحنيات الشرائح والإشارات المرجعية ومشكلات سلامة البيانات. |
@@ -2209,14 +2501,18 @@ vas/
 | [`retention-v15-fixtures.ts`](../src/lib/analyze/retention-v15-fixtures.ts) | يبني منحنيات استبقاء وحالات تشخيصية نموذجية حول فيديو مرجعي مؤقّت. |
 | [`skills-platforms.ts`](../src/lib/analyze/skills-platforms.ts) | يربط مهارات التحليل بقدرات المنصات وأدوار المتخصصين وفجوات التغطية المعروفة. |
 | [`workspace.css`](../src/lib/analyze/workspace.css) | ينسّق فلاتر التحليلات والمقاييس واللوحات الجانبية ومربعات الحوار والتنقل على الهواتف. |
-| [`workspace.svelte.ts`](../src/lib/analyze/workspace.svelte.ts) | ينسّق مساحات عمل التحليلات وسجل المسودات والتجارب وتحديثات أدلة العمل ومحاكاة مشاركة المعرفة. |
+| [`workspace.svelte.ts`](../src/lib/analyze/workspace.svelte.ts) | يدير عروض Analyze وبياناتها المرتبطة بالمشروع، ويستهلك مراجع أدلة النشر من Channels ويعزل المقاييس وفرضيات التجارب ومرشحات التعلّم. |
+| [`growth-opportunities.ts`](../src/lib/analyze/growth-opportunities.ts) | يعرض مراجع فرص Analyze المثبتة على مراجعات محددة لتخصيص موارد النمو في Strategy. |
+| [`intervention-references.ts`](../src/lib/analyze/intervention-references.ts) | يقدّم مراجع التعلّم والمقاييس التجريبية لأنواع تدخلات النمو، مع روابط الفحص محددة النطاق. |
+| [`scoped-release-evidence.ts`](../src/lib/analyze/scoped-release-evidence.ts) | يحوّل أدلة النشر المرتبطة بالمشروع إلى مراجع للتحليل وفرضيات التجارب ومرشحات التعلّم وقرارات Strategy. |
+| [`strategy-references.ts`](../src/lib/analyze/strategy-references.ts) | يتيح دروس Analyze ونتائج التجارب المراجعة بحسب نطاق القناة لدعم قرارات Strategy. |
 
 | `src/lib/components/analyze/` | الغرض |
 | --- | --- |
 | [`ActionHandoffModal.svelte`](../src/lib/components/analyze/ActionHandoffModal.svelte) | يعاين توصية تحليلية ووجهتها قبل التسليم. |
-| [`AnalyzeContextHeader.svelte`](../src/lib/components/analyze/AnalyzeContextHeader.svelte) | يتحكم في فلاتر مساحة العمل والمنصة وصيغة النشر والتاريخ مع خياري إعادة الضبط والتراجع. |
+| [`AnalyzeContextHeader.svelte`](../src/lib/components/analyze/AnalyzeContextHeader.svelte) | يعرض سياق مساحة العمل والمشروع والإصدار المنشور والمرشحات وحالة توفر بيانات القياس. |
 | [`AnalyzeRightInspector.svelte`](../src/lib/components/analyze/AnalyzeRightInspector.svelte) | يختار مفتّش الأدلة أو المنهجية للعرض التحليلي النشط. |
-| [`AnalyzeShell.svelte`](../src/lib/components/analyze/AnalyzeShell.svelte) | ينسّق صفحات التحليل والأدراج المتجاوبة وإشعارات مساحة العمل. |
+| [`AnalyzeShell.svelte`](../src/lib/components/analyze/AnalyzeShell.svelte) | ينسّق عروض Analyze مع أدلة النشر المرجعية وحالات القياس الفارغ وقيود النطاق والمراجعة. |
 | [`AudienceView.svelte`](../src/lib/components/analyze/AudienceView.svelte) | يجمع لوحات استكشاف الجمهور ويعالج حالات نقص بيانات الجمهور. |
 | [`ContentRetentionView.svelte`](../src/lib/components/analyze/ContentRetentionView.svelte) | يزامن تحليل الاستبقاء مع الخط الزمني للمحتوى ومفتّش الأدلة. |
 | [`ExperimentsView.svelte`](../src/lib/components/analyze/ExperimentsView.svelte) | يجمع سجل التجارب ومنصة العمل والمراجعة المنهجية. |
@@ -2275,29 +2571,31 @@ vas/
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`analyze-browser-results.json`](../verification/analyze-browser-results.json) | يسجّل 22 فحص متصفح لتنقل التحليلات والفحص السياقي والتخطيطات المتجاوبة. |
+| [`analyze-browser-results.json`](../verification/analyze-browser-results.json) | يوثّق 22 فحصاً في المتصفح لتنقل التحليلات والفحص السياقي والتخطيطات المتجاوبة. |
 | [`analyze-browser-smoke.mjs`](../verification/analyze-browser-smoke.mjs) | يختبر تنقل التحليلات والفحص السياقي والتخطيطات المتجاوبة في المتصفح. |
 | [`analyze-state.test.ts`](../verification/analyze-state.test.ts) | يختبر تعريفات المقاييس والقيم المفقودة والتكرار وانحراف التعلّم. |
-| [`audience-v17-browser-results.json`](../verification/audience-v17-browser-results.json) | يسجّل 20 فحص متصفح لتحليل الجمهور والمقتطفات متعددة اللغات وقيود البيانات. |
+| [`audience-v17-browser-results.json`](../verification/audience-v17-browser-results.json) | يوثّق 20 فحصاً في المتصفح لتحليل الجمهور والمقتطفات متعددة اللغات وقيود البيانات. |
 | [`audience-v17-browser-smoke.mjs`](../verification/audience-v17-browser-smoke.mjs) | يختبر تحليل الجمهور والمقتطفات متعددة اللغات وقيود البيانات في المتصفح. |
 | [`audience-v17.test.ts`](../verification/audience-v17.test.ts) | يختبر تقسيمات الجمهور والتغيّرات في التركيبة وقيود الاستدلال. |
-| [`content-retention-v15-browser-results.json`](../verification/content-retention-v15-browser-results.json) | يسجّل 21 فحص متصفح لمخططات الاستبقاء واللحظات المرتبطة والأدلة السياقية. |
+| [`content-retention-v15-browser-results.json`](../verification/content-retention-v15-browser-results.json) | يوثّق 21 فحصاً في المتصفح لمخططات الاستبقاء واللحظات المرتبطة والأدلة السياقية. |
 | [`content-retention-v15-browser-smoke.mjs`](../verification/content-retention-v15-browser-smoke.mjs) | يختبر مخططات الاستبقاء واللحظات المرتبطة والأدلة السياقية في المتصفح. |
 | [`content-retention-v15.test.ts`](../verification/content-retention-v15.test.ts) | يختبر عينات الاستبقاء ونسب المشاهدة ومراجع المراجعات المنشورة. |
-| [`experiments-v18-browser-results.json`](../verification/experiments-v18-browser-results.json) | يسجّل 17 فحص متصفح لتصميم التجارب وتخطيط حجم العينة والفحص. |
+| [`experiments-v18-browser-results.json`](../verification/experiments-v18-browser-results.json) | يوثّق 17 فحصاً في المتصفح لتصميم التجارب وتخطيط حجم العينة والفحص. |
 | [`experiments-v18-browser-smoke.mjs`](../verification/experiments-v18-browser-smoke.mjs) | يختبر تصميم التجارب وتخطيط حجم العينة والفحص في المتصفح. |
 | [`experiments-v18.test.ts`](../verification/experiments-v18.test.ts) | يختبر حسابات التجارب وقواعد الإيقاف ومعايير القرار العلمي. |
-| [`learning-v19-browser-results.json`](../verification/learning-v19-browser-results.json) | يسجّل 17 فحص متصفح لسجلات التعلّم ومخططات النسب والجداول المتاحة للوصول. |
+| [`learning-v19-browser-results.json`](../verification/learning-v19-browser-results.json) | يوثّق 17 فحصاً في المتصفح لسجلات التعلّم ومخططات النسب والجداول المتاحة للوصول. |
 | [`learning-v19-browser-smoke.mjs`](../verification/learning-v19-browser-smoke.mjs) | يختبر سجلات التعلّم ومخططات النسب والجداول المتاحة للوصول في المتصفح. |
 | [`learning-v19.test.ts`](../verification/learning-v19.test.ts) | يختبر ترقية الدروس وجودة الأدلة وحدود المشاركة والاسترجاع المحدد النطاق. |
-| [`opportunities-v16-browser-results.json`](../verification/opportunities-v16-browser-results.json) | يسجّل 17 فحص متصفح لتقديرات الفرص والتكاليف وفحص القرارات. |
+| [`opportunities-v16-browser-results.json`](../verification/opportunities-v16-browser-results.json) | يوثّق 17 فحصاً في المتصفح لتقديرات الفرص والتكاليف وفحص القرارات. |
 | [`opportunities-v16-browser-smoke.mjs`](../verification/opportunities-v16-browser-smoke.mjs) | يختبر تقديرات الفرص والتكاليف وفحص القرارات في المتصفح. |
 | [`opportunities-v16.test.ts`](../verification/opportunities-v16.test.ts) | يختبر القيمة الصافية وترتيب الأولويات والفرص المتداخلة وقيود المحفظة. |
 
 <a id="channels"></a>
 ## القنوات (Channels)
 
-**24 ملفاً** · [العودة إلى الفهرس](#file-index)
+**118 ملفاً** · [العودة إلى الفهرس](#file-index)
+
+تجمع Channels سبع وجهات مترابطة، تشمل النظرة العامة V27، واتصالات القنوات V28، والتوزيع V29، والنشر V30، والجمهور V31، والمنافسين V32، والعمليات V33. تتصل مخرجات الاستوديو وحالة الحقوق والجاهزية بحزم الإصدارات المثبتة على مراجعات، وتبقى الموافقات ونتائج النشر المحاكى وأدلتها ضمن سياق المشروع.
 
 | `src/routes/` | الغرض |
 | --- | --- |
@@ -2307,36 +2605,272 @@ vas/
 
 | `src/lib/channels/` | الغرض |
 | --- | --- |
-| [`domain.ts`](../src/lib/channels/domain.ts) | يعرّف وجهات القنوات وقدرات النشر وسجلات التفاعل وعمليات التسليم بين الوحدات. |
-| [`engine.ts`](../src/lib/channels/engine.ts) | يتحقق من جاهزية الوجهة وقابلية مقارنة المقاييس والموافقات المطلوبة وتوجيه المجتمع. |
+| [`domain.ts`](../src/lib/channels/domain.ts) | يعرّف وجهات القنوات والقدرات والأذونات وعقود الإصدار والتوزيع والنشر وسجلات التفاعل والتسليم. |
+| [`engine.ts`](../src/lib/channels/engine.ts) | يتحقق من جاهزية الوجهة وقابلية مقارنة المقاييس والموافقات وسلامة عمليات التوزيع والنشر وتوجيه المجتمع. |
 | [`fixtures.ts`](../src/lib/channels/fixtures.ts) | يبني سيناريو نشر قابلاً لإعادة الإنتاج عبر سبع وجهات بوقت تقييم ثابت. |
 | [`navigation.ts`](../src/lib/channels/navigation.ts) | يربط صفحات القنوات بروابط URL ويحدد الصفحة النشطة. |
 | [`workspace.css`](../src/lib/channels/workspace.css) | ينسّق بطاقات القنوات وشارات الحالة والجداول والمفتّش الجانبي. |
-| [`workspace.svelte.ts`](../src/lib/channels/workspace.svelte.ts) | يتتبع سيناريوهات القنوات ومحاولات إعادة النشر ومسودات المطابقة وردود المجتمع ومعاينات التسليم. |
+| [`workspace.svelte.ts`](../src/lib/channels/workspace.svelte.ts) | يدير حالة Channels عبر مساحات العمل والمشاريع، واتصالات الحسابات ونوايا التوزيع والإصدارات وعمليات النشر المحاكاة والمراجعات، ويطبّق قيود دورة حياة المشروع. |
+| [`connected-channels-v28-domain.ts`](../src/lib/channels/connected-channels-v28-domain.ts) | يعرّف هويات الحسابات والاتصالات والقدرات والأذونات وحالات موثوقية الاتصال في V28. |
+| [`connected-channels-v28-engine.ts`](../src/lib/channels/connected-channels-v28-engine.ts) | يحسب توافق القدرات وصحة الاتصالات وانحراف الأذونات وآثار إعادة الربط والترحيل. |
+| [`connected-channels-v28-fixtures.ts`](../src/lib/channels/connected-channels-v28-fixtures.ts) | يهيّئ حسابات واتصالات تجريبية وسيناريوهات محلية لاختبار القدرات والأذونات. |
+| [`distribution-v29-domain.ts`](../src/lib/channels/distribution-v29-domain.ts) | يعرّف عائلات المحتوى ونسخ المنصات وموجات التوزيع والتغطية ونوايا الإصدارات. |
+| [`distribution-v29-engine.ts`](../src/lib/channels/distribution-v29-engine.ts) | يحسب سلامة الرسالة والتغطية والتبعيات ويقارن سيناريوهات التوزيع ويثبت نوايا التسليم. |
+| [`distribution-v29-fixtures.ts`](../src/lib/channels/distribution-v29-fixtures.ts) | يهيّئ مواد المصدر والنسخ وموجات التوزيع والحالات التجريبية لواجهة V29. |
+| [`scoped-bridge.ts`](../src/lib/channels/scoped-bridge.ts) | يربط مخرجات Studio المعتمدة والحقوق وبوابات Readiness بحزم النشر، ويبطل الإصدارات المتأثرة ويعرض أدلة النشر المرتبطة بالمشروع. |
 
 | `src/lib/components/channels/` | الغرض |
 | --- | --- |
-| [`ChannelsAudienceView.svelte`](../src/lib/components/channels/ChannelsAudienceView.svelte) | يقارن مقاييس جمهور المنصات ويضع أسئلة المجتمع في قائمة الانتظار لإعداد مسودات ردود. |
+| [`ChannelsAudienceView.svelte`](../src/lib/components/channels/ChannelsAudienceView.svelte) | ينسّق واجهة الجمهور V31 والمحادثات والإشارات الأصلية وحزم الملاحظات والمراجعة المحلية. |
 | [`ChannelsBottomDock.svelte`](../src/lib/components/channels/ChannelsBottomDock.svelte) | يعرض محوّلات القنوات التجريبية وحدود التنفيذ ولقطة فهرس المهارات. |
-| [`ChannelsContextHeader.svelte`](../src/lib/components/channels/ChannelsContextHeader.svelte) | يضبط مساحة عمل القناة والوجهة والبحث عن الإصدارات والسيناريو التجريبي. |
-| [`ChannelsOperationsView.svelte`](../src/lib/components/channels/ChannelsOperationsView.svelte) | يراجع حوادث القنوات ويطابق نتائج التسليم غير المؤكدة قبل إعادة المحاولة. |
+| [`ChannelsContextHeader.svelte`](../src/lib/components/channels/ChannelsContextHeader.svelte) | يضبط سياق مساحة العمل والقناة والمشروع والمراجعات ومرشحات الواجهة وسيناريوهات العرض. |
+| [`ChannelsOperationsView.svelte`](../src/lib/components/channels/ChannelsOperationsView.svelte) | ينسّق حالات الحوادث وصحة القدرات ومطابقة النتائج والاسترداد المحلي ومراجعة ما بعد الحادث. |
 | [`ChannelsOverviewView.svelte`](../src/lib/components/channels/ChannelsOverviewView.svelte) | يلخّص جاهزية توزيع القنوات وقائمة النشر القادمة. |
 | [`ChannelsRightInspector.svelte`](../src/lib/components/channels/ChannelsRightInspector.svelte) | يفحص بوابات النشر والتبعيات وخيارات الاسترداد وعمليات التسليم إلى الوجهات. |
-| [`ChannelsShell.svelte`](../src/lib/components/channels/ChannelsShell.svelte) | ينسّق عروض القنوات واللوحات المتجاوبة وحالات السجل الفارغ. |
-| [`CompetitorsView.svelte`](../src/lib/components/channels/CompetitorsView.svelte) | ينظّم ملفات المنافسين والملاحظات العامة المؤرخة ومقارنات التموضع. |
-| [`ConnectedChannelsView.svelte`](../src/lib/components/channels/ConnectedChannelsView.svelte) | يعرض اتصالات الحسابات المحاكاة والقدرات المدعومة لكل قناة. |
-| [`DistributionView.svelte`](../src/lib/components/channels/DistributionView.svelte) | يدير نُسخ المنصات ويُبرز التغييرات في موادها المصدرية. |
-| [`PublishingView.svelte`](../src/lib/components/channels/PublishingView.svelte) | يُعدّ التسميات التوضيحية والتصاريح لقوائم انتظار النشر المحاكاة. |
+| [`ChannelsShell.svelte`](../src/lib/components/channels/ChannelsShell.svelte) | يربط عروض Channels بالمخازن الأصلية في الجلسة، ويدير سياق المشروع والقيود وحالات البداية الفارغة. |
+| [`CompetitorsView.svelte`](../src/lib/components/channels/CompetitorsView.svelte) | ينسّق سجل المنافسين وخرائط التموضع ومقارنات الأداء والأدلة والأنماط وحزم الاستفادة. |
+| [`ConnectedChannelsView.svelte`](../src/lib/components/channels/ConnectedChannelsView.svelte) | ينسّق سجل الاتصالات V28 وطوبولوجيا الحسابات ومصفوفات القدرات والأذونات وإدارة الانحراف. |
+| [`DistributionView.svelte`](../src/lib/components/channels/DistributionView.svelte) | ينسّق أوضاع التوزيع V29 وعائلات النسخ والتغطية والسيناريوهات ونوايا التسليم المثبتة. |
+| [`PublishingView.svelte`](../src/lib/components/channels/PublishingView.svelte) | ينسّق لوحة حزم النشر V30 والبوابات والموافقات والإرسال المحاكى وإثبات النشر والتسليم اليدوي. |
+| [`PublishingV27View.svelte`](../src/lib/components/channels/PublishingV27View.svelte) | يعرض واجهة النشر التجريبية الأصلية V27 داخل مسار النشر الحالي. |
+
+| `src/lib/channels/audience/` | الغرض |
+| --- | --- |
+| [`context.ts`](../src/lib/channels/audience/context.ts) | يربط تفاعلات الجمهور بالإصدارات المنشورة ومقاطع التوقيت وسياق المحتوى. |
+| [`domain.ts`](../src/lib/channels/audience/domain.ts) | يعرّف تفاعلات الجمهور وسلاسل المحادثات والمسودات وحزم الملاحظات وحالات المراجعة. |
+| [`feedback.ts`](../src/lib/channels/audience/feedback.ts) | يُنشئ حزم ملاحظات الجمهور المبنية على الأدلة ويتتبّع توجيهها وقبولها ومعالجتها. |
+| [`fixtures.ts`](../src/lib/channels/audience/fixtures.ts) | يهيّئ محادثات وتفاعلات وحالات تغطية تجريبية لواجهة الجمهور V31. |
+| [`registry.ts`](../src/lib/channels/audience/registry.ts) | يدير سجلات التفاعلات وأدلة مصدرها بحسب نطاق القناة وحالات التكرار والمراجعة. |
+| [`response.ts`](../src/lib/channels/audience/response.ts) | يدير مسودات الردود ومراجعتها، ويتحقق من الأهلية والأذونات قبل التصاريح والمحاكاة. |
+| [`view.ts`](../src/lib/channels/audience/view.ts) | يشتق قوائم الانتباه والتصفية وملخصات التفاعلات ومؤشرات تغطية البيانات. |
+| [`workspace.css`](../src/lib/channels/audience/workspace.css) | ينسّق واجهة محادثات الجمهور ومسارات المراجعة ومؤشرات السلامة. |
+
+| `src/lib/channels/competitors/` | الغرض |
+| --- | --- |
+| [`benchmark.ts`](../src/lib/channels/competitors/benchmark.ts) | يختبر قابلية مقارنة العينات ويحسب الأداء النسبي والقيم الشاذة ويثبت مجموعات المقارنة. |
+| [`domain.ts`](../src/lib/channels/competitors/domain.ts) | يعرّف ملفات المنافسين والملاحظات والأدلة والمناهج والأنماط وحزم التسليم. |
+| [`fixtures.ts`](../src/lib/channels/competitors/fixtures.ts) | يهيّئ ملفات منافسين وملاحظات عامة ونتائج مقارنة اصطناعية داخل مساحة العمل التجريبية. |
+| [`registry.ts`](../src/lib/channels/competitors/registry.ts) | يتحقق من هويات المنافسين وتفرّدها ومراجعات الملفات وسياسات المصادر والتصفية. |
+| [`selectors.ts`](../src/lib/channels/competitors/selectors.ts) | يستخلص أدلة الأنماط وتغيّرات الملاحظات وفجوات تغطية الموضوعات والصيغ. |
+| [`transfer.ts`](../src/lib/channels/competitors/transfer.ts) | يجهّز مقترحات استفادة أصلية من أدلة المنافسين وتسليمات محددة النطاق بعد المراجعة. |
+| [`workspace.css`](../src/lib/channels/competitors/workspace.css) | ينسّق سجل المنافسين والخرائط ومقارنات الأداء ولوحات الأدلة. |
+
+| `src/lib/channels/operations/` | الغرض |
+| --- | --- |
+| [`actions.ts`](../src/lib/channels/operations/actions.ts) | يدير انتقالات الحوادث والمراجعة البشرية وخطوات الاسترداد والمطابقة والإغلاق وتحديث إجراءات التشغيل. |
+| [`domain.ts`](../src/lib/channels/operations/domain.ts) | يعرّف الحوادث والقدرات ومراحل الاسترداد ومستويات الخطورة والإيصالات ونطاق العمليات. |
+| [`fixtures.ts`](../src/lib/channels/operations/fixtures.ts) | يهيّئ حالات الحوادث والتصعيد ونتائج إجراءات الاسترداد التجريبية. |
+| [`impact.ts`](../src/lib/channels/operations/impact.ts) | يفحص صحة القدرات واعتماديات الإصدارات ومدى التأثير على الاستمرارية والمواعيد. |
+| [`review.ts`](../src/lib/channels/operations/review.ts) | يبني مقترحات مراجعة ما بعد الحادث واختبارات الانحدار وإجراءات المتابعة. |
+| [`safety.ts`](../src/lib/channels/operations/safety.ts) | يتحقق من أذونات الاسترداد وسلامة إعادة المحاولة ونتائج المطابقة ومتطلبات إغلاق الحادث. |
+| [`selectors.ts`](../src/lib/channels/operations/selectors.ts) | يشتق قائمة الحوادث والملخصات ومؤشرات الموثوقية والتغطية من السجلات. |
+| [`workspace.css`](../src/lib/channels/operations/workspace.css) | ينسّق لوحة الحوادث ومسارات الاسترداد ومصفوفة الصحة والمفتّش. |
+
+| `src/lib/channels/publishing/` | الغرض |
+| --- | --- |
+| [`checks.ts`](../src/lib/channels/publishing/checks.ts) | يفحص متطلبات النشر والأدلة والصلاحيات والحقوق وسلامة حزمة الإصدار قبل الإرسال. |
+| [`contract.ts`](../src/lib/channels/publishing/contract.ts) | يعرّف عقود حزم النشر ويحسب البصمات والفروق ويجمّد المراجعات ويربطها بنوايا التوزيع. |
+| [`evidence.ts`](../src/lib/channels/publishing/evidence.ts) | يطابق نتائج النشر المتوقعة والملاحظة ويشتق حالة العمليات ومراجع إثبات النشر والحوادث. |
+| [`fixtures.ts`](../src/lib/channels/publishing/fixtures.ts) | يهيّئ حزم النشر التجريبية وسجل محاولاتها وإيصالاتها. |
+| [`repository.ts`](../src/lib/channels/publishing/repository.ts) | يدير مسودات الإصدارات ومراجعاتها وموافقاتها ومحاكاة الإرسال والتحقق والتسليم اليدوي. |
+
+| `src/lib/components/channels/audience/` | الغرض |
+| --- | --- |
+| [`Bridge.svelte`](../src/lib/components/channels/audience/Bridge.svelte) | يعرض حزم ملاحظات الجمهور ومسارات توجيهها إلى الوحدات الإبداعية والتحليلية. |
+| [`Conversation.svelte`](../src/lib/components/channels/audience/Conversation.svelte) | يعرض المحادثة والتفاعلات المرتبطة ويتيح إعداد مسودة رد ومراجعتها. |
+| [`Lens.svelte`](../src/lib/components/channels/audience/Lens.svelte) | يفحص الإصدار ومقطع المحتوى والمصادر المرتبطة بالتفاعل المحدد. |
+| [`Safety.svelte`](../src/lib/components/channels/audience/Safety.svelte) | يعرض أهلية الرد وأذونات الخصوصية والمراجعة ومخاطر تكرار الردود. |
+| [`Signals.svelte`](../src/lib/components/channels/audience/Signals.svelte) | يعرض المقاييس الأصلية للمنصات وإشارات الجمهور والتغطية وحدود البيانات. |
+
+| `src/lib/components/channels/competitors/` | الغرض |
+| --- | --- |
+| [`Benchmarks.svelte`](../src/lib/components/channels/competitors/Benchmarks.svelte) | يعرض نتائج مجموعات المقارنة ومعايير قابلية المقارنة والأداء النسبي. |
+| [`Evidence.svelte`](../src/lib/components/channels/competitors/Evidence.svelte) | يفحص أدلة الملاحظات والمصدر وسياسة الاستخدام وحدود الاستدلال. |
+| [`Gallery.svelte`](../src/lib/components/channels/competitors/Gallery.svelte) | يعرض نماذج المحتوى والملاحظات والأداء الشاذ للمنافسين. |
+| [`Intelligence.svelte`](../src/lib/components/channels/competitors/Intelligence.svelte) | يعرض الأنماط المتكررة والتغيّرات وفجوات تغطية الموضوعات والصيغ. |
+| [`Landscape.svelte`](../src/lib/components/channels/competitors/Landscape.svelte) | يعرض خريطة التموضع النوعي والمقارنة بين المنافسين. |
+| [`Registry.svelte`](../src/lib/components/channels/competitors/Registry.svelte) | يعرض قائمة المنافسين ويتيح تحرير ملفاتهم ومراجعاتهم وتصفية الملاحظات. |
+| [`Transfer.svelte`](../src/lib/components/channels/competitors/Transfer.svelte) | يتيح إعداد حزمة استفادة أصلية من الأدلة ومراجعة وجهتها قبل التسليم. |
+
+| `src/lib/components/channels/connected-channels/` | الغرض |
+| --- | --- |
+| [`ConnectedChannelsDriftImpactAndWizard.svelte`](../src/lib/components/channels/connected-channels/ConnectedChannelsDriftImpactAndWizard.svelte) | يعرض انحراف الاتصالات وآثاره ومعالج إضافة الحساب المحلي واختبار الاتصال. |
+| [`ConnectedChannelsLeftRegistry.svelte`](../src/lib/components/channels/connected-channels/ConnectedChannelsLeftRegistry.svelte) | يعرض سجل القنوات والحسابات ويسمح بتحديد الاتصال وتصفيته. |
+| [`ConnectedChannelsPermissionAndHealth.svelte`](../src/lib/components/channels/connected-channels/ConnectedChannelsPermissionAndHealth.svelte) | يعرض أذونات الحساب وصحة القدرات ونتائج فحوص الاتصال. |
+| [`ConnectedChannelsRightInspector.svelte`](../src/lib/components/channels/connected-channels/ConnectedChannelsRightInspector.svelte) | يفحص تفاصيل الاتصال والقدرات والمخاطر والإجراءات المتاحة. |
+| [`ConnectedChannelsTopologyAndMatrix.svelte`](../src/lib/components/channels/connected-channels/ConnectedChannelsTopologyAndMatrix.svelte) | يعرض علاقات الحسابات والوجهات ومصفوفة قدرات المنصات. |
+
+| `src/lib/components/channels/distribution/` | الغرض |
+| --- | --- |
+| [`DistributionAtlasAndMatrixModes.svelte`](../src/lib/components/channels/distribution/DistributionAtlasAndMatrixModes.svelte) | يعرض خريطة التوزيع ومصفوفة ربط المحتوى بنسخ المنصات. |
+| [`DistributionContextualBottomDock.svelte`](../src/lib/components/channels/distribution/DistributionContextualBottomDock.svelte) | يعرض ملخص الأدلة والتغطية وإجراءات التوزيع بحسب الوضع النشط. |
+| [`DistributionLeftPortfolioAndFamily.svelte`](../src/lib/components/channels/distribution/DistributionLeftPortfolioAndFamily.svelte) | يعرض محفظة المواد المصدرية وعائلات المحتوى ويتيح اختيارها. |
+| [`DistributionRightInspector.svelte`](../src/lib/components/channels/distribution/DistributionRightInspector.svelte) | يفحص النسخة والتبعيات وسلامة الرسالة وشروط جاهزية الوجهة. |
+| [`DistributionScenariosLifecycleAndHandoffModes.svelte`](../src/lib/components/channels/distribution/DistributionScenariosLifecycleAndHandoffModes.svelte) | يعرض بدائل السيناريو ومراحل التوزيع ومراجعة نوايا التسليم. |
+| [`DistributionWavesCoverageAndJourneyModes.svelte`](../src/lib/components/channels/distribution/DistributionWavesCoverageAndJourneyModes.svelte) | يعرض موجات النشر وتغطية المحتوى ورحلة الجمهور بين النسخ. |
+
+| `src/lib/components/channels/operations/` | الغرض |
+| --- | --- |
+| [`Dependencies.svelte`](../src/lib/components/channels/operations/Dependencies.svelte) | يعرض علاقات الحادث والقدرات والإصدارات المتأثرة وخيارات الاستمرارية. |
+| [`Evidence.svelte`](../src/lib/components/channels/operations/Evidence.svelte) | يعرض تسلسل أدلة الحادث ومراجع الإيصالات والفحوص. |
+| [`Incidents.svelte`](../src/lib/components/channels/operations/Incidents.svelte) | يعرض قائمة الحوادث وحالاتها وخطورتها وأولوية المراجعة. |
+| [`Postmortem.svelte`](../src/lib/components/channels/operations/Postmortem.svelte) | يعرض مراجعة أسباب الحوادث ومقترحات المتابعة واختبارات الانحدار. |
+| [`Reconciliation.svelte`](../src/lib/components/channels/operations/Reconciliation.svelte) | يعرض مطابقة العملية ونتائج النشر غير المؤكدة قبل إعادة المحاولة. |
+| [`Recovery.svelte`](../src/lib/components/channels/operations/Recovery.svelte) | يعرض خطوات الاسترداد والموافقات وشروط التحقق منها. |
+| [`Reliability.svelte`](../src/lib/components/channels/operations/Reliability.svelte) | يعرض ملخص موثوقية القنوات وتغطية القدرات والحالات المفتوحة. |
+
+| `src/lib/components/channels/publishing/` | الغرض |
+| --- | --- |
+| [`Artwork.svelte`](../src/lib/components/channels/publishing/Artwork.svelte) | يعرض معاينات مواد النشر وأغلفة الحزم. |
+| [`Board.svelte`](../src/lib/components/channels/publishing/Board.svelte) | يعرض مراحل حزم النشر وقائمة الإصدارات ويسمح بتحديد الحزمة. |
+| [`Details.svelte`](../src/lib/components/channels/publishing/Details.svelte) | يعرض تفاصيل الحزمة وبصمتها والموافقات والإرسال وإثبات النشر. |
+| [`workbench.css`](../src/lib/components/channels/publishing/workbench.css) | ينسّق لوحة النشر وبطاقات الإصدارات ومفتّش التسليم والتحقق. |
 
 | `docs/` | الغرض |
 | --- | --- |
 | [`channels-v27.md`](./channels-v27.md) | يصف اتصالات القنوات وقدرات المنصات وتخطيط الإصدارات وعمليات التوزيع. |
+| [`audience-v31.md`](./audience-v31.md) | يوثّق واجهة محادثات الجمهور ومراجعة الردود وحزم الملاحظات المرتبطة بالمصادر. |
+| [`competitors-v32.md`](./competitors-v32.md) | يوثّق سجل المنافسين ومجموعات المقارنة والأنماط الإبداعية والفجوات وسياسات الأدلة. |
+| [`connected-channels-v28.md`](./connected-channels-v28.md) | يوثّق سجل اتصالات الحسابات وقدرات المنصات والأذونات وصحة الاتصال. |
+| [`distribution-v29.md`](./distribution-v29.md) | يوثّق هندسة توزيع المحتوى وعائلات النسخ والتغطية وموجات النشر ونوايا التسليم. |
+| [`operations-v33.md`](./operations-v33.md) | يوثّق إدارة الحوادث والاستمرارية ومطابقة النتائج والاسترداد المحاكى والتحقق. |
+| [`publishing-v30.md`](./publishing-v30.md) | يوثّق حزم الإصدارات وبصماتها والموافقات والإرسال التجريبي وإثبات النشر والتسليم اليدوي. |
 
 | `verification/` | الغرض |
 | --- | --- |
-| [`channels-v27-browser-results.json`](../verification/channels-v27-browser-results.json) | يسجّل 13 فحص متصفح للتبديل بين القنوات والنشر المحاكى وحدود بيانات المنافسين. |
+| [`channels-v27-browser-results.json`](../verification/channels-v27-browser-results.json) | يوثّق 13 فحصاً في المتصفح للتبديل بين القنوات والنشر المحاكى وحدود بيانات المنافسين. |
 | [`channels-v27-browser-smoke.mjs`](../verification/channels-v27-browser-smoke.mjs) | يختبر التبديل بين القنوات والنشر المحاكى وحدود بيانات المنافسين في المتصفح. |
 | [`channels-v27.test.ts`](../verification/channels-v27.test.ts) | يختبر تغطية المنصات وأذونات الحسابات وقيود النشر والمقاييس الأصلية. |
+| [`audience-v31-browser-results.json`](../verification/audience-v31-browser-results.json) | يوثّق 28 فحصاً في المتصفح حول تفاعلات الجمهور ومراجعة الردود والخصوصية وحزم الملاحظات. |
+| [`audience-v31-browser-smoke.mjs`](../verification/audience-v31-browser-smoke.mjs) | يختبر في المتصفح تفاعلات الجمهور ومراجعة الردود والخصوصية وحزم الملاحظات. |
+| [`audience-v31.test.ts`](../verification/audience-v31.test.ts) | يختبر عزل التفاعلات وربطها بالمصادر وشروط الرد والمراجعة وتوجيه الملاحظات. |
+| [`competitors-v32-browser-results.json`](../verification/competitors-v32-browser-results.json) | يوثّق 40 فحصاً في المتصفح حول سجل المنافسين ومقارنات الأداء والأدلة وحزم الاستفادة. |
+| [`competitors-v32-browser-smoke.mjs`](../verification/competitors-v32-browser-smoke.mjs) | يختبر في المتصفح سجل المنافسين ومقارنات الأداء والأدلة وحزم الاستفادة. |
+| [`competitors-v32.test.ts`](../verification/competitors-v32.test.ts) | يختبر هويات المنافسين وسياسات المصادر وقابلية المقارنة والأنماط والتسليم. |
+| [`connected-channels-v28-browser-results.json`](../verification/connected-channels-v28-browser-results.json) | يوثّق 8 فحوصات في المتصفح حول سجل الاتصالات وقدرات المنصات وانحراف الأذونات وصحتها. |
+| [`connected-channels-v28-browser-smoke.mjs`](../verification/connected-channels-v28-browser-smoke.mjs) | يختبر في المتصفح سجل الاتصالات وقدرات المنصات وانحراف الأذونات وصحتها. |
+| [`connected-channels-v28.test.ts`](../verification/connected-channels-v28.test.ts) | يختبر هويات الحسابات والأذونات والقدرات وصحة الاتصالات والتبعيات. |
+| [`distribution-v29-browser-results.json`](../verification/distribution-v29-browser-results.json) | يوثّق 7 فحوصات في المتصفح حول مصفوفة التوزيع والموجات والتغطية والسيناريوهات ونوايا التسليم. |
+| [`distribution-v29-browser-smoke.mjs`](../verification/distribution-v29-browser-smoke.mjs) | يختبر في المتصفح مصفوفة التوزيع والموجات والتغطية والسيناريوهات ونوايا التسليم. |
+| [`distribution-v29.test.ts`](../verification/distribution-v29.test.ts) | يختبر سلامة الرسالة والتغطية ومنع تكرار المواد ودورات التبعية ونوايا الإصدار. |
+| [`operations-v33-browser-results.json`](../verification/operations-v33-browser-results.json) | يوثّق 30 فحصاً في المتصفح حول مراجعة الحوادث والمطابقة والاسترداد والموثوقية. |
+| [`operations-v33-browser-smoke.mjs`](../verification/operations-v33-browser-smoke.mjs) | يختبر في المتصفح مراجعة الحوادث والمطابقة والاسترداد والموثوقية. |
+| [`operations-v33.test.ts`](../verification/operations-v33.test.ts) | يختبر انتقالات الحوادث وشروط الاسترداد وسلامة إعادة المحاولة ومطابقة نتائج النشر. |
+| [`publishing-v30-browser-results.json`](../verification/publishing-v30-browser-results.json) | يوثّق 31 فحصاً في المتصفح حول حزم الإصدارات والبوابات والموافقات والتسليم والتحقق. |
+| [`publishing-v30-browser-smoke.mjs`](../verification/publishing-v30-browser-smoke.mjs) | يختبر في المتصفح حزم الإصدارات والبوابات والموافقات والتسليم والتحقق. |
+| [`publishing-v30.test.ts`](../verification/publishing-v30.test.ts) | يختبر تثبيت مراجعات الإصدار وبصماته والموافقات ومنع تكرار الإرسال وأدلة النشر. |
+
+<a id="strategy"></a>
+## الاستراتيجية (Strategy)
+
+**87 ملفاً** · [العودة إلى الفهرس](#file-index)
+
+يوفّر المساران `/strategy/doctrine-positioning` و`/strategy/growth-monetization` العقيدة والتموضع ومركز قيادة النمو وفرص النمو وخطط التدخل وتحقيق الدخل والاقتصاديات. تربط المراجعة البشرية المقترحات بالأدلة والأهداف والميزانيات ومراجع القدرات، وتستهلك Strategy أدلة نشر المشروع من Analyze وChannels. تحسب الخدمات المالية المشتركة السيناريوهات ونقاط التعادل والتكاليف دون معاملات مالية فعلية.
+
+| `src/routes/` | الغرض |
+| --- | --- |
+| [`strategy/+page.ts`](../src/routes/strategy/+page.ts) | يعيد توجيه جذر Strategy إلى صفحة Doctrine & Positioning. |
+| [`strategy/doctrine-positioning/+page.svelte`](../src/routes/strategy/doctrine-positioning/+page.svelte) | يعرض مساحة هوية القناة والعقيدة والتموضع الاستراتيجي. |
+| [`strategy/growth-monetization/+page.svelte`](../src/routes/strategy/growth-monetization/+page.svelte) | يعرض مساحة النمو وتحقيق الدخل بأوضاعها الأربعة. |
+
+| `src/lib/components/strategy/` | الغرض |
+| --- | --- |
+| [`Allocation.svelte`](../src/lib/components/strategy/Allocation.svelte) | يعرض لوحة تخصيص ساعات النمو والاحتياطي والأطروحات والفرص. |
+| [`AllocationHistory.svelte`](../src/lib/components/strategy/AllocationHistory.svelte) | يعرض مراجعات تخصيص الموارد وسجل الالتزامات وفروق الخطط. |
+| [`AllocationInbox.svelte`](../src/lib/components/strategy/AllocationInbox.svelte) | يعرض حزم الالتزامات الواردة للاستفادة منها في Growth Playbooks. |
+| [`AllocationInspector.svelte`](../src/lib/components/strategy/AllocationInspector.svelte) | يفحص فرصة النمو والقدرة والأدلة والالتزامات المرتبطة بها. |
+| [`AllocationReview.svelte`](../src/lib/components/strategy/AllocationReview.svelte) | يعرض مقترحات التخصيص والمراجعة البشرية والقرار الاستراتيجي. |
+| [`Command.svelte`](../src/lib/components/strategy/Command.svelte) | يعرض مركز قيادة النمو وتقييمات الأداء والفرص وقائمة القرارات. |
+| [`Commercial.svelte`](../src/lib/components/strategy/Commercial.svelte) | يعرض المحفظة الشهرية ونماذج الدخل والجاهزية ومفتّش المقترح الاقتصادي. |
+| [`CommercialEditor.svelte`](../src/lib/components/strategy/CommercialEditor.svelte) | يحرّر الافتراضات المالية ومسودات السيناريو والمقترح مع حفظ المراجعات. |
+| [`CommercialLab.svelte`](../src/lib/components/strategy/CommercialLab.svelte) | يعرض مقارنة السيناريوهات المالية وتغيّرات الافتراضات ونقطة التعادل المرتبطة. |
+| [`CommercialReview.svelte`](../src/lib/components/strategy/CommercialReview.svelte) | يعرض مراجعة المقترح الاقتصادي في مركز قيادة النمو ويسجّل مبررات القرار البشري. |
+| [`CommercialRisk.svelte`](../src/lib/components/strategy/CommercialRisk.svelte) | يعرض تكاليف الذكاء الاصطناعي وجودة الإيرادات والتسرب واختبارات الحساسية والضغوط. |
+| [`CommercialValue.svelte`](../src/lib/components/strategy/CommercialValue.svelte) | يعرض سلسلة قيمة الجمهور والمحتوى المجاني وفجوة القيمة والعرض المدفوع ومتطلبات الثقة. |
+| [`CommitmentDetails.svelte`](../src/lib/components/strategy/CommitmentDetails.svelte) | يفحص الالتزام الاستراتيجي وحدود الموارد والأدلة والمراجعات. |
+| [`Composer.svelte`](../src/lib/components/strategy/Composer.svelte) | يعرض تركيب خطة التدخل ومراحلها وقياسها ومراجعتها. |
+| [`Doctrine.svelte`](../src/lib/components/strategy/Doctrine.svelte) | يعرض العقيدة الاستراتيجية وأهداف القناة وسجل اعتمادها. |
+| [`Economics.svelte`](../src/lib/components/strategy/Economics.svelte) | يعرض حاسبة اقتصاديات الحلقة والإيرادات والتكاليف ووقت الإنتاج. |
+| [`Editor.svelte`](../src/lib/components/strategy/Editor.svelte) | يحرّر مسودات العقيدة والأهداف وخطط النمو والقرارات ضمن سياق المراجعة. |
+| [`Growth.svelte`](../src/lib/components/strategy/Growth.svelte) | ينسّق التنقل بين مركز القيادة وفرص النمو وخطط التدخل والاقتصاديات. |
+| [`Handoffs.svelte`](../src/lib/components/strategy/Handoffs.svelte) | يعرض معاينة حزم النمو وتسليماتها ونتائج المراجعة المحلية. |
+| [`InterventionEditor.svelte`](../src/lib/components/strategy/InterventionEditor.svelte) | يحرّر مراحل خطة التدخل وشروط القياس والإيقاف. |
+| [`InterventionMap.svelte`](../src/lib/components/strategy/InterventionMap.svelte) | يُظهر العلاقات والتبعيات وترتيب مراحل التدخل. |
+| [`InterventionOutcome.svelte`](../src/lib/components/strategy/InterventionOutcome.svelte) | يعرض مراجعة نتائج التدخل ومقترحات التعلّم والمتابعة. |
+| [`InterventionPackets.svelte`](../src/lib/components/strategy/InterventionPackets.svelte) | يعرض حزم تسليم التدخل وحالاتها واستجابات الجهات المستقبلة. |
+| [`Landscape.svelte`](../src/lib/components/strategy/Landscape.svelte) | يعرض تغطية أهداف النمو وعلاقات الفرص والتخصيص الاستراتيجي. |
+| [`Playbooks.svelte`](../src/lib/components/strategy/Playbooks.svelte) | يعرض خطط النمو وتجميع التدخلات ومسارات الانتقال إلى محرّر التدخل أو الحاسبة. |
+| [`Positioning.svelte`](../src/lib/components/strategy/Positioning.svelte) | يعرض تموضع القناة والجمهور وعرض القيمة ومحاور المحتوى. |
+| [`Reassessment.svelte`](../src/lib/components/strategy/Reassessment.svelte) | يعرض أسباب إعادة التقييم عند تغيّر الأدلة أو الظروف أو المراجعات. |
+| [`Skills.svelte`](../src/lib/components/strategy/Skills.svelte) | يعرض مراجع المهارات المطلوبة وحالات توافرها وتوافقها وأذوناتها. |
+| [`ThesisEditor.svelte`](../src/lib/components/strategy/ThesisEditor.svelte) | يحرّر أطروحات النمو وربط الفرص والأهداف والموارد. |
+| [`Workspace.svelte`](../src/lib/components/strategy/Workspace.svelte) | يمتلك واجهة Strategy المشتركة لاختيار النطاق وعرض العقيدة أو النمو وسجل القرارات. |
+
+| `src/lib/strategy/` | الغرض |
+| --- | --- |
+| [`allocation-draft.ts`](../src/lib/strategy/allocation-draft.ts) | يدير مسودات تخصيص النمو وتعديل الحصص والأطروحات والتراجع والإعادة. |
+| [`allocation-handoffs.ts`](../src/lib/strategy/allocation-handoffs.ts) | يبني حزم الالتزام المثبتة على المراجعات ويمنع التكرار ويربطها بخطط التدخل والنتائج. |
+| [`allocation-rules.ts`](../src/lib/strategy/allocation-rules.ts) | يتحقق من مراجع الفرص والالتزامات والقيود وصلاحية القرارات والتسليمات. |
+| [`allocation-seed.ts`](../src/lib/strategy/allocation-seed.ts) | يهيّئ الأطروحات والقدرة الاستراتيجية والفرص والالتزامات التجريبية. |
+| [`allocation-workflow.ts`](../src/lib/strategy/allocation-workflow.ts) | ينسّق تقديم التخصيص للمراجعة البشرية واعتماد الالتزامات وإعادة تقييمها. |
+| [`allocation.css`](../src/lib/strategy/allocation.css) | ينسّق لوحة فرص النمو وتخصيص القدرة والاحتياطي والمفتّش. |
+| [`allocation.ts`](../src/lib/strategy/allocation.ts) | يعرّف أنواع أطروحات النمو وخطط تخصيص القدرة والحصص والمقترحات والالتزامات. |
+| [`assessment.ts`](../src/lib/strategy/assessment.ts) | يقيّم أبعاد النمو والأدلة والقيود والبيانات الوصفية ويحل مراجع المهارات. |
+| [`capacity.ts`](../src/lib/strategy/capacity.ts) | يحسب الدقائق والحصص والاحتياطي المحمي والقدرة المتاحة ويتحقق من حدود التخصيص. |
+| [`commercial-analysis.ts`](../src/lib/strategy/commercial-analysis.ts) | يشتق مقارنات المراجعات والسيناريوهات واختبارات الضغط على مكونات الإيرادات والتكاليف. |
+| [`commercial-costs.ts`](../src/lib/strategy/commercial-costs.ts) | يربط تقديرات تكلفة الذكاء الاصطناعي وتفاصيل الرسوم والاستردادات بالإيرادات والتكاليف. |
+| [`commercial-evidence.ts`](../src/lib/strategy/commercial-evidence.ts) | يقدّم حزم أدلة جاهزية نموذج الدخل التجريبية محددة النطاق والمراجعة والصلاحية الزمنية. |
+| [`commercial-review.ts`](../src/lib/strategy/commercial-review.ts) | يُقيّم جاهزية مقترح تحقيق الدخل ويثبت المراجعة البشرية والتسليم المحاكى ضمن نطاق القرار. |
+| [`commercial-revisions.ts`](../src/lib/strategy/commercial-revisions.ts) | يدير نماذج الدخل ومسودات الافتراضات ونسخ السيناريو والمقترحات وسجل المراجعات. |
+| [`commercial-seed.ts`](../src/lib/strategy/commercial-seed.ts) | يهيّئ المحفظة الشهرية والسيناريوهات البديلة ومثال الحزمة التعليمية المدفوعة. |
+| [`commercial-selectors.ts`](../src/lib/strategy/commercial-selectors.ts) | يحسب قائمة الإيرادات والتكاليف ونقطة التعادل وتخصيص اقتصاديات الوحدات والالتزام. |
+| [`commercial.css`](../src/lib/strategy/commercial.css) | ينسّق واجهة الاقتصاديات الشهرية والرسوم والمفتّش والجداول المتجاوبة. |
+| [`commercial.ts`](../src/lib/strategy/commercial.ts) | يعرّف نماذج الإيرادات والافتراضات والسيناريوهات والمقترحات الاقتصادية وإيصالات المراجعة. |
+| [`decisions.ts`](../src/lib/strategy/decisions.ts) | يبني فرضيات النمو ويختبر الأدلة ويقدّم القرارات للمراجعة ويسجّل الاعتماد ويتحقق من صلاحيته. |
+| [`doctrine.ts`](../src/lib/strategy/doctrine.ts) | يفحص عقيدة القناة وتعارض الأهداف والاتساق الاستراتيجي ويعتمد المراجعات. |
+| [`domain.ts`](../src/lib/strategy/domain.ts) | يعرّف عقود الاستراتيجية وإصدارات العقيدة والأهداف والقرارات وسجلات التسليم وحالة مساحة العمل. |
+| [`economics.ts`](../src/lib/strategy/economics.ts) | يحسب اقتصاديات الحلقة ونقطة التعادل ومقارنة التكلفة والعائد والحساسية باستخدام الخدمات المالية المشتركة. |
+| [`fixtures.ts`](../src/lib/strategy/fixtures.ts) | يهيّئ بيانات Strategy التجريبية ويُنشئ مساحة عمل وقناة فعلية فارغة من المقاييس غير المتوفرة. |
+| [`handoffs.ts`](../src/lib/strategy/handoffs.ts) | يُنشئ معاينات تسليم النمو والإنتاج والتجارب ويعالج النتائج والاستجابات المحاكاة. |
+| [`intervention-delivery.ts`](../src/lib/strategy/intervention-delivery.ts) | يبني حزم التدخل ويختبر نطاقها وصلاحيتها وتكرارها ويدير حالة الاستلام والإلغاء. |
+| [`intervention-insights.ts`](../src/lib/strategy/intervention-insights.ts) | يقارن مراجعات التدخل ويحسب تغيّرات القياس ويفحص شروط الإيقاف ويبني مقترحات التعلّم. |
+| [`intervention-outcome.ts`](../src/lib/strategy/intervention-outcome.ts) | يحمّل نتائج التجارب المراجعة ويسجّل قرار المتابعة لحزمة التدخل. |
+| [`intervention-review.ts`](../src/lib/strategy/intervention-review.ts) | يدير إنشاء الخطط ومسوداتها وتعديلات المراجعة والتراجع وإثباتات الجاهزية والقرار البشري. |
+| [`intervention-rules.ts`](../src/lib/strategy/intervention-rules.ts) | يتحقق من نسخة الخطة والقدرة والأدلة والأذونات وصلاحية حزم التدخل. |
+| [`intervention-source.ts`](../src/lib/strategy/intervention-source.ts) | يحل الالتزامات ومراجع التعلّم والمهارات ويؤلف مراحل الخطة وشروط الإيقاف. |
+| [`intervention.css`](../src/lib/strategy/intervention.css) | ينسّق واجهة Growth Playbooks ومحرّر التدخل وحزم التسليم والتقييم. |
+| [`intervention.ts`](../src/lib/strategy/intervention.ts) | يعرّف عقود خطط التدخل والمراحل والأدلة والموافقات والحزم والنتائج. |
+| [`landscape.ts`](../src/lib/strategy/landscape.ts) | يشتق تغطية أهداف النمو وعلاقات الفرص والمخاطر ومقارنات التخصيص. |
+| [`styles.css`](../src/lib/strategy/styles.css) | يوفّر التصميم المشترك لواجهات Strategy والعقيدة والنمو والمربعات الحوارية. |
+| [`workspace.svelte.ts`](../src/lib/strategy/workspace.svelte.ts) | يحتفظ بمخازن Strategy حسب مساحة العمل والقناة ويحل سياق المشروع وأدلة النشر المرتبطة وحالة القراءة فقط. |
+
+| `src/lib/shared/economics/` | الغرض |
+| --- | --- |
+| [`money.ts`](../src/lib/shared/economics/money.ts) | يطبق حسابات الوحدات النقدية الصغرى بدقة صحيحة ويدقق العملات والفترات ونقاط التعادل. |
+| [`scenarios.ts`](../src/lib/shared/economics/scenarios.ts) | يقارن السيناريوهات المالية ويحسب تركّز الإيرادات وتأثير الضغوط المستقلة. |
+| [`validation.ts`](../src/lib/shared/economics/validation.ts) | يتحقق من نطاق السجلات وعدم تكرار الإيرادات والتكاليف والتخصيص، ويحسب الفائض الاقتصادي وحدود الاستثمار. |
+
+| `docs/` | الغرض |
+| --- | --- |
+| [`growth-opportunities-v5.md`](./growth-opportunities-v5.md) | يوثّق أطروحات النمو وتخصيص القدرة ومراجعة الالتزامات وحزم التسليم والاختبارات. |
+| [`growth-playbooks-v5.md`](./growth-playbooks-v5.md) | يوثّق تركيب التدخلات وخطط القياس والمراجعة البشرية وحزم التسليم ونتائج التعلّم. |
+| [`monetization-v5.md`](./monetization-v5.md) | يوثّق نماذج الإيرادات والسيناريوهات واقتصاديات الوحدات واختبارات الضغط والمقترحات الاقتصادية والاختبارات. |
+| [`strategy-v5.md`](./strategy-v5.md) | يوثّق عقيدة القناة والتموضع ومركز قيادة النمو وقيود الأدلة والقرارات الاستراتيجية. |
+
+| `verification/` | الغرض |
+| --- | --- |
+| [`growth-opportunities-v5-browser-results.json`](../verification/growth-opportunities-v5-browser-results.json) | يوثّق 27 فحصاً في المتصفح حول لوحة تخصيص الموارد والاحتياطي ومراجعة الالتزامات والتسليم. |
+| [`growth-opportunities-v5-browser-smoke.mjs`](../verification/growth-opportunities-v5-browser-smoke.mjs) | يختبر في المتصفح لوحة تخصيص الموارد والاحتياطي ومراجعة الالتزامات والتسليم. |
+| [`growth-opportunities-v5.test.ts`](../verification/growth-opportunities-v5.test.ts) | يختبر نطاق الفرص وتخصيص القدرة والاحتياطي وحالات المقترحات وقيود التسليم. |
+| [`growth-playbooks-v5-browser-results.json`](../verification/growth-playbooks-v5-browser-results.json) | يوثّق 30 فحصاً في المتصفح حول تركيب التدخلات ومراجعتها وحزم التسليم وتقييم النتائج. |
+| [`growth-playbooks-v5-browser-smoke.mjs`](../verification/growth-playbooks-v5-browser-smoke.mjs) | يختبر في المتصفح تركيب التدخلات ومراجعتها وحزم التسليم وتقييم النتائج. |
+| [`growth-playbooks-v5.test.ts`](../verification/growth-playbooks-v5.test.ts) | يختبر إصدارات الخطط والأدلة وحدود القدرة والمراجعة البشرية وحالات الحزم والنتائج. |
+| [`monetization-v5-browser-results.json`](../verification/monetization-v5-browser-results.json) | يوثّق 33 فحصاً في المتصفح حول سيناريوهات الاقتصاديات والافتراضات والجاهزية والمقترحات الاقتصادية. |
+| [`monetization-v5-browser-smoke.mjs`](../verification/monetization-v5-browser-smoke.mjs) | يختبر في المتصفح سيناريوهات الاقتصاديات والافتراضات والجاهزية والمقترحات الاقتصادية. |
+| [`monetization-v5.test.ts`](../verification/monetization-v5.test.ts) | يختبر دقة الحسابات المالية ومنع التكرار والتخصيص والضغط المالي والمراجعة وعزل النطاق. |
+| [`strategy-v5-browser-results.json`](../verification/strategy-v5-browser-results.json) | يوثّق 34 فحصاً في المتصفح حول عقيدة القناة والتموضع وتقييمات النمو والقرارات والاقتصاديات. |
+| [`strategy-v5-browser-smoke.mjs`](../verification/strategy-v5-browser-smoke.mjs) | يختبر في المتصفح عقيدة القناة والتموضع وتقييمات النمو والقرارات والاقتصاديات. |
+| [`strategy-v5.test.ts`](../verification/strategy-v5.test.ts) | يختبر الأدلة والأهداف والمراجعة البشرية وحدود القرار والتسليم والاقتصاديات. |
 
 <a id="static-assets"></a>
 ## الملفات الثابتة (Static assets)
@@ -2379,7 +2913,7 @@ vas/
 | `verification/` | الغرض |
 | --- | --- |
 | [`import-skills-map.mjs`](../verification/import-skills-map.mjs) | يحلّل بيانات Skills Map الوصفية ويحسب تجزئة (hash) المصدر ويولّد سجل TypeScript. |
-| [`README.md`](../verification/README.md) | يسرد أوامر التحقق وسيناريوهات الاختبار وتغطية المتصفح حسب مساحة العمل. |
-| [`routes-smoke.mjs`](../verification/routes-smoke.mjs) | يتحقق من استجابات HTTP وعمليات إعادة التوجيه لمسارات مساحات العمل مقابل خادم قيد التشغيل. |
+| [`README.md`](../verification/README.md) | يسرد أوامر التحقق وفحوص المسارات والاختبارات وحالات المتصفح الخاصة بالوحدات وتكامل WPI-01. |
+| [`routes-smoke.mjs`](../verification/routes-smoke.mjs) | يتحقق من استجابات HTTP وإعادة التوجيه للمسارات الأساسية والقديمة ونقاط دخول نطاقات مساحات العمل مقابل خادم قيد التشغيل. |
 | [`run-routes-smoke.mjs`](../verification/run-routes-smoke.mjs) | يشغّل خادماً محلياً مؤقتاً، وينفّذ فحوص المسارات، ثم يوقفه. |
 | [`workspace-browser-harness.mjs`](../verification/workspace-browser-harness.mjs) | يوفّر جلسات Chrome معزولة بدون واجهة رسومية (headless) ويجمع النتائج لاختبارات مساحات العمل. |
