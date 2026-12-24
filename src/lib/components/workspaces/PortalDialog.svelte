@@ -10,6 +10,8 @@
     milestoneKinds,
     workspaceTones,
     type CatalogState,
+    type ContractDraft,
+    type ContractIsolation,
     type EpisodeOption,
     type MilestoneKind,
     type NewsStory,
@@ -77,7 +79,9 @@
       templateId: string | null,
       status: WorkspaceStatus,
       ttlDays?: number,
-    ) => void;
+      contract?: ContractDraft,
+      sign?: boolean,
+    ) => void | Promise<void>;
     oncreateproject: (payload: {
       workspaceId: string;
       title: string;
@@ -132,6 +136,9 @@
   let wsTemplate = $state<string | null>(null);
   let wsKind = $state<WorkspaceStatus>('active');
   let wsTtl = $state<number | undefined>(DEFAULT_DISPOSABLE_TTL_DAYS);
+  let contractEnabled = $state(false);
+  let signContract = $state(true);
+  let submitting = $state(false);
   let title = $state(
     initial.kind === 'edit-project'
       ? initial.project.title
@@ -310,21 +317,59 @@
     };
   });
 
-  function submit(event: SubmitEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (submitting) return;
     error = '';
     try {
       if (dialog.kind === 'new-workspace') {
         if (wsKind === 'disposable' && wsTtl === undefined) {
           throw new Error('Enter the inactivity period in days.');
         }
-        oncreateworkspace(
+        const fields = new FormData(event.currentTarget as HTMLFormElement);
+        const value = (key: string) => String(fields.get(key) ?? '').trim();
+        const number = (key: string) => Number(value(key));
+        const days = (key: string) => (value(key) ? number(key) : null);
+        const list = (key: string) =>
+          value(key)
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean);
+        const draft: ContractDraft | undefined = contractEnabled
+          ? {
+              owner: { name: value('owner'), role: value('role'), contact: value('contact') },
+              isolation: value('isolation') as ContractIsolation,
+              effectiveFrom: value('effective') || new Date().toISOString().slice(0, 10),
+              resources: {
+                maxProjects: number('maxProjects'),
+                maxActiveProjects: number('maxActive'),
+                storageQuotaMb: number('quota'),
+                allowedChannels: list('channels'),
+                allowedAgentFamilies: list('agents'),
+              },
+              retention: {
+                archiveAfterDays: days('archive'),
+                purgeArchivedAfterDays: days('purge'),
+                keepAuditLog: true,
+              },
+              sla: {
+                approvalMaxHours: number('approval'),
+                taskSuccessMin: number('success') / 100,
+                agentResponseP95Ms: number('p95'),
+                reviewCadenceDays: number('cadence'),
+              },
+            }
+          : undefined;
+        submitting = true;
+        await oncreateworkspace(
           wsName,
           wsNiche,
           wsTone,
           wsTemplate,
           wsKind,
           wsKind === 'disposable' ? wsTtl : undefined,
+          draft,
+          signContract,
         );
         return;
       }
@@ -435,6 +480,8 @@
       }
     } catch (err) {
       error = err instanceof Error ? err.message : 'Unable to complete the requested action.';
+    } finally {
+      submitting = false;
     }
   }
 </script>
@@ -551,6 +598,80 @@
           Archive after days of inactivity
           <input type="number" min="1" max={WORKSPACE_TTL_MAX_DAYS} required bind:value={wsTtl} />
         </label>
+      {/if}
+      <label
+        ><input type="checkbox" bind:checked={contractEnabled} /> Create workspace contract</label
+      >
+      {#if contractEnabled}
+        <fieldset>
+          <legend>Contract terms</legend>
+          <label>Declared owner <input name="owner" required /></label>
+          <label>Owner role <input name="role" value="Owner" required /></label>
+          <label>Contact <input name="contact" required /></label>
+          <label
+            >Isolation <select name="isolation"
+              ><option>isolated</option><option>shared</option><option>dedicated</option></select
+            ></label
+          >
+          <label>Effective date <input name="effective" type="date" /></label>
+          <label
+            >Maximum projects <input name="maxProjects" type="number" min="1" value="20" /></label
+          >
+          <label
+            >Maximum active projects <input
+              name="maxActive"
+              type="number"
+              min="1"
+              value="5"
+            /></label
+          >
+          <label>Storage quota (MB) <input name="quota" type="number" min="1" value="512" /></label>
+          <label>Allowed channels (comma-separated) <input name="channels" value="youtube" /></label
+          >
+          <label
+            >Allowed agent families (comma-separated) <input
+              name="agents"
+              value="research, script, review"
+            /></label
+          >
+          <label>Archive after days (optional) <input name="archive" type="number" min="1" /></label
+          >
+          <label
+            >Purge archived after days (optional) <input
+              name="purge"
+              type="number"
+              min="1"
+            /></label
+          >
+          <label
+            >Maximum approval hours <input
+              name="approval"
+              type="number"
+              min="1"
+              value="48"
+            /></label
+          >
+          <label
+            >Minimum task success (%) <input
+              name="success"
+              type="number"
+              min="1"
+              max="100"
+              value="90"
+            /></label
+          >
+          <label
+            >Agent response P95 (ms) <input name="p95" type="number" min="1" value="8000" /></label
+          >
+          <label
+            >Review cadence (days) <input name="cadence" type="number" min="1" value="30" /></label
+          >
+          <p>Retention, quota and SLA are declared terms. Audit retention is required.</p>
+          <label
+            ><input type="checkbox" bind:checked={signContract} /> Self-sign integrity with ECDSA P-256</label
+          >
+          <p>Local tamper evidence only. The declared owner is not authenticated.</p>
+        </fieldset>
       {/if}
     {:else if dialog.kind === 'new-project'}
       <p>New projects start in Draft. Link a Series episode only if this video produces one.</p>
@@ -896,7 +1017,7 @@
 
     <footer>
       <button type="button" class="vp-dialog-cancel" onclick={onclose}>Cancel</button>
-      <button type="submit" class="vp-dialog-commit">
+      <button type="submit" class="vp-dialog-commit" disabled={submitting}>
         {#if dialog.kind === 'new-workspace'}
           Create workspace
         {:else if dialog.kind === 'new-project'}

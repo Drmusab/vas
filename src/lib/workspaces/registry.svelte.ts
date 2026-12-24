@@ -3,6 +3,11 @@ import { parseStrictUtcMs } from '../calendar/time';
 import { ScriptWorkspace } from '../script/workspace.svelte';
 import {
   applyCommand,
+  activeContract,
+  assertProjectCapacity,
+  contractAllowsEdits,
+  signContractLocal,
+  verifyContractLocal,
   findProject,
   findWorkspace,
   isCalendarDay,
@@ -124,11 +129,22 @@ export class WorkspaceRegistry {
   changed = $state(false);
   persistenceIssue = $state('');
   lifecycleNow = $state('');
+  acknowledgedAlerts = $state.raw<string[]>([]);
   autoArchived = $state.raw<readonly { workspaceId: string; revision: number }[]>([]);
   private storage: Storage | null = null;
   private lastSaved: string | null = null;
   private persistedCatalog = this.data;
   private scriptKeys = new Map<string, object>();
+
+  ackAlert(key: string): void {
+    if (!this.acknowledgedAlerts.includes(key)) {
+      this.acknowledgedAlerts = [...this.acknowledgedAlerts, key];
+    }
+  }
+
+  isAlertAcked(key: string): boolean {
+    return this.acknowledgedAlerts.includes(key);
+  }
 
   hydrate(storage: Storage): void {
     try {
@@ -308,6 +324,11 @@ export class WorkspaceRegistry {
     if (result.skipped || !result.importedProject) {
       return result;
     }
+    const workspaceId = result.importedProject.workspaceId;
+    if (!contractAllowsEdits(this.data, workspaceId))
+      throw new Error('Workspace contract is read-only.');
+    const contract = activeContract(this.data, workspaceId);
+    if (contract) assertProjectCapacity(contract, result.catalog.projects);
     this.data = result.catalog;
     this.changed = true;
     this.visit(result.importedProject);
@@ -315,6 +336,44 @@ export class WorkspaceRegistry {
       const script = this.scriptFor(session, result.importedProject);
       script.loadSnapshot(result.importedScript);
     }
+    return result;
+  }
+
+  async signActiveContract(workspaceId: string) {
+    const workspace = findWorkspace(this.data, workspaceId);
+    const contract = activeContract(this.data, workspaceId);
+    if (!workspace || !contract) throw new Error('Workspace contract is unavailable.');
+    const signature = await signContractLocal(contract, contract.owner.name);
+    const state = this.data;
+    const result = await applyCommand(state, {
+      type: 'attachContractSignature',
+      workspaceId,
+      contractId: contract.contractId,
+      expected: workspace.revision,
+      signature,
+    });
+    if (this.data !== state) throw new Error('Catalog changed during signing. Retry.');
+    this.data = result.state;
+  }
+
+  async verifyActiveContract(workspaceId: string) {
+    const contract = activeContract(this.data, workspaceId);
+    if (!contract) throw new Error('Workspace contract is unavailable.');
+    const result = await verifyContractLocal(contract);
+    if (activeContract(this.data, workspaceId) !== contract)
+      throw new Error('Contract changed during verification. Retry.');
+    const valid = result.fingerprintOk && result.digestOk && result.signatureOk;
+    this.dispatch({
+      type: 'recordContractAudit',
+      workspaceId,
+      contractId: contract.contractId,
+      action: 'verified',
+      actor: contract.owner.name,
+      detail: valid
+        ? 'Fingerprint, SHA-256 digest and ECDSA signature verified.'
+        : 'Integrity verification incomplete or failed.',
+      now: new Date().toISOString(),
+    });
     return result;
   }
 

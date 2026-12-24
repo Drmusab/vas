@@ -1,11 +1,230 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  activeContract,
+  contractHistory,
+  auditOf,
+  contractFingerprint,
+  canonicalContractJson,
+  signContractLocal,
+  verifyContractLocal,
+  contractAllowsChannel,
+  contractAllowsAgentFamily,
+  type ContractDraft,
+} from '../src/lib/workspaces/catalog.ts';
+
+const NOW = '2026-12-24T12:00:00.000Z';
+const draft: ContractDraft = {
+  owner: { name: 'د. مصعب', role: 'owner', contact: 'owner@example.com' },
+  isolation: 'isolated',
+  effectiveFrom: '2026-12-24',
+  resources: { maxProjects: 2, maxActiveProjects: 1 },
+};
+function withContract() {
+  return applyCommand(seedCatalog(), {
+    type: 'createWorkspace',
+    name: 'مساحة تعاقدية',
+    niche: 'تجربة',
+    contract: draft,
+    now: NOW,
+  });
+}
+
+test('creation attaches an unsigned contract + audit entry', () => {
+  const { state, createdWorkspace } = withContract();
+  const c = activeContract(state, createdWorkspace!.workspaceId)!;
+  assert.equal(c.status, 'active');
+  assert.equal(c.signature, null);
+  assert.equal(c.fingerprint, contractFingerprint(c));
+  assert.equal(auditOf(state).at(-1)!.action, 'created');
+});
+
+test('fingerprint is deterministic and excludes signature/status', () => {
+  const { state, createdWorkspace } = withContract();
+  const c = activeContract(state, createdWorkspace!.workspaceId)!;
+  const signed = { ...c, fingerprint: 'different', status: 'suspended' as const };
+  assert.equal(contractFingerprint(signed), c.fingerprint);
+  assert.ok(!canonicalContractJson(c).includes('signature'));
+});
+
+test('contract caps are enforced on createProject and Draft→Active', () => {
+  const { state, createdWorkspace } = withContract();
+  const wsId = createdWorkspace!.workspaceId;
+  let s = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsId,
+    title: 'أ',
+    brief: 'ب',
+  }).state;
+  s = applyCommand(s, { type: 'createProject', workspaceId: wsId, title: 'ج', brief: 'د' }).state;
+  assert.throws(
+    () => applyCommand(s, { type: 'createProject', workspaceId: wsId, title: 'هـ', brief: 'و' }),
+    /Contract limit/,
+  );
+  const p1 = s.projects.find((p) => p.workspaceId === wsId)!;
+  s = applyCommand(s, {
+    type: 'transitionProject',
+    ref: p1,
+    expected: p1.revision,
+    to: 'Active',
+  }).state;
+  const p2 = s.projects.find((p) => p.workspaceId === wsId && p.projectId !== p1.projectId)!;
+  assert.throws(
+    () =>
+      applyCommand(s, { type: 'transitionProject', ref: p2, expected: p2.revision, to: 'Active' }),
+    /active projects max/,
+  );
+});
+
+test('amendment branches a new immutable version with reason and supersedes chain', () => {
+  const { state, createdWorkspace } = withContract();
+  const wsId = createdWorkspace!.workspaceId;
+  const ws = state.workspaces.find((w) => w.workspaceId === wsId)!;
+  const old = activeContract(state, wsId)!;
+  assert.throws(
+    () =>
+      applyCommand(state, {
+        type: 'amendWorkspaceContract',
+        workspaceId: wsId,
+        expected: ws.revision,
+        draft,
+        reason: '',
+        now: NOW,
+      }),
+    /written reason/,
+  );
+  const amended = applyCommand(state, {
+    type: 'amendWorkspaceContract',
+    workspaceId: wsId,
+    expected: ws.revision,
+    draft: { ...draft, resources: { maxProjects: 9 } },
+    reason: 'توسعة الحملة',
+    now: NOW,
+  }).state;
+  const next = activeContract(amended, wsId)!;
+  assert.equal(next.amendment, 1);
+  assert.equal(next.supersedes, old.contractId);
+  assert.equal(next.resources.maxProjects, 9);
+  const oldAfter = contractHistory(amended, wsId).find((c) => c.contractId === old.contractId)!;
+  assert.equal(oldAfter.status, 'amended');
+  assert.equal(oldAfter.resources.maxProjects, 2); // الشروط لم تتغير
+  assert.equal(auditOf(amended).at(-1)!.action, 'amended');
+});
+
+test('suspended contract makes the workspace read-only; terminated is final', () => {
+  const { state, createdWorkspace } = withContract();
+  const wsId = createdWorkspace!.workspaceId;
+  let s = applyCommand(state, {
+    type: 'createProject',
+    workspaceId: wsId,
+    title: 'أ',
+    brief: 'ب',
+  }).state;
+  const p = s.projects.find((x) => x.workspaceId === wsId)!;
+  const ws = s.workspaces.find((w) => w.workspaceId === wsId)!;
+  assert.equal(canEdit(s, p), true);
+  s = applyCommand(s, {
+    type: 'setContractStatus',
+    workspaceId: wsId,
+    expected: ws.revision,
+    to: 'suspended',
+    reason: 'نزاع ملكية',
+    now: NOW,
+  }).state;
+  assert.equal(canEdit(s, p), false);
+  const ws2 = s.workspaces.find((w) => w.workspaceId === wsId)!;
+  s = applyCommand(s, {
+    type: 'setContractStatus',
+    workspaceId: wsId,
+    expected: ws2.revision,
+    to: 'terminated',
+    reason: 'إنهاء',
+    now: NOW,
+  }).state;
+  const ws3 = s.workspaces.find((w) => w.workspaceId === wsId)!;
+  assert.throws(
+    () =>
+      applyCommand(s, {
+        type: 'setContractStatus',
+        workspaceId: wsId,
+        expected: ws3.revision,
+        to: 'active',
+        reason: 'عودة',
+        now: NOW,
+      }),
+    /Invalid contract transition/,
+  );
+});
+
+test('audit log is append-only and signature cannot be attached twice', async () => {
+  const { state, createdWorkspace } = withContract();
+  const wsId = createdWorkspace!.workspaceId;
+  const c = activeContract(state, wsId)!;
+  const sig = await signContractLocal(c, 'Declared owner', NOW);
+  assert.equal(sig.publicKeyJwk.d, undefined);
+  const command = {
+    type: 'attachContractSignature' as const,
+    workspaceId: wsId,
+    contractId: c.contractId,
+    signature: sig,
+  };
+  await assert.rejects(
+    applyCommand(state, { ...command, signature: { ...sig, digestSha256: '0'.repeat(64) } }),
+    /verification failed/,
+  );
+  const { state: signed } = await applyCommand(state, command);
+  const attached = activeContract(signed, wsId)!;
+  assert.deepEqual(await verifyContractLocal(attached), {
+    fingerprintOk: true,
+    digestOk: true,
+    signatureOk: true,
+  });
+  const tampered = { ...attached, resources: { ...attached.resources, maxProjects: 99 } };
+  assert.deepEqual(await verifyContractLocal(tampered), {
+    fingerprintOk: false,
+    digestOk: false,
+    signatureOk: false,
+  });
+  assert.deepEqual(auditOf(signed).slice(0, -1), auditOf(state));
+  assert.equal(auditOf(signed).length, auditOf(state).length + 1);
+  await assert.rejects(applyCommand(signed, command), /cannot receive/);
+  assert.equal(contractAllowsChannel(signed, wsId, 'youtube'), true);
+  assert.equal(contractAllowsChannel(signed, wsId, 'other'), false);
+  assert.equal(contractAllowsAgentFamily(signed, wsId, 'research'), true);
+  assert.equal(contractAllowsAgentFamily(signed, wsId, 'other'), false);
+});
+
+test('draft validation rejects bad owner and ranges', () => {
+  assert.throws(
+    () =>
+      applyCommand(seedCatalog(), {
+        type: 'createWorkspace',
+        name: 'س',
+        niche: 'ن',
+        contract: { ...draft, owner: { name: '', role: 'x', contact: 'y' } },
+        now: NOW,
+      }),
+    /owner requires/,
+  );
+  assert.throws(
+    () =>
+      applyCommand(seedCatalog(), {
+        type: 'createWorkspace',
+        name: 'س2',
+        niche: 'ن',
+        contract: { ...draft, resources: { maxProjects: 1, maxActiveProjects: 5 } },
+        now: NOW,
+      }),
+    /exceeds/,
+  );
+});
+import {
   applyCommand,
   calendarAgenda,
   canEdit,
   createLatestLoader,
   effectiveWorkspaceState,
+  evaluateWorkspaceHealth,
   episodeLinkHealth,
   episodeProject,
   expiredWorkspaces,
@@ -13,12 +232,18 @@ import {
   findWorkspace,
   formatCalendarDay,
   isCalendarDay,
+  overdueMilestones,
+  percentile,
   projectKey,
   sampleStories,
   seedCatalog,
+  defaultWorkspaceSlo,
+  resolveWorkspaceSlo,
   transitions,
   ttlDaysRemaining,
   type EpisodeOption,
+  type RunHealthSample,
+  type WorkspaceHealthInput,
 } from '../src/lib/workspaces/catalog.ts';
 import {
   episodeHref,
@@ -6100,4 +6325,231 @@ test('Workspace TTL is based on activity, archives by revision, and restarts on 
   assert.equal(effectiveWorkspaceState(findWorkspace(restored, workspaceId)!), 'disposable');
   assert.equal(ttlDaysRemaining(findWorkspace(restored, workspaceId)!, expires), 7);
   assert.equal(calendarAgenda(restored, workspaceId).length, 2);
+});
+
+const healthClock = '2026-12-24T12:00:00.000Z';
+const healthWorkspaceId = 'medical-media';
+function healthInput(overrides: Partial<WorkspaceHealthInput> = {}): WorkspaceHealthInput {
+  return {
+    state: { ...seedCatalog(), projects: [] },
+    workspaceId: healthWorkspaceId,
+    today: '2026-12-24',
+    nowIso: healthClock,
+    runs: [],
+    approvals: [],
+    connections: [],
+    ...overrides,
+  };
+}
+
+function runHealthSample(daysAgo: number, patch: Partial<RunHealthSample> = {}): RunHealthSample {
+  return {
+    outcome: 'succeeded',
+    durationMs: 100,
+    costUsd: null,
+    startedAt: new Date(Date.parse(healthClock) - daysAgo * 86_400_000).toISOString(),
+    ...patch,
+  };
+}
+
+test('Overdue milestone targets exclude archived, completed, cancelled, foreign and invalid dates', () => {
+  const catalog = seedCatalog();
+  const original = catalog.projects.find((project) => project.workspaceId === healthWorkspaceId)!;
+  const milestone = { id: 'test-milestone', kind: 'Review' as const, date: '2026-12-20', note: '' };
+  const projects = [
+    {
+      ...original,
+      projectId: 'a',
+      status: 'Active' as const,
+      milestones: [
+        milestone,
+        { ...milestone, id: 'old', date: '2026-12-12' },
+        { ...milestone, id: 'invalid', date: '2026-12-99' },
+        { ...milestone, id: 'today', date: '2026-12-24' },
+      ],
+    },
+    { ...original, projectId: 'archived', archived: true, milestones: [milestone] },
+    { ...original, projectId: 'completed', status: 'Completed' as const, milestones: [milestone] },
+    { ...original, projectId: 'cancelled', status: 'Cancelled' as const, milestones: [milestone] },
+    { ...original, projectId: 'foreign', workspaceId: 'history-atlas', milestones: [milestone] },
+  ];
+  const state = { ...catalog, projects };
+  assert.deepEqual(
+    overdueMilestones(state, healthWorkspaceId, '2026-12-24').map((item) => item.daysLate),
+    [12, 4],
+  );
+  assert.throws(
+    () => overdueMilestones(state, healthWorkspaceId, '2026-02-30'),
+    /valid YYYY-MM-DD/,
+  );
+});
+
+test('Workspace health rollup is non-compensatory and keeps missing data unknown', () => {
+  const missing = evaluateWorkspaceHealth(healthInput());
+  assert.equal(missing.state, 'warning');
+  assert.equal(missing.dimensions.find((d) => d.id === 'runs')?.state, 'unknown');
+  assert.equal(missing.dimensions.find((d) => d.id === 'connections')?.state, 'unknown');
+  assert.equal(missing.dimensions.find((d) => d.id === 'cost')?.state, 'unknown');
+  assert.equal(missing.healthyCount, 2);
+  assert.equal(missing.knownCount, 2);
+  assert.deepEqual(missing.alerts, []);
+  const critical = evaluateWorkspaceHealth(
+    healthInput({ connections: [{ assessment: 'blocked' }] }),
+  );
+  assert.equal(critical.state, 'critical');
+  assert.equal(critical.alerts[0]?.key, 'medical-media:connections:critical');
+  const partial = evaluateWorkspaceHealth(
+    healthInput({ connections: [{ assessment: 'operational' }, { assessment: 'unknown' }] }),
+  );
+  assert.equal(partial.dimensions.find((d) => d.id === 'connections')?.state, 'unknown');
+  assert.equal(
+    evaluateWorkspaceHealth(healthInput({ workspaceId: 'unavailable' })).state,
+    'unknown',
+  );
+});
+
+test('Run SLOs use only in-window decided runs and measured successful-run durations', () => {
+  const runs = Array.from({ length: 10 }, (_, i) =>
+    runHealthSample(1, { outcome: i < 3 ? 'failed' : 'succeeded' }),
+  );
+  const report = evaluateWorkspaceHealth(
+    healthInput({
+      runs: [
+        ...runs,
+        runHealthSample(-1, { outcome: 'failed' }),
+        runHealthSample(8, { outcome: 'failed' }),
+        runHealthSample(1, { outcome: 'other' }),
+        runHealthSample(1, { startedAt: null, outcome: 'failed' }),
+      ],
+    }),
+  );
+  assert.match(report.dimensions.find((d) => d.id === 'runs')?.evidence ?? '', /7\/10 succeeded/);
+  assert.equal(
+    report.alerts.find((a) => a.dimension === 'runs')?.key,
+    'medical-media:runs:warning',
+  );
+  const critical = evaluateWorkspaceHealth(
+    healthInput({ runs: [runHealthSample(0, { durationMs: 17000 })] }),
+  );
+  assert.equal(
+    critical.alerts.find((a) => a.dimension === 'runs')?.key,
+    'medical-media:runs:critical',
+  );
+  const missingDuration = evaluateWorkspaceHealth(
+    healthInput({ runs: [runHealthSample(0, { durationMs: null })] }),
+  );
+  assert.equal(missingDuration.dimensions.find((d) => d.id === 'runs')?.state, 'unknown');
+  const undated = evaluateWorkspaceHealth(
+    healthInput({
+      runs: [runHealthSample(1), runHealthSample(0, { startedAt: null, outcome: 'failed' })],
+    }),
+  );
+  assert.equal(undated.dimensions.find((d) => d.id === 'runs')?.state, 'unknown');
+});
+
+test('Approval ages surface warning and critical thresholds despite incomplete review coverage', () => {
+  const atHours = (hours: number) => ({
+    pending: true,
+    createdAt: new Date(Date.parse(healthClock) - hours * 3_600_000).toISOString(),
+    resolvedAt: null,
+  });
+  const warn = evaluateWorkspaceHealth(
+    healthInput({ approvals: [atHours(49)], approvalCoverageComplete: false }),
+  );
+  assert.equal(
+    warn.alerts.find((a) => a.dimension === 'approvals')?.key,
+    'medical-media:approvals:warning',
+  );
+  const critical = evaluateWorkspaceHealth(
+    healthInput({ approvals: [atHours(96)], approvalCoverageComplete: false }),
+  );
+  assert.equal(
+    critical.alerts.find((a) => a.dimension === 'approvals')?.key,
+    'medical-media:approvals:critical',
+  );
+  const incomplete = evaluateWorkspaceHealth(
+    healthInput({ approvals: [atHours(1), { pending: true, createdAt: null, resolvedAt: null }] }),
+  );
+  assert.equal(incomplete.dimensions.find((d) => d.id === 'approvals')?.state, 'unknown');
+  const absent = evaluateWorkspaceHealth(healthInput({ approvalCoverageComplete: false }));
+  assert.equal(absent.dimensions.find((d) => d.id === 'approvals')?.state, 'unknown');
+});
+
+test('Cost spikes need an observed positive baseline and complete settled samples', () => {
+  const prior = Array.from({ length: 7 }, (_, i) => runHealthSample(8 + i, { costUsd: 10 }));
+  const spike = evaluateWorkspaceHealth(
+    healthInput({ runs: [...prior, runHealthSample(0, { costUsd: 350 })] }),
+  );
+  assert.equal(
+    spike.alerts.find((a) => a.dimension === 'cost')?.key,
+    'medical-media:cost:critical',
+  );
+  const missing = evaluateWorkspaceHealth(healthInput({ runs: prior }));
+  assert.equal(missing.dimensions.find((d) => d.id === 'cost')?.state, 'unknown');
+  const incomplete = evaluateWorkspaceHealth(
+    healthInput({ runs: [...prior, runHealthSample(0, { costUsd: 100 }), runHealthSample(1)] }),
+  );
+  assert.equal(incomplete.dimensions.find((d) => d.id === 'cost')?.state, 'unknown');
+  const zeroBaseline = evaluateWorkspaceHealth(
+    healthInput({
+      runs: [...prior.map((run) => ({ ...run, costUsd: 0 })), runHealthSample(0, { costUsd: 10 })],
+    }),
+  );
+  assert.equal(zeroBaseline.dimensions.find((d) => d.id === 'cost')?.state, 'unknown');
+  const healthy = evaluateWorkspaceHealth(
+    healthInput({
+      connections: [{ assessment: 'operational' }],
+      runs: [...prior, runHealthSample(0, { costUsd: 70 })],
+    }),
+  );
+  assert.equal(healthy.state, 'healthy');
+  assert.equal(healthy.healthyCount, 5);
+});
+
+test('Nearest-rank percentile handles bounds, empty and invalid samples without mutation', () => {
+  const values = [1000, 200, 100, 400, 300];
+  assert.equal(percentile(values, 0.95), 1000);
+  assert.equal(percentile(values, 0), 100);
+  assert.equal(percentile(values, 1), 1000);
+  assert.equal(percentile([], 0.95), null);
+  assert.equal(percentile([NaN, Infinity], 0.95), null);
+  assert.equal(percentile(values, NaN), null);
+  assert.deepEqual(values, [1000, 200, 100, 400, 300]);
+});
+
+test('Workspace SLO policy edits validate every threshold and preserve revision and workspace scope', () => {
+  const state = seedCatalog();
+  const workspace = findWorkspace(state, healthWorkspaceId)!;
+  const command = {
+    type: 'setWorkspaceSlo',
+    workspaceId: healthWorkspaceId,
+    expected: workspace.revision,
+  } as const;
+  for (const slo of [
+    { taskSuccessMin: NaN },
+    { taskSuccessMin: 2 },
+    { agentResponseP95Ms: 0 },
+    { approvalMaxHours: Infinity },
+    { overdueCriticalDays: -1 },
+    { costSpikeWarning: 0 },
+    { costSpikeCritical: 2 },
+  ])
+    assert.throws(() => applyCommand(state, { ...command, slo }));
+  assert.throws(() => applyCommand(state, { ...command, expected: 999, slo: {} }), /Stale/);
+  const next = applyCommand(state, { ...command, slo: { taskSuccessMin: 0.98 } }).state;
+  const updated = findWorkspace(next, healthWorkspaceId)!;
+  assert.equal(updated.revision, workspace.revision + 1);
+  assert.equal(updated.slo?.taskSuccessMin, 0.98);
+  assert.equal(updated.slo?.approvalMaxHours, defaultWorkspaceSlo.approvalMaxHours);
+  assert.equal(findWorkspace(next, 'history-atlas'), findWorkspace(state, 'history-atlas'));
+  assert.equal(resolveWorkspaceSlo({ costSpikeWarning: Infinity }), null);
+  const health = evaluateWorkspaceHealth(
+    healthInput({
+      state: { ...next, projects: [] },
+      runs: Array.from({ length: 10 }, (_, index) =>
+        runHealthSample(1, { outcome: index === 0 ? 'failed' : 'succeeded' }),
+      ),
+    }),
+  );
+  assert.equal(health.alerts.find((a) => a.dimension === 'runs')?.severity, 'warning');
 });

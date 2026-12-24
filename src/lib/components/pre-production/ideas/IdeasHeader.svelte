@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { Spring, prefersReducedMotion } from 'svelte/motion';
   import Icon from '$lib/components/Icon.svelte';
   import { imagePath, type Idea, type IdeaView } from '$lib/types/ideas';
   let {
@@ -29,6 +31,16 @@
     mutation: 'Mutation Canvas',
     vault: 'Idea Vault',
   };
+  let readyCount = $derived(ideas.filter((idea) => idea.status === 'ready').length);
+  let readyPercent = $derived(ideas.length ? (readyCount / ideas.length) * 100 : 0);
+  const ring = new Spring(
+    untrack(() => readyPercent),
+    { stiffness: 0.2, damping: 0.8 },
+  );
+  $effect(() => {
+    void ring.set(readyPercent, { instant: prefersReducedMotion.current });
+  });
+
   let metrics = $derived([
     { label: 'Total ideas', value: ideas.length, icon: 'bulb', color: '#ac92d9' },
     { label: 'Active clusters', value: clusterCount, icon: 'layers', color: '#6dbcc7' },
@@ -40,7 +52,7 @@
     },
     {
       label: 'Research ready',
-      value: ideas.filter((idea) => idea.status === 'ready').length,
+      value: readyCount,
       icon: 'flask',
       color: '#73b7d8',
     },
@@ -110,7 +122,21 @@
 </section>
 <div class="ideas-summary" aria-label="Ideas Lab summary">
   {#each metrics as metric (metric.label)}<div class="panel metric">
-      <span style:color={metric.color}><Icon name={metric.icon} size={20} /></span>
+      {#if metric.label === 'Research ready'}
+        <span
+          class="score-ring"
+          role="img"
+          aria-label={ideas.length
+            ? `${readyCount} of ${ideas.length} ideas research ready (${Math.round(readyPercent)}%)`
+            : 'No ideas to assess for research readiness'}
+          style:--ring-color={metric.color}
+          style:--score={`${Math.max(0, Math.min(100, ring.current))}%`}
+          ><span aria-hidden="true">{ideas.length ? `${Math.round(readyPercent)}%` : '–'}</span
+          ></span
+        >
+      {:else}
+        <span style:color={metric.color}><Icon name={metric.icon} size={20} /></span>
+      {/if}
       <div><strong>{metric.value}</strong><small>{metric.label}</small></div>
     </div>{/each}
 </div>
@@ -158,7 +184,7 @@
     gap: 13px;
     padding: 13px 16px;
   }
-  .metric > span {
+  .metric > span:not(.score-ring) {
     display: grid;
     place-items: center;
     width: 35px;
@@ -185,6 +211,9 @@
     }
     .metric > span {
       width: 28px;
+    }
+    .metric > .score-ring {
+      height: 28px;
     }
     .metric small {
       font-size: 9px;

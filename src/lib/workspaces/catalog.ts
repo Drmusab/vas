@@ -127,6 +127,8 @@ export interface Workspace extends WorkspaceRef {
   ttlDays?: number | null;
   archivedAt?: string | null;
   archivedBy?: 'user' | 'ttl';
+  slo?: Partial<WorkspaceSloPolicy>;
+  contractId?: string;
 }
 
 export interface Project extends ProjectRef {
@@ -169,6 +171,8 @@ export interface CatalogState {
   workspaces: Workspace[];
   projects: Project[];
   nextId: number;
+  contracts?: WorkspaceContract[];
+  audit?: ContractAuditEntry[];
 }
 
 export type EpisodeLinkStatus =
@@ -190,6 +194,7 @@ export type Command =
       status?: WorkspaceStatus;
       ttlDays?: number;
       now?: string;
+      contract?: ContractDraft;
     }
   | {
       type: 'archiveWorkspace';
@@ -211,7 +216,38 @@ export type Command =
       now: string;
     }
   | { type: 'setWorkspaceTtl'; workspaceId: string; expected: number; ttlDays: number | null }
+  | {
+      type: 'setWorkspaceSlo';
+      workspaceId: string;
+      expected: number;
+      slo: Partial<WorkspaceSloPolicy>;
+    }
   | { type: 'touchWorkspace'; workspaceId: string; now: string }
+  | {
+      type: 'amendWorkspaceContract';
+      workspaceId: string;
+      expected: number;
+      draft: ContractDraft;
+      reason: string;
+      now: string;
+    }
+  | {
+      type: 'setContractStatus';
+      workspaceId: string;
+      expected: number;
+      to: 'active' | 'suspended' | 'terminated';
+      reason: string;
+      now: string;
+    }
+  | {
+      type: 'recordContractAudit';
+      workspaceId: string;
+      contractId?: string;
+      action: 'verified' | 'violation';
+      detail: string;
+      actor: string;
+      now: string;
+    }
   | { type: 'sweepWorkspaceTtl'; now: string }
   | {
       type: 'createProject';
@@ -334,7 +370,8 @@ export function findProject(state: CatalogState, ref: ProjectRef): Project | und
 
 export function canEdit(state: CatalogState, ref: ProjectRef): boolean {
   const workspace = findWorkspace(state, ref.workspaceId);
-  if (!workspace || workspace.archived) return false;
+  if (!workspace || workspace.archived || !contractAllowsEdits(state, ref.workspaceId))
+    return false;
   const project = findProject(state, ref);
   if (!project || project.archived) return false;
   return project.status === 'Draft' || project.status === 'Active';
@@ -457,6 +494,7 @@ function requireWorkspace(
 
 function requireProject(state: CatalogState, ref: ProjectRef, allowArchived = false): Project {
   requireWorkspace(state, ref.workspaceId, false);
+  requireWritableContract(state, ref.workspaceId);
   const project = findProject(state, ref);
   if (!project) {
     throw new Error('The project does not exist inside the specified workspace.');
@@ -477,10 +515,131 @@ function checkRevision(actual: number, expected: number, label: string): void {
 
 export function applyCommand(
   state: CatalogState,
+  command: AttachContractSignatureCommand,
+): Promise<CommandResult>;
+export function applyCommand(
+  state: CatalogState,
   command: Command,
+  episodes?: readonly EpisodeOption[],
+): CommandResult;
+export function applyCommand(
+  state: CatalogState,
+  command: Command | AttachContractSignatureCommand,
   episodes: readonly EpisodeOption[] = [],
-): CommandResult {
+): CommandResult | Promise<CommandResult> {
   switch (command.type) {
+    case 'attachContractSignature':
+      return attachContractSignature(state, command);
+    case 'amendWorkspaceContract': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      const current = activeContract(state, workspace.workspaceId);
+      if (!current || contractFingerprint(current) !== current.fingerprint)
+        throw new Error('No intact contract to amend.');
+      if (current.status !== 'active' && current.status !== 'suspended')
+        throw new Error('Only an active or suspended contract can be amended.');
+      if (!command.reason.trim()) throw new Error('An amendment requires a written reason.');
+      const now = requireWorkspaceTime(command.now);
+      const next = buildContract(
+        state,
+        workspace.workspaceId,
+        command.draft,
+        now,
+        current.amendment + 1,
+        current.contractId,
+        current.status,
+      );
+      assertProjectCapacity(next, state.projects);
+      const nextState = updateWorkspace(
+        {
+          ...state,
+          nextId: state.nextId + 1,
+          contracts: contractsOf(state)
+            .map((contract) =>
+              contract.contractId === current.contractId
+                ? { ...contract, status: 'amended' as const }
+                : contract,
+            )
+            .concat(next),
+        },
+        { ...workspace, contractId: next.contractId, revision: workspace.revision + 1 },
+      );
+      return {
+        state: appendAudit(nextState, {
+          at: now,
+          workspaceId: workspace.workspaceId,
+          contractId: next.contractId,
+          action: 'amended',
+          actor: current.owner.name,
+          detail: `Supersedes ${current.contractId}. Reason: ${command.reason.trim()}`,
+        }),
+      };
+    }
+    case 'setContractStatus': {
+      const workspace = requireWorkspace(state, command.workspaceId, true);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      const current = activeContract(state, workspace.workspaceId);
+      const allowed: Record<ContractStatus, readonly ContractStatus[]> = {
+        active: ['suspended', 'terminated'],
+        suspended: ['active', 'terminated'],
+        amended: [],
+        terminated: [],
+      };
+      if (!current || contractFingerprint(current) !== current.fingerprint)
+        throw new Error('No intact contract for this workspace.');
+      if (!allowed[current.status].includes(command.to))
+        throw new Error(`Invalid contract transition ${current.status} → ${command.to}.`);
+      if (!command.reason.trim()) throw new Error('A status change requires a written reason.');
+      const now = requireWorkspaceTime(command.now);
+      const nextState = updateWorkspace(
+        {
+          ...state,
+          contracts: contractsOf(state).map((contract) =>
+            contract.contractId === current.contractId
+              ? { ...contract, status: command.to }
+              : contract,
+          ),
+        },
+        { ...workspace, revision: workspace.revision + 1 },
+      );
+      return {
+        state: appendAudit(nextState, {
+          at: now,
+          workspaceId: workspace.workspaceId,
+          contractId: current.contractId,
+          action: 'status-changed',
+          actor: current.owner.name,
+          detail: `${current.status} → ${command.to}: ${command.reason.trim()}`,
+        }),
+      };
+    }
+    case 'recordContractAudit': {
+      const workspace = requireWorkspace(state, command.workspaceId, true);
+      const current = activeContract(state, workspace.workspaceId);
+      if (!current || (command.contractId && current.contractId !== command.contractId))
+        throw new Error('Contract changed before audit recording.');
+      if (!command.detail.trim() || !command.actor.trim())
+        throw new Error('Audit requires an actor and detail.');
+      return {
+        state: appendAudit(state, {
+          at: requireWorkspaceTime(command.now),
+          workspaceId: workspace.workspaceId,
+          contractId: current.contractId,
+          action: command.action,
+          actor: command.actor.trim(),
+          detail: command.detail.trim(),
+        }),
+      };
+    }
+    case 'setWorkspaceSlo': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      const current = resolveWorkspaceSlo(workspace.slo) ?? defaultWorkspaceSlo;
+      const slo = validateWorkspaceSlo({ ...current, ...command.slo });
+      return {
+        state: updateWorkspace(state, { ...workspace, slo, revision: workspace.revision + 1 }),
+      };
+    }
     case 'createWorkspace': {
       const template = command.templateId ? findTemplate(command.templateId) : undefined;
       if (command.templateId && !template) {
@@ -506,7 +665,7 @@ export function applyCommand(
         workspaceTones[state.workspaces.length % workspaceTones.length];
       const status = command.status ?? 'active';
       const now =
-        command.now !== undefined || status === 'disposable'
+        command.now !== undefined || status === 'disposable' || command.contract
           ? requireWorkspaceTime(command.now)
           : undefined;
       const ttlDays = checkTtlDays(command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS);
@@ -554,8 +713,36 @@ export function applyCommand(
           firstProject ??= { workspaceId, projectId };
         }
       }
+      let nextState: CatalogState = {
+        ...state,
+        nextId,
+        workspaces: [...state.workspaces, workspace],
+        projects,
+      };
+      if (command.contract) {
+        const contract = buildContract(nextState, workspaceId, command.contract, now!, 0, null);
+        assertProjectCapacity(contract, projects);
+        nextState = appendAudit(
+          updateWorkspace(
+            {
+              ...nextState,
+              nextId: nextState.nextId + 1,
+              contracts: [...contractsOf(nextState), contract],
+            },
+            { ...workspace, contractId: contract.contractId },
+          ),
+          {
+            at: now!,
+            workspaceId,
+            contractId: contract.contractId,
+            action: 'created',
+            actor: contract.owner.name,
+            detail: `Original contract (${contract.isolation}) · ${contract.fingerprint}`,
+          },
+        );
+      }
       return {
-        state: { ...state, nextId, workspaces: [...state.workspaces, workspace], projects },
+        state: nextState,
         createdWorkspace: { workspaceId },
         ...(firstProject ? { createdProject: firstProject } : {}),
       };
@@ -670,6 +857,16 @@ export function applyCommand(
 
     case 'createProject': {
       const workspace = requireWorkspace(state, command.workspaceId, false);
+      requireWritableContract(state, workspace.workspaceId);
+      const contract = activeContract(state, workspace.workspaceId);
+      if (
+        contract &&
+        state.projects.filter(
+          (project) => project.workspaceId === workspace.workspaceId && !project.archived,
+        ).length >= contract.resources.maxProjects
+      ) {
+        throw new Error(`Contract limit reached: ${contract.resources.maxProjects} projects max.`);
+      }
       const title = command.title.trim();
       const brief = command.brief.trim();
       if (!title) throw new Error('Enter a project title.');
@@ -789,6 +986,22 @@ export function applyCommand(
       if (!transitions[project.status].includes(command.to)) {
         throw new Error(`Invalid lifecycle transition from ${project.status} to ${command.to}.`);
       }
+      if (command.to === 'Active') {
+        const contract = activeContract(state, project.workspaceId);
+        if (
+          contract &&
+          state.projects.filter(
+            (item) =>
+              item.workspaceId === project.workspaceId &&
+              !item.archived &&
+              item.status === 'Active',
+          ).length >= contract.resources.maxActiveProjects
+        ) {
+          throw new Error(
+            `Contract limit reached: ${contract.resources.maxActiveProjects} active projects max.`,
+          );
+        }
+      }
       return {
         state: {
           ...state,
@@ -821,6 +1034,14 @@ export function applyCommand(
       const project = requireProject(state, command.ref, true);
       checkRevision(project.revision, command.expected, 'project');
       if (!project.archived) throw new Error('This project is already active.');
+      const contract = activeContract(state, project.workspaceId);
+      if (contract)
+        assertProjectCapacity(
+          contract,
+          state.projects.map((item) =>
+            sameScope(item, command.ref) ? { ...item, archived: false } : item,
+          ),
+        );
       return {
         state: {
           ...state,
@@ -933,6 +1154,787 @@ export function calendarAgenda(state: CatalogState, workspaceId?: string): Agend
       a.projectTitle.localeCompare(b.projectTitle) ||
       a.milestone.id.localeCompare(b.milestone.id),
   );
+}
+
+export type ContractIsolation = 'shared' | 'isolated' | 'dedicated';
+export type ContractStatus = 'active' | 'amended' | 'suspended' | 'terminated';
+export interface ContractOwner {
+  name: string;
+  role: string;
+  contact: string;
+}
+export interface ContractResources {
+  maxProjects: number;
+  maxActiveProjects: number;
+  allowedChannels: string[];
+  allowedAgentFamilies: string[];
+  storageQuotaMb: number;
+}
+export interface ContractRetention {
+  archiveAfterDays: number | null;
+  purgeArchivedAfterDays: number | null;
+  keepAuditLog: true;
+}
+export interface ContractSla {
+  approvalMaxHours: number;
+  taskSuccessMin: number;
+  agentResponseP95Ms: number;
+  reviewCadenceDays: number;
+}
+export interface ContractSignature {
+  algorithm: 'ECDSA-P256-SHA256';
+  signedAt: string;
+  signerLabel: string;
+  publicKeyJwk: JsonWebKey;
+  signatureBase64: string;
+  digestSha256: string;
+}
+export interface ContractDraft {
+  owner: ContractOwner;
+  isolation: ContractIsolation;
+  effectiveFrom: string;
+  resources?: Partial<ContractResources>;
+  retention?: Partial<ContractRetention>;
+  sla?: Partial<ContractSla>;
+}
+export interface WorkspaceContract {
+  contractId: string;
+  schemaVersion: 1;
+  amendment: number;
+  workspaceId: string;
+  owner: ContractOwner;
+  isolation: ContractIsolation;
+  effectiveFrom: string;
+  resources: ContractResources;
+  retention: ContractRetention;
+  sla: ContractSla;
+  createdAt: string;
+  status: ContractStatus;
+  fingerprint: string;
+  signature: ContractSignature | null;
+  supersedes: string | null;
+}
+export interface ContractAuditEntry {
+  id: string;
+  at: string;
+  workspaceId: string;
+  contractId: string;
+  action: 'created' | 'signed' | 'amended' | 'status-changed' | 'verified' | 'violation';
+  actor: string;
+  detail: string;
+}
+export interface AttachContractSignatureCommand {
+  type: 'attachContractSignature';
+  workspaceId: string;
+  contractId: string;
+  expected?: number;
+  signature: ContractSignature;
+}
+export const defaultContractResources: ContractResources = {
+  maxProjects: 20,
+  maxActiveProjects: 5,
+  allowedChannels: ['youtube'],
+  allowedAgentFamilies: ['research', 'script', 'review'],
+  storageQuotaMb: 512,
+};
+export const defaultContractRetention: ContractRetention = {
+  archiveAfterDays: null,
+  purgeArchivedAfterDays: null,
+  keepAuditLog: true,
+};
+export const defaultContractSla: ContractSla = {
+  approvalMaxHours: 48,
+  taskSuccessMin: 0.9,
+  agentResponseP95Ms: 8000,
+  reviewCadenceDays: 30,
+};
+
+function sortContractKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortContractKeys);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([key, item]) => [key, sortContractKeys(item)]),
+    );
+  }
+  return value;
+}
+
+export function canonicalContractJson(contract: WorkspaceContract): string {
+  const terms = { ...contract };
+  const { signature, fingerprint, status, ...canonical } = terms;
+  void signature;
+  void fingerprint;
+  void status;
+  return JSON.stringify(sortContractKeys(canonical));
+}
+
+export function contractFingerprint(contract: WorkspaceContract): string {
+  const json = canonicalContractJson(contract);
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < json.length; index++) {
+    hash = Math.imul(hash ^ json.charCodeAt(index), 0x01000193) >>> 0;
+  }
+  return `wsc-v1-${hash.toString(16).padStart(8, '0')}`;
+}
+
+export function validateContractDraft(draft: ContractDraft): void {
+  if (
+    ![draft.owner?.name, draft.owner?.role, draft.owner?.contact].every(
+      (value) => typeof value === 'string' && value.trim(),
+    )
+  )
+    throw new Error('Contract owner requires name, role and contact.');
+  if (!['shared', 'isolated', 'dedicated'].includes(draft.isolation))
+    throw new Error('Invalid isolation.');
+  if (!isCalendarDay(draft.effectiveFrom))
+    throw new Error('Effective date must be a valid calendar day.');
+  const resources = { ...defaultContractResources, ...draft.resources };
+  const sla = { ...defaultContractSla, ...draft.sla };
+  const retention = { ...defaultContractRetention, ...draft.retention };
+  const positive = (value: number, label: string) => {
+    if (!Number.isSafeInteger(value) || value < 1)
+      throw new Error(`${label} must be a positive whole number.`);
+  };
+  positive(resources.maxProjects, 'Max projects');
+  positive(resources.maxActiveProjects, 'Max active projects');
+  positive(resources.storageQuotaMb, 'Storage quota');
+  if (resources.maxActiveProjects > resources.maxProjects)
+    throw new Error('Active project cap exceeds total project cap.');
+  for (const list of [resources.allowedChannels, resources.allowedAgentFamilies]) {
+    if (!Array.isArray(list) || !list.every((value) => typeof value === 'string' && value.trim()))
+      throw new Error('Allowlist entries must be nonempty strings.');
+  }
+  if (!(sla.taskSuccessMin > 0 && sla.taskSuccessMin <= 1))
+    throw new Error('Task success minimum must be within (0, 1].');
+  positive(sla.approvalMaxHours, 'Approval hours');
+  positive(sla.agentResponseP95Ms, 'Response P95');
+  positive(sla.reviewCadenceDays, 'Review cadence');
+  if (retention.archiveAfterDays !== null) positive(retention.archiveAfterDays, 'Archive days');
+  if (retention.purgeArchivedAfterDays !== null)
+    positive(retention.purgeArchivedAfterDays, 'Purge days');
+  if (
+    retention.purgeArchivedAfterDays !== null &&
+    retention.archiveAfterDays !== null &&
+    retention.purgeArchivedAfterDays < retention.archiveAfterDays
+  )
+    throw new Error('Purge days cannot be shorter than archive days.');
+  if (retention.keepAuditLog !== true) throw new Error('Contract audit retention is required.');
+}
+
+export function contractsOf(state: CatalogState): WorkspaceContract[] {
+  return Array.isArray(state.contracts) ? state.contracts : [];
+}
+export function auditOf(state: CatalogState): ContractAuditEntry[] {
+  return Array.isArray(state.audit) ? state.audit : [];
+}
+export function activeContract(
+  state: CatalogState,
+  workspaceId: string,
+): WorkspaceContract | undefined {
+  const workspace = findWorkspace(state, workspaceId);
+  if (!workspace?.contractId) return undefined;
+  return contractsOf(state).find(
+    (contract) =>
+      contract?.contractId === workspace.contractId && contract.workspaceId === workspaceId,
+  );
+}
+export function contractHistory(state: CatalogState, workspaceId: string): WorkspaceContract[] {
+  return contractsOf(state)
+    .filter((contract) => contract?.workspaceId === workspaceId)
+    .sort((a, b) => b.amendment - a.amendment);
+}
+export function contractAllowsEdits(state: CatalogState, workspaceId: string): boolean {
+  const workspace = findWorkspace(state, workspaceId);
+  if (!workspace || workspace.archived) return false;
+  if (!workspace.contractId) return true;
+  const contract = activeContract(state, workspaceId);
+  try {
+    if (!contract || contract.status !== 'active' || contract.schemaVersion !== 1) return false;
+    validateContractDraft(contract);
+    return contract.fingerprint === contractFingerprint(contract);
+  } catch {
+    return false;
+  }
+}
+export function contractAllowsChannel(
+  state: CatalogState,
+  workspaceId: string,
+  platformRef: string,
+): boolean {
+  return (
+    contractAllowsEdits(state, workspaceId) &&
+    (activeContract(state, workspaceId)?.resources.allowedChannels.includes(platformRef) ?? true)
+  );
+}
+export function contractAllowsAgentFamily(
+  state: CatalogState,
+  workspaceId: string,
+  family: string,
+): boolean {
+  return (
+    contractAllowsEdits(state, workspaceId) &&
+    (activeContract(state, workspaceId)?.resources.allowedAgentFamilies.includes(family) ?? true)
+  );
+}
+function requireWritableContract(state: CatalogState, workspaceId: string): void {
+  if (!contractAllowsEdits(state, workspaceId)) throw new Error('Workspace contract is read-only.');
+}
+export function assertProjectCapacity(
+  contract: WorkspaceContract,
+  projects: readonly Project[],
+): void {
+  const current = projects.filter(
+    (project) => project.workspaceId === contract.workspaceId && !project.archived,
+  );
+  if (current.length > contract.resources.maxProjects)
+    throw new Error('Contract project limit exceeded.');
+  if (
+    current.filter((project) => project.status === 'Active').length >
+    contract.resources.maxActiveProjects
+  )
+    throw new Error('Contract active project limit exceeded.');
+}
+function appendAudit(state: CatalogState, entry: Omit<ContractAuditEntry, 'id'>): CatalogState {
+  let nextId = state.nextId + 1;
+  const audit = auditOf(state);
+  const ids = new Set(audit.map((item) => item.id));
+  while (ids.has(`aud-${nextId}`)) nextId++;
+  return { ...state, nextId, audit: [...audit, { id: `aud-${nextId}`, ...entry }] };
+}
+function buildContract(
+  state: CatalogState,
+  workspaceId: string,
+  draft: ContractDraft,
+  now: string,
+  amendment: number,
+  supersedes: string | null,
+  status: ContractStatus = 'active',
+): WorkspaceContract {
+  validateContractDraft(draft);
+  const resources = { ...defaultContractResources, ...draft.resources };
+  const contract: WorkspaceContract = {
+    contractId: `wsc-${workspaceId}-a${amendment}-${state.nextId + 1}`,
+    schemaVersion: 1,
+    amendment,
+    workspaceId,
+    supersedes,
+    status,
+    owner: {
+      name: draft.owner.name.trim(),
+      role: draft.owner.role.trim(),
+      contact: draft.owner.contact.trim(),
+    },
+    resources: {
+      ...resources,
+      allowedChannels: [...new Set(resources.allowedChannels.map((item) => item.trim()))].sort(),
+      allowedAgentFamilies: [
+        ...new Set(resources.allowedAgentFamilies.map((item) => item.trim())),
+      ].sort(),
+    },
+    retention: { ...defaultContractRetention, ...draft.retention, keepAuditLog: true },
+    sla: { ...defaultContractSla, ...draft.sla },
+    isolation: draft.isolation,
+    effectiveFrom: draft.effectiveFrom,
+    createdAt: now,
+    fingerprint: '',
+    signature: null,
+  };
+  if (draft.effectiveFrom > now.slice(0, 10))
+    throw new Error('Future contract activation is not supported.');
+  return { ...contract, fingerprint: contractFingerprint(contract) };
+}
+
+async function contractDigest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+export async function signContractLocal(
+  contract: WorkspaceContract,
+  signerLabel: string,
+  now = new Date().toISOString(),
+): Promise<ContractSignature> {
+  if (!signerLabel.trim()) throw new Error('Signer label is required.');
+  requireWorkspaceTime(now);
+  if (contract.fingerprint !== contractFingerprint(contract))
+    throw new Error('Contract fingerprint mismatch.');
+  const bytes = new TextEncoder().encode(canonicalContractJson(contract));
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  const signature = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    keys.privateKey,
+    bytes,
+  );
+  return {
+    algorithm: 'ECDSA-P256-SHA256',
+    signedAt: now,
+    signerLabel: signerLabel.trim(),
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', keys.publicKey),
+    signatureBase64: btoa(String.fromCharCode(...new Uint8Array(signature))),
+    digestSha256: await contractDigest(bytes),
+  };
+}
+export interface ContractVerification {
+  fingerprintOk: boolean;
+  digestOk: boolean;
+  signatureOk: boolean;
+}
+export async function verifyContractLocal(
+  contract: WorkspaceContract,
+): Promise<ContractVerification> {
+  const result = { fingerprintOk: false, digestOk: false, signatureOk: false };
+  try {
+    result.fingerprintOk = contract.fingerprint === contractFingerprint(contract);
+    const signature = contract.signature;
+    if (!signature || signature.algorithm !== 'ECDSA-P256-SHA256' || !signature.signerLabel.trim())
+      return result;
+    if (requireWorkspaceTime(signature.signedAt) < contract.createdAt) return result;
+    const bytes = new TextEncoder().encode(canonicalContractJson(contract));
+    result.digestOk = signature.digestSha256 === (await contractDigest(bytes));
+    const jwk = signature.publicKeyJwk;
+    if (jwk.kty !== 'EC' || jwk.crv !== 'P-256' || jwk.d !== undefined) return result;
+    const raw = Uint8Array.from(atob(signature.signatureBase64), (character) =>
+      character.charCodeAt(0),
+    );
+    if (raw.length !== 64) return result;
+    const publicKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    );
+    result.signatureOk = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      publicKey,
+      raw,
+      bytes,
+    );
+  } catch {
+    // Invalid or unavailable cryptographic material never verifies.
+  }
+  return result;
+}
+async function attachContractSignature(
+  state: CatalogState,
+  command: AttachContractSignatureCommand,
+): Promise<CommandResult> {
+  const workspace = requireWorkspace(state, command.workspaceId);
+  if (command.expected !== undefined)
+    checkRevision(workspace.revision, command.expected, 'workspace');
+  const current = activeContract(state, workspace.workspaceId);
+  if (
+    !current ||
+    current.contractId !== command.contractId ||
+    current.signature ||
+    !['active', 'suspended'].includes(current.status)
+  )
+    throw new Error('Contract cannot receive this signature.');
+  const signature = structuredClone(command.signature);
+  const candidate = { ...current, signature };
+  const result = await verifyContractLocal(candidate);
+  if (!result.fingerprintOk || !result.digestOk || !result.signatureOk)
+    throw new Error('Contract signature verification failed.');
+  const next = updateWorkspace(
+    {
+      ...state,
+      contracts: contractsOf(state).map((item) =>
+        item.contractId === current.contractId ? candidate : item,
+      ),
+    },
+    { ...workspace, revision: workspace.revision + 1 },
+  );
+  return {
+    state: appendAudit(next, {
+      at: signature.signedAt,
+      workspaceId: workspace.workspaceId,
+      contractId: current.contractId,
+      action: 'signed',
+      actor: signature.signerLabel,
+      detail: 'Local ECDSA P-256 integrity signature verified.',
+    }),
+  };
+}
+
+export type HealthState = 'healthy' | 'warning' | 'critical' | 'unknown';
+export type HealthDimensionId = 'overdue' | 'connections' | 'runs' | 'approvals' | 'cost';
+
+export interface WorkspaceSloPolicy {
+  agentResponseP95Ms: number;
+  taskSuccessMin: number;
+  approvalMaxHours: number;
+  costSpikeWarning: number;
+  costSpikeCritical: number;
+  overdueCriticalDays: number;
+}
+
+export const defaultWorkspaceSlo: Readonly<WorkspaceSloPolicy> = Object.freeze({
+  agentResponseP95Ms: 8000,
+  taskSuccessMin: 0.9,
+  approvalMaxHours: 48,
+  costSpikeWarning: 3,
+  costSpikeCritical: 5,
+  overdueCriticalDays: 7,
+});
+
+function validateWorkspaceSlo(overrides: Partial<WorkspaceSloPolicy> = {}): WorkspaceSloPolicy {
+  const policy = { ...defaultWorkspaceSlo, ...overrides };
+  if (
+    !Number.isFinite(policy.taskSuccessMin) ||
+    policy.taskSuccessMin <= 0 ||
+    policy.taskSuccessMin > 1
+  ) {
+    throw new Error('taskSuccessMin must be within (0, 1].');
+  }
+  for (const key of [
+    'agentResponseP95Ms',
+    'approvalMaxHours',
+    'overdueCriticalDays',
+    'costSpikeWarning',
+    'costSpikeCritical',
+  ] as const) {
+    if (!Number.isFinite(policy[key]) || policy[key] <= 0) {
+      throw new Error(`${key} must be a finite positive number.`);
+    }
+  }
+  if (policy.costSpikeCritical <= policy.costSpikeWarning) {
+    throw new Error('costSpikeCritical must be greater than costSpikeWarning.');
+  }
+  return policy;
+}
+
+export function resolveWorkspaceSlo(
+  overrides?: Partial<WorkspaceSloPolicy>,
+): WorkspaceSloPolicy | null {
+  try {
+    return validateWorkspaceSlo(overrides);
+  } catch {
+    return null;
+  }
+}
+
+export interface RunHealthSample {
+  outcome: 'succeeded' | 'failed' | 'other';
+  durationMs: number | null;
+  costUsd: number | null;
+  startedAt: string | null;
+}
+
+export interface ApprovalHealthSample {
+  pending: boolean;
+  createdAt: string | null;
+  resolvedAt: string | null;
+}
+
+export interface ConnectionHealthSample {
+  assessment: 'operational' | 'attention-required' | 'restricted' | 'blocked' | 'unknown';
+}
+
+export interface HealthDimensionReport {
+  id: HealthDimensionId;
+  state: HealthState;
+  evidence: string;
+  recommendation: string | null;
+}
+
+export interface HealthAlert {
+  key: string;
+  dimension: HealthDimensionId;
+  severity: 'warning' | 'critical';
+  message: string;
+}
+
+export interface WorkspaceHealthReport {
+  workspaceId: string;
+  state: HealthState;
+  healthyCount: number;
+  knownCount: number;
+  dimensions: HealthDimensionReport[];
+  alerts: HealthAlert[];
+}
+
+export function percentile(values: readonly number[], p: number): number | null {
+  if (!Number.isFinite(p) || p < 0 || p > 1) return null;
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+function liveMilestoneProjects(state: CatalogState, workspaceId: string): Project[] {
+  if (
+    !state.workspaces.some(
+      (workspace) => workspace.workspaceId === workspaceId && !workspace.archived,
+    )
+  )
+    return [];
+  return state.projects.filter(
+    (project) =>
+      project.workspaceId === workspaceId &&
+      !project.archived &&
+      project.status !== 'Completed' &&
+      project.status !== 'Cancelled',
+  );
+}
+
+export function overdueMilestones(state: CatalogState, workspaceId: string, today: string) {
+  if (!isCalendarDay(today)) throw new Error('Health evaluation requires a valid YYYY-MM-DD day.');
+  const now = Date.parse(today);
+  return liveMilestoneProjects(state, workspaceId)
+    .flatMap((project) =>
+      project.milestones
+        .filter((milestone) => isCalendarDay(milestone.date) && Date.parse(milestone.date) < now)
+        .map((milestone) => ({
+          projectTitle: project.title,
+          milestone,
+          daysLate: Math.round((now - Date.parse(milestone.date)) / WORKSPACE_DAY_MS),
+        })),
+    )
+    .sort(
+      (a, b) =>
+        b.daysLate - a.daysLate ||
+        a.projectTitle.localeCompare(b.projectTitle) ||
+        a.milestone.id.localeCompare(b.milestone.id),
+    );
+}
+
+export interface WorkspaceHealthInput {
+  state: CatalogState;
+  workspaceId: string;
+  today: string;
+  nowIso: string;
+  runs: readonly RunHealthSample[];
+  approvals: readonly ApprovalHealthSample[];
+  connections: readonly ConnectionHealthSample[];
+  slo?: Partial<WorkspaceSloPolicy>;
+  /** False when a review owner cannot enumerate or timestamp its pending records. */
+  approvalCoverageComplete?: boolean;
+}
+
+function measuredNumber(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value >= 0;
+}
+
+export function evaluateWorkspaceHealth(input: WorkspaceHealthInput): WorkspaceHealthReport {
+  const workspace = findWorkspace(input.state, input.workspaceId);
+  const slo = resolveWorkspaceSlo({ ...workspace?.slo, ...input.slo });
+  const now = parseStrictUtcMs(input.nowIso);
+  if (!Number.isFinite(now)) throw new Error('Health evaluation requires a valid UTC timestamp.');
+  if (!isCalendarDay(input.today))
+    throw new Error('Health evaluation requires a valid YYYY-MM-DD day.');
+  if (!workspace || workspace.archived || !slo) {
+    const evidence =
+      !workspace || workspace.archived
+        ? 'Workspace unavailable or archived.'
+        : 'Saved SLO policy is invalid.';
+    return {
+      workspaceId: input.workspaceId,
+      state: 'unknown',
+      healthyCount: 0,
+      knownCount: 0,
+      dimensions: (['overdue', 'connections', 'runs', 'approvals', 'cost'] as const).map((id) => ({
+        id,
+        state: 'unknown',
+        evidence,
+        recommendation: slo ? null : 'Review and save the SLO policy.',
+      })),
+      alerts: [],
+    };
+  }
+  const dimensions: HealthDimensionReport[] = [];
+  const alerts: HealthAlert[] = [];
+  function add(
+    id: HealthDimensionId,
+    state: HealthState,
+    evidence: string,
+    recommendation: string | null,
+  ) {
+    dimensions.push({ id, state, evidence, recommendation });
+    if (state === 'warning' || state === 'critical') {
+      alerts.push({
+        key: `${input.workspaceId}:${id}:${state}`,
+        dimension: id,
+        severity: state,
+        message: recommendation ? `${evidence} ${recommendation}` : evidence,
+      });
+    }
+  }
+
+  // The catalog records milestone target dates, not individual completion receipts.
+  const milestones = liveMilestoneProjects(input.state, input.workspaceId).flatMap(
+    (project) => project.milestones,
+  );
+  const invalidDates = milestones.filter((milestone) => !isCalendarDay(milestone.date)).length;
+  const late = overdueMilestones(input.state, input.workspaceId, input.today);
+  const overdueState: HealthState = late.length
+    ? late[0].daysLate >= slo.overdueCriticalDays
+      ? 'critical'
+      : 'warning'
+    : invalidDates
+      ? 'unknown'
+      : 'healthy';
+  add(
+    'overdue',
+    overdueState,
+    `${late.length} overdue of ${milestones.length - invalidDates} dated milestone targets${late.length ? `; oldest ${late[0].daysLate} days (${late[0].projectTitle})` : ''}${invalidDates ? `; ${invalidDates} invalid dates` : ''}.`,
+    overdueState === 'healthy' ? null : 'Review target dates in Calendar.',
+  );
+
+  const total = input.connections.length;
+  const blocked = input.connections.filter(
+    (connection) => connection.assessment === 'blocked',
+  ).length;
+  const restricted = input.connections.filter(
+    (connection) => connection.assessment === 'restricted',
+  ).length;
+  const attention = input.connections.filter(
+    (connection) => connection.assessment === 'attention-required',
+  ).length;
+  const operational = input.connections.filter(
+    (connection) => connection.assessment === 'operational',
+  ).length;
+  const unknown = total - blocked - restricted - attention - operational;
+  const connectionState: HealthState =
+    total && blocked + restricted === total
+      ? 'critical'
+      : blocked || restricted || attention
+        ? 'warning'
+        : !total || unknown
+          ? 'unknown'
+          : 'healthy';
+  add(
+    'connections',
+    connectionState,
+    total
+      ? `${operational}/${total} destinations operational; ${blocked} blocked, ${restricted} restricted, ${attention} need attention, ${unknown} unknown (local simulation).`
+      : 'No scoped destinations configured.',
+    connectionState === 'healthy' ? null : 'Review Connected Channels.',
+  );
+
+  const datedRuns = input.runs.flatMap((run) => {
+    const time = parseStrictUtcMs(run.startedAt);
+    return Number.isFinite(time) && time <= now ? [{ run, time }] : [];
+  });
+  const undatedRuns = input.runs.filter((run) => !Number.isFinite(parseStrictUtcMs(run.startedAt)));
+  const missingRunDates = undatedRuns.filter((run) => run.outcome !== 'other').length;
+  const week = datedRuns.filter(({ time }) => now - time <= 7 * WORKSPACE_DAY_MS);
+  const decided = week.filter(({ run }) => run.outcome !== 'other');
+  const failed = decided.filter(({ run }) => run.outcome === 'failed').length;
+  const successes = decided.length - failed;
+  const successRate = decided.length ? successes / decided.length : null;
+  const durations = decided.flatMap(({ run }) =>
+    run.outcome === 'succeeded' && measuredNumber(run.durationMs) ? [run.durationMs] : [],
+  );
+  const p95 = percentile(durations, 0.95);
+  const runState: HealthState =
+    (successRate !== null && successRate < 0.5) ||
+    (p95 !== null && p95 > 2 * slo.agentResponseP95Ms)
+      ? 'critical'
+      : (successRate !== null && successRate < slo.taskSuccessMin) ||
+          (p95 !== null && p95 > slo.agentResponseP95Ms)
+        ? 'warning'
+        : successRate === null ||
+            p95 === null ||
+            durations.length < successes ||
+            missingRunDates > 0
+          ? 'unknown'
+          : 'healthy';
+  add(
+    'runs',
+    runState,
+    `${successRate === null ? 'No decided runs' : `${successes}/${decided.length} succeeded (${(successRate * 100).toFixed(1)}%); ${failed} failed`} in 7 days; successful-run duration p95 ${p95 === null ? 'unavailable' : `${Math.round(p95)} ms`} (${durations.length}/${successes} timed successes). ${week.length - decided.length} other runs; ${input.runs.length - datedRuns.length} undated/future records excluded (${missingRunDates} decided without dates).`,
+    runState === 'healthy' ? null : 'Inspect Runs & Observability.',
+  );
+
+  const pending = input.approvals.filter((approval) => approval.pending);
+  const ages = pending.flatMap((approval) => {
+    const time = parseStrictUtcMs(approval.createdAt);
+    return Number.isFinite(time) && time <= now ? [(now - time) / 3_600_000] : [];
+  });
+  const oldestHours = ages.length ? Math.max(...ages) : null;
+  const complete = input.approvalCoverageComplete !== false && ages.length === pending.length;
+  const approvalState: HealthState =
+    oldestHours !== null && oldestHours >= 2 * slo.approvalMaxHours
+      ? 'critical'
+      : oldestHours !== null && oldestHours > slo.approvalMaxHours
+        ? 'warning'
+        : complete
+          ? 'healthy'
+          : 'unknown';
+  add(
+    'approvals',
+    approvalState,
+    `${pending.length} pending requests; oldest ${oldestHours === null ? 'unavailable' : `${oldestHours.toFixed(1)} h`}; ${ages.length}/${pending.length} ages available.${input.approvalCoverageComplete === false ? ' AI approval requests only; production handoff age coverage unavailable.' : ''}`,
+    approvalState === 'healthy' ? null : 'Review pending approvals in their owner module.',
+  );
+
+  // Compare observed settled costs with a median daily baseline. Missing costs never count as zero.
+  const prior = datedRuns.filter(
+    ({ time }) => now - time > 7 * WORKSPACE_DAY_MS && now - time <= 35 * WORKSPACE_DAY_MS,
+  );
+  const byDay = new Map<string, number>();
+  for (const { run, time } of prior) {
+    if (!measuredNumber(run.costUsd)) continue;
+    const day = new Date(time).toISOString().slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + run.costUsd);
+  }
+  const costedWeek = week.filter(({ run }) => measuredNumber(run.costUsd));
+  const costedPrior = prior.filter(({ run }) => measuredNumber(run.costUsd));
+  const last7 = costedWeek.reduce((sum, { run }) => sum + run.costUsd!, 0);
+  const daily = [...byDay.values()].sort((a, b) => a - b);
+  const baseline = daily.length
+    ? ((daily[Math.floor((daily.length - 1) / 2)] + daily[Math.ceil((daily.length - 1) / 2)]) / 2) *
+      7
+    : null;
+  if (
+    !costedWeek.length ||
+    costedWeek.length !== week.length ||
+    costedPrior.length !== prior.length ||
+    undatedRuns.some((run) => run.outcome !== 'other' || measuredNumber(run.costUsd)) ||
+    daily.length < 7 ||
+    baseline === null ||
+    baseline <= 0 ||
+    !Number.isFinite(baseline) ||
+    !Number.isFinite(last7) ||
+    !Number.isFinite(last7 / baseline)
+  ) {
+    add(
+      'cost',
+      'unknown',
+      `Settled cost coverage: ${costedWeek.length}/${week.length} recent runs; ${costedPrior.length}/${prior.length} prior runs across ${daily.length} observed baseline days. A complete dated sample and positive baseline across at least 7 prior days are required.`,
+      'Review settled cost telemetry in Models.',
+    );
+  } else {
+    const ratio = last7 / baseline;
+    const costState: HealthState =
+      ratio >= slo.costSpikeCritical
+        ? 'critical'
+        : ratio >= slo.costSpikeWarning
+          ? 'warning'
+          : 'healthy';
+    add(
+      'cost',
+      costState,
+      `$${last7.toFixed(2)} settled for runs started in 7 days vs $${baseline.toFixed(2)} estimated baseline (×${ratio.toFixed(2)}; ${daily.length} prior days, local simulation).`,
+      costState === 'healthy' ? null : 'Review settled costs in Models.',
+    );
+  }
+
+  const knownCount = dimensions.filter(({ state }) => state !== 'unknown').length;
+  const healthyCount = dimensions.filter(({ state }) => state === 'healthy').length;
+  const state: HealthState = dimensions.some((dimension) => dimension.state === 'critical')
+    ? 'critical'
+    : dimensions.some((dimension) => dimension.state === 'warning')
+      ? 'warning'
+      : !knownCount
+        ? 'unknown'
+        : knownCount < dimensions.length
+          ? 'warning'
+          : 'healthy';
+  return { workspaceId: input.workspaceId, state, healthyCount, knownCount, dimensions, alerts };
 }
 
 export const sampleStories: readonly NewsStory[] = [

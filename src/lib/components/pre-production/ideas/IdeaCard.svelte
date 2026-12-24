@@ -18,7 +18,13 @@
   } = $props();
 </script>
 
-<article class="idea-card" class:selected class:compact class:featured={idea.status === 'selected'}>
+<article
+  class="idea-card"
+  class:selected
+  class:compact
+  class:featured={idea.status === 'selected'}
+  data-ctx-id={idea.id}
+>
   <button
     class="idea-card-main"
     aria-label={`Inspect ${idea.title}`}

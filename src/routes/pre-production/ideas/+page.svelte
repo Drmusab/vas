@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { fly } from 'svelte/transition';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
@@ -73,10 +75,6 @@
       ? (urlParams.get('view') as IdeaView)
       : 'board',
   );
-{#key view}
-  <div in:fly={{ y: 6, duration: 200 }}> …المحتوى الحالي… </div>
-{/key}
-
 
   let ideas = $derived(store.ideas);
   let clusters = $derived(store.clusters);
@@ -611,103 +609,113 @@
             >
           </div>{/if}
       {/if}
-      {#if view === 'board'}<IdeasBoard
-          ideas={filteredIdeas}
-          selectedId={store.selectedId}
-          scoped={store.scoped}
-          onselect={selectIdea}
-          onsave={saveIdea}
-          onadd={newIdea}
-          onmove={moveIdea}
-        />
-      {:else if view === 'timeline'}<IdeasTimeline
-          ideas={filteredIdeas}
-          selectedId={store.selectedId}
-          scoped={store.scoped}
-          taskChecks={store.taskChecks}
-          onselect={selectIdea}
-          ontaskchange={(id, checked) => store.setTaskCheck(id, checked)}
-          onoperation={runSkill}
-        />
-      {:else if view === 'clusters'}<IdeasClusters
-          ideas={filteredIdeas}
-          allIdeas={ideas}
-          {clusters}
-          selectedClusterId={store.selectedClusterId}
-          scoped={store.scoped}
-          onclusterselect={(id) => {
-            store.selectedClusterId = id;
-            showInspector('cluster');
+      {#key view}
+        <div
+          class="idea-view-content"
+          in:fly={{
+            y: prefersReducedMotion.current ? 0 : 6,
+            duration: prefersReducedMotion.current ? 0 : 200,
           }}
-          onselect={selectIdea}
-          onfocus={focusCluster}
-          onrename={renameCluster}
-          onmerge={mergeClusters}
-          onsplit={splitCluster}
-          onmove={moveClusterIdea}
-          onaddmember={addClusterMember}
-          onrefine={(id, description) => {
-            store.refineCluster(id, description);
-            notify('Cluster description updated locally.');
-          }}
-          onseries={(cluster) => {
-            const members = ideas.filter((idea) => cluster.memberIdeaIds.includes(idea.id));
-            if (members[0]) store.selectedId = members[0].id;
-            openBrief('series', members);
-          }}
-        />
-      {:else if view === 'mutation'}
-        {#if selectedIdea}
-          <IdeaMutationCanvas
-            seed={selectedIdea}
-            {ideas}
-            mutations={store.mutations}
-            scoped={store.scoped}
-            onseed={(idea) => {
-              store.selectedId = idea.id;
-              store.entityKind = 'idea';
-            }}
-            oninspect={(mutation) => {
-              store.selectedMutationId = mutation.id;
-              showInspector('mutation');
-            }}
-            ongenerate={generateMutations}
-            onsave={saveMutation}
-            onreject={(id) => store.rejectMutation(id)}
-            onrefine={(id, proposedChange) => {
-              store.refineMutation(id, proposedChange);
-              notify('Proposal refined locally.');
-            }}
-            oncombine={combineMutations}
-            onseries={mutationSeries}
-          />
-        {:else}
-          <div class="empty-state mutation-empty">
-            <Icon name="sparkles" size={30} />
-            <strong>No seed idea yet</strong>
-            <p>
-              Create an idea in {activeWorkspace?.name ?? store.workspaceName} first before exploring
-              simulated variations.
-            </p>
-            <button class="button primary" onclick={() => newIdea()}
-              ><Icon name="plus" size={14} />Create first idea</button
-            >
-          </div>
-        {/if}
-      {:else}<IdeaVault
-          ideas={filteredIdeas}
-          idea={selectedIdea}
-          sources={store.sources}
-          scoped={store.scoped}
-          search={store.search}
-          savedSourceIds={store.savedSourceIds}
-          selectedId={store.selectedId}
-          onselect={selectIdea}
-          onsave={saveIdea}
-          onsourceadd={addSource}
-          onsourcesave={saveSource}
-          onattach={attachSource}
-        />{/if}
+        >
+          {#if view === 'board'}<IdeasBoard
+              ideas={filteredIdeas}
+              selectedId={store.selectedId}
+              scoped={store.scoped}
+              onselect={selectIdea}
+              onsave={saveIdea}
+              onadd={newIdea}
+              onmove={moveIdea}
+            />
+          {:else if view === 'timeline'}<IdeasTimeline
+              ideas={filteredIdeas}
+              selectedId={store.selectedId}
+              scoped={store.scoped}
+              taskChecks={store.taskChecks}
+              onselect={selectIdea}
+              ontaskchange={(id, checked) => store.setTaskCheck(id, checked)}
+              onoperation={runSkill}
+            />
+          {:else if view === 'clusters'}<IdeasClusters
+              ideas={filteredIdeas}
+              allIdeas={ideas}
+              {clusters}
+              selectedClusterId={store.selectedClusterId}
+              scoped={store.scoped}
+              onclusterselect={(id) => {
+                store.selectedClusterId = id;
+                showInspector('cluster');
+              }}
+              onselect={selectIdea}
+              onfocus={focusCluster}
+              onrename={renameCluster}
+              onmerge={mergeClusters}
+              onsplit={splitCluster}
+              onmove={moveClusterIdea}
+              onaddmember={addClusterMember}
+              onrefine={(id, description) => {
+                store.refineCluster(id, description);
+                notify('Cluster description updated locally.');
+              }}
+              onseries={(cluster) => {
+                const members = ideas.filter((idea) => cluster.memberIdeaIds.includes(idea.id));
+                if (members[0]) store.selectedId = members[0].id;
+                openBrief('series', members);
+              }}
+            />
+          {:else if view === 'mutation'}
+            {#if selectedIdea}
+              <IdeaMutationCanvas
+                seed={selectedIdea}
+                {ideas}
+                mutations={store.mutations}
+                scoped={store.scoped}
+                onseed={(idea) => {
+                  store.selectedId = idea.id;
+                  store.entityKind = 'idea';
+                }}
+                oninspect={(mutation) => {
+                  store.selectedMutationId = mutation.id;
+                  showInspector('mutation');
+                }}
+                ongenerate={generateMutations}
+                onsave={saveMutation}
+                onreject={(id) => store.rejectMutation(id)}
+                onrefine={(id, proposedChange) => {
+                  store.refineMutation(id, proposedChange);
+                  notify('Proposal refined locally.');
+                }}
+                oncombine={combineMutations}
+                onseries={mutationSeries}
+              />
+            {:else}
+              <div class="empty-state mutation-empty">
+                <Icon name="sparkles" size={30} />
+                <strong>No seed idea yet</strong>
+                <p>
+                  Create an idea in {activeWorkspace?.name ?? store.workspaceName} first before exploring
+                  simulated variations.
+                </p>
+                <button class="button primary" onclick={() => newIdea()}
+                  ><Icon name="plus" size={14} />Create first idea</button
+                >
+              </div>
+            {/if}
+          {:else}<IdeaVault
+              ideas={filteredIdeas}
+              idea={selectedIdea}
+              sources={store.sources}
+              scoped={store.scoped}
+              search={store.search}
+              savedSourceIds={store.savedSourceIds}
+              selectedId={store.selectedId}
+              onselect={selectIdea}
+              onsave={saveIdea}
+              onsourceadd={addSource}
+              onsourcesave={saveSource}
+              onattach={attachSource}
+            />{/if}
+        </div>
+      {/key}
       <div class="workspace-footer">
         <span class="status-dot"></span><span
           >{store.sessionOnly

@@ -112,6 +112,7 @@
           {#each ideas.filter((idea) => idea.phase === stage.id) as idea (idea.id)}<button
               class="timeline-idea"
               class:selected={selectedId === idea.id}
+              data-ctx-id={idea.id}
               aria-pressed={selectedId === idea.id}
               onclick={() => onselect(idea)}
               ><span>{idea.title}</span>{#if !scoped}<img

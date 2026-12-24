@@ -33,6 +33,11 @@
     X,
   } from 'lucide-svelte';
   import { appendScopeQuery } from '$lib/data/navigation';
+  import { aiSystemWorkspace } from '$lib/ai-system/workspace.svelte';
+  import type { AgentRun } from '$lib/ai-system/domain';
+  import { parseStrictUtcMs } from '$lib/calendar/time';
+  import { deriveChannelOperationalStatus } from '$lib/channels/engine';
+  import { channelsWorkspace } from '$lib/channels/workspace.svelte';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
@@ -42,17 +47,27 @@
   import type { ResearchBrief } from '$lib/types/ideas';
   import {
     calendarAgenda,
+    activeContract,
+    auditOf,
+    contractHistory,
+    contractAllowsEdits,
+    type ContractDraft,
+    type ContractIsolation,
+    type ContractVerification,
     canEdit,
     createLatestLoader,
     DEFAULT_DISPOSABLE_TTL_DAYS,
+    defaultWorkspaceSlo,
     effectiveWorkspaceState,
     episodeLinkHealth,
+    evaluateWorkspaceHealth,
     expiredWorkspaces,
     findProject,
     findWorkspace,
     formatCalendarDay,
     projectStatuses,
     sampleStories,
+    resolveWorkspaceSlo,
     transitionAction,
     transitions,
     ttlDaysRemaining,
@@ -60,12 +75,18 @@
     WORKSPACE_TTL_MAX_DAYS,
     workspaceTransitions,
     type EpisodeOption,
+    type ApprovalHealthSample,
+    type ConnectionHealthSample,
+    type HealthDimensionId,
     type MilestoneKind,
     type NewsStory,
     type Project,
     type ProjectStatus,
+    type RunHealthSample,
     type Workspace,
     type WorkspaceStatus,
+    type WorkspaceHealthReport,
+    type WorkspaceSloPolicy,
     type WorkspaceTone,
   } from '$lib/workspaces/catalog';
   import type { BundleConflictResolution, ProjectBundleV1 } from '$lib/workspaces/bundle';
@@ -93,12 +114,17 @@
   const ideas = ideasSpaces(session);
   const research = researchSpaces(session);
   const series = seriesSpaces(session);
+  const ai = aiSystemWorkspace();
+  const channels = channelsWorkspace(session);
 
   let hydrated = $state(false);
   let search = $state('');
   let dialog = $state<DialogState | null>(null);
   let toast = $state('');
   let actionError = $state('');
+  let contractBusy = $state(false);
+  let contractVerification = $state<{ id: string; result: ContractVerification } | null>(null);
+  let contractAmending = $state<{ id: string; revision: number } | null>(null);
   let expandedStoryId = $state('');
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
   let projectStatusFilter = $state<'All' | ProjectStatus>('All');
@@ -131,6 +157,217 @@
 
   let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
   let archivedWorkspaces = $derived(registry.data.workspaces.filter((ws) => ws.archived));
+  const healthLabels: Record<HealthDimensionId, string> = {
+    overdue: 'Milestone targets',
+    connections: 'Connections',
+    runs: 'Agent runs',
+    approvals: 'Approval age',
+    cost: 'Settled cost',
+  };
+  const sloFields: readonly {
+    key: keyof WorkspaceSloPolicy;
+    label: string;
+    step: string;
+    max?: number;
+  }[] = [
+    { key: 'agentResponseP95Ms', label: 'Successful-run p95 (ms)', step: 'any' },
+    { key: 'taskSuccessMin', label: 'Minimum success ratio (0–1)', step: 'any', max: 1 },
+    { key: 'approvalMaxHours', label: 'Maximum approval age (hours)', step: 'any' },
+    { key: 'overdueCriticalDays', label: 'Critical overdue threshold (days)', step: 'any' },
+    { key: 'costSpikeWarning', label: 'Cost warning multiplier', step: 'any' },
+    { key: 'costSpikeCritical', label: 'Cost critical multiplier', step: 'any' },
+  ];
+  let sloEditor = $state<{
+    workspaceId: string;
+    expected: number;
+    values: WorkspaceSloPolicy;
+  } | null>(null);
+
+  function settledRunCost(run: AgentRun): number | null {
+    if (
+      !run.reservationIds.length ||
+      new Set(run.reservationIds).size !== run.reservationIds.length
+    )
+      return null;
+    const operationIds = new Set<string>();
+    let micros = 0;
+    for (const id of run.reservationIds) {
+      const reservation = ai.budgetReservations.find((item) => item.id === id);
+      if (
+        !reservation ||
+        reservation.status !== 'settled' ||
+        reservation.settledMicrosUsd === null ||
+        !Number.isFinite(reservation.settledMicrosUsd) ||
+        reservation.settledMicrosUsd < 0
+      )
+        return null;
+      const operation = ai.operationSnapshots.find(
+        (item) => item.id === reservation.operationSnapshotId,
+      );
+      const account = ai.budgetAccounts.find((item) => item.id === reservation.budgetAccountId);
+      if (
+        operation?.runId !== run.id ||
+        operation.workspaceId !== run.workspaceId ||
+        account?.workspaceId !== run.workspaceId ||
+        operationIds.has(operation.id)
+      )
+        return null;
+      operationIds.add(operation.id);
+      micros += reservation.settledMicrosUsd;
+    }
+    return micros / 1_000_000;
+  }
+
+  function runSamples(workspaceId: string, nowIso: string): RunHealthSample[] {
+    const now = parseStrictUtcMs(nowIso);
+    return ai.runs
+      .filter((run) => run.workspaceId === workspaceId)
+      .map((run) => {
+        const started = parseStrictUtcMs(run.startedAt);
+        const completed = parseStrictUtcMs(run.completedAt);
+        const durationMs =
+          Number.isFinite(started) &&
+          Number.isFinite(completed) &&
+          completed >= started &&
+          completed <= now
+            ? completed - started
+            : null;
+        const outcome =
+          completed > now
+            ? 'other'
+            : run.status === 'failed' ||
+                (run.status === 'completed' && run.outputValidity === 'invalid')
+              ? 'failed'
+              : run.status === 'completed' && run.outputValidity === 'valid'
+                ? 'succeeded'
+                : 'other';
+        return {
+          outcome,
+          durationMs,
+          costUsd: completed > now ? null : settledRunCost(run),
+          startedAt: run.startedAt,
+        };
+      });
+  }
+
+  function approvalSamples(workspaceId: string): ApprovalHealthSample[] {
+    // ReviewQueue.history requires a destination reference and its handoff manifests have no timestamps.
+    // Only the timestamped AI approvals can be projected here; the report marks coverage incomplete.
+    const operationIds = new Set(
+      ai.operationSnapshots
+        .filter((item) => item.workspaceId === workspaceId)
+        .map((item) => item.id),
+    );
+    return ai.approvalRequests
+      .filter((request) => operationIds.has(request.operationSnapshotId))
+      .map((request) => ({
+        pending: request.status === 'pending',
+        createdAt: request.requestedAt,
+        resolvedAt:
+          ai.approvalReceipts.findLast((receipt) => receipt.requestId === request.id)?.reviewedAt ??
+          null,
+      }));
+  }
+
+  function connectionSamples(workspaceId: string): ConnectionHealthSample[] {
+    const dataset = channels.dataset;
+    const accounts = dataset.accounts.filter((account) =>
+      account.workspaceAccessRefs.includes(workspaceId),
+    );
+    const incidents = dataset.incidents.filter((incident) => incident.workspaceId === workspaceId);
+    return dataset.destinations
+      .filter((destination) => destination.workspaceAccessRefs.includes(workspaceId))
+      .map((destination) => {
+        const account = accounts.find((item) => item.id === destination.accountRef);
+        const connection = dataset.connections.find(
+          (item) => item.id === destination.connectionRef && item.accountRef === account?.id,
+        );
+        if (!account || !connection || connection.status === 'unknown')
+          return { assessment: 'unknown' };
+        const publishSnapshot = dataset.capabilitySnapshots.find(
+          (item) =>
+            item.channelRef === destination.id &&
+            item.accountRef === account.id &&
+            item.connectionRef === connection.id &&
+            item.operation === 'publish',
+        );
+        const { status } = deriveChannelOperationalStatus({
+          destination,
+          account,
+          connection,
+          publishSnapshot,
+          openIncidents: incidents,
+          clockIso: dataset.evaluationClockIso,
+        });
+        return {
+          assessment:
+            status === 'operational' && connection.status !== 'connected' ? 'restricted' : status,
+        };
+      });
+  }
+
+  let healthReports = $derived.by(() => {
+    const nowIso = registry.lifecycleNow;
+    const reports = new Map<string, WorkspaceHealthReport>();
+    if (!nowIso) return reports;
+    const candidates =
+      location.kind === 'home'
+        ? activeWorkspaces
+        : location.kind === 'workspace'
+          ? [location.workspace]
+          : [];
+    for (const workspace of candidates) {
+      const workspaceId = workspace.workspaceId;
+      reports.set(
+        workspaceId,
+        evaluateWorkspaceHealth({
+          state: registry.data,
+          workspaceId,
+          today: nowIso.slice(0, 10),
+          nowIso,
+          runs: runSamples(workspaceId, nowIso),
+          approvals: approvalSamples(workspaceId),
+          connections: connectionSamples(workspaceId),
+          approvalCoverageComplete: false,
+        }),
+      );
+    }
+    return reports;
+  });
+
+  $effect(() => {
+    if (sloEditor && sloEditor.workspaceId !== activeWorkspace?.workspaceId) sloEditor = null;
+  });
+
+  function editSlo(workspace: Workspace) {
+    sloEditor = {
+      workspaceId: workspace.workspaceId,
+      expected: workspace.revision,
+      values: resolveWorkspaceSlo(workspace.slo) ?? { ...defaultWorkspaceSlo },
+    };
+    actionError = '';
+  }
+
+  function saveSlo(event: SubmitEvent) {
+    event.preventDefault();
+    if (!sloEditor || sloEditor.workspaceId !== activeWorkspace?.workspaceId) return;
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    const values = { ...sloEditor.values };
+    for (const field of sloFields) values[field.key] = Number(data.get(field.key));
+    try {
+      registry.dispatch({
+        type: 'setWorkspaceSlo',
+        workspaceId: sloEditor.workspaceId,
+        expected: sloEditor.expected,
+        slo: values,
+      });
+      sloEditor = null;
+      actionError = '';
+      showToast('Workspace SLO policy saved.');
+    } catch (error) {
+      actionError = error instanceof Error ? error.message : 'Unable to save the SLO policy.';
+    }
+  }
   let pendingAutoArchive = $derived(
     archivedWorkspaces.filter(
       (ws) =>
@@ -336,13 +573,15 @@
     await goto(href);
   }
 
-  function handleCreateWorkspace(
+  async function handleCreateWorkspace(
     name: string,
     niche: string,
     tone: WorkspaceTone,
     templateId: string | null,
     status: WorkspaceStatus,
     ttlDays?: number,
+    contract?: ContractDraft,
+    sign?: boolean,
   ) {
     const now = new Date().toISOString();
     const result = registry.dispatch({
@@ -353,12 +592,107 @@
       status,
       ttlDays,
       now,
+      contract,
       ...(templateId ? { templateId, today: now.slice(0, 10) } : {}),
     });
-    dialog = null;
     if (result.createdWorkspace) {
-      showToast(`Created workspace "${name.trim()}".`);
+      let message = `Created workspace "${name.trim()}".`;
+      if (contract && sign) {
+        try {
+          await registry.signActiveContract(result.createdWorkspace.workspaceId);
+          message += ' Contract signed.';
+        } catch {
+          message += ' Contract created unsigned. Retry signing from its overview.';
+        }
+      }
+      dialog = null;
+      showToast(message);
       void navigate(portalHref(result.createdWorkspace));
+    }
+  }
+
+  async function inspectContract(workspace: Workspace, sign: boolean) {
+    if (contractBusy) return;
+    contractBusy = true;
+    actionError = '';
+    try {
+      if (sign) await registry.signActiveContract(workspace.workspaceId);
+      const contract = activeContract(registry.data, workspace.workspaceId);
+      if (!contract) throw new Error('Contract unavailable.');
+      const result = await registry.verifyActiveContract(workspace.workspaceId);
+      contractVerification = { id: contract.contractId, result };
+    } catch (error) {
+      actionError = error instanceof Error ? error.message : 'Unable to inspect contract.';
+    } finally {
+      contractBusy = false;
+    }
+  }
+
+  function updateContract(event: SubmitEvent, workspace: Workspace, amend: boolean) {
+    event.preventDefault();
+    actionError = '';
+    const fields = new FormData(event.currentTarget as HTMLFormElement);
+    const value = (key: string) => String(fields.get(key) ?? '').trim();
+    const number = (key: string) => Number(value(key));
+    const days = (key: string) => (value(key) ? number(key) : null);
+    const list = (key: string) =>
+      value(key)
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
+    try {
+      const now = new Date().toISOString();
+      if (amend) {
+        if (!contractAmending || contractAmending.id !== workspace.contractId)
+          throw new Error('Contract changed. Reopen amendment.');
+        registry.dispatch({
+          type: 'amendWorkspaceContract',
+          workspaceId: workspace.workspaceId,
+          expected: contractAmending.revision,
+          now,
+          reason: value('reason'),
+          draft: {
+            owner: { name: value('owner'), role: value('role'), contact: value('contact') },
+            isolation: value('isolation') as ContractIsolation,
+            effectiveFrom: value('effective'),
+            resources: {
+              maxProjects: number('maxProjects'),
+              maxActiveProjects: number('maxActive'),
+              storageQuotaMb: number('quota'),
+              allowedChannels: list('channels'),
+              allowedAgentFamilies: list('agents'),
+            },
+            retention: {
+              archiveAfterDays: days('archive'),
+              purgeArchivedAfterDays: days('purge'),
+              keepAuditLog: true,
+            },
+            sla: {
+              approvalMaxHours: number('approval'),
+              taskSuccessMin: number('success') / 100,
+              agentResponseP95Ms: number('p95'),
+              reviewCadenceDays: number('cadence'),
+            },
+          },
+        });
+        contractAmending = null;
+        showToast('Amendment created. Sign the new revision when ready.');
+      } else {
+        const to = value('status');
+        if (to !== 'active' && to !== 'suspended' && to !== 'terminated')
+          throw new Error('Invalid contract status.');
+        registry.dispatch({
+          type: 'setContractStatus',
+          workspaceId: workspace.workspaceId,
+          expected: workspace.revision,
+          now,
+          to,
+          reason: value('reason'),
+        });
+        showToast(`Contract ${to}.`);
+      }
+    } catch (error) {
+      actionError = error instanceof Error ? error.message : 'Contract update failed.';
     }
   }
 
@@ -884,6 +1218,7 @@
             {#each activeWorkspaces as ws (ws.workspaceId)}
               {@const count = nonArchivedCount(ws.workspaceId)}
               {@const days = ttlDaysRemaining(ws, registry.lifecycleNow)}
+              {@const health = healthReports.get(ws.workspaceId)}
               <a
                 class="vp-space"
                 data-tone={ws.tone}
@@ -896,6 +1231,14 @@
                   <span class="vp-cardfoot-meta">
                     <span>{count} {count === 1 ? 'project' : 'projects'}</span>
                     <span class="vp-chip">{effectiveWorkspaceState(ws)}</span>
+                    <span class="vp-chip health-chip" data-health={health?.state ?? 'unknown'}>
+                      {health?.state ?? 'unknown'}
+                    </span>
+                    {#if health?.knownCount}
+                      <span>{health.healthyCount}/{health.knownCount} known checks healthy</span>
+                    {:else}
+                      <span>Insufficient health evidence</span>
+                    {/if}
                     {#if days !== null}<span
                         >{days} {days === 1 ? 'day' : 'days'} until idle expiry</span
                       >{/if}
@@ -1035,7 +1378,12 @@
             </div>
           </div>
           <div class="vp-actions">
-            <button type="button" class="vp-primary" onclick={() => openNewProjectDialog(ws)}>
+            <button
+              type="button"
+              class="vp-primary"
+              disabled={!contractAllowsEdits(registry.data, ws.workspaceId)}
+              onclick={() => openNewProjectDialog(ws)}
+            >
               <Plus size={15} />
               <span>New project</span>
             </button>
@@ -1098,8 +1446,11 @@
         </section>
       {:else if location.kind === 'workspace'}
         {@const ws = location.workspace}
+        {@const contract = activeContract(registry.data, ws.workspaceId)}
         {@const status = ws.status ?? 'active'}
         {@const days = ttlDaysRemaining(ws, registry.lifecycleNow)}
+        {@const health = healthReports.get(ws.workspaceId)}
+        {@const policy = resolveWorkspaceSlo(ws.slo)}
         <header class="vp-title-bar">
           <div class="vp-title-main">
             <WorkspaceBadge tone={ws.tone} large />
@@ -1112,11 +1463,21 @@
             </div>
           </div>
           <div class="vp-actions">
-            <button type="button" class="vp-primary" onclick={() => openNewProjectDialog(ws)}>
+            <button
+              type="button"
+              class="vp-primary"
+              disabled={!contractAllowsEdits(registry.data, ws.workspaceId)}
+              onclick={() => openNewProjectDialog(ws)}
+            >
               <Plus size={15} />
               <span>New project</span>
             </button>
-            <button type="button" class="vp-secondary" onclick={() => openImportBundleDialog(ws)}>
+            <button
+              type="button"
+              class="vp-secondary"
+              disabled={!contractAllowsEdits(registry.data, ws.workspaceId)}
+              onclick={() => openImportBundleDialog(ws)}
+            >
               <Upload size={15} />
               <span>Import bundle…</span>
             </button>
@@ -1133,6 +1494,382 @@
 
         <div class="vp-grid">
           <div class="vp-stack">
+            {#if contract}
+              <section class="vp-panel vp-panel-body" aria-label="Workspace contract">
+                <div class="vp-head">
+                  <h2>Workspace contract</h2>
+                  <span class="vp-chip">{contract.status}</span>
+                </div>
+                <p class="vp-sub">
+                  {contract.contractId} · Revision {contract.amendment + 1} · Effective {contract.effectiveFrom}
+                </p>
+                <p>{contract.owner.name} · {contract.owner.role} · {contract.owner.contact}</p>
+                <p>
+                  Isolation: {contract.isolation} · {nonArchivedCount(ws.workspaceId)}/{contract
+                    .resources.maxProjects} projects · {registry.data.projects.filter(
+                    (project) =>
+                      project.workspaceId === ws.workspaceId &&
+                      !project.archived &&
+                      project.status === 'Active',
+                  ).length}/{contract.resources.maxActiveProjects} active
+                </p>
+                <p>
+                  Channels: {contract.resources.allowedChannels.join(', ') || 'None'} · Agents: {contract.resources.allowedAgentFamilies.join(
+                    ', ',
+                  ) || 'None'}
+                </p>
+                <p>
+                  Declared quota: {contract.resources.storageQuotaMb} MB · Archive: {contract
+                    .retention.archiveAfterDays ?? 'Unset'} days · Purge: {contract.retention
+                    .purgeArchivedAfterDays ?? 'Unset'} days · Audit retained
+                </p>
+                <p>
+                  Declared SLA: approval ≤ {contract.sla.approvalMaxHours}h · success ≥ {contract
+                    .sla.taskSuccessMin * 100}% · P95 ≤ {contract.sla.agentResponseP95Ms}ms · review
+                  every {contract.sla.reviewCadenceDays} days
+                </p>
+                <p class="vp-sub">
+                  Fingerprint {contract.fingerprint} · {contract.signature
+                    ? `Signed by ${contract.signature.signerLabel} · ${contract.signature.signedAt}`
+                    : 'Unsigned'}
+                </p>
+                <p class="vp-sub">
+                  Self-signed ECDSA P-256 provides local terms integrity. Owner identity is
+                  declared.
+                </p>
+                {#if !contractAllowsEdits(registry.data, ws.workspaceId)}<p role="status">
+                    Contract is read-only. Project changes are disabled.
+                  </p>{/if}
+                <div class="vp-actions">
+                  <button
+                    class="vp-secondary"
+                    disabled={contractBusy}
+                    onclick={() => void inspectContract(ws, false)}>Verify now</button
+                  >
+                  {#if !contract.signature && ['active', 'suspended'].includes(contract.status)}
+                    <button
+                      class="vp-secondary"
+                      disabled={contractBusy}
+                      onclick={() => void inspectContract(ws, true)}>Sign now</button
+                    >
+                  {/if}
+                  {#if ['active', 'suspended'].includes(contract.status)}
+                    <button
+                      class="vp-secondary"
+                      disabled={contractBusy}
+                      onclick={() =>
+                        (contractAmending = { id: contract.contractId, revision: ws.revision })}
+                      >Amend</button
+                    >
+                  {/if}
+                </div>
+                {#if contractVerification?.id === contract.contractId}
+                  <p role="status">
+                    Fingerprint {contractVerification.result.fingerprintOk ? 'valid' : 'failed'} · SHA-256
+                    {contractVerification.result.digestOk ? 'valid' : 'unverified'} · ECDSA {contractVerification
+                      .result.signatureOk
+                      ? 'valid'
+                      : 'unverified'}
+                  </p>
+                {/if}
+                {#if ['active', 'suspended'].includes(contract.status)}
+                  {#key contract.contractId + contract.status}
+                    <form
+                      class="contract-form"
+                      onsubmit={(event) => updateContract(event, ws, false)}
+                    >
+                      <label
+                        >Change contract status <select name="status"
+                          ><option value={contract.status === 'active' ? 'suspended' : 'active'}
+                            >{contract.status === 'active' ? 'Suspend' : 'Reactivate'}</option
+                          ><option value="terminated">Terminate permanently</option></select
+                        ></label
+                      >
+                      <label>Reason <input name="reason" required /></label>
+                      <button class="vp-secondary" disabled={contractBusy}>Update status</button>
+                    </form>
+                  {/key}
+                {/if}
+                {#if contractAmending?.id === contract.contractId && ['active', 'suspended'].includes(contract.status)}
+                  <form class="contract-form" onsubmit={(event) => updateContract(event, ws, true)}>
+                    <h3>Amend contract</h3>
+                    <label>Owner <input name="owner" value={contract.owner.name} required /></label>
+                    <label>Role <input name="role" value={contract.owner.role} required /></label>
+                    <label
+                      >Contact <input
+                        name="contact"
+                        value={contract.owner.contact}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Isolation <select name="isolation" value={contract.isolation}
+                        ><option>isolated</option><option>shared</option><option>dedicated</option
+                        ></select
+                      ></label
+                    >
+                    <label
+                      >Effective date <input
+                        name="effective"
+                        type="date"
+                        value={contract.effectiveFrom}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Maximum projects <input
+                        name="maxProjects"
+                        type="number"
+                        min="1"
+                        value={contract.resources.maxProjects}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Maximum active projects <input
+                        name="maxActive"
+                        type="number"
+                        min="1"
+                        value={contract.resources.maxActiveProjects}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Quota MB <input
+                        name="quota"
+                        type="number"
+                        min="1"
+                        value={contract.resources.storageQuotaMb}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Channels <input
+                        name="channels"
+                        value={contract.resources.allowedChannels.join(', ')}
+                      /></label
+                    >
+                    <label
+                      >Agent families <input
+                        name="agents"
+                        value={contract.resources.allowedAgentFamilies.join(', ')}
+                      /></label
+                    >
+                    <label
+                      >Archive days <input
+                        name="archive"
+                        type="number"
+                        min="1"
+                        value={contract.retention.archiveAfterDays ?? ''}
+                      /></label
+                    >
+                    <label
+                      >Purge days <input
+                        name="purge"
+                        type="number"
+                        min="1"
+                        value={contract.retention.purgeArchivedAfterDays ?? ''}
+                      /></label
+                    >
+                    <label
+                      >Approval hours <input
+                        name="approval"
+                        type="number"
+                        min="1"
+                        value={contract.sla.approvalMaxHours}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Minimum success (%) <input
+                        name="success"
+                        type="number"
+                        step="any"
+                        min="0.01"
+                        max="100"
+                        value={contract.sla.taskSuccessMin * 100}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Response P95 (ms) <input
+                        name="p95"
+                        type="number"
+                        min="1"
+                        value={contract.sla.agentResponseP95Ms}
+                        required
+                      /></label
+                    >
+                    <label
+                      >Review cadence (days) <input
+                        name="cadence"
+                        type="number"
+                        min="1"
+                        value={contract.sla.reviewCadenceDays}
+                        required
+                      /></label
+                    >
+                    <label>Amendment reason <input name="reason" required /></label>
+                    <div class="vp-actions">
+                      <button class="vp-primary" disabled={contractBusy}>Create amendment</button
+                      ><button
+                        type="button"
+                        class="vp-secondary"
+                        onclick={() => (contractAmending = null)}>Cancel</button
+                      >
+                    </div>
+                  </form>
+                {/if}
+                <h3>Contract history</h3>
+                {#each contractHistory(registry.data, ws.workspaceId) as revision (revision.contractId)}
+                  <p class="vp-sub">
+                    R{revision.amendment + 1} · {revision.status} · {revision.fingerprint} · {revision.signature
+                      ? 'Signed'
+                      : 'Unsigned'}{revision.supersedes
+                      ? ` · Supersedes ${revision.supersedes}`
+                      : ''}
+                  </p>
+                {/each}
+                <h3>Audit log</h3>
+                {#each auditOf(registry.data)
+                  .filter((entry) => entry.workspaceId === ws.workspaceId)
+                  .slice()
+                  .reverse() as entry (entry.id)}
+                  <p class="vp-sub">{entry.at} · {entry.actor} · {entry.action} · {entry.detail}</p>
+                {/each}
+              </section>
+            {:else if ws.contractId}
+              <p role="alert">Contract record unavailable. Workspace is read-only.</p>
+            {/if}
+            <section class="vp-panel vp-panel-body" aria-label="Workspace health">
+              <div class="vp-head">
+                <h2>Workspace health</h2>
+                <span class="vp-chip health-chip" data-health={health?.state ?? 'unknown'}>
+                  {health?.state ?? 'unknown'}
+                </span>
+              </div>
+              {#if health}
+                <p class="vp-sub">
+                  {health.knownCount
+                    ? `${health.healthyCount}/${health.knownCount} known checks healthy`
+                    : 'No known checks'}
+                  · {health.dimensions.length - health.knownCount} unknown · local catalog and simulation
+                  evidence
+                </p>
+                <div class="health-table-scroll">
+                  <table class="health-table">
+                    <thead
+                      ><tr
+                        ><th scope="col">Dimension</th><th scope="col">State</th><th scope="col"
+                          >Evidence and next step</th
+                        ></tr
+                      ></thead
+                    >
+                    <tbody>
+                      {#each health.dimensions as dimension (dimension.id)}
+                        <tr>
+                          <th scope="row">{healthLabels[dimension.id]}</th>
+                          <td
+                            ><span class="vp-chip health-chip" data-health={dimension.state}
+                              >{dimension.state}</span
+                            ></td
+                          >
+                          <td
+                            >{dimension.evidence}
+                            {#if dimension.recommendation}
+                              <small>{dimension.recommendation}</small>
+                            {/if}
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+                <div class="vp-actions">
+                  <a class="vp-link" href={portalHref(ws, 'agenda')}>Calendar</a>
+                  <a class="vp-link" href={appendScopeQuery('/channels/connected-channels', ws)}
+                    >Connected Channels</a
+                  >
+                  <a class="vp-link" href={appendScopeQuery('/ai-system/runs-observability', ws)}
+                    >Runs &amp; Observability</a
+                  >
+                  <a class="vp-link" href={appendScopeQuery('/analyze/overview', ws)}>Analyze</a>
+                </div>
+                <div class="health-section">
+                  <h3>SLO alerts</h3>
+                  <div aria-live="polite">
+                    {#each health.alerts.filter((alert) => !registry.isAlertAcked(alert.key)) as alert (alert.key)}
+                      <div class="health-alert">
+                        <span class="vp-chip health-chip" data-health={alert.severity}
+                          >{alert.severity}</span
+                        >
+                        <p>{alert.message}</p>
+                        <button
+                          type="button"
+                          class="vp-secondary"
+                          onclick={() => registry.ackAlert(alert.key)}
+                          >Acknowledge · تم الاطلاع</button
+                        >
+                      </div>
+                    {:else}
+                      <p class="vp-sub">
+                        No unacknowledged breaches. Unknown dimensions remain visible in the table.
+                      </p>
+                    {/each}
+                  </div>
+                </div>
+              {:else}
+                <p class="vp-sub">Workspace health evidence is loading.</p>
+              {/if}
+              <div class="health-section">
+                <div class="vp-head">
+                  <h3>Service level objectives (SLOs)</h3>
+                  {#if !sloEditor || sloEditor.workspaceId !== ws.workspaceId}
+                    <button type="button" class="vp-secondary" onclick={() => editSlo(ws)}
+                      >Edit SLOs</button
+                    >
+                  {/if}
+                </div>
+                {#if !policy}
+                  <p class="vp-sub">
+                    The saved policy is invalid. Edit SLOs to restore a valid policy.
+                  </p>
+                {/if}
+                {#if sloEditor?.workspaceId === ws.workspaceId}
+                  <form class="health-policy" onsubmit={saveSlo}>
+                    {#each sloFields as field (field.key)}
+                      <label>
+                        {field.label}
+                        <input
+                          name={field.key}
+                          type="number"
+                          required
+                          min="0"
+                          max={field.max}
+                          step={field.step}
+                          value={sloEditor.values[field.key]}
+                        />
+                      </label>
+                    {/each}
+                    <div class="vp-actions">
+                      <button type="submit" class="vp-primary">Save SLOs</button>
+                      <button type="button" class="vp-secondary" onclick={() => (sloEditor = null)}
+                        >Cancel</button
+                      >
+                    </div>
+                  </form>
+                {:else if policy}
+                  <dl class="health-policy">
+                    {#each sloFields as field (field.key)}
+                      <div>
+                        <dt>{field.label}</dt>
+                        <dd>{policy[field.key]}</dd>
+                      </div>
+                    {/each}
+                  </dl>
+                {/if}
+              </div>
+            </section>
             <section class="vp-panel vp-panel-body" aria-label="Workspace lifecycle">
               <div class="vp-head">
                 <h2>Lifecycle</h2>
@@ -2133,3 +2870,133 @@
     </button>
   </div>
 {/if}
+
+<style>
+  .contract-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    padding: 12px;
+    margin: 12px 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .contract-form h3,
+  .contract-form .vp-actions {
+    grid-column: 1 / -1;
+  }
+  .contract-form label {
+    display: grid;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .contract-form input,
+  .contract-form select {
+    min-width: 0;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface, #14242c);
+    color: inherit;
+  }
+  .health-chip[data-health='healthy'] {
+    color: #91ddbc;
+    border-color: #3a7760;
+    background: #173b30;
+  }
+  .health-chip[data-health='warning'] {
+    color: #f1d19a;
+    border-color: #806738;
+    background: #352d20;
+  }
+  .health-chip[data-health='critical'] {
+    color: #ffafba;
+    border-color: #995563;
+    background: #3e262c;
+  }
+  .health-chip[data-health='unknown'] {
+    color: #c0ced8;
+    border-color: #425b69;
+    background: #1b2c36;
+  }
+  .health-table-scroll {
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .health-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .health-table th,
+  .health-table td {
+    text-align: start;
+    vertical-align: top;
+    padding: 9px 7px;
+    border-bottom: 1px solid var(--vp-hair);
+    overflow-wrap: anywhere;
+  }
+  .health-table th {
+    font-weight: 600;
+  }
+  .health-table small {
+    display: block;
+    color: var(--vp-sub);
+    margin-top: 4px;
+  }
+  .health-section {
+    border-top: 1px solid var(--vp-hair);
+    margin-top: 16px;
+    padding-top: 12px;
+  }
+  .health-section h3 {
+    font-size: 14px;
+  }
+  .health-alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 10px;
+    background: #122832;
+    border-radius: 8px;
+  }
+  .health-alert p {
+    flex: 1 1 180px;
+    font-size: 12px;
+  }
+  .health-policy {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    font-size: 12px;
+  }
+  .health-policy label,
+  .health-policy dt {
+    color: var(--vp-sub);
+  }
+  .health-policy input {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    padding: 8px;
+    background: #10212b;
+    color: var(--vp-ink);
+    border: 1px solid #36505d;
+    border-radius: 6px;
+  }
+  .health-policy dd {
+    margin: 3px 0 0;
+    font-weight: 600;
+  }
+  .health-policy .vp-actions {
+    grid-column: 1 / -1;
+  }
+  @media (max-width: 600px) {
+    .health-policy {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
