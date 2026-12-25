@@ -89,6 +89,7 @@
     <!-- Honest Empty Portfolio State -->
     <section
       class="chn-panel flex flex-wrap items-center justify-between gap-2 border-amber-500/40"
+      data-empty-scene
     >
       <div>
         <span class="chn-badge chn-badge-warn">Empty Distribution Portfolio</span>
@@ -101,6 +102,7 @@
       <button
         type="button"
         class="chn-btn chn-btn-primary"
+        data-empty-cta
         onclick={() => store.setWorkspace('ws-ai-learning-demo')}
       >
         Switch to AI Learning Demo (DST-024 Campaign)

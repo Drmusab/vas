@@ -31,8 +31,13 @@
     isolation: isolate;
     border-radius: 6px;
     overflow: hidden;
-    background: radial-gradient(ellipse at center, #1575bc 0%, #063365 36%, #041027 75%);
-    border: 1px solid #236491;
+    background: radial-gradient(
+      ellipse at center,
+      light-dark(oklch(0.91 0.04 247.5), #1575bc) 0%,
+      light-dark(oklch(0.94 0.045 255.1), #063365) 36%,
+      light-dark(oklch(0.94 0.028 260.2), #041027) 75%
+    );
+    border: 1px solid light-dark(oklch(0.62 0.097 243), #236491);
     min-height: 48px;
     align-self: stretch;
   }
@@ -45,7 +50,7 @@
     top: 14%;
     height: 72%;
     width: 100%;
-    color: #acfcff;
+    color: light-dark(oklch(0.45 0.078 198.9), #acfcff);
     filter: drop-shadow(0 0 5px #007eff);
   }
 </style>

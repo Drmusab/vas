@@ -2169,3 +2169,55 @@ export function seedCatalog(): CatalogState {
     ],
   };
 }
+/* ═══════════════════════════════════════════════════════════════════════
+   DYNAMIC WORKSPACE PALETTE — هوية لونية لكل مساحة عمل
+   رقمان (hue + chroma) تشتق منهما كل ألوان الواجهة عبر OKLCH
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface WorkspaceTheme {
+  hue: number;
+  chroma: number;
+  name: string;
+}
+
+export const workspaceThemes = {
+  'ai-learning': { hue: 200, chroma: 0.15, name: 'Cyan Focus' },
+  'medical-media': { hue: 150, chroma: 0.12, name: 'Medical Green' },
+  'empty-sandbox': { hue: 60, chroma: 0.03, name: 'Warm Neutral' },
+  'vas-workspace': { hue: 175, chroma: 0.12, name: 'Documentary Teal' },
+  'history-atlas': { hue: 80, chroma: 0.13, name: 'Archive Amber' },
+  'climate-doc': { hue: 195, chroma: 0.11, name: 'Climate Blue' },
+  'studio-talks': { hue: 320, chroma: 0.1, name: 'Studio Magenta' },
+} as const satisfies Record<string, WorkspaceTheme>;
+
+const toneThemes: Record<WorkspaceTone, WorkspaceTheme> = {
+  teal: { hue: 175, chroma: 0.12, name: 'Teal' },
+  blue: { hue: 235, chroma: 0.13, name: 'Blue' },
+  amber: { hue: 80, chroma: 0.13, name: 'Amber' },
+  violet: { hue: 300, chroma: 0.12, name: 'Violet' },
+  green: { hue: 150, chroma: 0.12, name: 'Green' },
+};
+
+export function themeForWorkspace(ws?: Workspace | null): WorkspaceTheme {
+  if (ws && !ws.archived) {
+    const known = Object.hasOwn(workspaceThemes, ws.workspaceId)
+      ? workspaceThemes[ws.workspaceId as keyof typeof workspaceThemes]
+      : undefined;
+    if (known) return known;
+    const byTone = workspaceTones.includes(ws.tone) ? toneThemes[ws.tone] : toneThemes.teal;
+    return { ...byTone, name: ws.name };
+  }
+  return { ...toneThemes.teal };
+}
+
+export function paletteVars(t: WorkspaceTheme): Record<string, string> {
+  return { '--accent-h': String(t.hue), '--accent-c': String(t.chroma) };
+}
+
+export function paletteStyle(t: WorkspaceTheme): string {
+  return `--accent-h:${t.hue};--accent-c:${t.chroma};`;
+}
+
+export function themeSwatch(t: WorkspaceTheme): string {
+  return `oklch(0.75 ${t.chroma} ${t.hue})`;
+}

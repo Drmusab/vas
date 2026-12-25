@@ -435,8 +435,8 @@
     margin-bottom: 12px;
   }
   .sidebar-switcher-trigger:hover {
-    border-color: #3a5c6c;
-    background: #162c38;
+    border-color: light-dark(var(--border), #3a5c6c);
+    background: light-dark(var(--bg-overlay), #162c38);
   }
   .collapsed .sidebar-switcher-trigger {
     width: calc(100% - 24px);
@@ -448,8 +448,8 @@
     right: 13px;
     top: calc(100% - 6px);
     z-index: 60;
-    background: #12242e;
-    border: 1px solid #32505e;
+    background: light-dark(var(--bg-elevated), #12242e);
+    border: 1px solid light-dark(var(--border), #32505e);
     border-radius: 10px;
     padding: 6px;
     display: flex;
@@ -464,7 +464,7 @@
     padding: 7px 8px;
     border-radius: 6px;
     font-size: 11px;
-    color: #b5cad4;
+    color: var(--text-primary);
     min-width: 0;
   }
   .switcher-row span {
@@ -473,8 +473,8 @@
     white-space: nowrap;
   }
   .switcher-row:hover {
-    background: #1b3642;
-    color: #eef7f9;
+    background: light-dark(var(--bg-overlay), #1b3642);
+    color: var(--text-primary);
   }
   .switcher-row.current {
     background: var(--accent-soft);
@@ -483,7 +483,7 @@
   }
   .switcher-divider {
     height: 1px;
-    background: #243b47;
+    background: light-dark(var(--bg-overlay), #243b47);
     margin: 4px 2px;
   }
   .scope-switcher {
@@ -493,22 +493,22 @@
     margin: 0 13px 14px;
     padding: 3px;
     border-radius: 8px;
-    border: 1px solid #223844;
-    background: #0d1d26;
+    border: 1px solid light-dark(var(--border), #223844);
+    background: light-dark(var(--bg-elevated), #0d1d26);
   }
   .scope-pill-btn {
     padding: 5px 4px;
     border-radius: 6px;
     font-size: 10px;
     font-weight: 560;
-    color: #8ea5b2;
+    color: var(--text-muted);
     background: transparent;
     text-align: center;
     white-space: nowrap;
   }
   .scope-pill-btn:hover {
-    color: #dce9ee;
-    background: #142a36;
+    color: var(--text-primary);
+    background: light-dark(var(--bg-overlay), #142a36);
   }
   .scope-pill-btn.active {
     background: var(--accent-soft);

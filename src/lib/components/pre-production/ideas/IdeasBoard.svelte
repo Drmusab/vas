@@ -2,7 +2,7 @@
   import Icon from '$lib/components/Icon.svelte';
   import IdeaCard from './IdeaCard.svelte';
   import { flip } from 'svelte/animate';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { moveFlip } from '$lib/shared/motion';
   import { boardColumns } from '$lib/data/ideas.mock';
   import type { Idea, IdeaStatus } from '$lib/types/ideas';
   let {
@@ -17,7 +17,7 @@
     ideas: Idea[];
     selectedId: string;
     scoped?: boolean;
-    onselect: (idea: Idea) => void;
+    onselect: (idea: Idea, source?: HTMLElement | null) => void;
     onsave: (id: string) => void;
     onadd: (status: IdeaStatus) => void;
     onmove: (id: string, status: IdeaStatus) => void;
@@ -41,7 +41,7 @@
         <div class="column-content">
           {#each columnIdeas as idea (idea.id)}<div
               class="board-card-wrapper"
-              animate:flip={{ duration: prefersReducedMotion.current ? 0 : 220 }}
+              animate:flip={moveFlip()}
             >
               <IdeaCard
                 {idea}
@@ -62,7 +62,7 @@
                   onclick={() => onmove(idea.id, 'candidate')}
                   >Develop idea<Icon name="arrow" size={13} /></button
                 >{/if}
-            </div>{:else}<div class="column-empty">
+            </div>{:else}<div class="column-empty" data-empty-scene="compact">
               <Icon name={column.id === 'ready' ? 'flask' : 'bulb'} size={27} /><strong
                 >{column.id === 'ready'
                   ? 'Editorial approval needed'

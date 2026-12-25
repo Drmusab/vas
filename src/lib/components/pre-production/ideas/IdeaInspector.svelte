@@ -108,7 +108,7 @@
     >
   {/each}
 </div>
-<div class="inspector-content inspector-v3">
+<div class="inspector-content inspector-v3" data-shared-target={idea.id}>
   <div class="inspector-hero" class:scoped-hero={scoped}>
     {#if scoped}
       <div class="inspector-hero-empty" aria-hidden="true">
@@ -121,7 +121,7 @@
   </div>
   <div class="identity">
     <span class="eyebrow">IDEA · REVISION {idea.revision}</span>
-    <h3 class="inspector-title">{idea.title}</h3>
+    <h3 class="inspector-title" data-shared-title>{idea.title}</h3>
     {#if idea.parentIdeaId}<span class="tag">Derived from another idea</span>{/if}
   </div>
   {#if tab === 'Details'}
@@ -487,7 +487,7 @@
   .evaluation-row small {
     font-size: 10px;
     line-height: 1.6;
-    color: #a1b9c5;
+    color: var(--text-primary);
   }
   .evaluation-row ~ .tiny {
     margin: 14px 0;
@@ -556,10 +556,10 @@
     line-height: 1.7;
   }
   .promotion-box {
-    border: 1px solid #2b4c52;
+    border: 1px solid light-dark(var(--border), #2b4c52);
     border-radius: 8px;
     padding: 11px;
-    background: #0f242c;
+    background: light-dark(var(--bg-elevated), #0f242c);
   }
   .promotion-note {
     font-size: 11px;

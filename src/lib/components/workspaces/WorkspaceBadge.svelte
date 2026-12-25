@@ -34,7 +34,7 @@
     width: 26px;
     height: 26px;
     color: var(--ws-accent);
-    background: color-mix(in srgb, var(--ws-accent) 12%, #0e202b);
+    background: color-mix(in srgb, var(--ws-accent) 12%, light-dark(var(--bg-elevated), #0e202b));
     border: 1px solid color-mix(in srgb, var(--ws-accent) 24%, transparent);
   }
   .vp-space-badge.large {

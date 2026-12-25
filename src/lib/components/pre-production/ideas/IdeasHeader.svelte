@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import { Spring, prefersReducedMotion } from 'svelte/motion';
+  import { onMount, untrack } from 'svelte';
+  import { Tween } from 'svelte/motion';
+  import { recipes, watchMotionPreference } from '$lib/shared/motion';
   import Icon from '$lib/components/Icon.svelte';
   import { imagePath, type Idea, type IdeaView } from '$lib/types/ideas';
   let {
@@ -33,12 +34,30 @@
   };
   let readyCount = $derived(ideas.filter((idea) => idea.status === 'ready').length);
   let readyPercent = $derived(ideas.length ? (readyCount / ideas.length) * 100 : 0);
-  const ring = new Spring(
+  const ring = new Tween(
     untrack(() => readyPercent),
-    { stiffness: 0.2, damping: 0.8 },
+    { duration: recipes.move.duration, easing: recipes.move.easing },
   );
+  let ringRegion = $state<HTMLDivElement>();
+  let reduced = $state(false);
+  let visible = $state(true);
+  onMount(() => {
+    const stop = watchMotionPreference((value) => {
+      reduced = value;
+    }, ringRegion);
+    const visibility = () => {
+      visible = document.visibilityState === 'visible';
+    };
+    visibility();
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', visibility);
+      void ring.set(ring.target, { duration: 0 });
+    };
+  });
   $effect(() => {
-    void ring.set(readyPercent, { instant: prefersReducedMotion.current });
+    void ring.set(readyPercent, { duration: reduced || !visible ? 0 : recipes.move.duration });
   });
 
   let metrics = $derived([
@@ -120,7 +139,7 @@
     {/if}
   </div>
 </section>
-<div class="ideas-summary" aria-label="Ideas Lab summary">
+<div class="ideas-summary" aria-label="Ideas Lab summary" bind:this={ringRegion}>
   {#each metrics as metric (metric.label)}<div class="panel metric">
       {#if metric.label === 'Research ready'}
         <span
@@ -164,8 +183,8 @@
     width: 64px;
     height: 64px;
     border-radius: 10px;
-    border: 1px solid #2b5450;
-    background: #133036;
+    border: 1px solid light-dark(var(--border), #2b5450);
+    background: light-dark(var(--bg-overlay), #133036);
     color: var(--teal);
     flex-shrink: 0;
   }

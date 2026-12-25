@@ -312,9 +312,9 @@
     align-items: flex-start;
     gap: 8px;
     padding: 12px;
-    border: 1px solid #455c52;
+    border: 1px solid light-dark(var(--border), #455c52);
     border-radius: 7px;
-    background: #20312d;
+    background: light-dark(var(--bg-overlay), #20312d);
     font-size: 11px;
     line-height: 1.7;
     margin: 16px 0;

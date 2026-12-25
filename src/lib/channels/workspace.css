@@ -1,19 +1,19 @@
 /* VAS — Channels V27 Distribution Operating System Stylesheet (Section 30 Design Tokens) */
 
 .chn-shell {
-  --chn-canvas: #0b1118;
-  --chn-surface: #121d28;
-  --chn-elevated: #1a2936;
-  --chn-border: #2b3c4b;
-  --chn-dist: #2dd4bf;
-  --chn-conn: #60a5fa;
-  --chn-ai: #a78bfa;
-  --chn-native: #38bdf8;
-  --chn-verified: #34d399;
-  --chn-review: #fbbf24;
-  --chn-blocked: #f87171;
-  --chn-muted: #94a3b8;
-  --chn-text: #e2e8f0;
+  --chn-canvas: var(--bg-base);
+  --chn-surface: var(--bg-elevated);
+  --chn-elevated: var(--bg-overlay);
+  --chn-border: var(--border);
+  --chn-dist: var(--accent);
+  --chn-conn: var(--info);
+  --chn-ai: var(--rights);
+  --chn-native: var(--chart-6);
+  --chn-verified: var(--success);
+  --chn-review: var(--warning);
+  --chn-blocked: var(--danger);
+  --chn-muted: var(--text-muted);
+  --chn-text: var(--text-primary);
 
   background: var(--chn-canvas);
   color: var(--chn-text);
@@ -57,8 +57,8 @@
 }
 
 .chn-card-interactive:hover {
-  border-color: #3d5a70;
-  background: #1e3140;
+  border-color: light-dark(oklch(0.62 0.05 241.9), #3d5a70);
+  background: light-dark(var(--bg-overlay), #1e3140);
 }
 
 .chn-card-interactive.selected {
@@ -95,14 +95,14 @@
 }
 
 .chn-btn:hover:not(:disabled) {
-  border-color: #4b6880;
-  background: #223647;
+  border-color: light-dark(oklch(0.62 0.051 244), #4b6880);
+  background: light-dark(var(--bg-overlay), #223647);
 }
 
 .chn-btn-primary {
   background: rgba(45, 212, 191, 0.16);
   border-color: rgba(45, 212, 191, 0.55);
-  color: #99f6e4;
+  color: light-dark(oklch(0.45 0.093 180.4), #99f6e4);
   font-weight: 600;
 }
 
@@ -114,19 +114,19 @@
 .chn-btn-warn {
   background: rgba(251, 191, 36, 0.14);
   border-color: rgba(251, 191, 36, 0.45);
-  color: #fde68a;
+  color: light-dark(oklch(0.45 0.115 95.7), #fde68a);
 }
 
 .chn-btn-danger {
   background: rgba(248, 113, 113, 0.14);
   border-color: rgba(248, 113, 113, 0.45);
-  color: #fecaca;
+  color: light-dark(oklch(0.45 0.059 18.3), #fecaca);
 }
 
 .chn-input,
 .chn-select,
 .chn-textarea {
-  background: #0d1620;
+  background: light-dark(var(--bg-elevated), #0d1620);
   border: 1px solid var(--chn-border);
   border-radius: 6px;
   color: var(--chn-text);
@@ -161,43 +161,43 @@
 .chn-badge-pass {
   border-color: rgba(52, 211, 153, 0.45);
   background: rgba(52, 211, 153, 0.13);
-  color: #6ee7b7;
+  color: light-dark(oklch(0.45 0.13 165), #6ee7b7);
 }
 
 .chn-badge-dist {
   border-color: rgba(45, 212, 191, 0.45);
   background: rgba(45, 212, 191, 0.13);
-  color: #5eead4;
+  color: light-dark(oklch(0.45 0.125 181.1), #5eead4);
 }
 
 .chn-badge-conn {
   border-color: rgba(96, 165, 250, 0.45);
   background: rgba(96, 165, 250, 0.13);
-  color: #93c5fd;
+  color: light-dark(oklch(0.45 0.096 251.8), #93c5fd);
 }
 
 .chn-badge-ai {
   border-color: rgba(167, 139, 250, 0.45);
   background: rgba(167, 139, 250, 0.13);
-  color: #c4b5fd;
+  color: light-dark(oklch(0.45 0.101 293.6), #c4b5fd);
 }
 
 .chn-badge-native {
   border-color: rgba(56, 189, 248, 0.45);
   background: rgba(56, 189, 248, 0.13);
-  color: #7dd3fc;
+  color: light-dark(oklch(0.45 0.101 230.3), #7dd3fc);
 }
 
 .chn-badge-warn {
   border-color: rgba(251, 191, 36, 0.45);
   background: rgba(251, 191, 36, 0.13);
-  color: #fcd34d;
+  color: light-dark(oklch(0.45 0.13 91.6), #fcd34d);
 }
 
 .chn-badge-block {
   border-color: rgba(248, 113, 113, 0.5);
   background: rgba(248, 113, 113, 0.14);
-  color: #fca5a5;
+  color: light-dark(oklch(0.45 0.103 19.6), #fca5a5);
 }
 
 .chn-table-wrap {
@@ -220,7 +220,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--chn-muted);
-  background: #0e1822;
+  background: light-dark(var(--bg-elevated), #0e1822);
   border-bottom: 1px solid var(--chn-border);
   white-space: nowrap;
 }

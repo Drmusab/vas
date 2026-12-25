@@ -1,9 +1,9 @@
 .ops33 {
   container: operations / inline-size;
-  --aqua: #5ae8df;
-  --edge: color-mix(in srgb, var(--chn-native) 28%, var(--chn-border));
-  --dim: #b1c4d4;
-  --shade: #0b202d;
+  --aqua: var(--accent);
+  --edge: color-mix(in oklch, var(--chn-native) 28%, var(--chn-border));
+  --dim: var(--text-muted);
+  --shade: var(--bg-inset);
   font-size: 13px;
   line-height: 1.4;
   color: var(--chn-text);
@@ -29,7 +29,7 @@
   align-items: center;
   gap: 6px;
   font-size: 15px;
-  color: #f0f9ff;
+  color: var(--text-primary);
 }
 .ops33 h3 {
   font-size: 14px;
@@ -61,7 +61,11 @@
   border: 1px solid var(--edge);
   border-radius: 6px;
   color: inherit;
-  background: linear-gradient(180deg, #142d40, #0a1d2a);
+  background: linear-gradient(
+    180deg,
+    light-dark(var(--bg-overlay), #142d40),
+    light-dark(var(--bg-elevated), #0a1d2a)
+  );
   padding: 5px 9px;
 }
 .ops33 :is(button, .op-chip) {
@@ -104,7 +108,7 @@
 .ops33 button:not(:disabled):hover,
 .ops33 select:hover {
   border-color: var(--aqua);
-  background: #144055;
+  background: light-dark(oklch(0.94 0.033 232.9), #144055);
   color: white;
 }
 .ops33 :focus-visible {
@@ -117,9 +121,12 @@
 }
 .ops33 button[aria-pressed='true'],
 .ops33 button.primary {
-  color: #d8fffa;
+  color: var(--text-primary);
   border-color: var(--chn-dist);
-  background: linear-gradient(#0c585f, #06363b);
+  background: linear-gradient(
+    light-dark(oklch(0.91 0.04 204.7), #0c585f),
+    light-dark(oklch(0.94 0.027 205.6), #06363b)
+  );
   box-shadow: inset 0 1px 5px #12e4d332;
 }
 .ops33 button.op-link {
@@ -140,12 +147,12 @@
 .ops33 .op-chip {
   font-size: 11.5px;
   border-radius: 5px;
-  background: #091a28;
+  background: light-dark(var(--bg-elevated), #091a28);
   padding: 2px 6px;
 }
 .ops33 .purple {
-  color: #d7c9ff;
-  border-color: #7e69a4;
+  color: light-dark(oklch(0.45 0.075 296.7), #d7c9ff);
+  border-color: light-dark(oklch(0.62 0.092 299.8), #7e69a4);
 }
 .ops33
   :is(
@@ -154,7 +161,7 @@
     [data-state='Operational'],
     [data-state='Unaffected']
   ) {
-  color: #70f5bb;
+  color: light-dark(oklch(0.45 0.13 162.4), #70f5bb);
 }
 .ops33
   :is(
@@ -164,7 +171,7 @@
     [data-state='Unavailable'],
     [data-state='Hold']
   ) {
-  color: #ff999f;
+  color: light-dark(oklch(0.45 0.122 16.4), #ff999f);
 }
 .ops33
   :is(
@@ -176,17 +183,17 @@
     [data-state='Stale'],
     .warn
   ) {
-  color: #ffda7e;
+  color: light-dark(oklch(0.45 0.119 88.1), #ffda7e);
 }
 .ops33 :is([data-state='medium'], [data-state='Limited'], [data-state='Manual only']) {
-  color: #8bcfff;
+  color: light-dark(oklch(0.45 0.096 240.2), #8bcfff);
 }
 .ops33 :is([data-state='Unknown'], [data-state='low'], [data-state='N/A']) {
-  color: #ccc9e2;
+  color: var(--text-primary);
 }
 .ops33 .op-chip[data-state] {
   white-space: nowrap;
-  border-color: color-mix(in srgb, currentColor 48%, transparent);
+  border-color: color-mix(in oklch, currentColor 48%, transparent);
 }
 .ops33 .op-row {
   display: flex;
@@ -238,7 +245,11 @@
   text-align: left;
   gap: 1px 7px;
   height: 100%;
-  background: linear-gradient(130deg, #0c343e, #101f2e);
+  background: linear-gradient(
+    130deg,
+    light-dark(var(--bg-overlay), #0c343e),
+    light-dark(var(--bg-elevated), #101f2e)
+  );
   border-top: 2px solid var(--tone, var(--chn-dist));
   font-size: 12px;
   line-height: 1.2;
@@ -279,7 +290,12 @@
   align-items: start;
 }
 .ops33 :is(.op-card, .op-box, dialog) {
-  background: linear-gradient(160deg, #102a39 0, var(--shade) 30%, #0c1b28 85%);
+  background: linear-gradient(
+    160deg,
+    light-dark(var(--bg-overlay), #102a39) 0,
+    var(--shade) 30%,
+    light-dark(var(--bg-elevated), #0c1b28) 85%
+  );
   border: 1px solid var(--edge);
   border-radius: 9px;
   padding: 12px;
@@ -299,7 +315,7 @@
 }
 .ops33 .op-box {
   border-color: var(--chn-border);
-  background: #091a26;
+  background: light-dark(var(--bg-elevated), #091a26);
   padding: 9px;
 }
 .ops33 .op-pair {
@@ -308,7 +324,7 @@
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 5px;
-  border-bottom: 1px solid #213949;
+  border-bottom: 1px solid light-dark(var(--border), #213949);
 }
 .ops33 .op-pair b {
   text-align: right;
@@ -329,18 +345,18 @@
 }
 .ops33 :is(td, th) {
   padding: 5px;
-  border-bottom: 1px solid #263d4d;
+  border-bottom: 1px solid light-dark(var(--border), #263d4d);
   overflow-wrap: normal;
 }
 .ops33 th {
-  background: #113244;
+  background: light-dark(oklch(0.94 0.028 235.7), #113244);
   position: sticky;
   top: 0;
   font-weight: 560;
   z-index: 1;
 }
 .ops33 tr.chosen {
-  background: #0c424a;
+  background: light-dark(oklch(0.94 0.03 209.8), #0c424a);
   box-shadow: inset 3px 0 var(--chn-dist);
 }
 .ops33 .op-metrics {
@@ -349,7 +365,7 @@
   gap: 8px;
 }
 .ops33 .op-metrics > div {
-  background: #0b1926;
+  background: light-dark(var(--bg-elevated), #0b1926);
   border: 1px solid var(--chn-border);
   padding: 10px;
   border-radius: 6px;
@@ -369,7 +385,11 @@
   align-items: center;
   flex: 1;
   max-height: 320px;
-  background: radial-gradient(ellipse, #12505755, transparent 70%);
+  background: radial-gradient(
+    ellipse,
+    light-dark(oklch(0.54 0.061 206.2 / 0.333), #12505755),
+    transparent 70%
+  );
 }
 .ops33 .op-graph svg {
   position: absolute;
@@ -390,7 +410,7 @@
   grid-row: 2;
   text-align: center;
   border: 1px solid currentColor;
-  background: #142334;
+  background: light-dark(var(--bg-overlay), #142334);
   border-radius: 40px;
   padding: 13px 3px;
   box-shadow: 0 0 14px #ed636427;
@@ -400,7 +420,7 @@
   border-left: 2px solid var(--chn-dist);
 }
 .ops33 time {
-  color: #f4fbff;
+  color: var(--text-primary);
 }
 .ops33 dialog {
   margin: auto;
@@ -428,7 +448,7 @@
   align-items: center;
 }
 .ops33 dialog::backdrop {
-  background: #030b17ba;
+  background: light-dark(oklch(0.54 0.03 253.3 / 0.729), #030b17ba);
 }
 .ops33 dialog:not([open]) {
   display: none;
@@ -442,7 +462,7 @@
   gap: 6px;
   padding: 9px;
   font-size: 12px;
-  border-top-color: #318e99;
+  border-top-color: light-dark(oklch(0.62 0.087 206.3), #318e99);
 }
 .ops33 .op-board .op-pair {
   padding-bottom: 3px;
@@ -525,10 +545,17 @@
   height: 44px;
   width: 44px;
   border-radius: 50%;
-  border: 1px solid #56d7d1;
+  border: 1px solid light-dark(oklch(0.62 0.113 190.9), #56d7d1);
   background:
-    repeating-radial-gradient(transparent 0 5px, #4bc3c350 6px 7px),
-    conic-gradient(transparent 70%, #3fdcca88 99%, transparent);
+    repeating-radial-gradient(
+      transparent 0 5px,
+      light-dark(oklch(0.54 0.106 195.1 / 0.314), #4bc3c350) 6px 7px
+    ),
+    conic-gradient(
+      transparent 70%,
+      light-dark(oklch(0.54 0.11 183.7 / 0.533), #3fdcca88) 99%,
+      transparent
+    );
 }
 @container operations (max-width:1150px) {
   .ops33 .op-grid.op-board {

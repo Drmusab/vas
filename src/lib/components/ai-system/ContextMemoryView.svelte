@@ -455,8 +455,8 @@
     gap: 10px;
   }
   .burn-counts span {
-    background: var(--panel, #162936);
-    border: 1px solid var(--line, #34505d);
+    background: var(--panel, light-dark(var(--bg-overlay), #162936));
+    border: 1px solid var(--line, light-dark(var(--border), #34505d));
     padding: 10px;
     border-radius: 6px;
     font-size: 12px;
@@ -494,7 +494,7 @@
     gap: 12px;
     flex-wrap: wrap;
     padding: 10px 0;
-    border-top: 1px solid var(--line, #34505d);
+    border-top: 1px solid var(--line, light-dark(var(--border), #34505d));
     font-size: 12px;
   }
   .burn-row small {

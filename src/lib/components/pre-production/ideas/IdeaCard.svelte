@@ -13,7 +13,7 @@
     selected?: boolean;
     compact?: boolean;
     scoped?: boolean;
-    onselect: (idea: Idea) => void;
+    onselect: (idea: Idea, source?: HTMLElement | null) => void;
     onsave: (id: string) => void;
   } = $props();
 </script>
@@ -24,12 +24,14 @@
   class:compact
   class:featured={idea.status === 'selected'}
   data-ctx-id={idea.id}
+  data-shared-hero={idea.id}
 >
   <button
     class="idea-card-main"
     aria-label={`Inspect ${idea.title}`}
     aria-pressed={selected}
-    onclick={() => onselect(idea)}
+    onclick={(event) =>
+      onselect(idea, event.currentTarget.closest<HTMLElement>('[data-shared-hero]'))}
   >
     <div class="idea-card-image" class:scoped-placeholder={scoped}>
       {#if scoped}
@@ -45,7 +47,7 @@
     </div>
     <div class="idea-card-body">
       <span class="idea-category">{idea.cluster}</span>
-      <h3>{idea.title}</h3>
+      <h3 data-shared-title>{idea.title}</h3>
       {#if idea.status === 'selected'}<p class="idea-description">{idea.description}</p>{/if}
       <div class="idea-tags">
         {#if idea.parentIdeaId}<span class="tag">Derived idea</span
@@ -111,6 +113,6 @@
     letter-spacing: 0.3px;
   }
   .idea-card-emblem span {
-    color: #93b7c2;
+    color: var(--text-muted);
   }
 </style>

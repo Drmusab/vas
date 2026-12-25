@@ -2897,28 +2897,28 @@
     padding: 7px;
     border: 1px solid var(--line);
     border-radius: 6px;
-    background: var(--surface, #14242c);
+    background: var(--surface, light-dark(var(--bg-elevated), #14242c));
     color: inherit;
   }
   .health-chip[data-health='healthy'] {
-    color: #91ddbc;
-    border-color: #3a7760;
-    background: #173b30;
+    color: light-dark(oklch(0.45 0.089 165.2), #91ddbc);
+    border-color: light-dark(oklch(0.62 0.074 166.7), #3a7760);
+    background: light-dark(var(--bg-overlay), #173b30);
   }
   .health-chip[data-health='warning'] {
-    color: #f1d19a;
-    border-color: #806738;
-    background: #352d20;
+    color: light-dark(oklch(0.45 0.079 80.9), #f1d19a);
+    border-color: light-dark(oklch(0.62 0.072 81.9), #806738);
+    background: light-dark(var(--bg-overlay), #352d20);
   }
   .health-chip[data-health='critical'] {
-    color: #ffafba;
-    border-color: #995563;
-    background: #3e262c;
+    color: light-dark(oklch(0.45 0.095 10.3), #ffafba);
+    border-color: light-dark(oklch(0.62 0.091 7.4), #995563);
+    background: light-dark(var(--bg-overlay), #3e262c);
   }
   .health-chip[data-health='unknown'] {
-    color: #c0ced8;
-    border-color: #425b69;
-    background: #1b2c36;
+    color: var(--text-primary);
+    border-color: light-dark(var(--border), #425b69);
+    background: light-dark(var(--bg-overlay), #1b2c36);
   }
   .health-table-scroll {
     margin: 12px 0;
@@ -2960,7 +2960,7 @@
     gap: 8px;
     margin: 8px 0;
     padding: 10px;
-    background: #122832;
+    background: light-dark(var(--bg-overlay), #122832);
     border-radius: 8px;
   }
   .health-alert p {
@@ -2982,9 +2982,9 @@
     width: 100%;
     margin-top: 4px;
     padding: 8px;
-    background: #10212b;
+    background: light-dark(var(--bg-elevated), #10212b);
     color: var(--vp-ink);
-    border: 1px solid #36505d;
+    border: 1px solid light-dark(var(--border), #36505d);
     border-radius: 6px;
   }
   .health-policy dd {

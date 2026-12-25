@@ -116,24 +116,24 @@
     gap: 13px;
     width: 100%;
     padding: 13px 0;
-    border-top: 1px solid #20343f;
-    color: #88a1b1;
+    border-top: 1px solid light-dark(var(--border-soft), #20343f);
+    color: var(--text-muted);
     text-align: left;
   }
   .vp-agenda-row:hover strong {
-    color: #75dbc9;
+    color: light-dark(oklch(0.45 0.1 180.9), #75dbc9);
   }
   .vp-agenda-row strong {
     font-size: 14px;
     font-weight: 550;
-    color: #e4eff1;
+    color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .vp-agenda-row small {
     font-size: 12px;
-    color: #96aebc;
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

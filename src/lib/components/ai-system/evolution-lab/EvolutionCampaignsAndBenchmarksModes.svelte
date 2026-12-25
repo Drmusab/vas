@@ -17,7 +17,7 @@
     aria-label="Evolution Campaign and Locked Protocol Designer"
   >
     {#if !camp}
-      <div class="ais-panel-elevated text-slate-300">
+      <div class="ais-panel-elevated text-slate-300" data-empty-scene="compact">
         No evolution campaigns exist in {store.workspaceId}. Switch to <strong>VAS</strong> or
         <strong>AI Learning</strong> to inspect EVO-024.
       </div>

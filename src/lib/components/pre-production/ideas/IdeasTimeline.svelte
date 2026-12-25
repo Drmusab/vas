@@ -14,7 +14,7 @@
     ideas: Idea[];
     selectedId: string;
     scoped?: boolean;
-    onselect: (idea: Idea) => void;
+    onselect: (idea: Idea, source?: HTMLElement | null) => void;
     taskChecks?: Record<string, boolean>;
     ontaskchange?: (id: string, checked: boolean) => void;
     onoperation?: (skillId: string, idea: Idea) => void;
@@ -113,9 +113,10 @@
               class="timeline-idea"
               class:selected={selectedId === idea.id}
               data-ctx-id={idea.id}
+              data-shared-hero={idea.id}
               aria-pressed={selectedId === idea.id}
-              onclick={() => onselect(idea)}
-              ><span>{idea.title}</span>{#if !scoped}<img
+              onclick={(event) => onselect(idea, event.currentTarget)}
+              ><span data-shared-title>{idea.title}</span>{#if !scoped}<img
                   src={imagePath(idea.image)}
                   alt=""
                 />{/if}<small><Icon name="camera" size={11} />{idea.shots} estimated shots</small
@@ -233,14 +234,14 @@
     gap: 6px;
     font-size: 10px;
     line-height: 1.6;
-    color: var(--text-muted, #829aa9);
+    color: var(--text-muted, light-dark(var(--text-muted), #829aa9));
   }
   .timeline-selection {
     margin: 0 15px 15px;
     padding: 11px;
     border: 1px solid var(--line);
     border-radius: 7px;
-    background: #122731;
+    background: light-dark(var(--bg-overlay), #122731);
     display: grid;
     gap: 10px;
   }
@@ -249,7 +250,7 @@
     gap: 7px;
     align-items: flex-start;
     font-size: 11px;
-    color: #bcd4dc;
+    color: var(--text-primary);
   }
   .timeline-selection strong {
     font-weight: 500;
@@ -332,7 +333,7 @@
   }
   .dependency-detail p {
     margin: 6px 0 10px;
-    color: #8faab6;
+    color: var(--text-muted);
   }
   .dependency-detail > div {
     display: flex;

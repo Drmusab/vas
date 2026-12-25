@@ -183,7 +183,7 @@
     align-items: center;
     gap: 7px;
     flex-wrap: wrap;
-    color: #819ca9;
+    color: var(--text-muted);
     font-size: 10px;
     line-height: 1.7;
     margin: 0 0 15px;
@@ -195,7 +195,7 @@
     padding: 12px;
     margin-bottom: 15px;
     border: 1px solid var(--line);
-    background: #132e35;
+    background: light-dark(var(--bg-overlay), #132e35);
     border-radius: 7px;
     min-width: 0;
   }
@@ -206,17 +206,17 @@
   }
   .vault-selected-context > div > span {
     font-size: 9px;
-    color: #76b9aa;
+    color: light-dark(oklch(0.45 0.072 178.4), #76b9aa);
   }
   .vault-selected-context strong {
     font-size: 12px;
     line-height: 1.6;
     font-weight: 500;
-    color: #bfd6dd;
+    color: var(--text-primary);
   }
   .vault-selected-context small {
     font-size: 10px;
-    color: #849fab;
+    color: var(--text-muted);
   }
   .vault-source-actions {
     display: flex;

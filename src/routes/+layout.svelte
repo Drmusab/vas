@@ -1,34 +1,39 @@
 <script lang="ts">
   import '../app.css';
-    import { onNavigate } from '$app/navigation';
   import { fly, fade } from 'svelte/transition';
-  import { enterFly, exitFade } from '$lib/shared/motion';
-
-  /* انتقالات الجذر دلالية: القديم يغادر (accelerate)، الجديد يدخل (decelerate) */
-  onNavigate((nav) => {
-    if (!document.startViewTransition) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    return new Promise((resolve) => {
-      document.startViewTransition(async () => {
-        resolve();
-        await nav.complete;
-      });
-    });
-  });
+  import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import { writable } from 'svelte/store';
   import { beforeNavigate, onNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { browser } from '$app/environment';
+  import {
+    enterFly,
+    exitFade,
+    installAdaptiveDisplay,
+    installAmbientLight,
+    installAnticipation,
+    installEmptyStates,
+    installLivingGradients,
+    installNotifications,
+    installStateFeedback,
+    navigationMotion,
+    watchMotionPreference,
+    prefersReducedMotion,
+    cancelMotionTransitions,
+    defaultDisplaySettings,
+    type DisplaySettings,
+    type DisplayReadout,
+  } from '$lib/shared/motion';
   import ReferenceTarget from '$lib/components/shared/ReferenceTarget.svelte';
   import ScopeSupportBanner from '$lib/components/shell/ScopeSupportBanner.svelte';
   import Sidebar from '$lib/components/shell/Sidebar.svelte';
   import Topbar from '$lib/components/shell/Topbar.svelte';
-  import { onMount, onDestroy, tick, untrack } from 'svelte';
   import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
   import { ephemeralContexts } from '$lib/ai-system/workspace.svelte';
-  import { writable } from 'svelte/store';
   import { provideSession } from '$lib/integration/session';
   import { evaluateScopedModuleAccess, resolvePortalLocation } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
+  import { workspaceTones, themeForWorkspace } from '$lib/workspaces/catalog';
   import {
     loadMemory,
     rememberHref,
@@ -36,6 +41,131 @@
     setVisualMemory,
     workspaceForAddress,
   } from '$lib/workspaces/visual-memory';
+
+  const DISPLAY_KEY = 'vas-display-v1';
+  const DISPLAY_MODES: readonly DisplaySettings['mode'][] = ['auto', 'day', 'night', 'contrast'];
+
+  function clampNum(value: unknown, min: number, max: number, fallback: number): number {
+    return typeof value === 'number' && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, value))
+      : fallback;
+  }
+
+  function sanitizeDisplaySettings(raw: unknown): DisplaySettings {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...defaultDisplaySettings };
+    const rec = raw as Record<string, unknown>;
+    const mode = DISPLAY_MODES.includes(rec.mode as DisplaySettings['mode'])
+      ? (rec.mode as DisplaySettings['mode'])
+      : defaultDisplaySettings.mode;
+    const lat =
+      typeof rec.lat === 'number' && Number.isFinite(rec.lat) && rec.lat >= -90 && rec.lat <= 90
+        ? rec.lat
+        : null;
+    const lng =
+      typeof rec.lng === 'number' && Number.isFinite(rec.lng) && rec.lng >= -180 && rec.lng <= 180
+        ? rec.lng
+        : null;
+    return {
+      mode,
+      contrastBias: clampNum(rec.contrastBias, -0.3, 0.3, defaultDisplaySettings.contrastBias),
+      warmthBias: clampNum(rec.warmthBias, 0, 1, defaultDisplaySettings.warmthBias),
+      nightStart: clampNum(rec.nightStart, 16, 22, defaultDisplaySettings.nightStart),
+      nightEnd: clampNum(rec.nightEnd, 4, 9, defaultDisplaySettings.nightEnd),
+      veil: clampNum(rec.veil, 0, 0.25, defaultDisplaySettings.veil),
+      sensor: typeof rec.sensor === 'boolean' ? rec.sensor : defaultDisplaySettings.sensor,
+      contentAware:
+        typeof rec.contentAware === 'boolean'
+          ? rec.contentAware
+          : defaultDisplaySettings.contentAware,
+      lat: lat !== null && lng !== null ? lat : null,
+      lng: lat !== null && lng !== null ? lng : null,
+    };
+  }
+
+  let display = $state<DisplaySettings>({ ...defaultDisplaySettings });
+  let readout = $state<DisplayReadout>({
+    lux: null,
+    sensorState: 'off',
+    phase: 'day',
+    temp: 0,
+    contrast: 0,
+    content: 0,
+    sunrise: null,
+    sunset: null,
+  });
+  let displayDockOpen = $state(false);
+  let geoMsg = $state('');
+  let geoPending = $state(false);
+  let copied = $state(false);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  let displayMounted = false;
+  let displayHandle: ReturnType<typeof installAdaptiveDisplay> | null = null;
+
+  function refreshDisplay(): void {
+    if (!displayHandle) return;
+    displayHandle.refresh();
+    readout = displayHandle.readout();
+  }
+
+  function setMode(m: DisplaySettings['mode']): void {
+    display.mode = m;
+    if (m === 'night' && display.warmthBias === 0) display.warmthBias = 0.85;
+    refreshDisplay();
+  }
+
+  function useMyLocation(): void {
+    if (!browser || geoPending) return;
+    if (!navigator.geolocation) {
+      geoMsg = 'الموقع غير مدعوم — يُستخدم الجدول اليدوي';
+      return;
+    }
+    geoPending = true;
+    geoMsg = 'جارٍ تحديد الموقع…';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (!displayMounted) return;
+        geoPending = false;
+        display.lat = Number(pos.coords.latitude.toFixed(3));
+        display.lng = Number(pos.coords.longitude.toFixed(3));
+        geoMsg = `${display.lat}°, ${display.lng}°`;
+        refreshDisplay();
+      },
+      () => {
+        if (!displayMounted) return;
+        geoPending = false;
+        geoMsg = 'تعذّر الوصول للموقع — يُستخدم الجدول اليدوي';
+      },
+      { timeout: 8000, maximumAge: 600000 },
+    );
+  }
+
+  function resetDisplay(): void {
+    display = { ...defaultDisplaySettings };
+    geoMsg = '';
+    geoPending = false;
+    refreshDisplay();
+  }
+
+  async function exportDisplay(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ settings: display, readout }, null, 2));
+      if (!displayMounted) return;
+      copied = true;
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+
+  $effect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+    } catch {
+      /* Optional preference. */
+    }
+  });
 
   const production = provideSession();
   const registry = workspaceRegistry(production);
@@ -53,6 +183,25 @@
   let mobileOpen = $state(false);
   let hydrated = $state(false);
   let animateWorkspace = $state(false);
+  type Theme = 'dark' | 'light';
+  const themeKey = 'vas-theme-v1';
+  let theme = $state<Theme>('dark');
+  let themeOverride: Theme | null = null;
+  function applyTheme(next: Theme) {
+    if (!browser) return;
+    theme = next;
+    document.documentElement.dataset.theme = next;
+  }
+  function toggleTheme() {
+    if (!browser) return;
+    themeOverride = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(themeOverride);
+    try {
+      localStorage.setItem(themeKey, themeOverride);
+    } catch {
+      /* The in-tab theme still works. */
+    }
+  }
 
   const CTX_KEY = 'vas-workspace-context-v1';
   const CTX_LIMIT = 12;
@@ -78,7 +227,6 @@
   let generation = 0;
   let glowTarget: HTMLElement | null = null;
   let glowTimer: ReturnType<typeof setTimeout> | undefined;
-  let motionPreference: MediaQueryList | undefined;
   const validOffset = (value: unknown): value is number =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
@@ -158,8 +306,9 @@
   }
   function updateGlow() {
     if (!glowTarget) return;
-    glowTarget.classList.toggle('restore-glow', !motionPreference?.matches);
-    glowTarget.classList.toggle('restore-glow-static', Boolean(motionPreference?.matches));
+    const reduced = prefersReducedMotion(glowTarget);
+    glowTarget.classList.toggle('restore-glow', !reduced);
+    glowTarget.classList.toggle('restore-glow-static', reduced);
   }
   function cancelRestore() {
     generation++;
@@ -233,6 +382,77 @@
   let activeWorkspace = $derived(
     workspaceForAddress(registry.data, new URLSearchParams(urlSearch)),
   );
+  let tone = $derived(
+    activeWorkspace && workspaceTones.includes(activeWorkspace.tone)
+      ? activeWorkspace.tone
+      : 'teal',
+  );
+  let paletteOverride = $state<{ workspaceId: string; hue: number; chroma: number } | null>(null);
+  let paletteBase = $derived(themeForWorkspace(activeWorkspace));
+  let paletteHue = $derived(
+    paletteOverride?.workspaceId === activeWorkspace?.workspaceId && paletteOverride
+      ? paletteOverride.hue
+      : paletteBase.hue,
+  );
+  let paletteChroma = $derived(
+    paletteOverride?.workspaceId === activeWorkspace?.workspaceId && paletteOverride
+      ? paletteOverride.chroma
+      : paletteBase.chroma,
+  );
+
+  $effect(() => {
+    const id = activeWorkspace?.workspaceId;
+    if (!browser || !hydrated || !id) {
+      paletteOverride = null;
+      return;
+    }
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('vas-palette-v1:' + id) ?? 'null');
+      if (
+        typeof stored === 'object' &&
+        stored !== null &&
+        'hue' in stored &&
+        'chroma' in stored &&
+        typeof stored.hue === 'number' &&
+        Number.isFinite(stored.hue) &&
+        typeof stored.chroma === 'number' &&
+        Number.isFinite(stored.chroma)
+      ) {
+        paletteOverride = {
+          workspaceId: id,
+          hue: Math.min(360, Math.max(0, stored.hue)),
+          chroma: Math.min(0.16, Math.max(0, stored.chroma)),
+        };
+      } else {
+        paletteOverride = null;
+      }
+    } catch {
+      paletteOverride = null;
+    }
+  });
+
+  function updatePalette(hue: number, chroma: number) {
+    const id = activeWorkspace?.workspaceId;
+    if (!browser || !id) return;
+    paletteOverride = { workspaceId: id, hue, chroma };
+    try {
+      localStorage.setItem('vas-palette-v1:' + id, JSON.stringify({ hue, chroma }));
+    } catch {
+      /* Optional preference. */
+    }
+  }
+
+  function resetPalette() {
+    const id = activeWorkspace?.workspaceId;
+    if (!browser || !id) return;
+    paletteOverride = null;
+    try {
+      localStorage.removeItem('vas-palette-v1:' + id);
+    } catch {
+      /* Optional preference. */
+    }
+  }
+
   let portalScriptMode = $derived(
     page.url.pathname === '/home' &&
       resolvePortalLocation(registry.data, urlSearch).kind === 'script',
@@ -599,18 +819,54 @@
 
   onMount(() => {
     pMounted = true;
-    const preference = matchMedia('(prefers-reduced-motion: reduce)');
-    const motionChanged = () => {
-      pReduced = preference.matches;
-      if (pReduced) pStop();
+    displayMounted = true;
+    try {
+      const raw = localStorage.getItem(DISPLAY_KEY);
+      if (raw) display = sanitizeDisplaySettings(JSON.parse(raw));
+    } catch {
+      /* Optional preference. */
+    }
+    const shell = document.querySelector<HTMLElement>('.app-shell') ?? document.body;
+    const stopAnticipation = installAnticipation(shell, { radius: 110 });
+    const stopEmptyStates = installEmptyStates(shell, { maxScenes: 4, maxCompact: 12 });
+    const stopNotifications = installNotifications({ top: 66, right: 18 });
+    const stopGradients = installLivingGradients(shell, { radius: 280, baseAngle: 135 });
+    const stopAmbient = installAmbientLight(shell, { size: 640 });
+    const stopStateFeedback = installStateFeedback(shell);
+    displayHandle = installAdaptiveDisplay(() => display);
+    readout = displayHandle.readout();
+    let displayPoll: ReturnType<typeof setInterval> | undefined;
+    const syncDisplayPoll = () => {
+      if (document.visibilityState === 'hidden') {
+        if (displayPoll !== undefined) {
+          clearInterval(displayPoll);
+          displayPoll = undefined;
+        }
+        return;
+      }
+      if (displayHandle) readout = displayHandle.readout();
+      if (displayPoll === undefined) {
+        displayPoll = setInterval(() => {
+          if (displayHandle && document.visibilityState === 'visible') {
+            readout = displayHandle.readout();
+          }
+        }, 1000);
+      }
     };
+    const stopMotionPreference = watchMotionPreference((reduced) => {
+      pReduced = reduced;
+      if (reduced) {
+        pStop();
+        cancelMotionTransitions();
+      }
+      updateGlow();
+    }, shell);
     const visibilityChanged = () => {
       pVisible = document.visibilityState === 'visible';
       if (!pVisible) pStop();
+      syncDisplayPoll();
     };
-    motionChanged();
     visibilityChanged();
-    preference.addEventListener('change', motionChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     contextLifetimes.initialize();
     const sweepContexts = () => contextLifetimes.engine.sweep(new Date().toISOString());
@@ -620,9 +876,24 @@
     window.addEventListener('pagehide', endContexts);
     return () => {
       pMounted = false;
+      displayMounted = false;
       pStop();
       clearTimeout(pCopiedTimer);
-      preference.removeEventListener('change', motionChanged);
+      clearTimeout(copiedTimer);
+      if (displayPoll !== undefined) {
+        clearInterval(displayPoll);
+        displayPoll = undefined;
+      }
+      displayHandle?.stop();
+      displayHandle = null;
+      stopGradients();
+      stopAmbient();
+      stopStateFeedback();
+      stopAnticipation();
+      stopEmptyStates();
+      stopNotifications();
+      stopMotionPreference();
+      cancelMotionTransitions();
       document.removeEventListener('visibilitychange', visibilityChanged);
       document.removeEventListener('visibilitychange', sweepContexts);
       window.removeEventListener('pagehide', endContexts);
@@ -632,6 +903,29 @@
   onDestroy(() => pStop());
 
   onMount(() => {
+    const root = document.documentElement;
+    const previousTheme = root.getAttribute('data-theme');
+    const previousTone = root.getAttribute('data-tone');
+    const previousHue = root.style.getPropertyValue('--accent-h');
+    const previousChroma = root.style.getPropertyValue('--accent-c');
+    const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+    try {
+      const stored = localStorage.getItem(themeKey);
+      if (stored === 'dark' || stored === 'light') themeOverride = stored;
+    } catch {
+      /* Browser storage is optional. */
+    }
+    const refreshTheme = () =>
+      applyTheme(themeOverride ?? (systemTheme.matches ? 'light' : 'dark'));
+    const onThemeStorage = (event: StorageEvent) => {
+      if (event.key !== themeKey) return;
+      themeOverride =
+        event.newValue === 'dark' || event.newValue === 'light' ? event.newValue : null;
+      refreshTheme();
+    };
+    refreshTheme();
+    systemTheme.addEventListener('change', refreshTheme);
+    window.addEventListener('storage', onThemeStorage);
     try {
       registry.hydrate(localStorage);
     } catch {
@@ -649,8 +943,6 @@
         ...[...contexts].map(([id, context]) => [id, context.href] as const),
       ]),
     );
-    motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    motionPreference.addEventListener('change', updateGlow);
     hydrated = true;
     const sweep = () => {
       if (document.visibilityState === 'visible') registry.sweep();
@@ -668,7 +960,16 @@
     document.addEventListener('visibilitychange', saveHidden);
     return () => {
       cancelRestore();
-      motionPreference?.removeEventListener('change', updateGlow);
+      systemTheme.removeEventListener('change', refreshTheme);
+      window.removeEventListener('storage', onThemeStorage);
+      if (previousTheme === null) root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', previousTheme);
+      if (previousTone === null) root.removeAttribute('data-tone');
+      else root.setAttribute('data-tone', previousTone);
+      if (previousHue) root.style.setProperty('--accent-h', previousHue);
+      else root.style.removeProperty('--accent-h');
+      if (previousChroma) root.style.setProperty('--accent-c', previousChroma);
+      else root.style.removeProperty('--accent-c');
       window.removeEventListener('pagehide', saveContext);
       document.removeEventListener('visibilitychange', saveHidden);
       window.clearInterval(timer);
@@ -703,26 +1004,29 @@
   $effect(() => {
     if (hydrated) registry.persist(registry.data);
   });
+  $effect(() => {
+    if (!browser || !hydrated) return;
+    const root = document.documentElement;
+    root.dataset.tone = tone;
+    if (activeWorkspace) {
+      root.style.setProperty('--accent-h', String(paletteHue));
+      root.style.setProperty('--accent-c', String(paletteChroma));
+    } else {
+      root.style.removeProperty('--accent-h');
+      root.style.removeProperty('--accent-c');
+    }
+  });
 
   onNavigate((nav) => {
-    const from = nav.from && workspaceForAddress(registry.data, nav.from.url.searchParams);
-    const to = nav.to && workspaceForAddress(registry.data, nav.to.url.searchParams);
-    if (from?.workspaceId === to?.workspaceId) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    animateWorkspace = true;
-    if (!document.startViewTransition) return;
-    return new Promise<void>((resolve) => {
-      try {
-        const transition = document.startViewTransition(async () => {
-          resolve();
-          await nav.complete;
-        });
-        void transition.ready.catch(() => {});
-        void transition.finished.then(resolve, resolve);
-      } catch {
-        resolve();
-      }
-    });
+    if (!nav.from || !nav.to) return;
+    const from = workspaceForAddress(registry.data, nav.from.url.searchParams);
+    const to = workspaceForAddress(registry.data, nav.to.url.searchParams);
+    const workspaceChanged = from?.workspaceId !== to?.workspaceId;
+    const shell = document.querySelector('.app-shell');
+    animateWorkspace = workspaceChanged && !prefersReducedMotion(shell);
+    if (!workspaceChanged && nav.from.url.pathname === nav.to.url.pathname) return;
+    if (prefersReducedMotion(shell)) return;
+    return navigationMotion(nav.complete);
   });
 
   $effect(() => {
@@ -747,13 +1051,235 @@
   });
 </script>
 
+{#snippet paletteControl()}
+  {#if activeWorkspace}
+    {#key activeWorkspace.workspaceId}
+      <details class="ws-palette">
+        <summary
+          class="ws-palette-chip"
+          aria-label="Workspace accent palette"
+          title={paletteBase.name}
+        >
+          <span class="ws-swatch" aria-hidden="true"></span>
+        </summary>
+        <div class="ws-palette-pop">
+          <strong>{paletteBase.name}</strong>
+          <label for="ws-hue">Hue <output>{paletteHue}°</output></label>
+          <input
+            id="ws-hue"
+            type="range"
+            min="0"
+            max="360"
+            step="1"
+            value={paletteHue}
+            oninput={(event) => updatePalette(event.currentTarget.valueAsNumber, paletteChroma)}
+          />
+          <label for="ws-chroma">Chroma <output>{paletteChroma.toFixed(3)}</output></label>
+          <input
+            id="ws-chroma"
+            type="range"
+            min="0"
+            max="0.16"
+            step="0.005"
+            value={paletteChroma}
+            oninput={(event) => updatePalette(paletteHue, event.currentTarget.valueAsNumber)}
+          />
+          <button type="button" class="button" onclick={resetPalette}
+            >Reset workspace palette</button
+          >
+        </div>
+      </details>
+    {/key}
+  {/if}
+{/snippet}
+
 <div
   class="app-shell"
-  data-tone={activeWorkspace?.tone ?? 'teal'}
+  data-tone={tone}
+  data-theme={theme}
+  style:--accent-h={activeWorkspace ? paletteHue : undefined}
+  style:--accent-c={activeWorkspace ? paletteChroma : undefined}
   class:workspace-motion={animateWorkspace}
   class:sidebar-collapsed={collapsed}
   class:editor-focus={portalScriptMode}
 >
+  <section
+    class="display-dock"
+    class:is-open={displayDockOpen}
+    dir="rtl"
+    aria-label="التباين الديناميكي والوضع الليلي"
+  >
+    <header>
+      <button
+        type="button"
+        class="dd-toggle"
+        aria-expanded={displayDockOpen}
+        onclick={() => (displayDockOpen = !displayDockOpen)}
+      >
+        العرض التكيفي
+      </button>
+      <span class="dd-phase">
+        {readout.phase === 'night'
+          ? 'ليل'
+          : readout.phase === 'dusk'
+            ? 'غروب'
+            : readout.phase === 'dawn'
+              ? 'فجر'
+              : 'نهار'}
+      </span>
+    </header>
+
+    {#if displayDockOpen}
+      <div class="dd-body">
+        <div class="dd-seg" role="group" aria-label="نمط العرض">
+          <button
+            type="button"
+            aria-pressed={display.mode === 'auto'}
+            onclick={() => setMode('auto')}>تلقائي</button
+          >
+          <button type="button" aria-pressed={display.mode === 'day'} onclick={() => setMode('day')}
+            >نهار</button
+          >
+          <button
+            type="button"
+            aria-pressed={display.mode === 'night'}
+            onclick={() => setMode('night')}>ليل</button
+          >
+          <button
+            type="button"
+            aria-pressed={display.mode === 'contrast'}
+            onclick={() => setMode('contrast')}>تباين</button
+          >
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-contrast">انحياز التباين</label>
+          <output>{display.contrastBias.toFixed(2)}</output>
+          <input
+            id="dd-contrast"
+            type="range"
+            min="-0.3"
+            max="0.3"
+            step="0.01"
+            bind:value={display.contrastBias}
+            oninput={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-warm">دفء اللون</label>
+          <output>{Math.round(display.warmthBias * 100)}%</output>
+          <input
+            id="dd-warm"
+            type="range"
+            min="0"
+            max="1"
+            step="0.02"
+            bind:value={display.warmthBias}
+            oninput={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-start">بداية الليل</label>
+          <output>{display.nightStart.toFixed(1)}س</output>
+          <input
+            id="dd-start"
+            type="range"
+            min="16"
+            max="22"
+            step="0.5"
+            bind:value={display.nightStart}
+            oninput={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-end">نهاية الليل</label>
+          <output>{display.nightEnd.toFixed(1)}س</output>
+          <input
+            id="dd-end"
+            type="range"
+            min="4"
+            max="9"
+            step="0.5"
+            bind:value={display.nightEnd}
+            oninput={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-veil">ستارة الدفء</label>
+          <output>{Math.round(display.veil * 100)}%</output>
+          <input
+            id="dd-veil"
+            type="range"
+            min="0"
+            max="0.25"
+            step="0.01"
+            bind:value={display.veil}
+            oninput={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-sensor">حسّاس إضاءة المحيط</label>
+          <input
+            id="dd-sensor"
+            class="dd-switch"
+            type="checkbox"
+            bind:checked={display.sensor}
+            onchange={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-row">
+          <label for="dd-content">تحليل محتوى الشاشة</label>
+          <input
+            id="dd-content"
+            class="dd-switch"
+            type="checkbox"
+            bind:checked={display.contentAware}
+            onchange={refreshDisplay}
+          />
+        </div>
+
+        <div class="dd-actions">
+          <button type="button" class="button" disabled={geoPending} onclick={useMyLocation}>
+            {geoPending ? 'جارٍ التحديد…' : 'موقعي الحقيقي'}
+          </button>
+          <button type="button" class="button" onclick={resetDisplay}>إعادة ضبط</button>
+          <button type="button" class="button primary" onclick={exportDisplay}>
+            {copied ? 'تم النسخ ✓' : 'نسخ الإعدادات JSON'}
+          </button>
+        </div>
+
+        <div class="dd-stats">
+          <span
+            >الإضاءة: <b
+              >{readout.lux !== null
+                ? `${Math.round(readout.lux)} lx`
+                : readout.sensorState === 'unsupported'
+                  ? 'غير مدعوم'
+                  : readout.sensorState === 'denied'
+                    ? 'مرفوض'
+                    : readout.sensorState === 'error'
+                      ? 'خطأ'
+                      : readout.sensorState === 'off'
+                        ? 'مطفأ'
+                        : '—'}</b
+            ></span
+          >
+          <span>الحرارة: <b>{Math.round(readout.temp * 100)}%</b></span>
+          <span>التباين: <b>{readout.contrast.toFixed(2)}</b></span>
+          <span>وسائط ساطعة: <b>{Math.round(readout.content * 100)}%</b></span>
+          <span>الشروق: <b>{readout.sunrise ?? 'جدول يدوي'}</b></span>
+          <span>الغروب: <b>{readout.sunset ?? 'جدول يدوي'}</b></span>
+          {#if geoMsg}<span style="grid-column:1/-1">{geoMsg}</span>{/if}
+        </div>
+      </div>
+    {/if}
+  </section>
   {#if presenceActive}
     <div class="presence-layer" bind:this={presenceRoot} aria-hidden="true"></div>
 
@@ -926,12 +1452,18 @@
   {/if}
   <div class="app-main">
     <Topbar
+      {theme}
+      ontoggletheme={toggleTheme}
+      {paletteControl}
       onmenu={() => {
         if (!mobileOpen) collapsed = false;
         mobileOpen = !mobileOpen;
       }}
     />
-        <main id="main-content">
+    <main id="main-content">
+      {#if registry.persistenceIssue}
+        <p class="catalog-persistence-notice" role="status">{registry.persistenceIssue}</p>
+      {/if}
       <ReferenceTarget />
       {#if scopeAccess.kind === 'pass'}
         {@render children()}

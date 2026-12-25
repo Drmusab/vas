@@ -1,7 +1,9 @@
 /* Scoped desktop workbench using the Channels palette. */
 .chn-shell[data-channels-view='competitors'] {
   padding: 10px;
-  background: radial-gradient(ellipse at top, #092330, transparent 65%), var(--chn-canvas);
+  background:
+    radial-gradient(ellipse at top, light-dark(var(--bg-elevated), #092330), transparent 65%),
+    var(--chn-canvas);
 }
 .cmp32 {
   container-type: inline-size;
@@ -13,10 +15,10 @@
   line-height: 1.4;
   color: var(--chn-text);
   --mint: var(--chn-dist);
-  --edge: #285064;
-  --ink: #081823;
-  --dim: #acc4d4;
-  --card: linear-gradient(150deg, #102b39 0, #0b1e2a 60%, #0b202c);
+  --edge: var(--border);
+  --ink: var(--bg-inset);
+  --dim: var(--text-muted);
+  --card: linear-gradient(150deg, var(--bg-overlay), var(--bg-elevated) 60%, var(--bg-inset));
 }
 .cmp32 * {
   min-width: 0;
@@ -26,7 +28,7 @@
   display: flex;
   gap: 7px;
   align-items: center;
-  color: #f4faff;
+  color: var(--text-primary);
   margin: 0;
   font-weight: 650;
   line-height: 1.24;
@@ -62,10 +64,13 @@
   height: 30px;
 }
 .cmp32 :where(button, textarea, select, input:not([type='checkbox'])) {
-  background: linear-gradient(#173344, #0a1a26);
-  border: 1px solid #3c6274;
+  background: linear-gradient(
+    light-dark(var(--bg-overlay), #173344),
+    light-dark(var(--bg-elevated), #0a1a26)
+  );
+  border: 1px solid light-dark(oklch(0.62 0.052 229.7), #3c6274);
   border-radius: 6px;
-  color: #edf8fe;
+  color: var(--text-primary);
   font: inherit;
   padding: 5px 9px;
   min-height: 29px;
@@ -90,13 +95,17 @@
 }
 .cmp32 button[aria-pressed='true'],
 .cmp32 button.primary {
-  background: linear-gradient(140deg, #0c534f, #053440);
+  background: linear-gradient(
+    140deg,
+    light-dark(oklch(0.91 0.04 189), #0c534f),
+    light-dark(oklch(0.94 0.028 219.9), #053440)
+  );
   border-color: var(--mint);
   color: white;
 }
 .cmp32 button.primary {
-  background: #3ee1d3;
-  color: #032126;
+  background: light-dark(oklch(0.46 0.13 186.4), #3ee1d3);
+  color: light-dark(var(--accent-contrast), #032126);
   font-weight: 650;
 }
 .cmp32 button.primary svg {
@@ -141,12 +150,12 @@
   overflow: auto;
   background: var(--chn-surface);
   color: var(--chn-text);
-  border: 1px solid #447487;
+  border: 1px solid light-dark(oklch(0.62 0.06 225.4), #447487);
   border-radius: 12px;
   padding: 18px;
 }
 .cmp32 dialog::backdrop {
-  background: #000913b8;
+  background: light-dark(oklch(0.54 0.031 240.6 / 0.722), #000913b8);
 }
 .cmp32 dialog p {
   margin: 10px 0;
@@ -188,7 +197,7 @@
 }
 .cp-modes {
   gap: 2px;
-  background: #081b25;
+  background: light-dark(var(--bg-elevated), #081b25);
   border: 1px solid var(--edge);
   border-radius: 8px;
   padding: 3px;
@@ -205,38 +214,38 @@
   font-size: 11px;
   line-height: 1.25;
   padding: 2px 6px;
-  border: 1px solid #2c726f;
+  border: 1px solid light-dark(oklch(0.62 0.07 191.3), #2c726f);
   border-radius: 6px;
-  color: #89f3de;
-  background: #123537;
+  color: light-dark(oklch(0.45 0.104 179.5), #89f3de);
+  background: light-dark(var(--bg-overlay), #123537);
 }
 .cp-tag {
   padding: 4px 7px;
 }
 .cmp32 .amber,
 .cmp32 [data-role='Emerging'] {
-  color: #ffda81;
+  color: light-dark(oklch(0.45 0.116 87.5), #ffda81);
 }
 .cmp32 .good {
-  color: #6df0be;
+  color: light-dark(oklch(0.45 0.13 165.5), #6df0be);
 }
 .cmp32 [data-role='Direct'] {
-  color: #ffb1ad;
+  color: light-dark(oklch(0.45 0.092 22.5), #ffb1ad);
 }
 .cmp32 [data-role='Aspirational'],
 .cmp32 [data-role='Format'] {
-  color: #d4b8ff;
+  color: light-dark(oklch(0.45 0.102 302.3), #d4b8ff);
 }
 .cmp32 [data-role='Adjacent'] {
-  color: #95ccff;
+  color: light-dark(oklch(0.45 0.092 247.1), #95ccff);
 }
 .cmp32 [data-role] {
   border-color: currentColor;
-  background: #0c2032;
+  background: light-dark(var(--bg-elevated), #0c2032);
 }
 .cp-card {
   padding: 10px;
-  border: 1px solid #2b5768;
+  border: 1px solid light-dark(oklch(0.62 0.056 225.6), #2b5768);
   border-radius: 10px;
   background: var(--card);
 }
@@ -276,13 +285,17 @@
   gap: 2px 6px;
   text-align: left;
   padding: 6px 9px;
-  background: linear-gradient(130deg, #113a43, #081c2a);
-  border-color: #27606b;
+  background: linear-gradient(
+    130deg,
+    light-dark(var(--bg-overlay), #113a43),
+    light-dark(var(--bg-elevated), #081c2a)
+  );
+  border-color: light-dark(oklch(0.62 0.061 212.3), #27606b);
 }
 .cp-kpis b {
   font-size: 18px;
   line-height: 1.16;
-  color: #f5fbff;
+  color: var(--text-primary);
 }
 .cp-kpis small {
   justify-self: end;
@@ -350,7 +363,7 @@
 }
 .cp-card :is(th, td) {
   padding: 6px;
-  border-bottom: 1px solid #254052;
+  border-bottom: 1px solid light-dark(var(--border), #254052);
   vertical-align: middle;
   overflow-wrap: normal;
 }
@@ -360,7 +373,7 @@
 .cp-card th {
   font-size: 11px;
   color: var(--dim);
-  background: #0b2231;
+  background: light-dark(var(--bg-elevated), #0b2231);
   position: sticky;
   top: 0;
   font-weight: 550;
@@ -370,7 +383,7 @@
   font-size: 10px;
 }
 .cp-card tr.chosen {
-  background: #0d4045;
+  background: light-dark(oklch(0.94 0.029 204.7), #0d4045);
   box-shadow: inset 2px 0 0 var(--mint);
 }
 .cp-card .cp-text {
@@ -424,13 +437,17 @@
 }
 .cp-plot {
   position: relative;
-  background-color: #081c29;
+  background-color: light-dark(var(--bg-elevated), #081c29);
   background-image:
-    linear-gradient(#23557142 1px, transparent 1px),
-    linear-gradient(90deg, #23557142 1px, transparent 1px);
+    linear-gradient(light-dark(oklch(0.54 0.071 236.3 / 0.259), #23557142) 1px, transparent 1px),
+    linear-gradient(
+      90deg,
+      light-dark(oklch(0.54 0.071 236.3 / 0.259), #23557142) 1px,
+      transparent 1px
+    );
   background-size: 10% 20%;
-  border-left: 1px solid #5891a7;
-  border-bottom: 1px solid #5891a7;
+  border-left: 1px solid light-dark(oklch(0.62 0.068 224.7), #5891a7);
+  border-bottom: 1px solid light-dark(oklch(0.62 0.068 224.7), #5891a7);
   margin-right: 6px;
 }
 .cp-plot > svg {
@@ -451,7 +468,7 @@
   background: none;
 }
 .cmp32 [data-role='Substitute'] {
-  color: #8ef1e3;
+  color: light-dark(oklch(0.45 0.096 184.1), #8ef1e3);
 }
 .cp-board .cp-registry :is(td, th) {
   padding: 3px 2px;
@@ -474,7 +491,7 @@
   outline-offset: 2px;
 }
 .cp-point span {
-  color: #f0fbff;
+  color: var(--text-primary);
   text-shadow: 0 1px 2px #000;
 }
 .cp-point[aria-pressed='true'] span {
@@ -491,7 +508,7 @@
   padding: 5px 7px;
   flex: 1;
   border: 1px solid var(--edge);
-  background: #0a1c29;
+  background: light-dark(var(--bg-elevated), #0a1c29);
 }
 .cp-tip {
   grid-template-columns: 1fr auto;
@@ -505,7 +522,7 @@
   text-overflow: ellipsis;
 }
 .cp-tip em {
-  color: #78d7d1;
+  color: light-dark(oklch(0.45 0.091 190.2), #78d7d1);
   font-style: normal;
 }
 .cp-out {
@@ -524,18 +541,30 @@
   align-content: center;
   justify-items: center;
   min-height: 48px;
-  border: 1px solid #245273;
+  border: 1px solid light-dark(oklch(0.62 0.075 242.6), #245273);
   border-radius: 6px;
-  background: radial-gradient(ellipse, #176499, #061632);
-  color: #95eeff;
+  background: radial-gradient(
+    ellipse,
+    light-dark(oklch(0.91 0.04 244.7), #176499),
+    light-dark(oklch(0.94 0.033 260.2), #061632)
+  );
+  color: light-dark(oklch(0.45 0.088 211), #95eeff);
 }
 .cp-art.purple {
-  background: radial-gradient(ellipse, #703781, #161733);
-  color: #feaaff;
+  background: radial-gradient(
+    ellipse,
+    light-dark(oklch(0.91 0.04 317.9), #703781),
+    light-dark(oklch(0.94 0.03 279.5), #161733)
+  );
+  color: light-dark(oklch(0.45 0.13 326.4), #feaaff);
 }
 .cp-art.gold {
-  background: radial-gradient(ellipse, #765d1a, #142332);
-  color: #ffdd87;
+  background: radial-gradient(
+    ellipse,
+    light-dark(oklch(0.91 0.04 87.4), #765d1a),
+    light-dark(var(--bg-overlay), #142332)
+  );
+  color: light-dark(oklch(0.45 0.112 88.6), #ffdd87);
 }
 .cp-art svg.lucide {
   width: 27px;
@@ -550,7 +579,7 @@
   grid-template-columns: 25% 1fr auto;
 }
 .cp-event b {
-  color: #78e1e7;
+  color: light-dark(oklch(0.45 0.098 200.4), #78e1e7);
 }
 .cp-match {
   display: grid;
@@ -575,14 +604,14 @@
 }
 .cp-bar {
   height: 3px;
-  background: #28434f;
+  background: light-dark(var(--bg-overlay), #28434f);
   margin-top: 3px;
   border-radius: 2px;
 }
 .cp-bar i {
   display: block;
   height: 100%;
-  background: #38cbbb;
+  background: light-dark(oklch(0.46 0.122 184.2), #38cbbb);
 }
 .cp-allrows {
   max-height: 300px;
@@ -603,20 +632,20 @@
   border-color: white;
 }
 .cp-matrix [data-supply='Zero observed'] {
-  background: #49232e;
-  color: #ffb9ba;
+  background: light-dark(oklch(0.94 0.033 2.6), #49232e);
+  color: light-dark(oklch(0.45 0.081 18), #ffb9ba);
 }
 .cp-matrix [data-supply='Low'] {
-  background: #684828;
-  color: #ffe6ac;
+  background: light-dark(oklch(0.91 0.04 64.7), #684828);
+  color: light-dark(oklch(0.45 0.079 87.4), #ffe6ac);
 }
 .cp-matrix [data-supply='Moderate'] {
-  background: #206166;
-  color: #ebffff;
+  background: light-dark(oklch(0.91 0.04 202.4), #206166);
+  color: var(--text-primary);
 }
 .cp-matrix [data-supply='High'] {
-  background: #4ad3bc;
-  color: #07171c;
+  background: light-dark(oklch(0.46 0.122 179.6), #4ad3bc);
+  color: light-dark(var(--accent-contrast), #07171c);
 }
 .cp-line {
   justify-content: space-between;
@@ -643,7 +672,7 @@
   width: 21px;
 }
 .cp-dests button:nth-child(even) svg.lucide {
-  color: #d4adff;
+  color: light-dark(oklch(0.45 0.12 305.7), #d4adff);
 }
 .cp-pair,
 .cp-transfer .cp-fields {

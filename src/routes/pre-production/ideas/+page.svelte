@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { fly } from 'svelte/transition';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { enterFly, sharedMorph } from '$lib/shared/motion';
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
@@ -42,6 +42,9 @@
   let hydrated = $state(false);
   let studioToggle = $state<HTMLButtonElement>();
   let sourceToggle = $state<HTMLButtonElement>();
+  let workbench = $state<HTMLDivElement>();
+  let morphController: ReturnType<typeof sharedMorph> | undefined;
+  let selectionSequence = 0;
   let agentOpen = $state(true);
   let inboxOpen = $state(false);
   let panelMode = $state<'agent' | 'inspector'>('agent');
@@ -133,7 +136,9 @@
     inboxOpen = agentOpen;
     spaces.standalone.hydrate();
     hydrated = true;
+    if (workbench) morphController = sharedMorph(workbench);
     return () => {
+      morphController?.destroy();
       clearTimeout(toastTimer);
     };
   });
@@ -157,9 +162,27 @@
     newStatus = status;
     dialogOpen = true;
   }
-  function selectIdea(idea: Idea) {
-    store.selectedId = idea.id;
-    showInspector('idea');
+  function selectIdea(idea: Idea, source?: HTMLElement | null) {
+    const selectedStore = store;
+    const sequence = ++selectionSequence;
+    const update = () => {
+      if (store !== selectedStore || sequence !== selectionSequence) return;
+      store.selectedId = idea.id;
+      showInspector('idea');
+    };
+    if (
+      !source ||
+      !morphController ||
+      (store.selectedId === idea.id && panelMode === 'inspector' && agentOpen)
+    ) {
+      update();
+      return;
+    }
+    const target = () =>
+      [...(workbench?.querySelectorAll<HTMLElement>('[data-shared-target]') ?? [])].find(
+        (element) => element.dataset.sharedTarget === idea.id,
+      ) ?? null;
+    void morphController.run(source, update, target);
   }
   function showInspector(kind: 'idea' | 'cluster' | 'mutation') {
     store.entityKind = kind;
@@ -478,6 +501,7 @@
   {/if}
   <div
     class="workspace-layout v3-layout"
+    bind:this={workbench}
     class:inbox-hidden={!inboxOpen || view !== 'board'}
     class:agent-hidden={!agentOpen}
   >
@@ -610,13 +634,7 @@
           </div>{/if}
       {/if}
       {#key view}
-        <div
-          class="idea-view-content"
-          in:fly={{
-            y: prefersReducedMotion.current ? 0 : 6,
-            duration: prefersReducedMotion.current ? 0 : 200,
-          }}
-        >
+        <div class="idea-view-content" in:fly={enterFly('y', 'small', workbench)}>
           {#if view === 'board'}<IdeasBoard
               ideas={filteredIdeas}
               selectedId={store.selectedId}
@@ -688,14 +706,14 @@
                 onseries={mutationSeries}
               />
             {:else}
-              <div class="empty-state mutation-empty">
+              <div class="empty-state mutation-empty" data-empty-scene>
                 <Icon name="sparkles" size={30} />
                 <strong>No seed idea yet</strong>
                 <p>
                   Create an idea in {activeWorkspace?.name ?? store.workspaceName} first before exploring
                   simulated variations.
                 </p>
-                <button class="button primary" onclick={() => newIdea()}
+                <button class="button primary" data-empty-cta onclick={() => newIdea()}
                   ><Icon name="plus" size={14} />Create first idea</button
                 >
               </div>
@@ -838,7 +856,7 @@
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #c7dcdf;
+    color: var(--text-primary);
   }
   .workspace-view-label :global(svg) {
     color: var(--teal);

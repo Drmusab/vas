@@ -507,7 +507,7 @@
   }
   .cluster-view-heading p {
     font-size: 11px;
-    color: #819ba8;
+    color: var(--text-muted);
     line-height: 1.7;
     margin-top: 5px;
   }
@@ -520,7 +520,7 @@
     padding: 0;
   }
   .cluster-title:hover {
-    color: #9ee0d1;
+    color: light-dark(oklch(0.45 0.07 178.8), #9ee0d1);
   }
   .cluster-selected {
     outline: 1px solid var(--cluster-color);
@@ -535,7 +535,7 @@
     margin: 5px 10px 12px;
     font-size: 10px;
     line-height: 1.6;
-    color: #83a6b3;
+    color: var(--text-muted);
   }
   .cluster-facts > span {
     display: flex;
@@ -550,11 +550,11 @@
   .cluster-empty {
     font-size: 11px;
     padding: 12px;
-    color: #7c9aa8;
+    color: var(--text-muted);
   }
   .cluster-detail {
-    border: 1px solid #36515b;
-    background: #10252e;
+    border: 1px solid light-dark(var(--border), #36515b);
+    background: light-dark(var(--bg-overlay), #10252e);
     border-radius: 8px;
     margin-top: 17px;
     padding: 16px;
@@ -573,12 +573,12 @@
   .cluster-detail h4 {
     font-size: 11px;
     font-weight: 550;
-    color: #c0d4dc;
+    color: var(--text-primary);
     margin-bottom: 6px;
   }
   .cluster-detail p {
     font-size: 11px;
-    color: #8ea8b4;
+    color: var(--text-muted);
     line-height: 1.8;
   }
   .cluster-detail-grid {
@@ -602,11 +602,11 @@
   .cluster-action-preview {
     padding: 14px;
     margin-top: 13px;
-    border: 1px solid #3a535d;
+    border: 1px solid light-dark(var(--border), #3a535d);
     border-radius: 6px;
     display: grid;
     gap: 12px;
-    background: #152e37;
+    background: light-dark(var(--bg-overlay), #152e37);
   }
   .cluster-action-preview > div:last-child {
     display: flex;
@@ -618,14 +618,14 @@
     display: grid;
     gap: 7px;
     font-size: 11px;
-    color: #a9c4ce;
+    color: var(--text-primary);
     min-width: 0;
   }
   .cluster-action-preview .text-input {
     width: 100%;
-    background: #0e212b;
-    border: 1px solid #3a5661;
-    color: #c8dce2;
+    background: light-dark(var(--bg-elevated), #0e212b);
+    border: 1px solid light-dark(var(--border), #3a5661);
+    color: var(--text-primary);
     padding: 9px;
     border-radius: 5px;
     font-size: 12px;
@@ -661,10 +661,10 @@
     display: flex;
     align-items: start;
     gap: 7px;
-    background: #122c35;
-    color: #b9d1db;
+    background: light-dark(var(--bg-overlay), #122c35);
+    color: var(--text-primary);
     text-align: left;
-    border: 1px solid #2c4853;
+    border: 1px solid light-dark(var(--border), #2c4853);
     padding: 9px;
     border-radius: 5px;
     font-size: 11px;
@@ -698,14 +698,14 @@
     list-style: decimal;
     padding-left: 20px;
     margin-top: 10px;
-    color: #6bb7a9;
+    color: light-dark(oklch(0.45 0.079 180.8), #6bb7a9);
     display: grid;
     gap: 7px;
   }
   .cluster-progression li button {
     padding: 0;
     text-align: left;
-    color: #afcbd5;
+    color: var(--text-primary);
     font-size: 11px;
     background: none;
     line-height: 1.7;

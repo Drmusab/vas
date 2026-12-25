@@ -1,7 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { browser } from '$app/environment';
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import { Sun, Moon } from 'lucide-svelte';
   import Icon from '$lib/components/Icon.svelte';
   import {
     breadcrumbsForLocation,
@@ -21,7 +22,17 @@
   } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
 
-  let { onmenu }: { onmenu: () => void } = $props();
+  let {
+    onmenu,
+    theme,
+    ontoggletheme,
+    paletteControl,
+  }: {
+    onmenu: () => void;
+    theme: 'dark' | 'light';
+    ontoggletheme: () => void;
+    paletteControl?: Snippet;
+  } = $props();
 
   const session = productionSession();
   const registry = workspaceRegistry(session);
@@ -376,6 +387,20 @@
         ><Icon name="plus" size={15} /><span>{inSeriesStudio ? 'New Episode' : 'New Idea'}</span></a
       >{/if}
     <span class="topbar-divider"></span>
+    <button
+      type="button"
+      class="theme-toggle"
+      aria-label="Light theme"
+      aria-pressed={theme === 'light'}
+      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      onclick={ontoggletheme}
+    >
+      {#if theme === 'dark'}<Sun size={17} aria-hidden="true" />{:else}<Moon
+          size={17}
+          aria-hidden="true"
+        />{/if}
+    </button>
+    {@render paletteControl?.()}
     <div class="notification-wrap">
       <button
         type="button"
@@ -411,7 +436,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #6ad9c4;
+    color: light-dark(oklch(0.45 0.107 179.4), #6ad9c4);
     font-size: 11px;
     font-weight: 560;
     padding: 4px 8px;
@@ -424,8 +449,8 @@
     text-overflow: ellipsis;
   }
   .topbar-back:hover {
-    background: #143238;
-    color: #a4ffec;
+    background: light-dark(var(--bg-overlay), #143238);
+    color: light-dark(oklch(0.45 0.091 179.5), #a4ffec);
   }
   .topbar-context-link {
     display: inline-flex;
@@ -433,31 +458,31 @@
     gap: 6px;
     padding: 5px 9px;
     border-radius: 6px;
-    border: 1px solid #2b4553;
-    background: #12242e;
-    color: #b4d2dc;
+    border: 1px solid light-dark(var(--border), #2b4553);
+    background: light-dark(var(--bg-elevated), #12242e);
+    color: var(--text-primary);
     font-size: 11px;
     font-weight: 550;
     white-space: nowrap;
   }
   .topbar-context-link:hover {
-    background: #183440;
-    color: #84e4d0;
-    border-color: #3d6b66;
+    background: light-dark(var(--bg-overlay), #183440);
+    color: light-dark(oklch(0.45 0.096 178.9), #84e4d0);
+    border-color: light-dark(oklch(0.62 0.051 186.8), #3d6b66);
   }
   .topbar-session-pill {
     display: inline-flex;
     align-items: center;
     padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid #27404c;
-    background: #10212b;
-    color: #8fa9b7;
+    border: 1px solid light-dark(var(--border), #27404c);
+    background: light-dark(var(--bg-elevated), #10212b);
+    color: var(--text-muted);
     font-size: 10px;
     white-space: nowrap;
   }
   .crumb-link:hover {
-    color: #82e2cf;
+    color: light-dark(oklch(0.45 0.096 179.7), #82e2cf);
   }
   .command-results {
     max-height: 360px;
@@ -479,7 +504,7 @@
   }
   .command-item-text small {
     font-size: 9px;
-    color: #7e98a6;
+    color: var(--text-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

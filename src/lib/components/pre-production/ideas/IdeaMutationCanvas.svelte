@@ -339,7 +339,7 @@
     gap: 20px;
   }
   .seed-panel {
-    background: #0d1c25;
+    background: light-dark(var(--bg-elevated), #0d1c25);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 14px;
@@ -375,7 +375,7 @@
     margin: 12px 0;
   }
   dt {
-    color: #b7ccd5;
+    color: var(--text-primary);
     font-size: 10px;
     margin-top: 9px;
   }
@@ -423,8 +423,8 @@
     gap: 7px;
     align-items: center;
     padding: 8px 10px;
-    background: #173c3c;
-    border: 1px solid #2c6056;
+    background: light-dark(var(--bg-overlay), #173c3c);
+    border: 1px solid light-dark(oklch(0.62 0.058 179.3), #2c6056);
     border-radius: 6px;
     color: var(--teal);
     white-space: nowrap;
@@ -486,7 +486,7 @@
   .mutation-filters button.active {
     color: var(--teal);
     background: var(--teal-soft);
-    border-color: #3d6c61;
+    border-color: light-dark(oklch(0.62 0.055 177.2), #3d6c61);
   }
   .mutation-actions {
     display: flex;
@@ -510,7 +510,7 @@
     gap: 12px;
   }
   .mutation-card {
-    background: #0c1b24;
+    background: light-dark(var(--bg-elevated), #0c1b24);
     border: 1px solid var(--border);
     border-top: 2px solid var(--dimension-color);
     border-radius: 8px;
@@ -595,9 +595,9 @@
   .comparison article {
     flex: 1 0 220px;
     padding: 14px;
-    border: 1px solid #446858;
+    border: 1px solid light-dark(oklch(0.62 0.049 164.9), #446858);
     border-radius: 8px;
-    background: #11282b;
+    background: light-dark(var(--bg-overlay), #11282b);
   }
   .comparison h3 {
     font-size: 12px;

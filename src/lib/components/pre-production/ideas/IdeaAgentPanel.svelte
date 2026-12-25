@@ -573,7 +573,7 @@
     gap: 9px;
     border: 1px solid var(--border);
     border-radius: 7px;
-    background: #10242c;
+    background: light-dark(var(--bg-elevated), #10242c);
     padding: 9px;
     text-align: left;
   }
@@ -616,15 +616,15 @@
     gap: 8px;
     padding: 10px;
     width: 100%;
-    background: #15332f;
-    border: 1px solid #355c52;
+    background: light-dark(var(--bg-overlay), #15332f);
+    border: 1px solid light-dark(var(--border), #355c52);
     border-radius: 6px;
     font-size: 11px;
     line-height: 1.6;
     text-align: left;
   }
   .entity-inspector .entity-warning {
-    color: #d7bd7b;
+    color: light-dark(oklch(0.45 0.09 88.8), #d7bd7b);
   }
   .entity-inspector .proposed-content {
     white-space: pre-wrap;
@@ -664,7 +664,7 @@
     font-size: 8px;
     padding: 1px 4px;
     border-radius: 4px;
-    background: #22453e;
+    background: light-dark(var(--bg-overlay), #22453e);
   }
   .studio-body {
     padding: 13px;
@@ -675,10 +675,10 @@
     font-size: 10px;
     line-height: 1.7;
     padding: 10px;
-    border: 1px solid #41504d;
-    background: #1d2c2b;
+    border: 1px solid light-dark(var(--border), #41504d);
+    background: light-dark(var(--bg-overlay), #1d2c2b);
     border-radius: 7px;
-    color: #a9bbb7;
+    color: var(--text-primary);
     display: flex;
     gap: 7px;
   }
@@ -712,21 +712,21 @@
     align-items: center;
     gap: 9px;
     width: 100%;
-    background: #0f222c;
+    background: light-dark(var(--bg-elevated), #0f222c);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 10px;
     text-align: left;
   }
   .role-list > button.chosen {
-    border-color: #45766d;
-    background: #18362f;
+    border-color: light-dark(oklch(0.62 0.055 181), #45766d);
+    background: light-dark(var(--bg-overlay), #18362f);
   }
   .role-icon {
     width: 29px;
     height: 31px;
     border-radius: 7px;
-    background: #1b3d3e;
+    background: light-dark(var(--bg-overlay), #1b3d3e);
     color: var(--teal);
     display: grid;
     place-items: center;
@@ -802,7 +802,7 @@
   }
   .skill-row > div > span {
     font-size: 9px;
-    color: #c4b47f;
+    color: light-dark(oklch(0.45 0.073 93.3), #c4b47f);
     max-width: 96px;
     text-align: right;
   }
@@ -842,7 +842,7 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     margin-bottom: 10px;
-    background: #10232d;
+    background: light-dark(var(--bg-elevated), #10232d);
   }
   .run-card > div,
   .proposal-card > div:first-child {
@@ -883,7 +883,7 @@
     margin: 8px 0;
   }
   .run-card p.run-error {
-    color: #e7a2a5;
+    color: light-dark(oklch(0.45 0.082 16.3), #e7a2a5);
   }
   .run-card .button,
   .run-card .text-button {
@@ -891,7 +891,7 @@
     font-size: 10px;
   }
   .proposal-card .proposed-field {
-    border-left: 2px solid #46796b;
+    border-left: 2px solid light-dark(oklch(0.62 0.06 174.4), #46796b);
     padding-left: 9px;
     margin: 10px 0;
   }
@@ -908,7 +908,7 @@
     overflow-wrap: anywhere;
   }
   .proposal-card p.stale-message {
-    color: #d7bd7b;
+    color: light-dark(oklch(0.45 0.09 88.8), #d7bd7b);
   }
   .proposal-actions {
     display: flex;

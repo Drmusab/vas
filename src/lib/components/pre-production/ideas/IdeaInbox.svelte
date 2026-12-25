@@ -136,7 +136,7 @@
             >{/if}
         </div>
       </article>
-    {:else}<div class="empty-state source-empty">
+    {:else}<div class="empty-state source-empty" data-empty-scene="compact">
         <Icon name="search" size={26} /><strong
           >{sources.length ? 'No sources found' : 'No workspace sources yet'}</strong
         >
