@@ -23,6 +23,23 @@ import {
 import { CalendarRepositoryCore } from '../src/lib/calendar/repository-core.ts';
 import { validateSchedulingOperation } from '../src/lib/calendar/validation.ts';
 import {
+  buildDeliveryTimeline,
+  buildOperationalAwarenessSummary,
+  defaultTimelineLayers,
+  evaluateEventDrift,
+} from '../src/lib/calendar/timeline.ts';
+import { buildTemporalIntelligence } from '../src/lib/calendar/intelligence.ts';
+import {
+  buildWeekDays,
+  buildZonedDaySlots,
+  canDragCalendarEvent,
+  defaultCalendarFilters,
+  filterCalendarEvents,
+  partitionDayEvents,
+  resolveActiveDisplayZone,
+  simulateCandidateWallTime,
+} from '../src/lib/calendar/view-model.ts';
+import {
   buildDistributionIntent,
   resolvePrerequisiteState,
 } from '../src/lib/channels/distribution-v29-engine.ts';
@@ -2459,4 +2476,586 @@ test('CAL-01 S2.4 · Safe Undo/Redo rejects intervening edits, Paused/archived l
         a.reasonCodes.includes('HISTORICAL_PUBLICATION_EVIDENCE_IMMUTABLE'),
     ),
   );
+});
+
+// ---------------------------------------------------------------------------
+// 15. CAL-01 SLICE 3 — Calendar Workspace UI/UX View-Model & DST Helpers
+// ---------------------------------------------------------------------------
+
+test('CAL-01 S3.1 · 23-hour spring-forward and 25-hour fall-back DST day schedules and timezone display mode', () => {
+  // 23-hour spring-forward day in America/New_York (2026-03-08 skips 02:00)
+  const spring = buildZonedDaySlots('2026-03-08', 'America/New_York');
+  assert.equal(spring.totalHours, 23);
+  assert.equal(spring.isDstDay, true);
+  assert.equal(spring.dstKind, 'spring-forward-23h');
+  assert.equal(spring.slots.length, 23);
+  assert.equal(
+    spring.slots.some((s) => s.hour === 2),
+    false,
+  );
+  assert.ok(spring.slots.some((s) => s.hour === 3 && s.skippedBeforeHour === 2));
+
+  // 25-hour fall-back day in America/New_York (2026-11-01 repeats 01:00 with earlier/later offsets)
+  const fall = buildZonedDaySlots('2026-11-01', 'America/New_York');
+  assert.equal(fall.totalHours, 25);
+  assert.equal(fall.isDstDay, true);
+  assert.equal(fall.dstKind, 'fall-back-25h');
+  assert.equal(fall.slots.length, 25);
+  const repeatedHour1 = fall.slots.filter((s) => s.hour === 1);
+  assert.equal(repeatedHour1.length, 2);
+  assert.equal(repeatedHour1[0].disambiguation, 'earlier');
+  assert.equal(repeatedHour1[0].offsetLabel, '-04:00');
+  assert.equal(repeatedHour1[1].disambiguation, 'later');
+  assert.equal(repeatedHour1[1].offsetLabel, '-05:00');
+
+  // Ordinary non-DST zone (Asia/Baghdad) always yields 24 hours
+  const baghdad = buildZonedDaySlots('2026-03-08', 'Asia/Baghdad');
+  assert.equal(baghdad.totalHours, 24);
+  assert.equal(baghdad.isDstDay, false);
+  assert.equal(baghdad.slots.length, 24);
+
+  // Week range builder starts Monday and spans 7 consecutive days
+  const week = buildWeekDays('2026-03-08');
+  assert.equal(week.length, 7);
+  assert.equal(week[0], '2026-03-02');
+  assert.equal(week[6], '2026-03-08');
+
+  // Display timezone mode keeps unknown channel timezone explicitly unknown without mutating data
+  const unknownChannel = resolveActiveDisplayZone('channel', 'Asia/Baghdad', {
+    channelId: 'ch-unknown',
+    workspaceIds: ['ws-1'],
+    displayName: 'Unconfigured Channel',
+    handleLabel: '@unknown',
+    platformRef: 'youtube',
+    configuredTimezone: null,
+    timezoneStatus: 'unknown',
+    supportsNativeExternalScheduling: null,
+    sourceRevision: 'r1',
+  });
+  assert.equal(unknownChannel.channelZoneUnknown, true);
+  assert.equal(unknownChannel.effectiveZone, 'Asia/Baghdad');
+
+  const configuredChannel = resolveActiveDisplayZone('channel', 'Asia/Baghdad', {
+    channelId: 'ch-ny',
+    workspaceIds: ['ws-1'],
+    displayName: 'US Main',
+    handleLabel: '@usmain',
+    platformRef: 'youtube',
+    configuredTimezone: 'America/New_York',
+    timezoneStatus: 'configured',
+    supportsNativeExternalScheduling: true,
+    sourceRevision: 'r1',
+  });
+  assert.equal(configuredChannel.channelZoneUnknown, false);
+  assert.equal(configuredChannel.effectiveZone, 'America/New_York');
+});
+
+test('CAL-01 S3.2 · Interactive Time & DST Inspector detects gaps, requires fold disambiguation, and validates windows', () => {
+  const windowSpec = {
+    openUtcIso: '2026-11-01T05:00:00.000Z',
+    endUtcIso: '2026-11-01T06:00:00.000Z',
+    zone: 'America/New_York',
+    inclusivity: 'half-open' as const,
+    policy: 'strict' as const,
+    graceSeconds: 0,
+  };
+
+  // Nonexistent spring-forward gap blocks and suggests nearby valid alternatives
+  const gap = simulateCandidateWallTime({
+    day: '2026-03-08',
+    time: '02:30',
+    zone: 'America/New_York',
+  });
+  assert.equal(gap.status, 'nonexistent-gap');
+  assert.equal(gap.resolvedUtcIso, null);
+  assert.equal(gap.gapAlternatives.length, 2);
+
+  // Ambiguous fall-back fold presents BOTH earlier & later alternatives and stays blocked until chosen
+  const foldUnresolved = simulateCandidateWallTime({
+    day: '2026-11-01',
+    time: '01:30',
+    zone: 'America/New_York',
+    permittedWindow: windowSpec,
+  });
+  assert.equal(foldUnresolved.status, 'ambiguous-fold');
+  assert.equal(foldUnresolved.resolvedUtcIso, null);
+  assert.equal(foldUnresolved.foldCandidates.length, 2);
+  assert.equal(foldUnresolved.foldCandidates[0].disambiguation, 'earlier');
+  assert.equal(foldUnresolved.foldCandidates[0].withinWindow, true); // 05:30Z inside [05:00Z, 06:00Z)
+  assert.equal(foldUnresolved.foldCandidates[1].disambiguation, 'later');
+  assert.equal(foldUnresolved.foldCandidates[1].withinWindow, false); // 06:30Z outside [05:00Z, 06:00Z)
+
+  // Explicit disambiguation resolves cleanly and returns multi-zone conversions
+  const foldResolved = simulateCandidateWallTime({
+    day: '2026-11-01',
+    time: '01:30',
+    zone: 'America/New_York',
+    disambiguation: 'later',
+    permittedWindow: windowSpec,
+    comparisonZones: ['Asia/Baghdad', 'UTC'],
+  });
+  assert.equal(foldResolved.status, 'valid');
+  assert.equal(foldResolved.resolvedUtcIso, '2026-11-01T06:30:00.000Z');
+  assert.equal(foldResolved.windowEvaluation?.state, 'expired');
+  assert.ok(foldResolved.conversions.some((c) => c.zone === 'UTC'));
+  assert.ok(foldResolved.conversions.some((c) => c.zone === 'Asia/Baghdad'));
+
+  // Invalid IANA timezone is rejected explicitly
+  const invalid = simulateCandidateWallTime({
+    day: '2026-06-15',
+    time: '10:00',
+    zone: 'Mars/Olympus',
+  });
+  assert.equal(invalid.status, 'invalid-zone');
+  assert.equal(invalid.resolvedUtcIso, null);
+});
+
+test('CAL-01 S3.3 · Partitioning pins date-only milestones to All-day across zones and places fold instants in distinct 25h slots', () => {
+  const clock = createFixedClock('2026-10-20T10:00:00.000Z');
+  const catalog = seedCatalog();
+  const repo = new CalendarRepositoryCore([], clock);
+
+  // Create two bookings on the 2026-11-01 fall-back fold: earlier (EDT) and later (EST)
+  repo.saveBooking(catalog, {
+    workspaceId: 'history-atlas',
+    projectId: null,
+    title: 'Fold Earlier Recording',
+    kind: 'Recording',
+    day: '2026-11-01',
+    time: '01:15',
+    zone: 'America/New_York',
+    durationMinutes: 30,
+    disambiguation: 'earlier',
+  });
+  repo.saveBooking(catalog, {
+    workspaceId: 'history-atlas',
+    projectId: null,
+    title: 'Fold Later Recording',
+    kind: 'Recording',
+    day: '2026-11-01',
+    time: '01:15',
+    zone: 'America/New_York',
+    durationMinutes: 30,
+    disambiguation: 'later',
+  });
+
+  const nySnap = repo.project(
+    { catalog, runwaySchedules: [] },
+    {
+      scope: { mode: 'workspace', workspaceId: 'history-atlas' },
+      displayZone: 'America/New_York',
+    },
+  );
+  const fallDay = buildZonedDaySlots('2026-11-01', 'America/New_York');
+  const part = partitionDayEvents(nySnap.events, fallDay);
+  const h1Slots = fallDay.slots.filter((s) => s.hour === 1);
+  assert.equal(part.bySlotKey.get(h1Slots[0].key)?.[0]?.title, 'Fold Earlier Recording');
+  assert.equal(part.bySlotKey.get(h1Slots[1].key)?.[0]?.title, 'Fold Later Recording');
+
+  // Switching display timezone does NOT shift date-only project milestones or mutate canonical instants
+  const utcSnap = repo.project(
+    { catalog, runwaySchedules: [] },
+    { scope: { mode: 'workspace', workspaceId: 'history-atlas' }, displayZone: 'UTC' },
+  );
+  const baghdadSnap = repo.project(
+    { catalog, runwaySchedules: [] },
+    { scope: { mode: 'workspace', workspaceId: 'history-atlas' }, displayZone: 'Asia/Baghdad' },
+  );
+  const utcMilestones = utcSnap.events.filter((e) => e.kind === 'project-milestone');
+  const baghdadMilestones = baghdadSnap.events.filter((e) => e.kind === 'project-milestone');
+  assert.ok(utcMilestones.length > 0);
+  assert.deepEqual(
+    utcMilestones.map((m) => m.displayDay),
+    baghdadMilestones.map((m) => m.displayDay),
+  );
+
+  // Drag eligibility allows editable workspace bookings and strictly blocks milestones & cross-workspace events
+  const editableBooking = nySnap.events.find(
+    (e) => e.kind === 'calendar-window' && e.title === 'Fold Earlier Recording',
+  )!;
+  assert.equal(canDragCalendarEvent(editableBooking, 'history-atlas'), true);
+  assert.equal(canDragCalendarEvent(editableBooking, 'medical-media'), false);
+  assert.equal(canDragCalendarEvent(editableBooking, null), false);
+  assert.equal(canDragCalendarEvent(utcMilestones[0], 'history-atlas'), false);
+
+  // Filtering by search, event type, and lifecycle status
+  const onlyBookings = filterCalendarEvents(nySnap.events, {
+    ...defaultCalendarFilters,
+    eventType: 'bookings',
+    search: 'Later',
+  });
+  assert.equal(onlyBookings.length, 1);
+  assert.equal(onlyBookings[0].title, 'Fold Later Recording');
+});
+
+// ---------------------------------------------------------------------------
+// 16. CAL-01 SLICES 4, 5, 6 & 7 — Delivery Timeline, Cache Safety, Temporal Intelligence & E2E
+// ---------------------------------------------------------------------------
+
+test('CAL-01 S4.1 · Delivery Timeline groups by workspace/project/channel, distinguishes Planned/Actual/Simulated drift, and isolates dependencies', () => {
+  const clock = createFixedClock('2026-12-15T12:00:00.000Z');
+  const catalog = seedCatalog();
+  const ds = createChannelsFixtureDataset();
+  const runway = createSeededScopedRunwaySchedules();
+  const repo = new CalendarRepositoryCore([], clock);
+
+  const snap = repo.project(
+    {
+      catalog,
+      runwaySchedules: runway,
+      channelsDataset: ds,
+      clock,
+    },
+    {
+      scope: { mode: 'workspace', workspaceId: 'vas-workspace' },
+      displayZone: 'UTC',
+    },
+  );
+
+  // Project-grouped timeline renders Runway dependencies & critical path without duplicating Runway Gantt
+  const tlProject = buildDeliveryTimeline({
+    events: snap.events,
+    conflicts: [],
+    anchorDay: '2026-05-14',
+    rangeDays: 60,
+    displayZone: 'UTC',
+    groupBy: 'project',
+    nowIso: clock.nowIso(),
+    layers: defaultTimelineLayers,
+  });
+  assert.ok(tlProject.lanes.length > 0);
+  assert.ok(tlProject.ticks.length > 0);
+  assert.ok(tlProject.lanes.every((l) => l.workspaceId === 'vas-workspace'));
+
+  // Simulated vs actual vs unavailable evidence classification & historical-plan drift calculation
+  const legacySnap = buildCalendarReadSnapshot(
+    {
+      catalog,
+      runwaySchedules: [],
+      canonicalWindows: [],
+      channelsDataset: ds,
+      clock,
+    },
+    {
+      scope: { mode: 'workspace', workspaceId: 'ws-ai-learning-demo' },
+      displayZone: 'UTC',
+      includeLegacyFixtures: true,
+    },
+  );
+  const simulatedRel = legacySnap.events.find(
+    (e) => e.kind === 'publishing-release' && e.actualEvidence.isSimulated,
+  );
+  if (simulatedRel) {
+    const drift = evaluateEventDrift(simulatedRel);
+    assert.equal(drift.isSimulated, true);
+    if (drift.available) {
+      assert.ok(drift.label.includes('simulated'));
+    }
+  }
+
+  // Operational awareness collects pending authorizations, passports, and stale references
+  const awareness = buildOperationalAwarenessSummary({
+    events: legacySnap.events,
+    conflicts: [],
+    nowIso: clock.nowIso(),
+  });
+  assert.ok(awareness.passportLinkedEvents.length > 0);
+});
+
+test('CAL-01 S5.1 · Bounded revision-aware cache invalidates on every mutation and clock change while validation evaluates full scope', () => {
+  const clock1 = createFixedClock('2027-01-10T10:00:00.000Z');
+  const catalog = seedCatalog();
+  const repo = new CalendarRepositoryCore([], clock1);
+
+  const first = repo.project(
+    { catalog, runwaySchedules: [] },
+    {
+      scope: { mode: 'workspace', workspaceId: 'history-atlas' },
+      range: { kind: 'day-span', startDay: '2027-01-01', endDay: '2027-01-31' },
+      displayZone: 'UTC',
+    },
+  );
+  const second = repo.project(
+    { catalog, runwaySchedules: [] },
+    {
+      scope: { mode: 'workspace', workspaceId: 'history-atlas' },
+      range: { kind: 'day-span', startDay: '2027-01-01', endDay: '2027-01-31' },
+      displayZone: 'UTC',
+    },
+  );
+  // Warm cache returns identical frozen snapshot reference
+  assert.strictEqual(first, second);
+
+  // Mutation immediately invalidates projection cache
+  repo.saveBooking(catalog, {
+    workspaceId: 'history-atlas',
+    projectId: null,
+    title: 'Cache Invalidation Probe',
+    kind: 'Recording',
+    day: '2027-01-15',
+    time: '10:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  });
+  const afterSave = repo.project(
+    { catalog, runwaySchedules: [] },
+    {
+      scope: { mode: 'workspace', workspaceId: 'history-atlas' },
+      range: { kind: 'day-span', startDay: '2027-01-01', endDay: '2027-01-31' },
+      displayZone: 'UTC',
+    },
+  );
+  assert.notStrictEqual(afterSave, second);
+  assert.ok(afterSave.events.some((e) => e.title === 'Cache Invalidation Probe'));
+
+  // Clock change also invalidates read cache
+  repo.setClock(createFixedClock('2027-01-16T10:00:00.000Z'));
+  const afterClock = repo.project(
+    { catalog, runwaySchedules: [] },
+    {
+      scope: { mode: 'workspace', workspaceId: 'history-atlas' },
+      range: { kind: 'day-span', startDay: '2027-01-01', endDay: '2027-01-31' },
+      displayZone: 'UTC',
+    },
+  );
+  assert.notStrictEqual(afterClock, afterSave);
+  assert.equal(afterClock.coverage.evaluatedAtUtcIso, '2027-01-16T10:00:00.000Z');
+});
+
+test('CAL-01 S6.1 · Temporal Intelligence keeps unknown distinct from zero, segregates simulated vs real drift, and never auto-applies suggestions', () => {
+  const clock = createFixedClock('2027-01-10T10:00:00.000Z');
+  let catalog = seedCatalog();
+  // Create brand-new arbitrary empty workspace
+  const createdWs = applyCommand(catalog, {
+    type: 'createWorkspace',
+    name: 'Empty Intel Lab',
+    niche: 'Verification',
+    now: clock.nowIso(),
+  });
+  catalog = createdWs.state;
+  const emptyWsId = createdWs.createdWorkspace!.workspaceId;
+
+  const repo = new CalendarRepositoryCore([], clock);
+  const emptySnap = repo.project(
+    { catalog, runwaySchedules: [] },
+    { scope: { mode: 'workspace', workspaceId: emptyWsId }, displayZone: 'UTC' },
+  );
+  const emptyIntel = buildTemporalIntelligence({
+    scope: { mode: 'workspace', workspaceId: emptyWsId },
+    scopeLabel: 'Empty Intel Lab',
+    events: emptySnap.events,
+    channels: emptySnap.channels,
+    conflicts: [],
+    nowIso: clock.nowIso(),
+    displayZone: 'UTC',
+    anchorDay: '2027-01-10',
+  });
+
+  // Unknown is NEVER reported as 0 when there are no windows or publishing releases
+  const confirmedMetric = emptyIntel.health.metrics.find((m) => m.id === 'confirmed-windows')!;
+  assert.equal(confirmedMetric.value, null);
+  assert.equal(confirmedMetric.status, 'unknown');
+  const authMetric = emptyIntel.health.metrics.find((m) => m.id === 'pending-auth')!;
+  assert.equal(authMetric.value, null);
+  assert.equal(authMetric.status, 'unknown');
+
+  // Verified real drift is null (not 0%), predictive durations stay insufficient-evidence
+  assert.equal(emptyIntel.drift.realVerified.onTimeRatePct, null);
+  assert.equal(emptyIntel.weeklyReview.measuredOnTimeRatePct, null);
+  assert.ok(emptyIntel.predictiveDurations.every((d) => d.status === 'insufficient-evidence'));
+
+  // Without external Analyze telemetry, recommendations MUST be labeled rule-based-no-telemetry with sampleSize 0
+  assert.ok(emptyIntel.recommendedTiming.length > 0);
+  assert.ok(
+    emptyIntel.recommendedTiming.every(
+      (r) => r.kind === 'rule-based-no-telemetry' && r.sampleSize === 0,
+    ),
+  );
+  // Calling buildTemporalIntelligence never mutates canonical windows
+  assert.equal(repo.windows.length, 0);
+});
+
+test('CAL-01 S7.1 · End-to-End Integration Journey: Distribution Intent -> Proposal -> Confirmed Window -> Readiness -> Authorization -> Controlled Delivery -> Timeline -> Temporal Intelligence (plus rejected paths)', async () => {
+  const clock = createFixedClock('2026-12-10T09:00:00.000Z');
+  let catalog = seedCatalog();
+  const wsRes = applyCommand(catalog, {
+    type: 'createWorkspace',
+    name: 'CAL-01 Final Gate Studio',
+    niche: 'Documentary Production',
+    now: clock.nowIso(),
+  });
+  catalog = wsRes.state;
+  const wsId = wsRes.createdWorkspace!.workspaceId;
+  const projRes = applyCommand(catalog, {
+    type: 'createProject',
+    workspaceId: wsId,
+    title: 'E2E Gate Documentary',
+    brief: 'Verify full CAL-01 Slices 1-7 lifecycle.',
+  });
+  catalog = projRes.state;
+  const projRef = projRes.createdProject!;
+  catalog = applyCommand(catalog, {
+    type: 'transitionProject',
+    ref: projRef,
+    expected: findProject(catalog, projRef)!.revision,
+    to: 'Active',
+  }).state;
+
+  const repo = new CalendarRepositoryCore([], clock);
+
+  // Step 1: Reject nonexistent DST gap proposal (2026-03-08 02:30 America/New_York)
+  const gapRes = repo.proposeDistributionWindow(
+    { catalog },
+    {
+      workspaceId: wsId,
+      projectId: projRef.projectId,
+      calendarRequestRef: 'CAL-REQ-E2E-1',
+      channelRef: 'CH-E2E-YT',
+      title: 'E2E Primary Release',
+      day: '2026-03-08',
+      time: '02:30',
+      zone: 'America/New_York',
+      durationMinutes: 60,
+    },
+  );
+  assert.equal(gapRes.ok, false);
+
+  // Step 2: Propose valid Distribution scheduling window & verify it stays unconfirmed until explicit confirmation
+  const propInput = {
+    workspaceId: wsId,
+    projectId: projRef.projectId,
+    calendarRequestRef: 'CAL-REQ-E2E-1',
+    channelRef: 'CH-E2E-YT',
+    title: 'E2E Primary Release',
+    day: '2026-12-14',
+    time: '14:00',
+    zone: 'UTC',
+    durationMinutes: 60,
+  };
+  const propPreview = repo.previewDistributionProposal({ catalog }, propInput);
+  assert.equal(propPreview.canCommit, true);
+  const propRes = repo.proposeDistributionWindow({ catalog }, propInput, propPreview);
+  assert.equal(propRes.ok, true);
+  assert.ok(propRes.ok);
+  assert.equal(propRes.window.status, 'proposed');
+
+  // Step 3: Explicit confirmation through fresh Impact Preview
+  const confirmRef = {
+    workspaceId: wsId,
+    projectId: projRef.projectId,
+    windowId: propRes.window.id,
+    expectedRevision: propRes.window.revision,
+  };
+  const confirmPreview = repo.previewConfirmDistributionWindow({ catalog }, confirmRef);
+  assert.equal(confirmPreview.canCommit, true);
+  const confirmRes = repo.confirmDistributionWindow({ catalog }, confirmRef, confirmPreview);
+  assert.equal(confirmRes.ok, true);
+  assert.ok(confirmRes.ok);
+  assert.equal(confirmRes.window.status, 'confirmed');
+
+  // Step 4: Project into Publishing V30 release revision pinned to the confirmed window, verify Readiness & Authorization,
+  // simulate controlled delivery, and verify Timeline + Temporal Intelligence keep simulated evidence segregated!
+  const demoV30 = await preparePublishingV30Demo(createChannelsFixtureDataset());
+  const basePayload = demoV30[0].head.payload;
+  const pinnedPayload = {
+    ...basePayload,
+    workspaceId: wsId,
+    projectId: projRef.projectId,
+    occurrence: `${wsId}/e2e-primary`,
+    window: {
+      ref: confirmRes.window.id,
+      open: confirmRes.window.permittedWindow!.openUtcIso,
+      end: confirmRes.window.permittedWindow!.endUtcIso,
+      owner: 'local' as const,
+      policy: 'strict' as const,
+      graceSeconds: 0,
+      zone: 'UTC',
+    },
+  };
+  const rev1 = await createPublishingV30Revision('RP-E2E-1', pinnedPayload, null, clock.nowIso());
+  let rel = createPublishingV30Release('RP-E2E-1', 'REL-E2E-1', 'E2E Primary Release', rev1, true);
+  rel = {
+    ...rel,
+    events: [
+      ...rel.events,
+      {
+        id: 'REC-E2E-SIM-1',
+        kind: 'receipt',
+        at: '2026-12-14T14:20:00.000Z',
+        attempt: 'ATT-E2E-1',
+        revision: rev1.id,
+        detail: 'Simulated controlled delivery (+20m after planned open)',
+        simulated: true,
+        verified: true,
+      } as never,
+    ],
+  };
+
+  const finalSnap = repo.project(
+    {
+      catalog,
+      runwaySchedules: [],
+      publishingV30Items: [rel],
+      clock,
+    },
+    { scope: { mode: 'workspace', workspaceId: wsId }, displayZone: 'UTC' },
+  );
+
+  // Delivery Timeline renders confirmed window & release inside isolated workspace
+  const timeline = buildDeliveryTimeline({
+    events: finalSnap.events,
+    conflicts: repo.evaluateConflicts(
+      { catalog, publishingV30Items: [rel] },
+      { mode: 'workspace', workspaceId: wsId },
+    ),
+    anchorDay: '2026-12-14',
+    rangeDays: 30,
+    displayZone: 'UTC',
+    groupBy: 'project',
+    nowIso: clock.nowIso(),
+    layers: defaultTimelineLayers,
+  });
+  assert.ok(timeline.totalItemsInRange >= 1);
+  assert.ok(timeline.lanes.every((l) => l.workspaceId === wsId));
+
+  // Temporal Intelligence reports exact confirmed window count & keeps realVerified separate from simulated
+  const intel = buildTemporalIntelligence({
+    scope: { mode: 'workspace', workspaceId: wsId },
+    scopeLabel: 'CAL-01 Final Gate Studio',
+    events: finalSnap.events,
+    channels: finalSnap.channels,
+    conflicts: [],
+    nowIso: clock.nowIso(),
+    displayZone: 'UTC',
+    anchorDay: '2026-12-14',
+  });
+  const confMetric = intel.health.metrics.find((m) => m.id === 'confirmed-windows')!;
+  assert.equal(confMetric.value, 1);
+  assert.equal(confMetric.denominator, 1);
+  assert.equal(intel.drift.realVerified.sampleSize, 0);
+
+  // Archived workspace blocks further Calendar mutations
+  const wsCurrent = catalog.workspaces.find((w) => w.workspaceId === wsId)!;
+  const archivedCatalog = applyCommand(catalog, {
+    type: 'archiveWorkspace',
+    workspaceId: wsId,
+    expected: wsCurrent.revision,
+    now: clock.nowIso(),
+  }).state;
+  const archivedReschedule = repo.rescheduleWindow(
+    { catalog: archivedCatalog },
+    {
+      workspaceId: wsId,
+      projectId: projRef.projectId,
+      windowId: confirmRes.window.id,
+      expectedRevision: confirmRes.window.revision,
+    },
+    {
+      day: '2026-12-15',
+      time: '14:00',
+      zone: 'UTC',
+      durationMinutes: 60,
+    },
+  );
+  assert.equal(archivedReschedule.ok, false);
 });

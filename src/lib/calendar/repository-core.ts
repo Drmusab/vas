@@ -67,6 +67,41 @@ interface ReversibleHistoryEntry {
 }
 
 const MAX_UNDO_HISTORY = 50;
+const MAX_PROJECTION_CACHE = 24;
+const MAX_CONFLICT_CACHE = 16;
+
+function buildSourceFingerprint(params: {
+  readonly repoRevision: number;
+  readonly clockIso: string;
+  readonly catalog: CatalogState;
+  readonly runwaySchedules?: readonly ScopedRunwaySchedule[];
+  readonly channelsDataset?: ChannelsFixtureDataset;
+  readonly publishingV30Items?: readonly PublishingV30Release[];
+}): string {
+  const wsPart = params.catalog.workspaces
+    .map((w) => `${w.workspaceId}@${w.revision}:${w.archived ? 1 : 0}`)
+    .join(',');
+  const projPart = params.catalog.projects
+    .map(
+      (p) =>
+        `${p.workspaceId}/${p.projectId}@${p.revision}:${p.status}:${p.archived ? 1 : 0}:${p.milestones.length}`,
+    )
+    .join(',');
+  const rwPart = (params.runwaySchedules ?? [])
+    .map((r) => `${r.workspaceId}/${r.projectId}@${r.revision}:${r.result.rows.length}`)
+    .join(',');
+  const ds = params.channelsDataset;
+  const chPart = ds
+    ? `${ds.evaluationClockIso}|c${ds.connections.length}|e${ds.calendarEvents.length}|r${ds.releasePackages.map((r) => `${r.revisionId}:${r.status}`).join(',')}|a${ds.authorizations.map((a) => `${a.id}:${a.revoked ? 1 : 0}`).join(',')}|p${ds.publicationRecords.length}|d${ds.distributionPlans?.length ?? 0}`
+    : 'none';
+  const v30Part = (params.publishingV30Items ?? [])
+    .map(
+      (item) =>
+        `${item.id}@${item.head.id}:${item.history.length}:${item.events.length}:${item.attempts.length}:${item.locked ? 1 : 0}:${item.held ? 1 : 0}`,
+    )
+    .join(',');
+  return `${params.repoRevision}|${params.clockIso}|${wsPart}|${projPart}|${rwPart}|${chPart}|${v30Part}`;
+}
 
 export class CalendarRepositoryCore {
   private _windows: readonly CalendarSchedulingWindow[] = [];
@@ -77,6 +112,13 @@ export class CalendarRepositoryCore {
   private _undoStack: ReversibleHistoryEntry[] = [];
   private _redoStack: ReversibleHistoryEntry[] = [];
   private _auditLog: CalendarAuditEntry[] = [];
+  private readonly _projectionCache = new Map<string, CalendarReadSnapshot>();
+  private readonly _conflictCache = new Map<string, readonly CalendarConflictFinding[]>();
+
+  private clearReadCaches(): void {
+    this._projectionCache.clear();
+    this._conflictCache.clear();
+  }
 
   constructor(initialWindows: readonly CalendarSchedulingWindow[] = [], clock?: TemporalClock) {
     this._windows = detachAndFreeze([...initialWindows]);
@@ -107,6 +149,7 @@ export class CalendarRepositoryCore {
 
   setClock(clock: TemporalClock): void {
     this.clock = clock;
+    this.clearReadCaches();
   }
 
   nowIso(): string {
@@ -175,6 +218,7 @@ export class CalendarRepositoryCore {
       next,
     ]);
     this._revision += 1;
+    this.clearReadCaches();
     return detachAndFreeze(next);
   }
 
@@ -305,7 +349,22 @@ export class CalendarRepositoryCore {
     ctx: CalendarCommandContext,
     scope: CalendarScopeQuery,
   ): readonly CalendarConflictFinding[] {
-    return detachAndFreeze(
+    const fp = buildSourceFingerprint({
+      repoRevision: this._revision,
+      clockIso: this.nowIso(),
+      catalog: ctx.catalog,
+      runwaySchedules: ctx.runwaySchedules,
+      channelsDataset: ctx.channelsDataset,
+      publishingV30Items: ctx.publishingV30Items,
+    });
+    const cacheKey = `${scope.mode}:${'workspaceId' in scope ? (scope.workspaceId ?? '') : ''}:${'projectId' in scope ? (scope.projectId ?? '') : ''}|${fp}`;
+    const cached = this._conflictCache.get(cacheKey);
+    if (cached) {
+      this._conflictCache.delete(cacheKey);
+      this._conflictCache.set(cacheKey, cached);
+      return cached;
+    }
+    const evaluated = detachAndFreeze(
       evaluateCalendarConflicts(
         {
           catalog: ctx.catalog,
@@ -317,6 +376,12 @@ export class CalendarRepositoryCore {
         scope,
       ),
     );
+    if (this._conflictCache.size >= MAX_CONFLICT_CACHE) {
+      const oldest = this._conflictCache.keys().next().value;
+      if (oldest !== undefined) this._conflictCache.delete(oldest);
+    }
+    this._conflictCache.set(cacheKey, evaluated);
+    return evaluated;
   }
 
   // -------------------------------------------------------------------------
@@ -1556,14 +1621,45 @@ export class CalendarRepositoryCore {
     },
     query: CalendarReadQuery,
   ): CalendarReadSnapshot {
-    return buildCalendarReadSnapshot(
+    const clock = sources.clock ?? this.clock;
+    const fp = buildSourceFingerprint({
+      repoRevision: this._revision,
+      clockIso: clock.nowIso(),
+      catalog: sources.catalog,
+      runwaySchedules: sources.runwaySchedules,
+      channelsDataset: sources.channelsDataset,
+      publishingV30Items: sources.publishingV30Items,
+    });
+    const rangeKey = query.range
+      ? query.range.kind === 'day-span'
+        ? `day:${query.range.startDay}:${query.range.endDay}`
+        : `utc:${query.range.startUtcIso}:${query.range.endUtcIso}`
+      : 'all';
+    const scopeKey = `${query.scope.mode}:${'workspaceId' in query.scope ? (query.scope.workspaceId ?? '') : ''}:${'projectId' in query.scope ? (query.scope.projectId ?? '') : ''}`;
+    const flagsKey = `${query.displayZone ?? 'UTC'}|${query.includeUnscheduled ? 1 : 0}${query.includeLegacyFixtures ? 1 : 0}${query.includeRunway ?? 1}${query.includeChannels ?? 1}${query.includeStandaloneWindows ?? 1}`;
+    const cacheKey = `${scopeKey}|${rangeKey}|${flagsKey}|${fp}`;
+
+    const cached = this._projectionCache.get(cacheKey);
+    if (cached) {
+      this._projectionCache.delete(cacheKey);
+      this._projectionCache.set(cacheKey, cached);
+      return cached;
+    }
+
+    const built = buildCalendarReadSnapshot(
       {
         ...sources,
         canonicalWindows: this._windows,
-        clock: sources.clock ?? this.clock,
+        clock,
       },
       query,
     );
+    if (this._projectionCache.size >= MAX_PROJECTION_CACHE) {
+      const oldest = this._projectionCache.keys().next().value;
+      if (oldest !== undefined) this._projectionCache.delete(oldest);
+    }
+    this._projectionCache.set(cacheKey, built);
+    return built;
   }
 
   loadScopeAsync(

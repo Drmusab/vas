@@ -228,6 +228,13 @@ export type Command =
       contract?: ContractDraft;
     }
   | {
+      type: 'forkWorkspace';
+      workspaceId: string;
+      expected: number;
+      name?: string;
+      now?: string;
+    }
+  | {
       type: 'archiveWorkspace';
       workspaceId: string;
       expected: number;
@@ -798,6 +805,67 @@ export function applyCommand(
         state: nextState,
         createdWorkspace: { workspaceId },
         ...(firstProject ? { createdProject: firstProject } : {}),
+      };
+    }
+
+    case 'forkWorkspace': {
+      const source = requireWorkspace(state, command.workspaceId);
+      checkRevision(source.revision, command.expected, 'workspace');
+      const now = requireWorkspaceTime(command.now);
+      let nextId = state.nextId + 1;
+      const baseName = (command.name?.trim() || `${source.name} (fork)`).slice(0, 80);
+      let name = baseName;
+      let n = 2;
+      while (state.workspaces.some((ws) => ws.name.trim().toLowerCase() === name.toLowerCase())) {
+        name = `${baseName} ${n++}`;
+      }
+      const workspaceId = `fork-${nextId}`;
+      const forked: Workspace = {
+        workspaceId,
+        name,
+        niche: source.niche,
+        tone: source.tone,
+        archived: false,
+        revision: 1,
+        status: 'disposable', // Sandbox: تجربة مؤقتة بمهلة افتراضية
+        ttlDays: DEFAULT_DISPOSABLE_TTL_DAYS,
+        createdAt: now,
+        lastActivityAt: now,
+        ...(source.templateId ? { templateId: source.templateId } : {}),
+        ...(source.slo ? { slo: { ...source.slo } } : {}),
+        ...(source.contextPolicy ? { contextPolicy: { ...source.contextPolicy } } : {}),
+        // لا contractId: الـFork لا يرث عقد الإنتاج (معلن في التأكيد)
+      };
+      const projects: Project[] = [];
+      for (const p of state.projects) {
+        if (p.workspaceId !== source.workspaceId || p.archived) continue;
+        nextId += 1;
+        projects.push({
+          workspaceId,
+          projectId: `proj-fork-${nextId}`,
+          title: p.title,
+          brief: p.brief,
+          status: p.status,
+          archived: false,
+          revision: 1,
+          origin: null, // تجريد رابط الحلقة: لا حجز مزدوج
+          // تجريد sourceSignalId/sourceIdeaId: لا تعارض ترقية مكررة
+          milestones: p.milestones.map((m, i) => ({
+            id: `ms-fork-${nextId}-${i + 1}`,
+            kind: m.kind,
+            date: m.date,
+            note: m.note,
+          })),
+        });
+      }
+      return {
+        state: {
+          ...state,
+          nextId,
+          workspaces: [...state.workspaces, forked],
+          projects: [...projects, ...state.projects],
+        },
+        createdWorkspace: { workspaceId },
       };
     }
 
@@ -1989,7 +2057,126 @@ export function evaluateWorkspaceHealth(input: WorkspaceHealthInput): WorkspaceH
           : 'healthy';
   return { workspaceId: input.workspaceId, state, healthyCount, knownCount, dimensions, alerts };
 }
+// ── Workspace DNA v1: لقطة قابلة للنقل (إعدادات + مشاريع + عقد + SLO + سياسة) ──
+export interface WorkspaceDnaV1 {
+  schemaVersion: 1;
+  kind: 'vas-workspace-dna';
+  exportedAt: string;
+  workspace: {
+    name: string;
+    niche: string;
+    tone: WorkspaceTone;
+    status: WorkspaceStatus;
+    ttlDays: number | null;
+    templateId?: string;
+    slo?: Partial<WorkspaceSloPolicy>;
+    contextPolicy?: WorkspaceContextPolicy;
+  };
+  contract: ContractDraft | null;
+  projects: {
+    title: string;
+    brief: string;
+    status: ProjectStatus;
+    milestones: { kind: MilestoneKind; date: string; note: string }[];
+  }[];
+}
 
+export function exportWorkspaceDna(state: CatalogState, workspaceId: string): WorkspaceDnaV1 {
+  const ws = findWorkspace(state, workspaceId);
+  if (!ws) throw new Error('Workspace not found.');
+  const contract = activeContract(state, workspaceId);
+  return {
+    schemaVersion: 1,
+    kind: 'vas-workspace-dna',
+    exportedAt: new Date().toISOString(),
+    workspace: {
+      name: ws.name,
+      niche: ws.niche,
+      tone: ws.tone,
+      status: ws.status ?? 'active',
+      ttlDays: ws.ttlDays ?? null,
+      ...(ws.templateId ? { templateId: ws.templateId } : {}),
+      ...(ws.slo ? { slo: ws.slo } : {}),
+      ...(ws.contextPolicy ? { contextPolicy: ws.contextPolicy } : {}),
+    },
+    contract: contract
+      ? {
+          owner: { ...contract.owner },
+          isolation: contract.isolation,
+          effectiveFrom: contract.effectiveFrom,
+          resources: {
+            ...contract.resources,
+            allowedChannels: [...contract.resources.allowedChannels],
+            allowedAgentFamilies: [...contract.resources.allowedAgentFamilies],
+          },
+          retention: { ...contract.retention },
+          sla: { ...contract.sla },
+        }
+      : null,
+    projects: state.projects
+      .filter((p) => p.workspaceId === workspaceId && !p.archived)
+      .map((p) => ({
+        title: p.title,
+        brief: p.brief,
+        status: p.status,
+        milestones: p.milestones.map((m) => ({ kind: m.kind, date: m.date, note: m.note })),
+      })),
+  };
+}
+
+export function parseWorkspaceDna(
+  text: string,
+): { ok: true; dna: WorkspaceDnaV1 } | { ok: false; errors: string[] } {
+  const errors: string[] = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, errors: ['Invalid JSON.'] };
+  }
+  if (!raw || typeof raw !== 'object') return { ok: false, errors: ['DNA must be a JSON object.'] };
+  const d = raw as Record<string, unknown>;
+  if (d.schemaVersion !== 1) errors.push('schemaVersion must be 1.');
+  if (d.kind !== 'vas-workspace-dna') errors.push('kind must be "vas-workspace-dna".');
+  const w = d.workspace as Record<string, unknown> | undefined;
+  if (!w || typeof w !== 'object') errors.push('workspace section is required.');
+  else {
+    if (typeof w.name !== 'string' || !w.name.trim()) errors.push('workspace.name is required.');
+    if (typeof w.niche !== 'string' || !w.niche.trim()) errors.push('workspace.niche is required.');
+    if (!workspaceTones.includes(w.tone as WorkspaceTone))
+      errors.push('workspace.tone is invalid.');
+    if (!Object.hasOwn(workspaceTransitions, w.status as string))
+      errors.push('workspace.status is invalid.');
+  }
+  if (!Array.isArray(d.projects)) errors.push('projects must be an array.');
+  else
+    for (const [i, p] of (d.projects as Record<string, unknown>[]).entries()) {
+      if (typeof p?.title !== 'string' || !p.title.trim())
+        errors.push(`projects[${i}].title is required.`);
+      if (typeof p?.brief !== 'string') errors.push(`projects[${i}].brief must be a string.`);
+      if (!projectStatuses.includes(p?.status as ProjectStatus))
+        errors.push(`projects[${i}].status is invalid.`);
+      if (!Array.isArray(p?.milestones)) errors.push(`projects[${i}].milestones must be an array.`);
+      else
+        for (const [j, m] of (p.milestones as Record<string, unknown>[]).entries()) {
+          if (!milestoneKinds.includes(m?.kind as MilestoneKind))
+            errors.push(`projects[${i}].milestones[${j}].kind is invalid.`);
+          if (typeof m?.date !== 'string' || !isCalendarDay(m.date))
+            errors.push(`projects[${i}].milestones[${j}].date must be YYYY-MM-DD.`);
+          if (typeof m?.note !== 'string')
+            errors.push(`projects[${i}].milestones[${j}].note must be a string.`);
+        }
+    }
+  if (d.contract !== null && d.contract !== undefined) {
+    try {
+      validateContractDraft(d.contract as ContractDraft);
+    } catch (e) {
+      errors.push(`contract: ${e instanceof Error ? e.message : 'invalid'}`);
+    }
+  }
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, dna: raw as WorkspaceDnaV1 };
+}
 export const sampleStories: readonly NewsStory[] = [
   {
     id: 'news-baghdad-maps',

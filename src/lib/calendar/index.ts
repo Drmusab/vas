@@ -5,4 +5,7 @@ export * from './conflicts.ts';
 export * from './validation.ts';
 export * from './adapters.ts';
 export * from './repository-core.ts';
+export * from './view-model.ts';
+export * from './timeline.ts';
+export * from './intelligence.ts';
 export { CalendarRepository, calendarRepository } from './repository.svelte.ts';

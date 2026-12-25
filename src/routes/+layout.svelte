@@ -2118,49 +2118,6 @@
   class:sidebar-collapsed={collapsed}
   class:editor-focus={portalScriptMode}
 >
-  <nav class="studio-rail" dir="rtl" aria-label="استوديوهات العرض">
-    <button type="button" aria-pressed={studio === 'hints'} onclick={() => toggleStudio('hints')}
-      >تلميح</button
-    >
-    <button
-      type="button"
-      aria-pressed={studio === 'celebrate'}
-      onclick={() => toggleStudio('celebrate')}>احتفاء</button
-    >
-    <button
-      type="button"
-      aria-pressed={studio === 'context'}
-      onclick={() => toggleStudio('context')}>اتجاهية</button
-    >
-    <button
-      type="button"
-      aria-pressed={studio === 'generative'}
-      onclick={() => toggleStudio('generative')}>توليدية</button
-    >
-    <button type="button" aria-pressed={studio === 'motion'} onclick={() => toggleStudio('motion')}
-      >الحالة</button
-    >
-    <button type="button" aria-pressed={studio === 'light'} onclick={() => toggleStudio('light')}
-      >الوضع الفاتح</button
-    >
-    <button
-      type="button"
-      aria-pressed={studio === 'display'}
-      onclick={() => toggleStudio('display')}>العرض التكيفي</button
-    >
-    <button type="button" aria-pressed={studio === 'data'} onclick={() => toggleStudio('data')}
-      >ألوان البيانات</button
-    >
-    {#if studio !== 'none'}
-      <button
-        type="button"
-        class="sr-close"
-        aria-label="إغلاق الاستوديو"
-        onclick={() => (studio = 'none')}>×</button
-      >
-    {/if}
-  </nav>
-
   <section class="light-dock" dir="rtl" aria-label="ألوان الوضع الفاتح">
     <header>
       <strong>الوضع الفاتح الحديث</strong>
@@ -4124,6 +4081,56 @@
         mobileOpen = !mobileOpen;
       }}
     />
+    {#if !portalScriptMode}
+      <nav class="studio-rail" dir="rtl" aria-label="استوديوهات العرض">
+        <button
+          type="button"
+          aria-pressed={studio === 'hints'}
+          onclick={() => toggleStudio('hints')}>تلميح</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'celebrate'}
+          onclick={() => toggleStudio('celebrate')}>احتفاء</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'context'}
+          onclick={() => toggleStudio('context')}>اتجاهية</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'generative'}
+          onclick={() => toggleStudio('generative')}>توليدية</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'motion'}
+          onclick={() => toggleStudio('motion')}>الحالة</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'light'}
+          onclick={() => toggleStudio('light')}>الوضع الفاتح</button
+        >
+        <button
+          type="button"
+          aria-pressed={studio === 'display'}
+          onclick={() => toggleStudio('display')}>العرض التكيفي</button
+        >
+        <button type="button" aria-pressed={studio === 'data'} onclick={() => toggleStudio('data')}
+          >ألوان البيانات</button
+        >
+        {#if studio !== 'none'}
+          <button
+            type="button"
+            class="sr-close"
+            aria-label="إغلاق الاستوديو"
+            onclick={() => (studio = 'none')}>×</button
+          >
+        {/if}
+      </nav>
+    {/if}
     <main id="main-content">
       {#if registry.persistenceIssue}
         <p class="catalog-persistence-notice" role="status">{registry.persistenceIssue}</p>

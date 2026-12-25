@@ -8,6 +8,7 @@
     WORKSPACE_TTL_MAX_DAYS,
     episodeProject,
     milestoneKinds,
+    parseWorkspaceDna,
     workspaceTones,
     type CatalogState,
     type ContractDraft,
@@ -17,6 +18,7 @@
     type NewsStory,
     type Project,
     type Workspace,
+    type WorkspaceDnaV1,
     type WorkspaceTone,
     type WorkspaceStatus,
   } from '$lib/workspaces/catalog';
@@ -44,6 +46,7 @@
     | { kind: 'research-handoff'; workspace: Workspace; project: Project }
     | { kind: 'export-bundle'; workspace: Workspace; project: Project; bundle: ProjectBundleV1 }
     | { kind: 'import-bundle'; workspace: Workspace }
+    | { kind: 'import-dna' }
     | {
         kind: 'confirm';
         title: string;
@@ -65,6 +68,7 @@
     onsaveinbox,
     onpromoteinbox,
     onresearchhandoff,
+    onimportdna,
     onimportbundle,
   }: {
     dialog: DialogState;
@@ -116,6 +120,12 @@
       project: Project;
       brief: ResearchBrief;
       reviewer: string;
+    }) => void;
+    onimportdna?: (payload: {
+      dna: WorkspaceDnaV1;
+      name: string;
+      kind: WorkspaceStatus;
+      ttlDays?: number;
     }) => void;
     onimportbundle?: (payload: {
       workspaceId: string;
@@ -173,6 +183,44 @@
   let researchAngle = $state(initial.kind === 'research-handoff' ? initial.project.title : '');
   let approvePremise = $state(false);
   let researchReviewer = $state('');
+  let dnaText = $state('');
+  let parsedDna = $state.raw<WorkspaceDnaV1 | null>(null);
+  let dnaName = $state('');
+  let dnaKind = $state<WorkspaceStatus>('active');
+  let dnaTtl = $state<number | undefined>(DEFAULT_DISPOSABLE_TTL_DAYS);
+
+  function clearDnaPreview() {
+    parsedDna = null;
+    error = '';
+  }
+
+  function validateDnaInput(): boolean {
+    if (dialog.kind !== 'import-dna') return false;
+    error = '';
+    const parsed = parseWorkspaceDna(dnaText);
+    if (!parsed.ok) {
+      parsedDna = null;
+      error = parsed.errors.join(' ');
+      return false;
+    }
+    const maxProjects = parsed.dna.contract?.resources?.maxProjects;
+    if (maxProjects !== undefined && parsed.dna.projects.length > maxProjects) {
+      parsedDna = null;
+      error = `DNA has ${parsed.dna.projects.length} projects but the contract allows only ${maxProjects}.`;
+      return false;
+    }
+    parsedDna = parsed.dna;
+    if (!dnaName.trim()) dnaName = `${parsed.dna.workspace.name} (DNA)`;
+    return true;
+  }
+
+  async function handleDnaFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    dnaText = await file.text();
+    validateDnaInput();
+  }
 
   let bundleCopyNote = $state('');
   let bundleText = $state('');
@@ -462,6 +510,22 @@
         downloadExportedBundle();
         return;
       }
+      if (dialog.kind === 'import-dna') {
+        if (!parsedDna) {
+          validateDnaInput();
+          return;
+        }
+        if (!dnaName.trim()) throw new Error('Enter a name for the imported workspace.');
+        if (dnaKind === 'disposable' && dnaTtl === undefined)
+          throw new Error('Enter the inactivity period in days.');
+        onimportdna?.({
+          dna: parsedDna,
+          name: dnaName,
+          kind: dnaKind,
+          ttlDays: dnaKind === 'disposable' ? dnaTtl : undefined,
+        });
+        return;
+      }
       if (dialog.kind === 'import-bundle') {
         if (!parsedBundle || !importPreview) {
           validateBundleInput();
@@ -516,6 +580,8 @@
           Review Research Lab intake
         {:else if dialog.kind === 'export-bundle'}
           Export project bundle (v1)
+        {:else if dialog.kind === 'import-dna'}
+          Import Workspace DNA as a new workspace
         {:else if dialog.kind === 'import-bundle'}
           Import project bundle into {dialog.workspace.name}
         {:else}
@@ -928,6 +994,77 @@
           <small class="vp-dialog-hint">{bundleCopyNote}</small>
         {/if}
       </div>
+    {:else if dialog.kind === 'import-dna'}
+      <p>
+        Import a validated <code>vas-workspace-dna</code> JSON (schemaVersion 1). A brand-new workspace
+        is created — no existing workspace is overwritten. Projects start in Draft.
+      </p>
+      <label>
+        Select local DNA JSON file (optional)
+        <input
+          type="file"
+          accept=".json,application/json"
+          aria-label="Upload Workspace DNA JSON"
+          onchange={handleDnaFile}
+        />
+      </label>
+      <label>
+        Workspace DNA JSON
+        <textarea
+          aria-label="Workspace DNA JSON"
+          dir="ltr"
+          rows="5"
+          placeholder={'{"schemaVersion": 1, "kind": "vas-workspace-dna", ...}'}
+          bind:value={dnaText}
+          oninput={clearDnaPreview}></textarea>
+      </label>
+      <div class="vp-dialog-inline">
+        <button type="button" class="vp-dialog-cancel" onclick={validateDnaInput}>
+          Validate &amp; preview DNA
+        </button>
+      </div>
+      {#if parsedDna}
+        <div class="vp-dialog-preview" data-dna-preview="ready">
+          <div class="vp-dialog-preview-head">
+            <strong dir="auto">{parsedDna.workspace.name}</strong>
+            <span
+              ><code>schemaVersion: {parsedDna.schemaVersion}</code> · {parsedDna.projects.length} project(s)</span
+            >
+          </div>
+          <small class="vp-dialog-hint">
+            Niche: {parsedDna.workspace.niche} · Contract: {parsedDna.contract
+              ? 'included (rebuilt unsigned)'
+              : 'none'} · SLO: {parsedDna.workspace.slo ? 'included' : 'default'} · Context policy: {parsedDna
+              .workspace.contextPolicy
+              ? 'included'
+              : 'default'}
+          </small>
+          <label>
+            New workspace name
+            <input aria-label="Imported workspace name" dir="auto" bind:value={dnaName} />
+          </label>
+          <label>
+            Workspace kind
+            <select bind:value={dnaKind}>
+              <option value="active">Active (Production)</option>
+              <option value="draft">Draft</option>
+              <option value="disposable">Disposable (Sandbox)</option>
+            </select>
+          </label>
+          {#if dnaKind === 'disposable'}
+            <label>
+              Archive after days of inactivity
+              <input
+                type="number"
+                min="1"
+                max={WORKSPACE_TTL_MAX_DAYS}
+                required
+                bind:value={dnaTtl}
+              />
+            </label>
+          {/if}
+        </div>
+      {/if}
     {:else if dialog.kind === 'import-bundle'}
       <p>
         Import a validated local JSON project bundle (<code>schemaVersion: 1</code>) into
@@ -1036,6 +1173,8 @@
           Send to Research Lab
         {:else if dialog.kind === 'export-bundle'}
           Download JSON bundle
+        {:else if dialog.kind === 'import-dna'}
+          {parsedDna ? 'Create workspace from DNA' : 'Validate & preview'}
         {:else if dialog.kind === 'import-bundle'}
           {parsedBundle && importPreview ? 'Apply import' : 'Validate & preview'}
         {:else}

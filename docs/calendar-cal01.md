@@ -84,3 +84,52 @@ The booking form validates the scoped workspace and project, duration, and wall-
   3. `src/lib/components/workspaces/CalendarBookingDialog.svelte`: Added `Math.round` duration extraction and inline `role="alert"` diagnostics for `nonexistent` DST spring-forward gaps and `invalid-zone` inputs alongside existing `ambiguous` DST fold disambiguation.
   4. `verification/calendar-cal01.test.ts`: Added dedicated Slice 1.1 regression test verifying `Paused`/cancelled lock parity and non-interference with channel/Distribution/Publishing/revoked-authorization/historical-receipt invariants.
 - **Preserved Unrelated User Changes:** `src/lib/components/pre-production/ideas/IdeasHeader.svelte` and `docs/PROJECT_STRUCTURE.ar.md` were preserved untouched.
+
+## `SLICE 2` & `SLICE 2.2` — Operational Scheduling, Unified Validation, Handoff Gates & App Shell Motion Stabilization
+
+- **Unified Scheduling Validation & Conflict Index (`src/lib/calendar/validation.ts`, `src/lib/calendar/conflicts.ts`, `src/lib/calendar/handoff-gate.ts`):** Single pure validation contract consumed by Calendar, Distribution, Channels V27 (`validateCalendarReference`), and Publishing V30 (`preflight`, `intake`, `inspect`, `lock`, `authorize`, `dispatch`). Enforces exact `(workspaceId, projectId)` isolation, source revision freshness, project lifecycle writability, scheduling window bounds, `D4` DST resolution, planned dependency ordering vs actual handoff prerequisites, cycle checks, resource/channel conflicts with sibling-project redaction, current Readiness, and fresh release authorization.
+- **Schedule Impact Preview & Safe Undo/Redo (`src/lib/calendar/repository-core.ts`):** Non-mutating `previewBooking`, `previewDistributionProposal`, `previewConfirmDistributionWindow`, `previewRescheduleWindow` with stale-preview rejection, explicit human confirmation, V27/V30 authorization invalidation (restoring prior schedules never reactivates revoked grants), and revision-guarded Undo/Redo that never alters immutable historical delivery evidence.
+- **App Shell Motion Stabilization (`src/lib/shared/motion.ts`, `src/routes/+layout.svelte`, `src/app.css`):** Removed root-shell `translateX` / `blur` / `scale > 1` animations from `.app-shell` and `#main-content` (preserving subtle opacity transitions and local component directional animations, respecting `prefers-reduced-motion`, without global `overflow-x: hidden/clip`), and moved `.studio-rail` into normal document flow inside `.app-main` to eliminate header occlusion across all viewports.
+
+## `SLICE 3` — Calendar Workspace UI/UX
+
+- **Unified Views & Controls (`src/lib/calendar/view-model.ts`, `src/lib/components/workspaces/CalendarWorkbench.svelte`):** Shared Global and Workspace Calendar interface supporting **Month**, **Week**, **Day**, and **Agenda** views with shared `anchorDay`, selection, scope, display timezone (`Local` / `UTC` / configured `Channel TZ` preserving explicit `Unknown`), instant search, and project/channel/event-type/lifecycle filters.
+- **Event Inspector & Interactive Time/DST Simulator (`CalendarEventInspector.svelte`, `CalendarImpactConfirmDialog.svelte`, `CalendarAttentionPanel.svelte`):** Contextual right-side Inspector displaying canonical event identity, owner/revision, multi-zone conversions, permitted window, release lifecycle/authorization/Readiness, conflicts, audit log, keyboard-accessible rescheduling, source deep links, and non-mutating Time & DST Inspector (23h spring-forward gaps, 25h fall-back folds with explicit `earlier`/`later` selection, and window bounds checks).
+- **Accessibility & Constrained Drag & Drop:** WAI-ARIA semantic Month grid (`role="grid"`, roving `tabindex`, Arrow/Home/End/PageUp/PageDown), discoverable shortcuts (`M/W/D/A/L/T/[/]/?/Esc`), Escape/focus restoration, targeted `aria-live` announcements, and constrained drag-and-drop routing through `CalendarImpactConfirmDialog` and canonical owner commands.
+
+## `SLICE 4` — Delivery Timeline & Operational Awareness
+
+- **Delivery Timeline (`src/lib/calendar/timeline.ts`, `src/lib/components/workspaces/CalendarDeliveryTimeline.svelte`):** Integrated chronological Delivery Timeline (`Timeline` tab / `L`) grouped by `workspace`, `project`, or `channel` with collapsible lanes, 14/30/60-day horizons, Today indicator, permitted window bands, source-backed lifecycle milestones, independently toggleable `Planned / Actual / Simulated / Dependencies / Resources` layers, Manual Publishing Passport links, and Runway/Distribution dependency edges without duplicating Runway Gantt or fabricating timestamps.
+- **Planned vs Actual Drift & Operational Awareness (`buildOperationalAwarenessSummary`, `CalendarAttentionPanel.svelte`):** Computes signed schedule drift strictly against each event's pinned historical planned baseline, separates confirmed delivery, user-reported evidence, simulated receipts, observed Runway checkpoints, and unavailable data, and surfaces upcoming windows, blocked handoffs, missing prerequisites, pending authorizations, stale revisions, conflicts, and passports.
+
+## `SLICE 5` — Performance Optimization & Local Motion
+
+- **Measured Optimizations (`src/lib/calendar/repository-core.ts`, `CalendarWorkbench.svelte`, `CalendarDeliveryTimeline.svelte`, `verification/calendar-performance-benchmark.mjs`):**
+  - Bounded revision-aware LRU projection cache (`MAX = 24`) and conflict cache (`MAX = 16`) keyed by scope, range, display zone, flags, repository revision, clock, and full owner revision fingerprint; invalidated immediately on any mutation or clock change while full-scope validation always evaluates live uncached owner state.
+  - Single-pass `O(N)` Month day pre-bucketing (eliminating `42 × O(N)` per-render filtering), zero-dependency row virtualization for large Timeline (`> 40` lanes) and Agenda (`> 60` rows) lists with preserved `aria-rowcount`/`aria-rowindex`, and clipped local directional range transitions (`<= 160ms`, disabled under `prefers-reduced-motion`).
+  - **Measured Before → After (`Node v24.13.0`, Win32 x64, 5 reproducible datasets):**
+    - Typical 24 events projection warm p50: `0.93ms → 0.01ms` (`93×` faster; p95 `2.83ms → 0.02ms`).
+    - 1,000 events projection warm p50: `23.68ms → 0.01ms` (p95 `25.40ms → 0.03ms`).
+    - 1,000 events range-switch warm p50: `14.53ms → 0.01ms` (cold switch `17.54ms`).
+    - 1,000 events conflict evaluation warm p50: `3.20ms → 0.00ms` (p95 `3.26ms → 0.02ms`).
+    - 250 dense same-day overlap conflicts warm p50: `0.77ms → 0.00ms`.
+    - 1,000 timeline rows (`1,006` events): p50 `4.33ms`, p95 `6.11ms`.
+    - 500 dependency references (`503` nodes, `499` edges): p50 `1.66ms`, p95 `3.09ms`.
+
+## `SLICE 6` — Evidence-Linked Temporal Intelligence & Learning
+
+- **Pure Intelligence Engine & Contextual UI (`src/lib/calendar/intelligence.ts`, `src/lib/components/workspaces/CalendarIntelligencePanel.svelte`):**
+  - **Scheduling Health:** Scope/range/as-of/denominator-declared indicators keeping `Unknown` strictly distinct from `0`.
+  - **Drift & Congestion Intelligence:** Strictly segregates `real-verified`, `user-reported`, `simulated`, and `observed-runway` populations; reuses canonical conflict findings alongside density histograms.
+  - **Timing Recommendations & Predictive Durations:** Consumes linked Analyze/Strategy evidence when present and falls back to explicitly labeled `rule-based-no-telemetry` (`sampleSize = 0`) available slots when no external telemetry is imported; stage duration ranges remain `insufficient-evidence` / `Unknown` unless at least 2 real/observed samples exist.
+  - **Weekly Learning Loop:** Advisory-only weekly review with deep links to canonical Analyze (`/analyze/overview`) and Strategy (`/strategy/doctrine-positioning`); accepted proposals route exclusively through `CalendarImpactConfirmDialog` and canonical owner commands.
+
+## `SLICE 7` — Final Integration Gate Verification & Limitations
+
+- **Verified Final Snapshot:** `PRE_SRC_SHA256 == POST_SRC_SHA256 = b73dd305d66ab66315f16d644c0d1633426cd5e5da0c30fc9024f77457231b38` (809 files); `PRE_CFG_SHA256 == POST_CFG_SHA256 = ac9034ccd104a1f8a00b7ff97609f0b041ee87f6ebcc09b18030ef58e172cc89` (110 files including `package-lock.json`).
+- **Verification Evidence:** `npm run check` (`0` errors / `0` warnings), `npm run lint` (`0` warnings), `npm run format:check` (`PASS`), `npm test` (**766 / 766**, including **26 / 26** in `verification/calendar-cal01.test.ts`), fresh `npm run build`, `npm run test:routes` (**91 / 91**), all **8** browser suites (**372 / 372** checks, `0` runtime errors, `0` off-origin requests), and 20/20 viewport×route App Shell motion/overflow/occlusion checks (`1920/1440/960/748/480`).
+- **Explicit Known Limitations & Deferred Capabilities:**
+  - **Session-Only Persistence:** Canonical Calendar scheduling windows live in `ProductionSession` memory only (not durable across browser reloads; no new database or parallel `localStorage` store introduced).
+  - **Frontend-Only / No Live Publishing:** Publishing dispatch and platform receipts remain local simulations or explicit user-reported attestations; no backend services, OAuth tokens, or external API calls.
+  - **Deferred Out of Scope:** Real-time multi-user collaboration/presence sync, live tzdb/provider rule update feeds, dedicated resource capacity management module, recurring-event generation engine, and standalone Calendar backup/restore.
+- **Final Gate Status:** **CAL-01 — FINAL INTEGRATION GATE: PASS**.

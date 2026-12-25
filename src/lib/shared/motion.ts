@@ -2868,11 +2868,39 @@ function framesFor(name: MotionStateName, k: number): Keyframe[] {
     ];
     case 'focus': return [{ transform: 'scale(1)' }, { transform: `scale(${1 + 0.012 * k})`, offset: 0.5 }, { transform: 'scale(1)' }];
     case 'empty': return [{ opacity: 0.55, transform: `translateY(${s(7)}px)` }, { opacity: 1, transform: 'none' }];
-    case 'switching': return [
-      { opacity: 0.35, filter: `blur(${s(5)}px)`, transform: `translateX(${s(16)}px)` },
-      { opacity: 1, filter: 'blur(0px)', transform: 'none' }
-    ];
+    case 'switching': return [{ opacity: Math.max(0.84, 1 - 0.14 * k) }, { opacity: 1 }];
     default: return [{ opacity: 1, transform: 'none' }];
+  }
+}
+
+function isRootShellContainer(
+  el: HTMLElement | null | undefined,
+  root: HTMLElement,
+  shell?: HTMLElement | null,
+): boolean {
+  if (!el) return false;
+  return (
+    el === shell ||
+    el === root ||
+    el === document.body ||
+    el.id === 'main-content' ||
+    el.classList.contains('app-shell')
+  );
+}
+
+function shellOpacityFrames(name: MotionStateName, k: number): Keyframe[] | null {
+  switch (name) {
+    case 'switching':
+    case 'moving':
+    case 'entering':
+    case 'empty':
+      return [{ opacity: Math.max(0.88, 1 - 0.1 * k) }, { opacity: 1 }];
+    case 'exiting':
+      return [{ opacity: 1 }, { opacity: Math.max(0.9, 1 - 0.08 * k) }];
+    case 'loading':
+      return [{ opacity: 0.9 }, { opacity: 1, offset: 0.5 }, { opacity: 0.9 }];
+    default:
+      return null;
   }
 }
 
@@ -2933,7 +2961,7 @@ export function installMotionState(
     const s = get();
     const def = STATES[name];
     const slot = slotFor(el, def.channel);
-    const reduce = s.reduced || prefersReducedMotion();
+    const reduce = s.reduced || prefersReducedMotion(root);
     const dur = reduce ? 0 : Math.max(16, (def.duration * s.durationScale) / Math.max(0.15, s.speed));
     const easeKey = s.easing === 'auto' ? def.easing : s.easing;
     const easing = motion.easing[easeKey];
@@ -2944,7 +2972,11 @@ export function installMotionState(
       el.setAttribute('data-motion-state', name);
       queueMicrotask(() => { selfWrite = false; });
       if (reduce || typeof el.animate !== 'function') { slot.anim = null; drain(slot); return; }
-      const anim = el.animate(framesFor(name, s.intensity), {
+      const frames = isRootShellContainer(el, root, shell)
+        ? shellOpacityFrames(name, s.intensity)
+        : framesFor(name, s.intensity);
+      if (!frames) { slot.anim = null; drain(slot); return; }
+      const anim = el.animate(frames, {
         duration: dur, easing, delay, fill: 'both'
       });
       slot.anim = anim;
@@ -3693,25 +3725,32 @@ export function installContextualTransitions(
     el.setAttribute('data-ctx-dir', dir);
     queueMicrotask(() => { selfWrite = false; });
 
-    if (s.originAware && origin && mode === 'enter') {
+    const shellLevel = isRootShellContainer(el, root);
+    if (!shellLevel && s.originAware && origin && mode === 'enter') {
       const r = el.getBoundingClientRect();
       if (r.width && r.height) {
         el.style.transformOrigin = `${Math.min(100, Math.max(0, ((origin.left + origin.width / 2 - r.left) / r.width) * 100)).toFixed(1)}% ${Math.min(100, Math.max(0, ((origin.top + origin.height / 2 - r.top) / r.height) * 100)).toFixed(1)}%`;
       }
     }
 
-    let frames = ctxFrames(dir, s, mode === 'exit');
-    if (!supportsTranslate) {
-      frames = frames.map((f) => {
-        const t = String((f as Record<string, string>).translate ?? '0px 0px').split(' ');
-        const sc = String((f as Record<string, string>).scale ?? '1');
-        const ro = String((f as Record<string, string>).rotate ?? '0deg');
-        const out: Keyframe = { ...f, transform: `translate(${t[0]}, ${t[1] ?? '0px'}) scale(${sc}) rotate(${ro})` };
-        delete (out as Record<string, unknown>).translate;
-        delete (out as Record<string, unknown>).scale;
-        delete (out as Record<string, unknown>).rotate;
-        return out;
-      });
+    let frames: Keyframe[];
+    if (shellLevel) {
+      const dim = Math.max(0.88, Math.min(0.96, s.fade));
+      frames = mode === 'exit' ? [{ opacity: 1 }, { opacity: dim }] : [{ opacity: dim }, { opacity: 1 }];
+    } else {
+      frames = ctxFrames(dir, s, mode === 'exit');
+      if (!supportsTranslate) {
+        frames = frames.map((f) => {
+          const t = String((f as Record<string, string>).translate ?? '0px 0px').split(' ');
+          const sc = String((f as Record<string, string>).scale ?? '1');
+          const ro = String((f as Record<string, string>).rotate ?? '0deg');
+          const out: Keyframe = { ...f, transform: `translate(${t[0]}, ${t[1] ?? '0px'}) scale(${sc}) rotate(${ro})` };
+          delete (out as Record<string, unknown>).translate;
+          delete (out as Record<string, unknown>).scale;
+          delete (out as Record<string, unknown>).rotate;
+          return out;
+        });
+      }
     }
 
     if (typeof el.animate !== 'function' || dur === 0) {
@@ -3723,7 +3762,7 @@ export function installContextualTransitions(
 
     const anim = el.animate(frames, { duration: dur, easing, delay, fill: 'both' });
     running.set(el, anim);
-    if (mode === 'enter') decorate(el, dir, angle);
+    if (mode === 'enter' && !shellLevel) decorate(el, dir, angle);
     const done = (): void => {
       if (running.get(el) === anim) running.delete(el);
       try { anim.cancel(); } catch { /* settled */ }

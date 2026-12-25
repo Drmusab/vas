@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-24T01:35:07.688Z",
+  "checkedAt": "2026-12-25T23:41:14.798Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -27,15 +27,111 @@
       "passed": true
     },
     {
-      "name": "Calendar fits width 1440",
+      "name": "Undo reverts booking to previous title and date in History calendar",
       "passed": true
     },
     {
-      "name": "Calendar fits width 1069",
+      "name": "Redo restores revised booking title cleanly",
       "passed": true
     },
     {
-      "name": "Calendar fits width 748",
+      "name": "Week view renders 7-day grid with booking visible",
+      "passed": true
+    },
+    {
+      "name": "Day view renders hourly schedule with booking visible",
+      "passed": true
+    },
+    {
+      "name": "Agenda view lists matching events chronologically",
+      "passed": true
+    },
+    {
+      "name": "Delivery Timeline renders grouped lanes, horizon, and Planned/Actual/Simulated layers",
+      "passed": true
+    },
+    {
+      "name": "Temporal Intelligence panel shows evidence-linked Health, Drift, Timing, and Weekly Review",
+      "passed": true
+    },
+    {
+      "name": "Drift & Congestion separates verified real deliveries from simulated receipts",
+      "passed": true
+    },
+    {
+      "name": "Timing suggestions label rule-based slots honestly when no telemetry is imported",
+      "passed": true
+    },
+    {
+      "name": "Weekly Review links to canonical Analyze and Strategy without duplicating them",
+      "passed": true
+    },
+    {
+      "name": "Month view preserves selected anchor day and semantic grid",
+      "passed": true
+    },
+    {
+      "name": "Timezone switch to UTC updates display zone without losing booking",
+      "passed": true
+    },
+    {
+      "name": "Instant search narrows visible calendar events",
+      "passed": true
+    },
+    {
+      "name": "Event Inspector opens with canonical event metadata and actions",
+      "passed": true
+    },
+    {
+      "name": "Time Inspector detects nonexistent DST spring-forward gap with alternatives",
+      "passed": true
+    },
+    {
+      "name": "Time Inspector detects ambiguous DST fold with earlier and later options",
+      "passed": true
+    },
+    {
+      "name": "Keyboard-accessible reschedule opens Schedule Impact Preview before committing",
+      "passed": true
+    },
+    {
+      "name": "Confirmed impact preview commits reschedule to 2027-01-18",
+      "passed": true
+    },
+    {
+      "name": "Undo cleanly reverts impact-preview reschedule back to 2027-01-17",
+      "passed": true
+    },
+    {
+      "name": "Editable booking pill is draggable and drop opens Schedule Impact Preview",
+      "passed": true
+    },
+    {
+      "name": "Closing Event Inspector hides panel cleanly",
+      "passed": true
+    },
+    {
+      "name": "Semantic grid roving tabindex moves focus with ArrowRight",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 1920 with zero toolbar occlusion",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 1440 with zero toolbar occlusion",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 960 with zero toolbar occlusion",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 748 with zero toolbar occlusion",
+      "passed": true
+    },
+    {
+      "name": "Calendar fits width 480 with zero toolbar occlusion",
       "passed": true
     },
     {
