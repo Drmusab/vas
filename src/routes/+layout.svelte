@@ -12,8 +12,15 @@
     installAdaptiveDisplay,
     installAmbientLight,
     installAnticipation,
+    installCelebration,
+    installContextualTransitions,
+    installDataPalette,
     installEmptyStates,
+    installGenerativeMotion,
+    installLightStudio,
     installLivingGradients,
+    installMotionHints,
+    installMotionState,
     installNotifications,
     installStateFeedback,
     navigationMotion,
@@ -21,8 +28,40 @@
     prefersReducedMotion,
     cancelMotionTransitions,
     defaultDisplaySettings,
+    defaultDataPalette,
+    defaultLight,
+    defaultMotionSettings,
+    defaultGen,
+    defaultCtx,
+    defaultCelebrate,
+    defaultHints,
+    DATA_NAMES,
+    KELVIN_PRESETS,
+    kelvinToPaper,
+    MOTION_EVENTS,
+    MOTION_NODES,
+    MOTION_EDGES,
+    staggerDelays,
+    CTX_DIRS,
+    CELEBRATE_PRESETS,
+    HINT_TOURS,
     type DisplaySettings,
     type DisplayReadout,
+    type DataPaletteSettings,
+    type LightSettings,
+    type MotionSettings,
+    type MotionStateName,
+    type MotionEventName,
+    type MotionTrace,
+    type GenSettings,
+    type GenSnapshot,
+    type CtxSettings,
+    type CtxDir,
+    type CtxTrace,
+    type CelebrateSettings,
+    type CelebrateTrace,
+    type HintSettings,
+    type HintTrace,
   } from '$lib/shared/motion';
   import ReferenceTarget from '$lib/components/shared/ReferenceTarget.svelte';
   import ScopeSupportBanner from '$lib/components/shell/ScopeSupportBanner.svelte';
@@ -41,6 +80,68 @@
     setVisualMemory,
     workspaceForAddress,
   } from '$lib/workspaces/visual-memory';
+
+  type StudioId =
+    | 'none'
+    | 'light'
+    | 'display'
+    | 'data'
+    | 'motion'
+    | 'generative'
+    | 'context'
+    | 'celebrate'
+    | 'hints';
+  const STUDIO_KEY = 'vas-studio-v1';
+  const STUDIO_IDS: readonly StudioId[] = [
+    'none',
+    'light',
+    'display',
+    'data',
+    'motion',
+    'generative',
+    'context',
+    'celebrate',
+    'hints',
+  ];
+  let studio = $state<StudioId>('none');
+
+  function toggleStudio(next: Exclude<StudioId, 'none'>): void {
+    studio = studio === next ? 'none' : next;
+  }
+
+  let shellMounted = false;
+  const layoutTimers = new Set<ReturnType<typeof setTimeout>>();
+  const pendingBlobUrls = new Set<string>();
+
+  function scheduleTimer(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
+    const id = setTimeout(() => {
+      layoutTimers.delete(id);
+      if (shellMounted) fn();
+    }, ms);
+    layoutTimers.add(id);
+    return id;
+  }
+
+  function clearLayoutTimers(): void {
+    for (const id of layoutTimers) clearTimeout(id);
+    layoutTimers.clear();
+    for (const url of pendingBlobUrls) URL.revokeObjectURL(url);
+    pendingBlobUrls.clear();
+  }
+
+  function downloadBlob(blob: Blob, filename: string): void {
+    if (!browser) return;
+    const url = URL.createObjectURL(blob);
+    pendingBlobUrls.add(url);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    scheduleTimer(() => {
+      URL.revokeObjectURL(url);
+      pendingBlobUrls.delete(url);
+    }, 2000);
+  }
 
   const DISPLAY_KEY = 'vas-display-v1';
   const DISPLAY_MODES: readonly DisplaySettings['mode'][] = ['auto', 'day', 'night', 'contrast'];
@@ -93,12 +194,9 @@
     sunrise: null,
     sunset: null,
   });
-  let displayDockOpen = $state(false);
   let geoMsg = $state('');
   let geoPending = $state(false);
   let copied = $state(false);
-  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-  let displayMounted = false;
   let displayHandle: ReturnType<typeof installAdaptiveDisplay> | null = null;
 
   function refreshDisplay(): void {
@@ -123,7 +221,7 @@
     geoMsg = 'جارٍ تحديد الموقع…';
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (!displayMounted) return;
+        if (!shellMounted) return;
         geoPending = false;
         display.lat = Number(pos.coords.latitude.toFixed(3));
         display.lng = Number(pos.coords.longitude.toFixed(3));
@@ -131,7 +229,7 @@
         refreshDisplay();
       },
       () => {
-        if (!displayMounted) return;
+        if (!shellMounted) return;
         geoPending = false;
         geoMsg = 'تعذّر الوصول للموقع — يُستخدم الجدول اليدوي';
       },
@@ -149,22 +247,833 @@
   async function exportDisplay(): Promise<void> {
     try {
       await navigator.clipboard.writeText(JSON.stringify({ settings: display, readout }, null, 2));
-      if (!displayMounted) return;
+      if (!shellMounted) return;
       copied = true;
-      clearTimeout(copiedTimer);
-      copiedTimer = setTimeout(() => (copied = false), 1400);
+      scheduleTimer(() => (copied = false), 1400);
     } catch {
       /* Clipboard optional. */
     }
   }
 
-  $effect(() => {
-    if (!hydrated) return;
+  /* ---------- Perceptual Light & Warm Reading Studio ---------- */
+  let light = $state<LightSettings>({ ...defaultLight, mode: 'dark', textL: 0.95 });
+  let ldCopied = $state(false);
+  let lightHandle: ReturnType<typeof installLightStudio> | null = null;
+  const ldPaper = $derived(kelvinToPaper(light.kelvin));
+
+  function ldRefresh(): void {
+    lightHandle?.refresh();
+    refreshDisplay();
+    dvHandle?.refresh();
+    dvColors = dvHandle?.colors() ?? dvColors;
+  }
+  function ldSetMode(m: LightSettings['mode']): void {
+    themeOverride = m;
+    applyTheme(m);
     try {
-      localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+      localStorage.setItem(themeKey, m);
     } catch {
       /* Optional preference. */
     }
+  }
+  function ldKelvin(k: number): void {
+    light.kelvin = k;
+    ldRefresh();
+  }
+  function ldRandomize(): void {
+    light.kelvin = Math.round(3200 + Math.random() * 4200);
+    light.tint = Number((0.5 + Math.random() * 1.1).toFixed(2));
+    light.separation = Number((0.3 + Math.random() * 0.6).toFixed(2));
+    light.contrast = Number((Math.random() * 0.22).toFixed(2));
+    light.textL = Number((0.17 + Math.random() * 0.09).toFixed(3));
+    ldRefresh();
+  }
+  function ldReset(): void {
+    light = { ...defaultLight, mode: light.mode };
+    light.textL = light.mode === 'dark' ? 0.95 : light.mode === 'warm' ? 0.22 : 0.2;
+    light.kelvin = light.mode === 'warm' ? 5000 : 7500;
+    ldRefresh();
+  }
+  async function ldCopyCss(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(lightHandle?.css() ?? '');
+      if (!shellMounted) return;
+      ldCopied = true;
+      scheduleTimer(() => (ldCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function ldDownloadCss(): void {
+    downloadBlob(
+      new Blob([lightHandle?.css() ?? ''], { type: 'text/css' }),
+      `vas-${light.mode}-tokens.css`,
+    );
+  }
+
+  /* ---------- Data Visualization Palette Studio ---------- */
+  let dv = $state<DataPaletteSettings>({ ...defaultDataPalette });
+  let dvColors = $state<string[]>([]);
+  let dvGhosts = $state(0);
+  let dvCopied = $state(false);
+  let dvHandle: ReturnType<typeof installDataPalette> | null = null;
+  let dvPreview = $state<SVGSVGElement | null>(null);
+
+  function dvRand(seed: number): () => number {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makeSeries(seed: number): number[][] {
+    const r = dvRand(seed);
+    return Array.from({ length: 4 }, (_, s) => {
+      let v = 30 + r() * 45;
+      return Array.from({ length: 12 }, () => {
+        v = Math.max(8, Math.min(96, v + (r() - 0.45) * 26 + s * 1.2));
+        return Math.round(v);
+      });
+    });
+  }
+  function makeBars(seed: number): number[] {
+    const r = dvRand(seed + 991);
+    return Array.from({ length: 8 }, () => Math.round(24 + r() * 72));
+  }
+
+  let dvSeed = $state(20260416);
+  let dvSeries = $state<number[][]>(makeSeries(20260416));
+  let dvBars = $state<number[]>(makeBars(20260416));
+
+  const dvPoints = (vals: number[]): string =>
+    vals
+      .map((v, i) => `${(12 + i * (296 / 11)).toFixed(1)},${(108 - v * 0.92).toFixed(1)}`)
+      .join(' ');
+
+  function dvRandomize(): void {
+    dvSeed = Math.floor(Math.random() * 1e9);
+    dvSeries = makeSeries(dvSeed);
+    dvBars = makeBars(dvSeed);
+  }
+  function dvRefresh(): void {
+    dvHandle?.refresh();
+    dvColors = dvHandle?.colors() ?? [];
+  }
+  function dvSetScheme(s: DataPaletteSettings['scheme']): void {
+    dv.scheme = s;
+    dvRefresh();
+  }
+  function dvCycleCorner(): void {
+    const order: DataPaletteSettings['corner'][] = ['br', 'bl', 'tl', 'tr'];
+    dv.corner = order[(order.indexOf(dv.corner) + 1) % 4];
+  }
+  function dvReset(): void {
+    dv = { ...defaultDataPalette };
+    dvSeed = 20260416;
+    dvSeries = makeSeries(dvSeed);
+    dvBars = makeBars(dvSeed);
+    dvRefresh();
+  }
+  async function dvExportJson(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify({ settings: dv, colors: dvColors, names: DATA_NAMES }, null, 2),
+      );
+      if (!shellMounted) return;
+      dvCopied = true;
+      scheduleTimer(() => (dvCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function dvDownloadSvg(): void {
+    if (!dvPreview) return;
+    const clone = dvPreview.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const origEls = Array.from(
+      dvPreview.querySelectorAll<SVGGraphicsElement>(
+        '.dv-series, .dv-marker, .dv-label, .dv-gridline',
+      ),
+    );
+    const cloneEls = Array.from(
+      clone.querySelectorAll<SVGGraphicsElement>('.dv-series, .dv-marker, .dv-label, .dv-gridline'),
+    );
+    cloneEls.forEach((el, idx) => {
+      const cs = getComputedStyle(origEls[idx] ?? el);
+      if (cs.stroke && cs.stroke !== 'none') el.setAttribute('stroke', cs.stroke);
+      if (cs.fill && cs.fill !== 'none') el.setAttribute('fill', cs.fill);
+      if (cs.strokeWidth) el.setAttribute('stroke-width', cs.strokeWidth);
+      if (cs.strokeDasharray && cs.strokeDasharray !== 'none')
+        el.setAttribute('stroke-dasharray', cs.strokeDasharray);
+      el.removeAttribute('style');
+      el.removeAttribute('class');
+    });
+    clone.querySelectorAll('.dv-ghost').forEach((n) => n.remove());
+    downloadBlob(
+      new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }),
+      `vas-data-palette-${dvSeed}.svg`,
+    );
+  }
+
+  /* ---------- Motion as State (FSM) Studio ---------- */
+  let ms = $state<MotionSettings>({ ...defaultMotionSettings });
+  let msState = $state<MotionStateName>('idle');
+  let msPrev = $state<MotionStateName>('idle');
+  let msStats = $state({ active: 0, queued: 0, moves: 0, blocked: 0 });
+  let msTrace = $state<MotionTrace[]>([]);
+  let msCopied = $state(false);
+  let msStage = $state<HTMLElement | null>(null);
+  let msGraph = $state<SVGSVGElement | null>(null);
+  let msHandle: ReturnType<typeof installMotionState> | null = null;
+
+  const msEdgeId = $derived(
+    msPrev === 'idle' || msState === 'idle'
+      ? `idle:${msPrev === 'idle' ? msState : msPrev}`
+      : `${msPrev}:${msState}`,
+  );
+  const msAllowed = $derived.by(() => {
+    const map: Record<string, MotionEventName[]> = {
+      idle: ['ENTER', 'EXIT', 'MOVE', 'PRESS', 'LOAD', 'FOCUS', 'EMPTY', 'SWITCH', 'RESET'],
+      entering: ['LOAD', 'PRESS', 'SWITCH', 'SETTLE', 'RESET'],
+      exiting: ['SETTLE', 'SWITCH', 'RESET'],
+      moving: ['LOAD', 'SETTLE', 'SWITCH', 'RESET'],
+      feedback: ['SETTLE', 'SWITCH', 'RESET'],
+      loading: ['RESOLVE', 'FAIL', 'SWITCH', 'RESET'],
+      success: ['ENTER', 'SETTLE', 'SWITCH', 'RESET'],
+      error: ['LOAD', 'SETTLE', 'SWITCH', 'RESET'],
+      focus: ['BLUR', 'LOAD', 'PRESS', 'SETTLE', 'SWITCH', 'RESET'],
+      empty: ['POPULATE', 'ENTER', 'SETTLE', 'SWITCH', 'RESET'],
+      switching: ['SETTLE', 'SWITCH', 'RESET'],
+    };
+    return new Set(map[msState] ?? []);
+  });
+
+  function msSend(e: MotionEventName): void {
+    msHandle?.send(e, msStage);
+  }
+  function msRefresh(): void {
+    msHandle?.refresh();
+  }
+  function msReset(): void {
+    ms = { ...defaultMotionSettings };
+    msTrace = [];
+    msHandle?.refresh();
+    msHandle?.send('RESET', msStage);
+  }
+  function msRandomize(): void {
+    ms.speed = Number((0.5 + Math.random() * 1.8).toFixed(2));
+    ms.durationScale = Number((0.6 + Math.random() * 1.2).toFixed(2));
+    ms.stagger = Math.round(Math.random() * 90);
+    ms.intensity = Number((0.5 + Math.random()).toFixed(2));
+    const pool: MotionSettings['easing'][] = [
+      'auto',
+      'standard',
+      'decelerate',
+      'spring',
+      'emphasized',
+    ];
+    ms.easing = pool[Math.floor(Math.random() * pool.length)];
+    msHandle?.refresh();
+    const ev = MOTION_EVENTS[Math.floor(Math.random() * MOTION_EVENTS.length)];
+    msSend(ev.id);
+  }
+  async function msExport(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          { settings: ms, state: msState, stats: msStats, trace: msTrace.slice(0, 40) },
+          null,
+          2,
+        ),
+      );
+      if (!shellMounted) return;
+      msCopied = true;
+      scheduleTimer(() => (msCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function msDownloadGraph(): void {
+    if (!msGraph) return;
+    const clone = msGraph.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const cs = getComputedStyle(document.documentElement);
+    const origEls = Array.from(
+      msGraph.querySelectorAll<SVGElement>('.ms-edge, .ms-node circle, .ms-node text'),
+    );
+    const cloneEls = Array.from(
+      clone.querySelectorAll<SVGElement>('.ms-edge, .ms-node circle, .ms-node text'),
+    );
+    cloneEls.forEach((el, idx) => {
+      const s = getComputedStyle(origEls[idx] ?? el);
+      if (s.stroke && s.stroke !== 'none') el.setAttribute('stroke', s.stroke);
+      if (s.fill && s.fill !== 'none') el.setAttribute('fill', s.fill);
+      el.removeAttribute('class');
+      el.removeAttribute('style');
+    });
+    clone.querySelectorAll('.ms-node').forEach((n) => n.removeAttribute('class'));
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('width', '340');
+    bg.setAttribute('height', '236');
+    bg.setAttribute('fill', cs.getPropertyValue('--bg-inset').trim() || '#0e1d26');
+    clone.insertBefore(bg, clone.firstChild);
+    downloadBlob(
+      new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }),
+      `vas-motion-state-${msState}.svg`,
+    );
+  }
+
+  /* ---------- Generative Motion & Data Pulse Studio ---------- */
+  let gen = $state<GenSettings>({ ...defaultGen });
+  let gm = $state<GenSnapshot>({
+    now: 0,
+    metrics: [],
+    events: {},
+    timing: { count: 0, first: 0, last: 0, total: 0 },
+    ups: 0,
+    running: 0,
+  });
+  let gmCopied = $state(false);
+  let gmChart = $state<SVGSVGElement | null>(null);
+  let gmHandle: ReturnType<typeof installGenerativeMotion> | null = null;
+
+  const gmDelays = $derived(staggerDelays(gen.count, gen.budget, gen.curve));
+  const gmCells = $derived(Array.from({ length: gen.count }, (_, i) => i));
+  const gmWindow = 12000;
+
+  function gmRefresh(): void {
+    gmHandle?.refresh();
+  }
+  function gmReplay(): void {
+    gmHandle?.replay();
+  }
+  function gmSpark(vals: number[]): string {
+    if (!vals.length) return '';
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const span = max - min || 1;
+    return vals
+      .map(
+        (v, i) =>
+          `${((i / Math.max(1, vals.length - 1)) * 100).toFixed(1)},${(18 - ((v - min) / span) * 16).toFixed(1)}`,
+      )
+      .join(' ');
+  }
+  function gmReset(): void {
+    gen = { ...defaultGen };
+    gmHandle?.refresh();
+    gmHandle?.reseed(20260416);
+    gmHandle?.replay();
+  }
+  function gmRandomize(): void {
+    const curves: GenSettings['curve'][] = [
+      'linear',
+      'compress',
+      'ease',
+      'harmonic',
+      'fibonacci',
+      'golden',
+    ];
+    const waves: GenSettings['waveform'][] = ['sine', 'breath', 'heartbeat', 'spike'];
+    gen.count = 6 + Math.floor(Math.random() * 40);
+    gen.budget = Math.round(300 + Math.random() * 1800);
+    gen.curve = curves[Math.floor(Math.random() * curves.length)];
+    gen.waveform = waves[Math.floor(Math.random() * waves.length)];
+    gen.rateScale = Number((0.4 + Math.random() * 2.6).toFixed(2));
+    gen.amplitude = Number((0.4 + Math.random()).toFixed(2));
+    gen.turbulence = Number((Math.random() * 0.8).toFixed(2));
+    gen.halfLife = Number((1 + Math.random() * 9).toFixed(1));
+    gmHandle?.refresh();
+    gmHandle?.reseed();
+  }
+  async function gmExport(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          {
+            settings: gen,
+            timing: gm.timing,
+            delays: gmDelays.map((d) => Math.round(d)),
+            metrics: gm.metrics,
+          },
+          null,
+          2,
+        ),
+      );
+      if (!shellMounted) return;
+      gmCopied = true;
+      scheduleTimer(() => (gmCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function gmDownloadSvg(): void {
+    if (!gmChart) return;
+    const clone = gmChart.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('width', '340');
+    bg.setAttribute('height', '152');
+    bg.setAttribute(
+      'fill',
+      getComputedStyle(document.documentElement).getPropertyValue('--bg-inset').trim() || '#0e1d26',
+    );
+    clone.insertBefore(bg, clone.firstChild);
+    const origEls = Array.from(gmChart.querySelectorAll<SVGElement>('text, line, circle'));
+    const cloneEls = Array.from(clone.querySelectorAll<SVGElement>('text, line, circle'));
+    cloneEls.forEach((el, idx) => {
+      const cs = getComputedStyle(origEls[idx] ?? el);
+      if (cs.fill && cs.fill !== 'none') el.setAttribute('fill', cs.fill);
+      if (cs.stroke && cs.stroke !== 'none') el.setAttribute('stroke', cs.stroke);
+      el.removeAttribute('class');
+      el.removeAttribute('style');
+    });
+    downloadBlob(
+      new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }),
+      `vas-data-pulse-${Math.round(gm.ups)}ups.svg`,
+    );
+  }
+
+  /* ---------- Contextual / Directional Motion Studio ---------- */
+  let cx = $state<CtxSettings>({ ...defaultCtx });
+  let cxDir = $state<CtxDir>('right');
+  let cxStats = $state({ active: 0, moves: 0, dir: 'center' as CtxDir, dx: 0, dy: 0 });
+  let cxTrace = $state<CtxTrace[]>([]);
+  let cxCopied = $state(false);
+  let cxHandle: ReturnType<typeof installContextualTransitions> | null = null;
+  let cxStage = $state<HTMLElement | null>(null);
+  let cxOld = $state<HTMLElement | null>(null);
+
+  const cxGlyph = $derived(CTX_DIRS.find((d) => d.id === cxStats.dir)?.glyph ?? '◎');
+  const cxLabel = $derived(CTX_DIRS.find((d) => d.id === cxStats.dir)?.label ?? 'من المركز');
+
+  function cxDemo(dir: CtxDir): void {
+    cxDir = dir;
+    cxHandle?.demo(dir);
+  }
+  function cxReplay(): void {
+    cxHandle?.demo(cxDir);
+  }
+  function cxFromOld(): void {
+    cxHandle?.openFrom(cxOld, cxStage);
+  }
+  function cxReset(): void {
+    cx = { ...defaultCtx };
+    cxTrace = [];
+    cxDir = 'right';
+    cxHandle?.demo('right');
+  }
+  function cxRandomize(): void {
+    cx.distance = Math.round(10 + Math.random() * 70);
+    cx.duration = Math.round(160 + Math.random() * 520);
+    cx.scaleFrom = Number((0.86 + Math.random() * 0.13).toFixed(3));
+    cx.tilt = Number((Math.random() * 6).toFixed(2));
+    cx.stagger = Math.round(Math.random() * 90);
+    cx.blur = Number((Math.random() * 6).toFixed(1));
+    cx.overshoot = Number(Math.random().toFixed(2));
+    cx.depth = Math.round(4 + Math.random() * 28);
+    const pool: CtxSettings['easing'][] = [
+      'auto',
+      'standard',
+      'decelerate',
+      'spring',
+      'emphasized',
+    ];
+    cx.easing = pool[Math.floor(Math.random() * pool.length)];
+    cxDemo(CTX_DIRS[Math.floor(Math.random() * CTX_DIRS.length)].id);
+  }
+  async function cxExport(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          { settings: cx, direction: cxStats.dir, stats: cxStats, trace: cxTrace.slice(0, 30) },
+          null,
+          2,
+        ),
+      );
+      if (!shellMounted) return;
+      cxCopied = true;
+      scheduleTimer(() => (cxCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function cxDownloadSvg(): void {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('xmlns', NS);
+    svg.setAttribute('viewBox', '0 0 320 320');
+    svg.setAttribute('width', '320');
+    svg.setAttribute('height', '320');
+    const cs = getComputedStyle(document.documentElement);
+    const bg = cs.getPropertyValue('--bg-inset').trim() || '#0e1d26';
+    const ink = cs.getPropertyValue('--text-muted').trim() || '#8196a3';
+    const acc = cs.getPropertyValue('--accent').trim() || '#66d6c4';
+    const rect = document.createElementNS(NS, 'rect');
+    rect.setAttribute('width', '320');
+    rect.setAttribute('height', '320');
+    rect.setAttribute('fill', bg);
+    svg.appendChild(rect);
+    const grid = [
+      [-1, -1],
+      [0, -1],
+      [1, -1],
+      [-1, 0],
+      [0, 0],
+      [1, 0],
+      [-1, 1],
+      [0, 1],
+      [1, 1],
+    ];
+    const ids: CtxDir[] = [
+      'up-left',
+      'up',
+      'up-right',
+      'left',
+      'center',
+      'right',
+      'down-left',
+      'down',
+      'down-right',
+    ];
+    grid.forEach(([gx, gy], i) => {
+      const x = 160 + gx * 92;
+      const y = 160 + gy * 92;
+      const active = ids[i] === cxStats.dir;
+      if (gx || gy) {
+        const ln = document.createElementNS(NS, 'line');
+        ln.setAttribute('x1', '160');
+        ln.setAttribute('y1', '160');
+        ln.setAttribute('x2', String(x));
+        ln.setAttribute('y2', String(y));
+        ln.setAttribute('stroke', active ? acc : ink);
+        ln.setAttribute('stroke-width', active ? '3' : '1');
+        ln.setAttribute('opacity', active ? '1' : '0.28');
+        svg.appendChild(ln);
+      }
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', String(x));
+      c.setAttribute('cy', String(y));
+      c.setAttribute('r', active ? '20' : '14');
+      c.setAttribute('fill', active ? acc : bg);
+      c.setAttribute('stroke', active ? acc : ink);
+      c.setAttribute('stroke-width', '1.4');
+      svg.appendChild(c);
+      const t = document.createElementNS(NS, 'text');
+      t.setAttribute('x', String(x));
+      t.setAttribute('y', String(y + 5));
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('font-size', '15');
+      t.setAttribute('fill', active ? bg : ink);
+      t.textContent = CTX_DIRS.find((d) => d.id === ids[i])?.glyph ?? '◎';
+      svg.appendChild(t);
+    });
+    downloadBlob(
+      new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }),
+      `vas-directional-motion-${cxStats.dir}.svg`,
+    );
+  }
+
+  /* ---------- Celebratory Motion / Visual Reward Studio ---------- */
+  interface Lesson {
+    id: string;
+    title: string;
+    minutes: number;
+    base: number;
+    progress: number;
+    done: boolean;
+    xp: number;
+  }
+
+  let cl = $state<CelebrateSettings>({ ...defaultCelebrate });
+  let clStats = $state({ particles: 0, waves: 0, fps: 0, bursts: 0 });
+  let clTrace = $state<CelebrateTrace[]>([]);
+  let clCopied = $state(false);
+  let clHandle: ReturnType<typeof installCelebration> | null = null;
+  let clStage = $state<HTMLElement | null>(null);
+
+  let lessons = $state<Lesson[]>([
+    {
+      id: 'l1',
+      title: 'كيف تتذكر الوكلاء السياق',
+      minutes: 12,
+      base: 62,
+      progress: 62,
+      done: false,
+      xp: 40,
+    },
+    {
+      id: 'l2',
+      title: 'حدود التفويض الآمن',
+      minutes: 9,
+      base: 34,
+      progress: 34,
+      done: false,
+      xp: 30,
+    },
+    {
+      id: 'l3',
+      title: 'تقييم المخرجات بالأدلة',
+      minutes: 15,
+      base: 18,
+      progress: 18,
+      done: false,
+      xp: 55,
+    },
+    {
+      id: 'l4',
+      title: 'حلقة التعلم والتجارب',
+      minutes: 11,
+      base: 0,
+      progress: 0,
+      done: false,
+      xp: 45,
+    },
+  ]);
+
+  const clDone = $derived(lessons.filter((l) => l.done).length);
+  const clXp = $derived(lessons.filter((l) => l.done).reduce((a, l) => a + l.xp, 0));
+  const clPct = $derived(Math.round(lessons.reduce((a, l) => a + l.progress, 0) / lessons.length));
+
+  function clRefresh(): void {
+    clHandle?.refresh();
+  }
+  function clPreset(id: CelebrateSettings['intensity']): void {
+    const p = CELEBRATE_PRESETS.find((v) => v.id === id);
+    if (!p) return;
+    cl.intensity = id;
+    cl.count = p.count;
+    cl.rings = p.rings;
+    cl.bloom = p.bloom;
+    clRefresh();
+    clHandle?.from(clStage, { label: p.label });
+  }
+  function clComplete(l: Lesson, ev: MouseEvent): void {
+    if (l.done) return;
+    l.progress = 100;
+    l.done = true;
+    const row = (ev.currentTarget as HTMLElement).closest<HTMLElement>('.cl-lesson');
+    clHandle?.from(row, { label: l.title });
+    if (lessons.every((v) => v.done)) {
+      scheduleTimer(
+        () => clHandle?.from(clStage, { label: 'اكتمل المسار بالكامل', scale: 2.1 }),
+        520,
+      );
+    }
+  }
+  function clUndo(l: Lesson): void {
+    l.done = false;
+    l.progress = l.base;
+  }
+  function clResetLessons(): void {
+    lessons = lessons.map((l) => ({ ...l, done: false, progress: l.base }));
+  }
+  function clFire(): void {
+    clHandle?.from(clStage, { label: 'مكافأة بصرية' });
+  }
+  function clRandomize(): void {
+    cl.count = Math.round(20 + Math.random() * 180);
+    cl.speed = Math.round(180 + Math.random() * 460);
+    cl.gravity = Math.round(180 + Math.random() * 900);
+    cl.drag = Number((0.74 + Math.random() * 0.22).toFixed(2));
+    cl.life = Math.round(600 + Math.random() * 1600);
+    cl.size = Number((3 + Math.random() * 8).toFixed(1));
+    cl.spin = Number((Math.random() * 12).toFixed(1));
+    cl.turbulence = Number(Math.random().toFixed(2));
+    cl.rings = 1 + Math.floor(Math.random() * 5);
+    cl.ringSpeed = Math.round(320 + Math.random() * 700);
+    cl.ringWidth = Number((1 + Math.random() * 5).toFixed(1));
+    cl.bloom = Number(Math.random().toFixed(2));
+    const pal: CelebrateSettings['palette'][] = [
+      'workspace',
+      'success',
+      'spectrum',
+      'gold',
+      'mono',
+    ];
+    const shp: CelebrateSettings['shapes'][] = ['mixed', 'confetti', 'sparks', 'stars', 'rings'];
+    cl.palette = pal[Math.floor(Math.random() * pal.length)];
+    cl.shapes = shp[Math.floor(Math.random() * shp.length)];
+    clRefresh();
+    clFire();
+  }
+  function clReset(): void {
+    cl = { ...defaultCelebrate };
+    clTrace = [];
+    clRefresh();
+    clFire();
+  }
+  async function clExport(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          { settings: cl, stats: clStats, progress: clPct, xp: clXp, trace: clTrace.slice(0, 20) },
+          null,
+          2,
+        ),
+      );
+      if (!shellMounted) return;
+      clCopied = true;
+      scheduleTimer(() => (clCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function clDownloadFrame(): void {
+    const url = clHandle?.framePng();
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `vas-celebration-${Date.now()}.png`;
+    a.click();
+  }
+
+  /* ---------- Motion as Hint / Guiding Gesture Studio ---------- */
+  let hn = $state<HintSettings>({ ...defaultHints });
+  let hnTour = $state('preview');
+  let hnStats = $state({ step: 0, total: 0, fired: 0, seen: 0, active: '', done: false });
+  let hnTrace = $state<HintTrace[]>([]);
+  let hnCopied = $state(false);
+  let hnHandle: ReturnType<typeof installMotionHints> | null = null;
+
+  let pvTab = $state<'board' | 'list'>('board');
+  let pvQuery = $state('');
+  let pvPanel = $state(true);
+  let pvSelected = $state<string | null>(null);
+  let pvSeq = $state(5);
+  let pvCards = $state([
+    { id: 'c1', title: 'خرائط دجلة الرقمية', tag: 'أرشيف' },
+    { id: 'c2', title: 'نافذة الرئة في CT', tag: 'طبي' },
+    { id: 'c3', title: 'ذاكرة الوكلاء السياقية', tag: 'ذكاء' },
+    { id: 'c4', title: 'حلقة التجارب والتعلم', tag: 'تحليل' },
+  ]);
+
+  const pvVisible = $derived(
+    pvCards.filter((c) => (c.title + c.tag).toLowerCase().includes(pvQuery.trim().toLowerCase())),
+  );
+  const pvCurrent = $derived(pvCards.find((c) => c.id === pvSelected) ?? null);
+  const hnPct = $derived(
+    hnStats.total ? Math.round((Math.min(hnStats.step, hnStats.total) / hnStats.total) * 100) : 0,
+  );
+  const hnStep = $derived(
+    HINT_TOURS[hnTour]?.steps[Math.min(hnStats.step, (HINT_TOURS[hnTour]?.steps.length ?? 1) - 1)],
+  );
+
+  function hnRefresh(): void {
+    hnHandle?.refresh();
+  }
+  function hnStart(): void {
+    hnHandle?.start(hnTour);
+  }
+  function hnNext(): void {
+    hnHandle?.next();
+  }
+  function hnPrev(): void {
+    hnHandle?.prev();
+  }
+  function hnSkip(): void {
+    hnHandle?.skip();
+  }
+  function hnReplay(): void {
+    hnHandle?.resetSeen();
+    hnHandle?.start(hnTour);
+  }
+  function hnRealTour(): void {
+    hnTour = 'workspace';
+    hnHandle?.start('workspace');
+  }
+  function hnPoint(): void {
+    const el = document.querySelector<HTMLElement>('[data-hint="pv-add"]');
+    hnHandle?.gesture(el, 'الإجراء التالي');
+  }
+  function pvAdd(): void {
+    const id = `c${pvSeq++}`;
+    pvCards = [...pvCards, { id, title: `فكرة جديدة ${pvSeq - 1}`, tag: 'مسودة' }];
+    pvSelected = id;
+  }
+  function pvRemove(id: string): void {
+    pvCards = pvCards.filter((c) => c.id !== id);
+    if (pvSelected === id) pvSelected = null;
+  }
+  function hnRandomize(): void {
+    hn.arrowSize = Math.round(18 + Math.random() * 34);
+    hn.arrowGap = Math.round(6 + Math.random() * 30);
+    hn.pulseIntensity = Number((0.3 + Math.random() * 0.7).toFixed(2));
+    hn.pulseDuration = Math.round(700 + Math.random() * 1600);
+    hn.gestureLife = Math.round(500 + Math.random() * 1600);
+    hn.dim = Number((0.15 + Math.random() * 0.5).toFixed(2));
+    hn.pad = Math.round(2 + Math.random() * 18);
+    hn.bounce = Math.round(2 + Math.random() * 16);
+    hn.wiggle = Number((Math.random() * 10).toFixed(1));
+    hn.glow = Number(Math.random().toFixed(2));
+    hnRefresh();
+    hnPoint();
+  }
+  function hnReset(): void {
+    hn = { ...defaultHints };
+    hnTrace = [];
+    hnRefresh();
+    hnHandle?.start(hnTour);
+  }
+  async function hnExport(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          { settings: hn, tour: hnTour, stats: hnStats, trace: hnTrace.slice(0, 20) },
+          null,
+          2,
+        ),
+      );
+      if (!shellMounted) return;
+      hnCopied = true;
+      scheduleTimer(() => (hnCopied = false), 1400);
+    } catch {
+      /* Clipboard optional. */
+    }
+  }
+  function hnDownloadArrow(): void {
+    const svg = hnHandle?.arrowSvg();
+    if (!svg) return;
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'vas-guiding-gesture.svg');
+  }
+
+  $effect(() => {
+    if (!hydrated || !browser) return;
+    document.documentElement.dataset.studio = studio;
+    try {
+      localStorage.setItem(STUDIO_KEY, studio);
+      localStorage.setItem(DISPLAY_KEY, JSON.stringify(display));
+      localStorage.setItem('vas-light-v1', JSON.stringify(light));
+      localStorage.setItem('vas-data-palette-v1', JSON.stringify(dv));
+      localStorage.setItem('vas-motion-state-v1', JSON.stringify(ms));
+      localStorage.setItem('vas-generative-v1', JSON.stringify(gen));
+      localStorage.setItem('vas-contextual-v1', JSON.stringify(cx));
+      localStorage.setItem('vas-celebrate-v1', JSON.stringify(cl));
+      localStorage.setItem('vas-hints-settings-v1', JSON.stringify(hn));
+    } catch {
+      /* Optional preference. */
+    }
+  });
+
+  let studioLastWs = '';
+  let studioLastRoute = '';
+  $effect(() => {
+    if (!hydrated) return;
+    const ws = page.url.searchParams.get('workspace') ?? 'global';
+    const route = page.url.pathname + (page.url.searchParams.get('view') ?? '');
+    if (ws !== studioLastWs) {
+      studioLastWs = ws;
+      msHandle?.send('SWITCH');
+      hnHandle?.scanNew();
+    } else if (route !== studioLastRoute) {
+      msHandle?.send('MOVE');
+      const main = document.getElementById('main-content');
+      if (main && cxHandle) cxHandle.enter(main, 'forward');
+      if (studio === 'generative') scheduleTimer(() => gmHandle?.replay(), 160);
+    }
+    studioLastRoute = route;
   });
 
   const production = provideSession();
@@ -183,18 +1092,26 @@
   let mobileOpen = $state(false);
   let hydrated = $state(false);
   let animateWorkspace = $state(false);
-  type Theme = 'dark' | 'light';
+  type Theme = 'dark' | 'light' | 'warm';
   const themeKey = 'vas-theme-v1';
   let theme = $state<Theme>('dark');
+  let topbarTheme = $derived<'dark' | 'light'>(theme === 'dark' ? 'dark' : 'light');
   let themeOverride: Theme | null = null;
   function applyTheme(next: Theme) {
     if (!browser) return;
     theme = next;
+    light.mode = next;
+    light.textL = next === 'dark' ? 0.95 : next === 'warm' ? 0.22 : 0.2;
+    light.kelvin = next === 'warm' ? 5000 : 7500;
     document.documentElement.dataset.theme = next;
+    lightHandle?.refresh();
+    displayHandle?.refresh();
+    dvHandle?.refresh();
+    dvColors = dvHandle?.colors() ?? dvColors;
   }
   function toggleTheme() {
     if (!browser) return;
-    themeOverride = theme === 'dark' ? 'light' : 'dark';
+    themeOverride = theme === 'dark' ? 'light' : theme === 'light' ? 'warm' : 'dark';
     applyTheme(themeOverride);
     try {
       localStorage.setItem(themeKey, themeOverride);
@@ -819,13 +1736,56 @@
 
   onMount(() => {
     pMounted = true;
-    displayMounted = true;
+    shellMounted = true;
+    const root = document.documentElement;
+    const previousTheme = root.getAttribute('data-theme');
+    const previousTone = root.getAttribute('data-tone');
+    const previousStudio = root.getAttribute('data-studio');
+    const previousHue = root.style.getPropertyValue('--accent-h');
+    const previousChroma = root.style.getPropertyValue('--accent-c');
+    const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
+
     try {
-      const raw = localStorage.getItem(DISPLAY_KEY);
-      if (raw) display = sanitizeDisplaySettings(JSON.parse(raw));
+      const storedTheme = localStorage.getItem(themeKey);
+      if (storedTheme === 'dark' || storedTheme === 'light' || storedTheme === 'warm')
+        themeOverride = storedTheme;
+      const storedLight = localStorage.getItem('vas-light-v1');
+      if (storedLight) light = { ...defaultLight, ...JSON.parse(storedLight) };
+      const storedStudio = localStorage.getItem(STUDIO_KEY);
+      if (STUDIO_IDS.includes(storedStudio as StudioId)) studio = storedStudio as StudioId;
+      const storedDisplay = localStorage.getItem(DISPLAY_KEY);
+      if (storedDisplay) display = sanitizeDisplaySettings(JSON.parse(storedDisplay));
+      const storedDv = localStorage.getItem('vas-data-palette-v1');
+      if (storedDv) dv = { ...defaultDataPalette, ...JSON.parse(storedDv) };
+      const storedMs = localStorage.getItem('vas-motion-state-v1');
+      if (storedMs) ms = { ...defaultMotionSettings, ...JSON.parse(storedMs) };
+      const storedGen = localStorage.getItem('vas-generative-v1');
+      if (storedGen) gen = { ...defaultGen, ...JSON.parse(storedGen) };
+      const storedCx = localStorage.getItem('vas-contextual-v1');
+      if (storedCx) cx = { ...defaultCtx, ...JSON.parse(storedCx) };
+      const storedCl = localStorage.getItem('vas-celebrate-v1');
+      if (storedCl) cl = { ...defaultCelebrate, ...JSON.parse(storedCl) };
+      const storedHn = localStorage.getItem('vas-hints-settings-v1');
+      if (storedHn) hn = { ...defaultHints, ...JSON.parse(storedHn) };
     } catch {
-      /* Optional preference. */
+      /* Optional browser storage. */
     }
+
+    const refreshTheme = () =>
+      applyTheme(themeOverride ?? (systemTheme.matches ? 'light' : 'dark'));
+    const onThemeStorage = (event: StorageEvent) => {
+      if (event.key !== themeKey) return;
+      themeOverride =
+        event.newValue === 'dark' || event.newValue === 'light' || event.newValue === 'warm'
+          ? event.newValue
+          : null;
+      refreshTheme();
+    };
+    refreshTheme();
+    root.dataset.studio = studio;
+    systemTheme.addEventListener('change', refreshTheme);
+    window.addEventListener('storage', onThemeStorage);
+
     const shell = document.querySelector<HTMLElement>('.app-shell') ?? document.body;
     const stopAnticipation = installAnticipation(shell, { radius: 110 });
     const stopEmptyStates = installEmptyStates(shell, { maxScenes: 4, maxCompact: 12 });
@@ -833,26 +1793,80 @@
     const stopGradients = installLivingGradients(shell, { radius: 280, baseAngle: 135 });
     const stopAmbient = installAmbientLight(shell, { size: 640 });
     const stopStateFeedback = installStateFeedback(shell);
+    lightHandle = installLightStudio(() => light);
     displayHandle = installAdaptiveDisplay(() => display);
     readout = displayHandle.readout();
-    let displayPoll: ReturnType<typeof setInterval> | undefined;
-    const syncDisplayPoll = () => {
+    dvHandle = installDataPalette(
+      () => dv,
+      () => paletteHue,
+    );
+    dvColors = dvHandle.colors();
+    msHandle = installMotionState(() => ms, { stage: msStage, root: shell });
+    const unMs = msHandle.subscribe((r) => {
+      msPrev = r.from;
+      msState = r.to;
+      if (ms.trace) msTrace = [r, ...msTrace].slice(0, 26);
+    });
+    gmHandle = installGenerativeMotion(() => gen, { root: shell });
+    gm = gmHandle.snapshot();
+    cxHandle = installContextualTransitions(() => cx, { root: shell });
+    const unCx = cxHandle.subscribe((r) => {
+      cxTrace = [r, ...cxTrace].slice(0, 22);
+    });
+    clHandle = installCelebration(() => cl, { root: shell });
+    const unCl = clHandle.subscribe((r) => {
+      clTrace = [r, ...clTrace].slice(0, 12);
+    });
+    hnHandle = installMotionHints(() => hn, {
+      root: shell,
+      scope: () => page.url.searchParams.get('workspace') ?? 'global',
+    });
+    const unHn = hnHandle.subscribe((r) => {
+      hnTrace = [r, ...hnTrace].slice(0, 14);
+    });
+
+    let studioPoll: ReturnType<typeof setInterval> | undefined;
+    let pollStep = 0;
+    const syncStudioTelemetry = () => {
       if (document.visibilityState === 'hidden') {
-        if (displayPoll !== undefined) {
-          clearInterval(displayPoll);
-          displayPoll = undefined;
+        if (studioPoll !== undefined) {
+          clearInterval(studioPoll);
+          studioPoll = undefined;
         }
         return;
       }
       if (displayHandle) readout = displayHandle.readout();
-      if (displayPoll === undefined) {
-        displayPoll = setInterval(() => {
-          if (displayHandle && document.visibilityState === 'visible') {
+      if (studioPoll === undefined) {
+        studioPoll = setInterval(() => {
+          if (document.visibilityState !== 'visible') return;
+          pollStep++;
+          if (studio === 'display' && pollStep % 5 === 0 && displayHandle) {
             readout = displayHandle.readout();
+          } else if (studio === 'data') {
+            dvGhosts = dvHandle?.ghosts() ?? 0;
+            if (dv.autoTick && pollStep % 16 === 0) dvRandomize();
+          } else if (studio === 'motion' && msHandle) {
+            msState = msHandle.current();
+            msStats = msHandle.stats();
+          } else if (studio === 'generative' && gmHandle) {
+            gm = gmHandle.snapshot();
+          } else if (studio === 'context' && cxHandle) {
+            cxStats = cxHandle.stats();
+          } else if (studio === 'celebrate' && clHandle) {
+            clStats = clHandle.stats();
+          } else if (studio === 'hints' && hnHandle) {
+            hnStats = hnHandle.stats();
           }
-        }, 1000);
+        }, 200);
       }
     };
+
+    const onStudioKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (document.querySelector('.hint-layer.is-on')) return;
+      if (studio !== 'none') studio = 'none';
+    };
+
     const stopMotionPreference = watchMotionPreference((reduced) => {
       pReduced = reduced;
       if (reduced) {
@@ -864,68 +1878,19 @@
     const visibilityChanged = () => {
       pVisible = document.visibilityState === 'visible';
       if (!pVisible) pStop();
-      syncDisplayPoll();
+      syncStudioTelemetry();
     };
     visibilityChanged();
     document.addEventListener('visibilitychange', visibilityChanged);
+    document.addEventListener('keydown', onStudioKey);
+
     contextLifetimes.initialize();
     const sweepContexts = () => contextLifetimes.engine.sweep(new Date().toISOString());
     const endContexts = () => contextLifetimes.engine.endSession(new Date().toISOString());
-    const timer = window.setInterval(sweepContexts, 1000);
+    const ctxTimer = window.setInterval(sweepContexts, 1000);
     document.addEventListener('visibilitychange', sweepContexts);
     window.addEventListener('pagehide', endContexts);
-    return () => {
-      pMounted = false;
-      displayMounted = false;
-      pStop();
-      clearTimeout(pCopiedTimer);
-      clearTimeout(copiedTimer);
-      if (displayPoll !== undefined) {
-        clearInterval(displayPoll);
-        displayPoll = undefined;
-      }
-      displayHandle?.stop();
-      displayHandle = null;
-      stopGradients();
-      stopAmbient();
-      stopStateFeedback();
-      stopAnticipation();
-      stopEmptyStates();
-      stopNotifications();
-      stopMotionPreference();
-      cancelMotionTransitions();
-      document.removeEventListener('visibilitychange', visibilityChanged);
-      document.removeEventListener('visibilitychange', sweepContexts);
-      window.removeEventListener('pagehide', endContexts);
-      window.clearInterval(timer);
-    };
-  });
-  onDestroy(() => pStop());
 
-  onMount(() => {
-    const root = document.documentElement;
-    const previousTheme = root.getAttribute('data-theme');
-    const previousTone = root.getAttribute('data-tone');
-    const previousHue = root.style.getPropertyValue('--accent-h');
-    const previousChroma = root.style.getPropertyValue('--accent-c');
-    const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
-    try {
-      const stored = localStorage.getItem(themeKey);
-      if (stored === 'dark' || stored === 'light') themeOverride = stored;
-    } catch {
-      /* Browser storage is optional. */
-    }
-    const refreshTheme = () =>
-      applyTheme(themeOverride ?? (systemTheme.matches ? 'light' : 'dark'));
-    const onThemeStorage = (event: StorageEvent) => {
-      if (event.key !== themeKey) return;
-      themeOverride =
-        event.newValue === 'dark' || event.newValue === 'light' ? event.newValue : null;
-      refreshTheme();
-    };
-    refreshTheme();
-    systemTheme.addEventListener('change', refreshTheme);
-    window.addEventListener('storage', onThemeStorage);
     try {
       registry.hydrate(localStorage);
     } catch {
@@ -944,6 +1909,7 @@
       ]),
     );
     hydrated = true;
+
     const sweep = () => {
       if (document.visibilityState === 'visible') registry.sweep();
     };
@@ -952,31 +1918,80 @@
     const saveHidden = () => {
       if (document.visibilityState === 'hidden') saveContext();
     };
-    const timer = window.setInterval(sweep, 60_000);
+    const registryTimer = window.setInterval(sweep, 60_000);
     document.addEventListener('visibilitychange', sweep);
     document.addEventListener('pointerdown', recordActivity);
     document.addEventListener('keydown', recordActivity);
     window.addEventListener('pagehide', saveContext);
     document.addEventListener('visibilitychange', saveHidden);
+
     return () => {
+      pMounted = false;
+      shellMounted = false;
+      pStop();
+      clearTimeout(pCopiedTimer);
+      clearLayoutTimers();
+      if (studioPoll !== undefined) {
+        clearInterval(studioPoll);
+        studioPoll = undefined;
+      }
+      unMs();
+      unCx();
+      unCl();
+      unHn();
+      hnHandle?.stop();
+      hnHandle = null;
+      clHandle?.stop();
+      clHandle = null;
+      cxHandle?.stop();
+      cxHandle = null;
+      gmHandle?.stop();
+      gmHandle = null;
+      msHandle?.stop();
+      msHandle = null;
+      dvHandle?.stop();
+      dvHandle = null;
+      displayHandle?.stop();
+      displayHandle = null;
+      lightHandle?.stop();
+      lightHandle = null;
+      stopGradients();
+      stopAmbient();
+      stopStateFeedback();
+      stopAnticipation();
+      stopEmptyStates();
+      stopNotifications();
+      stopMotionPreference();
+      cancelMotionTransitions();
       cancelRestore();
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      document.removeEventListener('keydown', onStudioKey);
+      document.removeEventListener('visibilitychange', sweepContexts);
+      window.removeEventListener('pagehide', endContexts);
+      window.clearInterval(ctxTimer);
       systemTheme.removeEventListener('change', refreshTheme);
       window.removeEventListener('storage', onThemeStorage);
       if (previousTheme === null) root.removeAttribute('data-theme');
       else root.setAttribute('data-theme', previousTheme);
       if (previousTone === null) root.removeAttribute('data-tone');
       else root.setAttribute('data-tone', previousTone);
+      if (previousStudio === null) root.removeAttribute('data-studio');
+      else root.setAttribute('data-studio', previousStudio);
       if (previousHue) root.style.setProperty('--accent-h', previousHue);
       else root.style.removeProperty('--accent-h');
       if (previousChroma) root.style.setProperty('--accent-c', previousChroma);
       else root.style.removeProperty('--accent-c');
       window.removeEventListener('pagehide', saveContext);
       document.removeEventListener('visibilitychange', saveHidden);
-      window.clearInterval(timer);
+      window.clearInterval(registryTimer);
       document.removeEventListener('visibilitychange', sweep);
       document.removeEventListener('pointerdown', recordActivity);
       document.removeEventListener('keydown', recordActivity);
     };
+  });
+  onDestroy(() => {
+    pStop();
+    clearLayoutTimers();
   });
 
   function touchCurrentWorkspace(pathname: string, search: string, now = new Date().toISOString()) {
@@ -1103,21 +2118,265 @@
   class:sidebar-collapsed={collapsed}
   class:editor-focus={portalScriptMode}
 >
-  <section
-    class="display-dock"
-    class:is-open={displayDockOpen}
-    dir="rtl"
-    aria-label="التباين الديناميكي والوضع الليلي"
-  >
-    <header>
+  <nav class="studio-rail" dir="rtl" aria-label="استوديوهات العرض">
+    <button type="button" aria-pressed={studio === 'hints'} onclick={() => toggleStudio('hints')}
+      >تلميح</button
+    >
+    <button
+      type="button"
+      aria-pressed={studio === 'celebrate'}
+      onclick={() => toggleStudio('celebrate')}>احتفاء</button
+    >
+    <button
+      type="button"
+      aria-pressed={studio === 'context'}
+      onclick={() => toggleStudio('context')}>اتجاهية</button
+    >
+    <button
+      type="button"
+      aria-pressed={studio === 'generative'}
+      onclick={() => toggleStudio('generative')}>توليدية</button
+    >
+    <button type="button" aria-pressed={studio === 'motion'} onclick={() => toggleStudio('motion')}
+      >الحالة</button
+    >
+    <button type="button" aria-pressed={studio === 'light'} onclick={() => toggleStudio('light')}
+      >الوضع الفاتح</button
+    >
+    <button
+      type="button"
+      aria-pressed={studio === 'display'}
+      onclick={() => toggleStudio('display')}>العرض التكيفي</button
+    >
+    <button type="button" aria-pressed={studio === 'data'} onclick={() => toggleStudio('data')}
+      >ألوان البيانات</button
+    >
+    {#if studio !== 'none'}
       <button
         type="button"
-        class="dd-toggle"
-        aria-expanded={displayDockOpen}
-        onclick={() => (displayDockOpen = !displayDockOpen)}
+        class="sr-close"
+        aria-label="إغلاق الاستوديو"
+        onclick={() => (studio = 'none')}>×</button
       >
-        العرض التكيفي
-      </button>
+    {/if}
+  </nav>
+
+  <section class="light-dock" dir="rtl" aria-label="ألوان الوضع الفاتح">
+    <header>
+      <strong>الوضع الفاتح الحديث</strong>
+      <span class="ld-k">{Math.round(light.kelvin)}K</span>
+    </header>
+
+    <div class="ld-body">
+      <article class="ld-preview read-surface">
+        <span class="ld-eyebrow">معاينة قراءة حية</span>
+        <h4>الرحلة — المشهد الرابع</h4>
+        <p class="lead">
+          الورق ليس أبيض نقيًا، والحبر ليس أسود نقيًا. هذا السطح مصبوغ بلطف عند
+          {Math.round(light.kelvin)} كلفن، فيبقى التباين مريحًا لعين تقرأ طويلًا.
+        </p>
+        <p>
+          النصوص الثانوية تحافظ على نسبة تباين قابلة للقراءة، والحدود تستعير صبغة الورق نفسها بدل
+          الرمادي الافتراضي —
+          <a href="/pre-production/script">افتح مسودة السيناريو</a>.
+        </p>
+        <div class="ld-badges">
+          <span class="badge-success">معتمد</span>
+          <span class="badge-warning">قيد المراجعة</span>
+          <span class="badge-danger">محجوب</span>
+          <span class="badge-info">معلومات</span>
+        </div>
+        <svg class="ld-spark" viewBox="0 0 300 34" data-chart aria-hidden="true">
+          <polyline
+            class="dv-series"
+            data-dv="0"
+            fill="none"
+            points="4,26 40,20 76,24 112,12 148,17 184,8 220,14 256,6 296,11"
+          />
+          <polyline
+            class="dv-series"
+            data-dv="4"
+            fill="none"
+            points="4,30 40,27 76,29 112,22 148,25 184,19 220,23 256,17 296,21"
+          />
+        </svg>
+      </article>
+
+      <div class="ld-seg" role="group" aria-label="نمط السمة">
+        <button type="button" aria-pressed={light.mode === 'dark'} onclick={() => ldSetMode('dark')}
+          >داكن</button
+        >
+        <button
+          type="button"
+          aria-pressed={light.mode === 'light'}
+          onclick={() => ldSetMode('light')}>فاتح بارد</button
+        >
+        <button type="button" aria-pressed={light.mode === 'warm'} onclick={() => ldSetMode('warm')}
+          >فاتح دافئ</button
+        >
+      </div>
+
+      <div class="ld-chips">
+        {#each KELVIN_PRESETS as p (p.k)}
+          <button type="button" onclick={() => ldKelvin(p.k)}>{p.label}</button>
+        {/each}
+      </div>
+
+      <div class="ld-row">
+        <label for="ld-k">حرارة اللون</label><output>{Math.round(light.kelvin)}K</output>
+        <input
+          id="ld-k"
+          type="range"
+          min="2700"
+          max="7500"
+          step="50"
+          bind:value={light.kelvin}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-tint">صبغة الورق</label><output
+          >{(ldPaper.chroma * light.tint).toFixed(4)}</output
+        >
+        <input
+          id="ld-tint"
+          type="range"
+          min="0"
+          max="2"
+          step="0.02"
+          bind:value={light.tint}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-text">سطوع الحبر</label><output>{light.textL.toFixed(3)}</output>
+        <input
+          id="ld-text"
+          type="range"
+          min="0.10"
+          max="0.98"
+          step="0.005"
+          bind:value={light.textL}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-sep">فصل الأسطح</label><output>{Math.round(light.separation * 100)}%</output>
+        <input
+          id="ld-sep"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={light.separation}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-contrast">التباين</label><output>{light.contrast.toFixed(2)}</output>
+        <input
+          id="ld-contrast"
+          type="range"
+          min="-0.2"
+          max="0.4"
+          step="0.01"
+          bind:value={light.contrast}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-line">ارتفاع السطر</label><output>{light.lineH.toFixed(2)}</output>
+        <input
+          id="ld-line"
+          type="range"
+          min="1.3"
+          max="2.1"
+          step="0.02"
+          bind:value={light.lineH}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-track">تباعد الحروف</label><output>{light.tracking.toFixed(2)}px</output>
+        <input
+          id="ld-track"
+          type="range"
+          min="-0.3"
+          max="0.8"
+          step="0.02"
+          bind:value={light.tracking}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-measure">طول السطر</label><output>{light.measure}ch</output>
+        <input
+          id="ld-measure"
+          type="range"
+          min="42"
+          max="92"
+          step="1"
+          bind:value={light.measure}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-blue">خفض الأزرق</label><output>{Math.round(light.blueCut * 100)}%</output>
+        <input
+          id="ld-blue"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={light.blueCut}
+          oninput={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-grain">حبيبات الورق</label>
+        <input
+          id="ld-grain"
+          class="ld-switch"
+          type="checkbox"
+          bind:checked={light.grain}
+          onchange={ldRefresh}
+        />
+      </div>
+      <div class="ld-row">
+        <label for="ld-auto">دفء تلقائي مساءً</label>
+        <input
+          id="ld-auto"
+          class="ld-switch"
+          type="checkbox"
+          bind:checked={light.autoWarm}
+          onchange={ldRefresh}
+        />
+      </div>
+
+      <div class="ld-actions">
+        <button type="button" class="button" onclick={ldRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={ldReset}>إعادة ضبط</button>
+        <button type="button" class="button primary wide" onclick={ldCopyCss}>
+          {ldCopied ? 'تم النسخ ✓' : 'نسخ رموز CSS الحالية'}
+        </button>
+        <button type="button" class="button wide" onclick={ldDownloadCss}
+          >تنزيل ملف الرموز CSS</button
+        >
+      </div>
+
+      <p class="ld-note">
+        الخلفية oklch(0.98 {(ldPaper.chroma * light.tint).toFixed(4)}
+        {ldPaper.hue.toFixed(0)}) والحبر oklch({light.textL.toFixed(2)} 0.02 {ldPaper.hue.toFixed(
+          0,
+        )}) — لا أبيض نقي ولا أسود نقي. الوضع الدافئ يضبط الحرارة قرب 5000K لقراءة طويلة، وهوية
+        مساحة العمل اللونية تبقى كما هي.
+      </p>
+    </div>
+  </section>
+
+  <section class="display-dock is-open" dir="rtl" aria-label="التباين الديناميكي والوضع الليلي">
+    <header>
+      <strong>العرض التكيفي</strong>
       <span class="dd-phase">
         {readout.phase === 'night'
           ? 'ليل'
@@ -1129,156 +2388,1561 @@
       </span>
     </header>
 
-    {#if displayDockOpen}
-      <div class="dd-body">
-        <div class="dd-seg" role="group" aria-label="نمط العرض">
-          <button
-            type="button"
-            aria-pressed={display.mode === 'auto'}
-            onclick={() => setMode('auto')}>تلقائي</button
-          >
-          <button type="button" aria-pressed={display.mode === 'day'} onclick={() => setMode('day')}
-            >نهار</button
-          >
-          <button
-            type="button"
-            aria-pressed={display.mode === 'night'}
-            onclick={() => setMode('night')}>ليل</button
-          >
-          <button
-            type="button"
-            aria-pressed={display.mode === 'contrast'}
-            onclick={() => setMode('contrast')}>تباين</button
-          >
-        </div>
+    <div class="dd-body">
+      <div class="dd-seg" role="group" aria-label="نمط العرض">
+        <button type="button" aria-pressed={display.mode === 'auto'} onclick={() => setMode('auto')}
+          >تلقائي</button
+        >
+        <button type="button" aria-pressed={display.mode === 'day'} onclick={() => setMode('day')}
+          >نهار</button
+        >
+        <button
+          type="button"
+          aria-pressed={display.mode === 'night'}
+          onclick={() => setMode('night')}>ليل</button
+        >
+        <button
+          type="button"
+          aria-pressed={display.mode === 'contrast'}
+          onclick={() => setMode('contrast')}>تباين</button
+        >
+      </div>
 
-        <div class="dd-row">
-          <label for="dd-contrast">انحياز التباين</label>
-          <output>{display.contrastBias.toFixed(2)}</output>
-          <input
-            id="dd-contrast"
-            type="range"
-            min="-0.3"
-            max="0.3"
-            step="0.01"
-            bind:value={display.contrastBias}
-            oninput={refreshDisplay}
+      <div class="dd-row">
+        <label for="dd-contrast">انحياز التباين</label>
+        <output>{display.contrastBias.toFixed(2)}</output>
+        <input
+          id="dd-contrast"
+          type="range"
+          min="-0.3"
+          max="0.3"
+          step="0.01"
+          bind:value={display.contrastBias}
+          oninput={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-warm">دفء اللون</label>
+        <output>{Math.round(display.warmthBias * 100)}%</output>
+        <input
+          id="dd-warm"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={display.warmthBias}
+          oninput={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-start">بداية الليل</label>
+        <output>{display.nightStart.toFixed(1)}س</output>
+        <input
+          id="dd-start"
+          type="range"
+          min="16"
+          max="22"
+          step="0.5"
+          bind:value={display.nightStart}
+          oninput={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-end">نهاية الليل</label>
+        <output>{display.nightEnd.toFixed(1)}س</output>
+        <input
+          id="dd-end"
+          type="range"
+          min="4"
+          max="9"
+          step="0.5"
+          bind:value={display.nightEnd}
+          oninput={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-veil">ستارة الدفء</label>
+        <output>{Math.round(display.veil * 100)}%</output>
+        <input
+          id="dd-veil"
+          type="range"
+          min="0"
+          max="0.25"
+          step="0.01"
+          bind:value={display.veil}
+          oninput={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-sensor">حسّاس إضاءة المحيط</label>
+        <input
+          id="dd-sensor"
+          class="dd-switch"
+          type="checkbox"
+          bind:checked={display.sensor}
+          onchange={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-row">
+        <label for="dd-content">تحليل محتوى الشاشة</label>
+        <input
+          id="dd-content"
+          class="dd-switch"
+          type="checkbox"
+          bind:checked={display.contentAware}
+          onchange={refreshDisplay}
+        />
+      </div>
+
+      <div class="dd-actions">
+        <button type="button" class="button" disabled={geoPending} onclick={useMyLocation}>
+          {geoPending ? 'جارٍ التحديد…' : 'موقعي الحقيقي'}
+        </button>
+        <button type="button" class="button" onclick={resetDisplay}>إعادة ضبط</button>
+        <button type="button" class="button primary" onclick={exportDisplay}>
+          {copied ? 'تم النسخ ✓' : 'نسخ الإعدادات JSON'}
+        </button>
+      </div>
+
+      <div class="dd-stats">
+        <span
+          >الإضاءة: <b
+            >{readout.lux !== null
+              ? `${Math.round(readout.lux)} lx`
+              : readout.sensorState === 'unsupported'
+                ? 'غير مدعوم'
+                : readout.sensorState === 'denied'
+                  ? 'مرفوض'
+                  : readout.sensorState === 'error'
+                    ? 'خطأ'
+                    : readout.sensorState === 'off'
+                      ? 'مطفأ'
+                      : '—'}</b
+          ></span
+        >
+        <span>الحرارة: <b>{Math.round(readout.temp * 100)}%</b></span>
+        <span>التباين: <b>{readout.contrast.toFixed(2)}</b></span>
+        <span>وسائط ساطعة: <b>{Math.round(readout.content * 100)}%</b></span>
+        <span>الشروق: <b>{readout.sunrise ?? 'جدول يدوي'}</b></span>
+        <span>الغروب: <b>{readout.sunset ?? 'جدول يدوي'}</b></span>
+        {#if geoMsg}<span style="grid-column:1/-1">{geoMsg}</span>{/if}
+      </div>
+    </div>
+  </section>
+
+  <section class="dv-dock" data-corner={dv.corner} dir="rtl" aria-label="لوحة ألوان البيانات">
+    <header>
+      <strong>ألوان البيانات</strong>
+      <span class="dv-live">تلاشٍ نشط: {dvGhosts}</span>
+      <button
+        type="button"
+        class="icon-button dv-corner"
+        aria-label="نقل اللوحة"
+        title="نقل اللوحة"
+        onclick={dvCycleCorner}
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          aria-hidden="true"
+        >
+          <rect x="1.2" y="1.2" width="9.6" height="9.6" rx="2" /><path d="M6 1.2v9.6M1.2 6h9.6" />
+        </svg>
+      </button>
+    </header>
+
+    <div class="dv-body">
+      <svg
+        class="dv-preview"
+        viewBox="0 0 320 172"
+        data-chart
+        data-dv-decorate
+        bind:this={dvPreview}
+      >
+        {#each dvSeries as vals, si (si)}
+          <polyline
+            class="dv-series"
+            data-series={DATA_NAMES[si]}
+            data-dv={si}
+            fill="none"
+            points={dvPoints(vals)}
           />
-        </div>
-
-        <div class="dd-row">
-          <label for="dd-warm">دفء اللون</label>
-          <output>{Math.round(display.warmthBias * 100)}%</output>
-          <input
-            id="dd-warm"
-            type="range"
-            min="0"
-            max="1"
-            step="0.02"
-            bind:value={display.warmthBias}
-            oninput={refreshDisplay}
+        {/each}
+        {#each dvBars as b, bi (bi)}
+          <rect
+            class="dv-series"
+            data-series={DATA_NAMES[bi]}
+            data-dv={bi}
+            x={12 + bi * 37.6}
+            y={164 - b * 0.34}
+            width="30"
+            height={b * 0.34}
+            rx="3"
           />
-        </div>
+        {/each}
+      </svg>
 
-        <div class="dd-row">
-          <label for="dd-start">بداية الليل</label>
-          <output>{display.nightStart.toFixed(1)}س</output>
-          <input
-            id="dd-start"
-            type="range"
-            min="16"
-            max="22"
-            step="0.5"
-            bind:value={display.nightStart}
-            oninput={refreshDisplay}
-          />
-        </div>
+      <div class="dv-swatches" aria-hidden="true">
+        {#each dvColors as c, i (i)}
+          <span style="background:{c}" title={DATA_NAMES[i]}>{i + 1}</span>
+        {/each}
+      </div>
 
-        <div class="dd-row">
-          <label for="dd-end">نهاية الليل</label>
-          <output>{display.nightEnd.toFixed(1)}س</output>
-          <input
-            id="dd-end"
-            type="range"
-            min="4"
-            max="9"
-            step="0.5"
-            bind:value={display.nightEnd}
-            oninput={refreshDisplay}
-          />
-        </div>
+      <div class="dv-seg" role="group" aria-label="مخطط الألوان">
+        <button
+          type="button"
+          aria-pressed={dv.scheme === 'distinct'}
+          onclick={() => dvSetScheme('distinct')}>متمايز</button
+        >
+        <button
+          type="button"
+          aria-pressed={dv.scheme === 'workspace'}
+          onclick={() => dvSetScheme('workspace')}>المساحة</button
+        >
+        <button type="button" aria-pressed={dv.scheme === 'cvd'} onclick={() => dvSetScheme('cvd')}
+          >عمى ألوان</button
+        >
+        <button
+          type="button"
+          aria-pressed={dv.scheme === 'mono'}
+          onclick={() => dvSetScheme('mono')}>أحادي</button
+        >
+      </div>
 
-        <div class="dd-row">
-          <label for="dd-veil">ستارة الدفء</label>
-          <output>{Math.round(display.veil * 100)}%</output>
-          <input
-            id="dd-veil"
-            type="range"
-            min="0"
-            max="0.25"
-            step="0.01"
-            bind:value={display.veil}
-            oninput={refreshDisplay}
-          />
-        </div>
+      <div class="dv-row">
+        <label for="dv-hue">دوران الصبغة</label><output>{dv.hueShift}°</output>
+        <input
+          id="dv-hue"
+          type="range"
+          min="0"
+          max="360"
+          step="1"
+          bind:value={dv.hueShift}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-chroma">التشبّع</label><output>{dv.chroma.toFixed(3)}</output>
+        <input
+          id="dv-chroma"
+          type="range"
+          min="0.04"
+          max="0.22"
+          step="0.005"
+          bind:value={dv.chroma}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-spread">فصل السطوع</label><output>{Math.round(dv.spread * 100)}%</output>
+        <input
+          id="dv-spread"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={dv.spread}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-stroke">سماكة الخط</label><output>{dv.stroke.toFixed(1)}px</output>
+        <input
+          id="dv-stroke"
+          type="range"
+          min="1"
+          max="4"
+          step="0.1"
+          bind:value={dv.stroke}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-pattern">قوة النمط</label><output>{Math.round(dv.pattern * 100)}%</output>
+        <input
+          id="dv-pattern"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={dv.pattern}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-fade">مدة التلاشي</label><output>{dv.fade}ms</output>
+        <input
+          id="dv-fade"
+          type="range"
+          min="120"
+          max="900"
+          step="20"
+          bind:value={dv.fade}
+          oninput={dvRefresh}
+        />
+      </div>
+      <div class="dv-row">
+        <label for="dv-overlap">تداخل القديم/الجديد</label><output
+          >{Math.round(dv.overlap * 100)}%</output
+        >
+        <input
+          id="dv-overlap"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={dv.overlap}
+          oninput={dvRefresh}
+        />
+      </div>
 
-        <div class="dd-row">
-          <label for="dd-sensor">حسّاس إضاءة المحيط</label>
-          <input
-            id="dd-sensor"
-            class="dd-switch"
+      <div class="dv-toggles">
+        <div class="dv-row">
+          <label for="dv-pat">أنماط الخط</label><input
+            id="dv-pat"
+            class="dv-switch"
             type="checkbox"
-            bind:checked={display.sensor}
-            onchange={refreshDisplay}
+            bind:checked={dv.patterns}
+            onchange={dvRefresh}
           />
         </div>
-
-        <div class="dd-row">
-          <label for="dd-content">تحليل محتوى الشاشة</label>
-          <input
-            id="dd-content"
-            class="dd-switch"
+        <div class="dv-row">
+          <label for="dv-lab">تسميات مباشرة</label><input
+            id="dv-lab"
+            class="dv-switch"
             type="checkbox"
-            bind:checked={display.contentAware}
-            onchange={refreshDisplay}
+            bind:checked={dv.labels}
+            onchange={dvRefresh}
           />
         </div>
-
-        <div class="dd-actions">
-          <button type="button" class="button" disabled={geoPending} onclick={useMyLocation}>
-            {geoPending ? 'جارٍ التحديد…' : 'موقعي الحقيقي'}
-          </button>
-          <button type="button" class="button" onclick={resetDisplay}>إعادة ضبط</button>
-          <button type="button" class="button primary" onclick={exportDisplay}>
-            {copied ? 'تم النسخ ✓' : 'نسخ الإعدادات JSON'}
-          </button>
+        <div class="dv-row">
+          <label for="dv-mark">علامات مميزة</label><input
+            id="dv-mark"
+            class="dv-switch"
+            type="checkbox"
+            bind:checked={dv.markers}
+            onchange={dvRefresh}
+          />
         </div>
-
-        <div class="dd-stats">
-          <span
-            >الإضاءة: <b
-              >{readout.lux !== null
-                ? `${Math.round(readout.lux)} lx`
-                : readout.sensorState === 'unsupported'
-                  ? 'غير مدعوم'
-                  : readout.sensorState === 'denied'
-                    ? 'مرفوض'
-                    : readout.sensorState === 'error'
-                      ? 'خطأ'
-                      : readout.sensorState === 'off'
-                        ? 'مطفأ'
-                        : '—'}</b
-            ></span
-          >
-          <span>الحرارة: <b>{Math.round(readout.temp * 100)}%</b></span>
-          <span>التباين: <b>{readout.contrast.toFixed(2)}</b></span>
-          <span>وسائط ساطعة: <b>{Math.round(readout.content * 100)}%</b></span>
-          <span>الشروق: <b>{readout.sunrise ?? 'جدول يدوي'}</b></span>
-          <span>الغروب: <b>{readout.sunset ?? 'جدول يدوي'}</b></span>
-          {#if geoMsg}<span style="grid-column:1/-1">{geoMsg}</span>{/if}
+        <div class="dv-row">
+          <label for="dv-grid">شبكة إرشادية</label><input
+            id="dv-grid"
+            class="dv-switch"
+            type="checkbox"
+            bind:checked={dv.grid}
+            onchange={dvRefresh}
+          />
+        </div>
+        <div class="dv-row">
+          <label for="dv-auto">تحديث تلقائي</label><input
+            id="dv-auto"
+            class="dv-switch"
+            type="checkbox"
+            bind:checked={dv.autoTick}
+          />
         </div>
       </div>
-    {/if}
+
+      <div class="dv-actions">
+        <button type="button" class="button primary wide" onclick={dvRandomize}
+          >تحديث البيانات الآن</button
+        >
+        <button type="button" class="button" onclick={dvReset}>إعادة ضبط</button>
+        <button type="button" class="button" onclick={dvExportJson}
+          >{dvCopied ? 'تم النسخ ✓' : 'نسخ JSON'}</button
+        >
+        <button type="button" class="button wide" onclick={dvDownloadSvg}
+          >تنزيل المخطط SVG بالحالة الحالية</button
+        >
+      </div>
+
+      <p class="dv-note">
+        ثمانية ألوان OKLCH متمايزة إدراكيًا مع سلّم سطوع مستقل، وأنماط خط وعلامات وتسميات مباشرة
+        لضمان التمييز دون الاعتماد على اللون وحده. عند تغيّر البيانات تتلاشى الهيئة القديمة بالتداخل
+        مع الجديدة.
+      </p>
+    </div>
+  </section>
+
+  <section class="motion-dock" dir="rtl" aria-label="الحركة كحالة">
+    <header>
+      <strong>الحركة كحالة</strong>
+      <span class="ms-badge">{msState}</span>
+    </header>
+
+    <div class="ms-body">
+      <svg
+        class="ms-graph"
+        viewBox="0 0 340 236"
+        bind:this={msGraph}
+        role="img"
+        aria-label="مخطط آلة الحالة"
+      >
+        {#each MOTION_EDGES as e (e.id)}
+          <path class="ms-edge" class:is-active={e.id === msEdgeId} d={e.d} />
+        {/each}
+        {#each MOTION_NODES as n (n.id)}
+          <g class="ms-node" class:is-active={msState === n.id} class:is-prev={msPrev === n.id}>
+            <circle cx={n.x} cy={n.y} r={n.id === 'idle' ? 15 : 11} />
+            <text x={n.x} y={n.y + 2.6}>{n.label}</text>
+          </g>
+        {/each}
+      </svg>
+
+      <div class="ms-stage" bind:this={msStage}>
+        <span class="ms-orb"></span>
+        <div>
+          <strong>منصة الحركة الحية</strong>
+          <small>كل حالة تنفّذ توقيعها الحركي، والانتقال نفسه حركة على الحافة المضيئة.</small>
+        </div>
+      </div>
+
+      <div class="ms-events">
+        {#each MOTION_EVENTS as ev (ev.id)}
+          <button type="button" disabled={!msAllowed.has(ev.id)} onclick={() => msSend(ev.id)}
+            >{ev.label}</button
+          >
+        {/each}
+      </div>
+
+      <div class="ms-stats">
+        <div><b>{msStats.active}</b><span>نشطة</span></div>
+        <div><b>{msStats.queued}</b><span>بالطابور</span></div>
+        <div><b>{msStats.moves}</b><span>انتقالات</span></div>
+        <div><b>{msStats.blocked}</b><span>مرفوضة</span></div>
+      </div>
+
+      <div class="ms-seg" role="group" aria-label="سياسة التضارب">
+        <button
+          type="button"
+          aria-pressed={ms.policy === 'replace'}
+          onclick={() => (ms.policy = 'replace')}>استبدال</button
+        >
+        <button
+          type="button"
+          aria-pressed={ms.policy === 'queue'}
+          onclick={() => (ms.policy = 'queue')}>طابور</button
+        >
+        <button
+          type="button"
+          aria-pressed={ms.policy === 'coalesce'}
+          onclick={() => (ms.policy = 'coalesce')}>دمج</button
+        >
+      </div>
+
+      <div class="ms-row">
+        <label for="ms-speed">السرعة</label><output>{ms.speed.toFixed(2)}×</output>
+        <input id="ms-speed" type="range" min="0.25" max="2.5" step="0.05" bind:value={ms.speed} />
+      </div>
+      <div class="ms-row">
+        <label for="ms-dur">مقياس المدة</label><output>{ms.durationScale.toFixed(2)}×</output>
+        <input
+          id="ms-dur"
+          type="range"
+          min="0.4"
+          max="2"
+          step="0.05"
+          bind:value={ms.durationScale}
+        />
+      </div>
+      <div class="ms-row">
+        <label for="ms-stagger">التدرج بين العناصر</label><output>{ms.stagger}ms</output>
+        <input id="ms-stagger" type="range" min="0" max="120" step="2" bind:value={ms.stagger} />
+      </div>
+      <div class="ms-row">
+        <label for="ms-int">شدة الحركة</label><output>{ms.intensity.toFixed(2)}</output>
+        <input id="ms-int" type="range" min="0" max="1.5" step="0.05" bind:value={ms.intensity} />
+      </div>
+      <div class="ms-row">
+        <label for="ms-ease">منحنى التسهيل</label>
+        <select id="ms-ease" bind:value={ms.easing}>
+          <option value="auto">تلقائي حسب الحالة</option>
+          <option value="standard">standard</option>
+          <option value="decelerate">decelerate</option>
+          <option value="accelerate">accelerate</option>
+          <option value="spring">spring</option>
+          <option value="emphasized">emphasized</option>
+        </select>
+      </div>
+      <div class="ms-row">
+        <label for="ms-reduced">تقليل الحركة</label>
+        <input
+          id="ms-reduced"
+          class="ms-switch"
+          type="checkbox"
+          bind:checked={ms.reduced}
+          onchange={msRefresh}
+        />
+      </div>
+      <div class="ms-row">
+        <label for="ms-auto">دورة تلقائية</label>
+        <input
+          id="ms-auto"
+          class="ms-switch"
+          type="checkbox"
+          bind:checked={ms.autoCycle}
+          onchange={msRefresh}
+        />
+      </div>
+      <div class="ms-row">
+        <label for="ms-trace">سجل الانتقالات</label>
+        <input id="ms-trace" class="ms-switch" type="checkbox" bind:checked={ms.trace} />
+      </div>
+
+      {#if ms.trace}
+        <div class="ms-trace">
+          {#each msTrace as r, i (r.t + '-' + i)}
+            <p class:rejected={!r.ok}>
+              <span class="dot"></span>
+              <b>{r.event}</b>
+              <span>{r.from} ← {r.to}</span>
+            </p>
+          {/each}
+          {#if !msTrace.length}<p><span class="dot"></span> بانتظار أول انتقال…</p>{/if}
+        </div>
+      {/if}
+
+      <div class="ms-actions">
+        <button type="button" class="button" onclick={msRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={msReset}>إعادة ضبط</button>
+        <button type="button" class="button primary wide" onclick={msExport}>
+          {msCopied ? 'تم النسخ ✓' : 'نسخ الحالة والإعدادات JSON'}
+        </button>
+        <button type="button" class="button wide" onclick={msDownloadGraph}
+          >تنزيل مخطط الحالة SVG</button
+        >
+      </div>
+    </div>
+  </section>
+
+  <section
+    class="generative-dock"
+    dir="rtl"
+    data-density={gen.density}
+    data-guides={gen.guides ? 'on' : 'off'}
+    aria-label="الحركة التوليدية ونبض البيانات"
+  >
+    <header>
+      <strong>نبض البيانات</strong>
+      <span class="gm-badge">{gm.ups.toFixed(1)} تحديث/ث</span>
+    </header>
+
+    <div class="gm-body">
+      <svg
+        class="gm-rhythm"
+        viewBox="0 0 340 152"
+        data-guides={gen.guides ? 'on' : 'off'}
+        bind:this={gmChart}
+        role="img"
+        aria-label="إيقاع تحديث المؤشرات"
+      >
+        {#each gm.metrics as m, i (m.id)}
+          <text x="6" y={i * 18 + 12}>{m.short}</text>
+          <line class="gm-lane" x1="60" x2="332" y1={i * 18 + 8} y2={i * 18 + 8} />
+          {#each gm.events[m.id] ?? [] as t, j (t + '-' + j)}
+            <circle
+              class="gm-tick"
+              cx={332 - Math.min(1, (gm.now - t) / gmWindow) * 272}
+              cy={i * 18 + 8}
+              r={2.3}
+              fill={`var(--dv-${(i % 8) + 1})`}
+              opacity={Math.max(0.12, 1 - (gm.now - t) / gmWindow)}
+            />
+          {/each}
+        {/each}
+        <line class="gm-playhead" x1="332" x2="332" y1="3" y2="149" />
+      </svg>
+
+      <div class="gm-grid">
+        {#each gm.metrics as m, i (m.id)}
+          <article class="gm-tile" data-pulse-id={m.id} style={`--gm-c: var(--dv-${(i % 8) + 1})`}>
+            <span class="gm-label">{m.label}</span>
+            <span class="gm-value"
+              >{m.value.toFixed(m.decimals)}<span class="gm-unit">{m.unit}</span></span
+            >
+            <div class="gm-meta">
+              <span class="gm-delta" class:up={m.delta >= 0} class:down={m.delta < 0}>
+                {m.delta >= 0 ? '▲' : '▼'}
+                {Math.abs(m.delta).toFixed(2)}%
+              </span>
+              <span class="gm-rate">{(m.rate * gen.rateScale).toFixed(0)}/د</span>
+            </div>
+            <svg
+              class="gm-spark"
+              viewBox="0 0 100 20"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <polyline
+                points={gmSpark(m.series)}
+                fill="none"
+                stroke={`var(--dv-${(i % 8) + 1})`}
+                stroke-width="1.6"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
+          </article>
+        {/each}
+      </div>
+
+      <div class="gm-cascade" data-cascade>
+        {#each gmCells as c (c)}
+          <span class="gm-cell" style={`--gm-c: var(--dv-${(c % 8) + 1})`}>{c + 1}</span>
+        {/each}
+      </div>
+
+      <div class="gm-timing">
+        <div><b>{gm.timing.count}</b><span>عنصر</span></div>
+        <div><b>{Math.round(gm.timing.last)}ms</b><span>آخر تأخير</span></div>
+        <div><b>{Math.round(gm.timing.total)}ms</b><span>الدورة كاملة</span></div>
+      </div>
+
+      <div class="gm-seg" role="group" aria-label="الكثافة">
+        <button
+          type="button"
+          aria-pressed={gen.density === 'compact'}
+          onclick={() => (gen.density = 'compact')}>مضغوط</button
+        >
+        <button
+          type="button"
+          aria-pressed={gen.density === 'cozy'}
+          onclick={() => (gen.density = 'cozy')}>مريح</button
+        >
+        <button
+          type="button"
+          aria-pressed={gen.density === 'roomy'}
+          onclick={() => (gen.density = 'roomy')}>واسع</button
+        >
+      </div>
+
+      <div class="gm-row">
+        <label for="gm-count">عدد العناصر</label><output>{gen.count}</output>
+        <input
+          id="gm-count"
+          type="range"
+          min="4"
+          max="48"
+          step="1"
+          bind:value={gen.count}
+          oninput={gmReplay}
+        />
+      </div>
+      <div class="gm-row">
+        <label for="gm-budget">ميزانية الدخول</label><output>{gen.budget}ms</output>
+        <input
+          id="gm-budget"
+          type="range"
+          min="200"
+          max="2400"
+          step="20"
+          bind:value={gen.budget}
+          oninput={gmReplay}
+        />
+      </div>
+      <div class="gm-row">
+        <label for="gm-curve">منحنى التدرج</label>
+        <select id="gm-curve" bind:value={gen.curve} onchange={gmReplay}>
+          <option value="linear">خطي — خطوة ثابتة</option>
+          <option value="compress">ضاغط — ميزانية ثابتة</option>
+          <option value="ease">تباطؤي</option>
+          <option value="harmonic">توافقي 1/n</option>
+          <option value="fibonacci">فيبوناتشي</option>
+          <option value="golden">زاوية ذهبية</option>
+        </select>
+      </div>
+      <div class="gm-row">
+        <label for="gm-rate">مضاعف معدل التحديث</label><output>{gen.rateScale.toFixed(2)}×</output>
+        <input
+          id="gm-rate"
+          type="range"
+          min="0.25"
+          max="4"
+          step="0.05"
+          bind:value={gen.rateScale}
+          oninput={gmRefresh}
+        />
+      </div>
+      <div class="gm-row">
+        <label for="gm-amp">سعة النبض</label><output>{gen.amplitude.toFixed(2)}</output>
+        <input id="gm-amp" type="range" min="0" max="1.5" step="0.05" bind:value={gen.amplitude} />
+      </div>
+      <div class="gm-row">
+        <label for="gm-turb">الاضطراب</label><output>{Math.round(gen.turbulence * 100)}%</output>
+        <input id="gm-turb" type="range" min="0" max="1" step="0.02" bind:value={gen.turbulence} />
+      </div>
+      <div class="gm-row">
+        <label for="gm-half">عمر النصف</label><output>{gen.halfLife.toFixed(1)}s</output>
+        <input id="gm-half" type="range" min="0.5" max="12" step="0.1" bind:value={gen.halfLife} />
+      </div>
+      <div class="gm-row">
+        <label for="gm-wave">شكل الموجة</label>
+        <select id="gm-wave" bind:value={gen.waveform}>
+          <option value="sine">جيبي</option>
+          <option value="breath">تنفّس</option>
+          <option value="heartbeat">نبض قلب</option>
+          <option value="spike">ومضة</option>
+        </select>
+      </div>
+      <div class="gm-row">
+        <label for="gm-glow">التوهج</label><output>{Math.round(gen.glow * 100)}%</output>
+        <input
+          id="gm-glow"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={gen.glow}
+          oninput={gmRefresh}
+        />
+      </div>
+      <div class="gm-row">
+        <label for="gm-cap">حد الحركات المتزامنة</label><output>{gen.cap}</output>
+        <input id="gm-cap" type="range" min="4" max="48" step="1" bind:value={gen.cap} />
+      </div>
+
+      <div class="gm-toggles">
+        <div class="gm-row">
+          <label for="gm-guides">أدلة إرشادية</label><input
+            id="gm-guides"
+            class="gm-switch"
+            type="checkbox"
+            bind:checked={gen.guides}
+          />
+        </div>
+        <div class="gm-row">
+          <label for="gm-pause">إيقاف مؤقت</label><input
+            id="gm-pause"
+            class="gm-switch"
+            type="checkbox"
+            bind:checked={gen.paused}
+            onchange={gmRefresh}
+          />
+        </div>
+        <div class="gm-row">
+          <label for="gm-reduced">تقليل الحركة</label><input
+            id="gm-reduced"
+            class="gm-switch"
+            type="checkbox"
+            bind:checked={gen.reduced}
+            onchange={gmRefresh}
+          />
+        </div>
+        <div class="gm-row">
+          <label for="gm-live">حركات نشطة</label><output id="gm-live">{gm.running}</output>
+        </div>
+      </div>
+
+      <div class="gm-actions">
+        <button type="button" class="button primary wide" onclick={gmReplay}
+          >إعادة تشغيل الدخول المتدرج</button
+        >
+        <button type="button" class="button" onclick={gmRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={gmReset}>إعادة ضبط</button>
+        <button type="button" class="button wide" onclick={gmExport}
+          >{gmCopied ? 'تم النسخ ✓' : 'نسخ البيانات والتوقيت JSON'}</button
+        >
+        <button type="button" class="button wide" onclick={gmDownloadSvg}
+          >تنزيل مخطط الإيقاع SVG</button
+        >
+      </div>
+
+      <p class="gm-note">
+        فترة تنفّس كل مؤشر = 60000 ÷ معدل تحديثه، والسعة من مقدار التغيّر، والاضمحلال من عمر
+        القراءة. تأخير الدخول يُوزَّع على {gen.count} عنصرًا بمنحنى «{gen.curve}» ضمن ميزانية
+        {gen.budget}ms.
+      </p>
+    </div>
+  </section>
+
+  <section class="context-dock" dir="rtl" aria-label="الانتقالات السياقية الاتجاهية">
+    <header>
+      <strong>الحركة الاتجاهية</strong>
+      <span class="cx-badge">{cxGlyph} {cxLabel}</span>
+    </header>
+
+    <div class="cx-body">
+      <div class="cx-stage">
+        <div class="cx-ghost" data-ctx-ghost bind:this={cxOld}></div>
+        <article class="cx-card" data-ctx-stage bind:this={cxStage}>
+          <strong>العنصر الجديد</strong>
+          <small>
+            يدخل من الاتجاه الذي يقع فيه بالنسبة للعنصر القديم — الحركة تحكي العلاقة المكانية بدل أن
+            تكون زخرفة.
+          </small>
+          <span class="cx-chip">dx {Math.round(cxStats.dx)} · dy {Math.round(cxStats.dy)}</span>
+        </article>
+      </div>
+
+      <div class="cx-rose" role="group" aria-label="وردة الاتجاهات">
+        {#each CTX_DIRS.slice(0, 9) as d (d.id)}
+          <button
+            type="button"
+            aria-pressed={cxDir === d.id}
+            title={d.label}
+            onclick={() => cxDemo(d.id)}>{d.glyph}</button
+          >
+        {/each}
+      </div>
+      <div class="cx-depth">
+        {#each CTX_DIRS.slice(9) as d (d.id)}
+          <button type="button" aria-pressed={cxDir === d.id} onclick={() => cxDemo(d.id)}
+            >{d.glyph} {d.label}</button
+          >
+        {/each}
+      </div>
+
+      <div class="cx-strip" data-ctx-strip aria-hidden="true">
+        {#each Array(8) as _, i (i)}
+          <span style={`--cx-c: var(--dv-${(i % 8) + 1})`}>{cxGlyph}</span>
+        {/each}
+      </div>
+
+      <div class="cx-stats">
+        <div><b>{cxStats.active}</b><span>نشطة</span></div>
+        <div><b>{cxStats.moves}</b><span>انتقالات</span></div>
+        <div><b>{Math.round(cxStats.dx)}</b><span>dx</span></div>
+        <div><b>{Math.round(cxStats.dy)}</b><span>dy</span></div>
+      </div>
+
+      <div class="cx-seg" role="group" aria-label="نطاق التطبيق">
+        <button type="button" aria-pressed={cx.scope === 'all'} onclick={() => (cx.scope = 'all')}
+          >الكل</button
+        >
+        <button type="button" aria-pressed={cx.scope === 'auto'} onclick={() => (cx.scope = 'auto')}
+          >تلقائي</button
+        >
+        <button
+          type="button"
+          aria-pressed={cx.scope === 'rails'}
+          onclick={() => (cx.scope = 'rails')}>الأشرطة</button
+        >
+        <button type="button" aria-pressed={cx.scope === 'tabs'} onclick={() => (cx.scope = 'tabs')}
+          >التبويبات</button
+        >
+        <button
+          type="button"
+          aria-pressed={cx.scope === 'overlays'}
+          onclick={() => (cx.scope = 'overlays')}>الطوافات</button
+        >
+      </div>
+
+      <div class="cx-row">
+        <label for="cx-dist">مسافة الانزلاق</label><output>{cx.distance}px</output>
+        <input
+          id="cx-dist"
+          type="range"
+          min="0"
+          max="120"
+          step="1"
+          bind:value={cx.distance}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-dur">المدة</label><output>{cx.duration}ms</output>
+        <input
+          id="cx-dur"
+          type="range"
+          min="80"
+          max="900"
+          step="10"
+          bind:value={cx.duration}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-scale">مقياس البداية</label><output>{cx.scaleFrom.toFixed(3)}</output>
+        <input
+          id="cx-scale"
+          type="range"
+          min="0.8"
+          max="1"
+          step="0.005"
+          bind:value={cx.scaleFrom}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-tilt">ميلان الاتجاه</label><output>{cx.tilt.toFixed(2)}°</output>
+        <input
+          id="cx-tilt"
+          type="range"
+          min="0"
+          max="8"
+          step="0.1"
+          bind:value={cx.tilt}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-stagger">التدرج</label><output>{cx.stagger}ms</output>
+        <input
+          id="cx-stagger"
+          type="range"
+          min="0"
+          max="120"
+          step="2"
+          bind:value={cx.stagger}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-fade">شفافية البداية</label><output>{cx.fade.toFixed(2)}</output>
+        <input
+          id="cx-fade"
+          type="range"
+          min="0"
+          max="0.8"
+          step="0.02"
+          bind:value={cx.fade}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-blur">تمويه البداية</label><output>{cx.blur.toFixed(1)}px</output>
+        <input
+          id="cx-blur"
+          type="range"
+          min="0"
+          max="10"
+          step="0.2"
+          bind:value={cx.blur}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-over">التجاوز الارتدادي</label><output>{cx.overshoot.toFixed(2)}</output>
+        <input
+          id="cx-over"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={cx.overshoot}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-depth">عمق التقدّم/الرجوع</label><output>{cx.depth}%</output>
+        <input
+          id="cx-depth"
+          type="range"
+          min="2"
+          max="40"
+          step="1"
+          bind:value={cx.depth}
+          oninput={cxReplay}
+        />
+      </div>
+      <div class="cx-row">
+        <label for="cx-ease">منحنى التسهيل</label>
+        <select id="cx-ease" bind:value={cx.easing} onchange={cxReplay}>
+          <option value="auto">تلقائي حسب الاتجاه</option>
+          <option value="standard">standard</option>
+          <option value="decelerate">decelerate</option>
+          <option value="accelerate">accelerate</option>
+          <option value="spring">spring</option>
+          <option value="emphasized">emphasized</option>
+        </select>
+      </div>
+
+      <div class="cx-toggles">
+        <div class="cx-row">
+          <label for="cx-origin">أصل من المُشغِّل</label><input
+            id="cx-origin"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.originAware}
+          />
+        </div>
+        <div class="cx-row">
+          <label for="cx-flip">استمرارية FLIP</label><input
+            id="cx-flip"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.flip}
+          />
+        </div>
+        <div class="cx-row">
+          <label for="cx-trails">أثر الاتجاه</label><input
+            id="cx-trails"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.trails}
+          />
+        </div>
+        <div class="cx-row">
+          <label for="cx-guides">سهم إرشادي</label><input
+            id="cx-guides"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.guides}
+          />
+        </div>
+        <div class="cx-row">
+          <label for="cx-reduced">تقليل الحركة</label><input
+            id="cx-reduced"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.reduced}
+          />
+        </div>
+        <div class="cx-row">
+          <label for="cx-paused">إيقاف مؤقت</label><input
+            id="cx-paused"
+            class="cx-switch"
+            type="checkbox"
+            bind:checked={cx.paused}
+          />
+        </div>
+      </div>
+
+      <div class="cx-trace">
+        {#each cxTrace as r, i (r.t + '-' + i)}
+          <p>
+            <b>{CTX_DIRS.find((d) => d.id === r.dir)?.glyph ?? '◎'}</b>
+            <span>{r.mode}</span>
+            <i>{Math.round(r.dx)} , {Math.round(r.dy)}</i>
+          </p>
+        {/each}
+        {#if !cxTrace.length}<p><b>◎</b> بانتظار أول انتقال…</p>{/if}
+      </div>
+
+      <div class="cx-actions">
+        <button type="button" class="button primary wide" onclick={cxReplay}
+          >إعادة تشغيل الاتجاه الحالي</button
+        >
+        <button type="button" class="button wide" onclick={cxFromOld}
+          >افتح من موضع العنصر القديم</button
+        >
+        <button type="button" class="button" onclick={cxRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={cxReset}>إعادة ضبط</button>
+        <button type="button" class="button wide" onclick={cxExport}
+          >{cxCopied ? 'تم النسخ ✓' : 'نسخ الإعدادات والأثر JSON'}</button
+        >
+        <button type="button" class="button wide" onclick={cxDownloadSvg}
+          >تنزيل وردة الاتجاهات SVG</button
+        >
+      </div>
+
+      <p class="cx-note">
+        يُشتق الاتجاه تلقائيًا من هندسة المُشغِّل والهدف: لوحة يمين تنزلق من اليمين، شريط يسار من
+        اليسار، قائمة منسدلة من أعلاها، وحوار من مركز مُشغِّله. التبويب التالي يدخل من جهته، والرجوع
+        في المسار يعكس العمق.
+      </p>
+    </div>
+  </section>
+
+  <section class="celebrate-dock" dir="rtl" aria-label="الحركة الاحتفالية والمكافأة البصرية">
+    <header>
+      <strong>المكافأة البصرية</strong>
+      <span class="cl-xp">{clXp} XP · {clDone}/{lessons.length}</span>
+    </header>
+
+    <div class="cl-body">
+      <div class="cl-course" bind:this={clStage}>
+        <header>
+          <strong>مسار AI Learning</strong>
+          <span>{clPct}%</span>
+        </header>
+        <div class="cl-track"><i style={`width:${clPct}%`}></i></div>
+
+        {#each lessons as l (l.id)}
+          <div class="cl-lesson" class:done={l.done}>
+            <span class="cl-mark" aria-hidden="true">{l.done ? '✓' : ''}</span>
+            <div>
+              <strong>{l.title}</strong>
+              <small>{l.minutes} د · +{l.xp} XP</small>
+            </div>
+            {#if l.done}
+              <button type="button" class="button" onclick={() => clUndo(l)}>تراجع</button>
+            {:else}
+              <button type="button" class="button primary" onclick={(ev) => clComplete(l, ev)}
+                >إكمال</button
+              >
+            {/if}
+          </div>
+        {/each}
+      </div>
+
+      <div class="cl-stats">
+        <div><b>{clStats.particles}</b><span>جسيم</span></div>
+        <div><b>{clStats.waves}</b><span>موجة</span></div>
+        <div><b>{clStats.fps}</b><span>FPS</span></div>
+        <div><b>{clStats.bursts}</b><span>احتفاء</span></div>
+      </div>
+
+      <div class="cl-seg" role="group" aria-label="شدة الاحتفاء">
+        {#each CELEBRATE_PRESETS as p (p.id)}
+          <button type="button" aria-pressed={cl.intensity === p.id} onclick={() => clPreset(p.id)}
+            >{p.label}</button
+          >
+        {/each}
+      </div>
+
+      <div class="cl-row">
+        <label for="cl-count">عدد الجسيمات</label><output>{cl.count}</output>
+        <input id="cl-count" type="range" min="10" max="220" step="2" bind:value={cl.count} />
+      </div>
+      <div class="cl-row">
+        <label for="cl-speed">السرعة</label><output>{cl.speed}</output>
+        <input id="cl-speed" type="range" min="120" max="700" step="10" bind:value={cl.speed} />
+      </div>
+      <div class="cl-row">
+        <label for="cl-rings">حلقات الموجة</label><output>{cl.rings}</output>
+        <input id="cl-rings" type="range" min="1" max="6" step="1" bind:value={cl.rings} />
+      </div>
+      <div class="cl-row">
+        <label for="cl-bloom">التوهج اللوني</label><output>{Math.round(cl.bloom * 100)}%</output>
+        <input id="cl-bloom" type="range" min="0" max="1" step="0.02" bind:value={cl.bloom} />
+      </div>
+      <div class="cl-row">
+        <label for="cl-pal">لوحة الألوان</label>
+        <select id="cl-pal" bind:value={cl.palette} onchange={clRefresh}>
+          <option value="workspace">هوية المساحة</option>
+          <option value="success">أخضر الإنجاز</option>
+          <option value="spectrum">طيف البيانات</option>
+          <option value="gold">ذهبي</option>
+          <option value="mono">أحادي</option>
+        </select>
+      </div>
+      <div class="cl-row">
+        <label for="cl-shp">الأشكال</label>
+        <select id="cl-shp" bind:value={cl.shapes}>
+          <option value="mixed">متنوع</option>
+          <option value="confetti">قصاصات</option>
+          <option value="sparks">شرارات</option>
+          <option value="stars">نجوم</option>
+          <option value="rings">حلقات</option>
+        </select>
+      </div>
+
+      <div class="cl-toggles">
+        <div class="cl-row">
+          <label for="cl-wave">موجة لونية</label><input
+            id="cl-wave"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.wave}
+          />
+        </div>
+        <div class="cl-row">
+          <label for="cl-part">جسيمات</label><input
+            id="cl-part"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.particles}
+          />
+        </div>
+        <div class="cl-row">
+          <label for="cl-shim">لمعان السطح</label><input
+            id="cl-shim"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.shimmer}
+          />
+        </div>
+        <div class="cl-row">
+          <label for="cl-glint">بريق خفيف</label><input
+            id="cl-glint"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.glints}
+          />
+        </div>
+        <div class="cl-row">
+          <label for="cl-trail">مسار خفيف</label><input
+            id="cl-trail"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.trails}
+          />
+        </div>
+        <div class="cl-row">
+          <label for="cl-red">تقليل الحركة</label><input
+            id="cl-red"
+            class="cl-switch"
+            type="checkbox"
+            bind:checked={cl.reduced}
+          />
+        </div>
+      </div>
+
+      <div class="cl-actions">
+        <button type="button" class="button primary wide" onclick={clFire}
+          >إطلاق مكافأة بصرية</button
+        >
+        <button type="button" class="button" onclick={clResetLessons}>إعادة الدروس</button>
+        <button type="button" class="button" onclick={clRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={clReset}>إعادة ضبط</button>
+        <button type="button" class="button" onclick={clExport}
+          >{clCopied ? 'تم النسخ ✓' : 'نسخ JSON'}</button
+        >
+        <button type="button" class="button wide" onclick={clDownloadFrame}>تنزيل لقطة PNG</button>
+      </div>
+
+      <p class="cl-note">
+        مكافأة بصرية صامتة تمامًا بلا أصوات ولا حجب للتفاعل — جسيمات وموجة لونية مشتقة من هوية مساحة
+        العمل تتوقف تلقائيًا عند السكون وتحترم تقليل الحركة.
+      </p>
+    </div>
+  </section>
+
+  <section class="hints-dock" dir="rtl" aria-label="الحركة كتلميح والإيماءة الإرشادية">
+    <header>
+      <strong>الإيماءة الإرشادية</strong>
+      <span class="hn-badge"
+        >{hnStats.done
+          ? 'اكتملت ✓'
+          : `${Math.min(hnStats.step + 1, hnStats.total || 1)}/${hnStats.total || 0}`}</span
+      >
+    </header>
+
+    <div class="hn-body">
+      <div class="hn-preview">
+        <div class="hn-pv-bar">
+          <div class="hn-pv-tabs" data-hint="pv-tabs" data-hint-id="pv-tabs">
+            <button type="button" aria-pressed={pvTab === 'board'} onclick={() => (pvTab = 'board')}
+              >لوحة</button
+            >
+            <button type="button" aria-pressed={pvTab === 'list'} onclick={() => (pvTab = 'list')}
+              >قائمة</button
+            >
+          </div>
+          <input
+            class="hn-pv-search"
+            data-hint="pv-search"
+            data-hint-id="pv-search"
+            placeholder="ابحث…"
+            bind:value={pvQuery}
+          />
+          <button
+            type="button"
+            class="hn-pv-add"
+            data-hint="pv-add"
+            data-hint-id="pv-add"
+            aria-label="أضف فكرة"
+            title="أضف فكرة"
+            onclick={pvAdd}
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"><path d="M6 1.6v8.8M1.6 6h8.8" /></svg
+            >
+          </button>
+        </div>
+
+        <div class="hn-pv-main" class:no-panel={!pvPanel}>
+          <div class={`hn-pv-cards ${pvTab}`}>
+            {#each pvVisible as c, i (c.id)}
+              <button
+                type="button"
+                class="hn-pv-card"
+                data-hint={i === 0 ? 'pv-card' : undefined}
+                data-hint-id={i === 0 ? 'pv-card' : undefined}
+                aria-pressed={pvSelected === c.id}
+                onclick={() => {
+                  pvSelected = c.id;
+                  pvPanel = true;
+                }}
+              >
+                <strong>{c.title}</strong>
+                <small>{c.tag}</small>
+              </button>
+            {:else}
+              <p class="hn-pv-empty">لا نتائج مطابقة — امسح البحث.</p>
+            {/each}
+          </div>
+
+          {#if pvPanel}
+            <aside class="hn-pv-panel" data-hint="pv-panel" data-hint-id="pv-panel">
+              <strong>{pvCurrent ? pvCurrent.title : 'لم يُحدد عنصر'}</strong>
+              <p>
+                {pvCurrent
+                  ? `وسم: ${pvCurrent.tag} · معرّف ${pvCurrent.id}`
+                  : 'اختر بطاقة لعرض تفاصيلها هنا.'}
+              </p>
+              {#if pvCurrent}
+                <button
+                  type="button"
+                  class="button"
+                  style="min-height:22px;font-size:7.6px;margin-top:6px"
+                  onclick={() => pvRemove(pvCurrent.id)}>حذف</button
+                >
+              {/if}
+            </aside>
+          {/if}
+        </div>
+      </div>
+
+      <div class="hn-progress"><i style={`width:${hnPct}%`}></i></div>
+      <p class="hn-step">
+        {hnStats.done ? 'انتهت الجولة — يمكنك إعادتها' : (hnStep?.title ?? 'جاهز')}
+      </p>
+      <p class="hn-stepbody">
+        {hnStats.done
+          ? 'حُفظ التقدّم لهذه المساحة. لن تتكرر تلقائيًا.'
+          : (hnStep?.body ?? 'ابدأ الجولة لتظهر الإيماءة الإرشادية.')}
+      </p>
+
+      <div class="hn-nav">
+        <button type="button" class="button" onclick={hnPrev} disabled={hnStats.step === 0}
+          >السابق</button
+        >
+        <button type="button" class="button primary" onclick={hnNext}>التالي</button>
+        <button type="button" class="button" onclick={hnSkip}>تخطي</button>
+        <button type="button" class="button" onclick={hnReplay}>إعادة</button>
+      </div>
+
+      <div class="hn-stats">
+        <div><b>{hnStats.fired}</b><span>تلميح</span></div>
+        <div><b>{hnStats.seen}</b><span>شوهد</span></div>
+        <div><b>{hnPct}%</b><span>تقدّم</span></div>
+        <div><b>{pvCards.length}</b><span>سجل</span></div>
+      </div>
+
+      <div class="hn-row">
+        <label for="hn-tour">الجولة</label>
+        <select id="hn-tour" bind:value={hnTour} onchange={hnStart}>
+          {#each Object.entries(HINT_TOURS) as [id, t] (id)}
+            <option value={id}>{t.label}</option>
+          {/each}
+        </select>
+      </div>
+
+      <div class="hn-row">
+        <label for="hn-size">حجم السهم</label><output>{hn.arrowSize}px</output>
+        <input
+          id="hn-size"
+          type="range"
+          min="16"
+          max="56"
+          step="1"
+          bind:value={hn.arrowSize}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-gap">بُعد السهم</label><output>{hn.arrowGap}px</output>
+        <input
+          id="hn-gap"
+          type="range"
+          min="4"
+          max="48"
+          step="1"
+          bind:value={hn.arrowGap}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-life">عمر الإيماءة</label><output>{hn.gestureLife}ms</output>
+        <input
+          id="hn-life"
+          type="range"
+          min="400"
+          max="2600"
+          step="50"
+          bind:value={hn.gestureLife}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-bounce">سعة الارتداد</label><output>{hn.bounce}px</output>
+        <input
+          id="hn-bounce"
+          type="range"
+          min="0"
+          max="24"
+          step="1"
+          bind:value={hn.bounce}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-wig">الميلان</label><output>{hn.wiggle.toFixed(1)}°</output>
+        <input
+          id="hn-wig"
+          type="range"
+          min="0"
+          max="14"
+          step="0.2"
+          bind:value={hn.wiggle}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-pulse">شدة الوميض</label><output>{hn.pulseIntensity.toFixed(2)}</output>
+        <input
+          id="hn-pulse"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={hn.pulseIntensity}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-pdur">مدة الوميض</label><output>{hn.pulseDuration}ms</output>
+        <input
+          id="hn-pdur"
+          type="range"
+          min="500"
+          max="3000"
+          step="50"
+          bind:value={hn.pulseDuration}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-dim">تعتيم الخلفية</label><output>{Math.round(hn.dim * 100)}%</output>
+        <input
+          id="hn-dim"
+          type="range"
+          min="0"
+          max="0.8"
+          step="0.02"
+          bind:value={hn.dim}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-pad">هامش الإبراز</label><output>{hn.pad}px</output>
+        <input
+          id="hn-pad"
+          type="range"
+          min="0"
+          max="26"
+          step="1"
+          bind:value={hn.pad}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-glow">التوهج</label><output>{Math.round(hn.glow * 100)}%</output>
+        <input
+          id="hn-glow"
+          type="range"
+          min="0"
+          max="1"
+          step="0.02"
+          bind:value={hn.glow}
+          oninput={hnRefresh}
+        />
+      </div>
+      <div class="hn-row">
+        <label for="hn-delay">مهلة التقدّم التلقائي</label><output>{hn.stepDelay}ms</output>
+        <input id="hn-delay" type="range" min="0" max="1200" step="20" bind:value={hn.stepDelay} />
+      </div>
+
+      <div class="hn-toggles">
+        <div class="hn-row">
+          <label for="hn-spot">إبراز البؤرة</label><input
+            id="hn-spot"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.spotlight}
+            oninput={hnRefresh}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-arrow">السهم</label><input
+            id="hn-arrow"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.arrow}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-labels">بطاقة الشرح</label><input
+            id="hn-labels"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.labels}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-badges">شارات الجديد</label><input
+            id="hn-badges"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.badges}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-auto">تقدّم بالنقر</label><input
+            id="hn-auto"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.autoAdvance}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-red">تقليل الحركة</label><input
+            id="hn-red"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.reduced}
+            onchange={hnRefresh}
+          />
+        </div>
+        <div class="hn-row">
+          <label for="hn-pause">إيقاف مؤقت</label><input
+            id="hn-pause"
+            class="hn-switch"
+            type="checkbox"
+            bind:checked={hn.paused}
+            onchange={hnRefresh}
+          />
+        </div>
+      </div>
+
+      <div class="hn-actions">
+        <button type="button" class="button primary wide" onclick={hnStart}
+          >ابدأ الجولة المحددة</button
+        >
+        <button type="button" class="button wide" onclick={hnRealTour}
+          >جولة مساحة العمل الحقيقية</button
+        >
+        <button type="button" class="button" onclick={hnPoint}>أشر الآن</button>
+        <button type="button" class="button" onclick={hnRandomize}>تنويع عشوائي</button>
+        <button type="button" class="button" onclick={hnReset}>إعادة ضبط</button>
+        <button type="button" class="button" onclick={() => hnHandle?.resetSeen()}
+          >مسح المُشاهَد</button
+        >
+        <button type="button" class="button wide" onclick={hnExport}
+          >{hnCopied ? 'تم النسخ ✓' : 'نسخ الإعدادات والتقدّم JSON'}</button
+        >
+        <button type="button" class="button wide" onclick={hnDownloadArrow}
+          >تنزيل سهم الإيماءة SVG</button
+        >
+      </div>
+
+      <p class="hn-note">
+        صامتة تمامًا، لا تحجب النقر، وتُغلق بـ ESC. التقدّم محفوظ لكل مساحة عمل على حدة، والعناصر
+        غير المُشاهَدة تحمل وميضًا خفيفًا ونقطة تنبيه حتى يتفاعل معها المستخدم.
+      </p>
+    </div>
   </section>
   {#if presenceActive}
     <div class="presence-layer" bind:this={presenceRoot} aria-hidden="true"></div>
@@ -1452,7 +4116,7 @@
   {/if}
   <div class="app-main">
     <Topbar
-      {theme}
+      theme={topbarTheme}
       ontoggletheme={toggleTheme}
       {paletteControl}
       onmenu={() => {

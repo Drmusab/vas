@@ -1144,7 +1144,10 @@ export interface LivingGradOpts {
 
 const GRAD_SELECTOR = '[data-gradient], .sidebar, .project-header';
 const OVERLAY_MUTATION_SELECTOR =
-  '.ambient-light, .presence-layer, .toast-stack, .night-veil, .empty-scene, .empty-wave, .display-dock';
+  '.ambient-light, .presence-layer, .toast-stack, .night-veil, .empty-scene, .empty-wave, ' +
+  '.studio-rail, .display-dock, .light-dock, .dv-dock, .motion-dock, .generative-dock, ' +
+  '.context-dock, .celebrate-dock, .hints-dock, .hint-layer, .hint-gesture, ' +
+  '.ctx-guide, .ctx-trail, .celebrate-canvas, .paper-grain, .blue-cut';
 
 interface GradTarget {
   el: HTMLElement;
@@ -1774,35 +1777,6 @@ interface ALSInstance {
 }
 type ALSCtor = new (o?: { frequency?: number }) => ALSInstance;
 
-const BASE_DARK = {
-  base: 0.15,
-  elev: 0.21,
-  overlay: 0.25,
-  inset: 0.12,
-  border: 0.34,
-  borderSoft: 0.25,
-  text: 0.95,
-  muted: 0.7,
-  dim: 0.64,
-  accent: 0.79,
-  accentStrong: 0.85,
-  cSurface: 0.02,
-};
-const BASE_LIGHT = {
-  base: 0.968,
-  elev: 0.994,
-  overlay: 0.945,
-  inset: 0.925,
-  border: 0.72,
-  borderSoft: 0.84,
-  text: 0.23,
-  muted: 0.43,
-  dim: 0.47,
-  accent: 0.46,
-  accentStrong: 0.38,
-  cSurface: 0.01,
-};
-
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 export function solarTimes(now: Date, lat: number, lng: number): { rise: number; set: number } | null {
@@ -2026,8 +2000,9 @@ export function installAdaptiveDisplay(get: () => DisplaySettings): {
     const s = get();
     const now = new Date();
     const nowMs = now.getTime();
-    const dark = (root.dataset.theme ?? 'dark') !== 'light';
-    const b = dark ? BASE_DARK : BASE_LIGHT;
+    const themeName = root.dataset.theme ?? 'dark';
+    const dark = themeName === 'dark';
+    const b = lightBaseFor(themeName);
 
     if (s.sensor) {
       if (!sensor && !sensorAttempted) startSensor();
@@ -2170,5 +2145,2879 @@ export function installAdaptiveDisplay(get: () => DisplaySettings): {
       sunrise: sunriseStr,
       sunset: sunsetStr,
     }),
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   DATA VISUALIZATION PALETTE — ألوان البيانات
+   • 8 ألوان متمايزة إدراكيًا (OKLCH) تعمل في الفاتح والداكن
+   • تدرّج سطوع + أنماط خط + علامات + تسميات مباشرة = تمييز بلا اعتماد على اللون وحده
+   • Cross-fade: النسخة القديمة تتلاشى بينما الجديدة تظهر بالتداخل
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface DataPaletteSettings {
+  scheme: 'distinct' | 'workspace' | 'cvd' | 'mono';
+  hueShift: number;
+  chroma: number;
+  spread: number;
+  stroke: number;
+  pattern: number;
+  fade: number;
+  overlap: number;
+  patterns: boolean;
+  labels: boolean;
+  markers: boolean;
+  grid: boolean;
+  autoTick: boolean;
+  corner: 'br' | 'bl' | 'tr' | 'tl';
+}
+
+export const defaultDataPalette: DataPaletteSettings = {
+  scheme: 'distinct',
+  hueShift: 0,
+  chroma: 0.15,
+  spread: 0.55,
+  stroke: 2.2,
+  pattern: 0.8,
+  fade: 420,
+  overlap: 0.7,
+  patterns: true,
+  labels: true,
+  markers: true,
+  grid: true,
+  autoTick: true,
+  corner: 'br'
+};
+
+export const DATA_HUES = [250, 200, 150, 105, 75, 40, 12, 320];
+export const DATA_NAMES = [
+  'Indigo', 'Cyan', 'Green', 'Lime', 'Amber', 'Orange', 'Crimson', 'Magenta'
+];
+const CVD_HUES = [255, 215, 190, 95, 70, 45, 20, 300];
+const DARK_L = [0.70, 0.79, 0.74, 0.85, 0.80, 0.72, 0.66, 0.77];
+const LIGHT_L = [0.50, 0.58, 0.49, 0.63, 0.55, 0.47, 0.42, 0.53];
+const DASHES = [
+  '', '7 3', '2 3', '11 4 2 4', '1 4', '14 5', '4 2 1 2', '9 3 2 3'
+];
+const MARKS = [
+  'M0 -3.4A3.4 3.4 0 1 0 0 3.4A3.4 3.4 0 1 0 0 -3.4Z',
+  'M-3 -3H3V3H-3Z',
+  'M0 -3.6L3.3 2.6H-3.3Z',
+  'M0 -3.6L3.4 0L0 3.6L-3.4 0Z',
+  'M-3.2 -1H-1V-3.2H1V-1H3.2V1H1V3.2H-1V1H-3.2Z',
+  'M0 -3.8L1.1 -1.1L3.8 0L1.1 1.1L0 3.8L-1.1 1.1L-3.8 0L-1.1 -1.1Z',
+  'M-1.7 -3L1.7 -3L3.4 0L1.7 3L-1.7 3L-3.4 0Z',
+  'M0 3.6L3.3 -2.6H-3.3Z'
+];
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
+export function dataColors(
+  s: DataPaletteSettings,
+  theme: 'dark' | 'light',
+  wsHue: number
+): string[] {
+  const baseL = theme === 'light' ? LIGHT_L : DARK_L;
+  const out: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    let h: number;
+    let c = s.chroma;
+    let l = baseL[i];
+    if (s.scheme === 'cvd') h = CVD_HUES[i];
+    else if (s.scheme === 'mono') { h = wsHue; c = s.chroma * (0.35 + (i % 4) * 0.22); }
+    else if (s.scheme === 'workspace') h = wsHue + i * 41;
+    else h = DATA_HUES[i];
+    h = (h + s.hueShift + 360) % 360;
+    const mid = (baseL[0] + baseL[7]) / 2;
+    l = mid + (l - mid) * (0.35 + s.spread * 1.3);
+    out.push(`oklch(${clamp01(l).toFixed(3)} ${Math.max(0.02, c).toFixed(3)} ${h.toFixed(1)})`);
+  }
+  return out;
+}
+
+interface GhostRec { ghost: SVGElement; timer: ReturnType<typeof setTimeout> }
+
+export function installDataPalette(
+  get: () => DataPaletteSettings,
+  getWsHue: () => number = () => 200
+): { stop(): void; refresh(): void; colors(): string[]; ghosts(): number } {
+  if (typeof document === 'undefined' || typeof window === 'undefined')
+    return { stop: () => {}, refresh: () => {}, colors: () => [], ghosts: () => 0 };
+
+  const root = document.documentElement;
+  const ghostMap = new Map<SVGElement, GhostRec>();
+  const charts = new Set<SVGSVGElement>();
+  const observers = new Map<SVGSVGElement, MutationObserver>();
+  let current: string[] = [];
+  let applying = false;
+  let disposed = false;
+  let scanTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const theme = (): 'dark' | 'light' =>
+    root.dataset.theme === 'light' || root.dataset.theme === 'warm' ? 'light' : 'dark';
+
+  function seriesOf(svg: SVGSVGElement): SVGGraphicsElement[] {
+    const all = svg.querySelectorAll<SVGGraphicsElement>('path, polyline, line, rect, circle');
+    return Array.from(all).filter((el) => {
+      if (el.classList.contains('dv-ghost') || el.classList.contains('flow-dot')) return false;
+      if (el.closest('.dv-deco')) return false;
+      if (el.tagName === 'rect' || el.tagName === 'circle') return el.hasAttribute('data-series');
+      return true;
+    });
+  }
+
+  function indexOf(el: SVGGraphicsElement, order: number): number {
+    const explicit = el.getAttribute('data-dv');
+    if (explicit !== null) {
+      const n = Number(explicit);
+      if (Number.isFinite(n)) return ((n % 8) + 8) % 8;
+    }
+    return order % 8;
+  }
+
+  function paint(svg: SVGSVGElement): void {
+    const s = get();
+    const list = seriesOf(svg);
+    applying = true;
+    list.forEach((el, i) => {
+      const idx = indexOf(el, i);
+      const color = current[idx];
+      el.classList.add('dv-series');
+      el.style.setProperty('--dv-c', color);
+      const filled = el.tagName === 'rect' || el.tagName === 'circle';
+      if (filled) {
+        el.setAttribute('fill', color);
+        el.setAttribute('stroke', 'none');
+      } else {
+        el.setAttribute('stroke', color);
+        if (!el.hasAttribute('fill')) el.setAttribute('fill', 'none');
+        el.style.strokeWidth = String(s.stroke);
+        const dash = DASHES[idx];
+        if (s.patterns && dash && s.pattern > 0.02) {
+          const scaled = dash
+            .split(' ')
+            .map((n) => (Number(n) * (0.5 + s.pattern * 1.1)).toFixed(2))
+            .join(' ');
+          el.style.strokeDasharray = scaled;
+        } else {
+          el.style.strokeDasharray = '';
+        }
+      }
+    });
+    queueMicrotask(() => { applying = false; });
+  }
+
+  function decorate(svg: SVGSVGElement): void {
+    svg.querySelector('.dv-deco')?.remove();
+    const s = get();
+    if (!svg.hasAttribute('data-dv-decorate')) return;
+    if (!s.labels && !s.markers && !s.grid) return;
+    const vb = (svg.getAttribute('viewBox') ?? '0 0 320 170').split(/\s+/).map(Number);
+    const [vx, vy, vw, vh] = vb.length === 4 ? vb : [0, 0, 320, 170];
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'dv-deco');
+    g.setAttribute('aria-hidden', 'true');
+
+    if (s.grid) {
+      for (let i = 1; i <= 4; i++) {
+        const y = vy + (vh * i) / 5;
+        const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        ln.setAttribute('x1', String(vx + 6));
+        ln.setAttribute('x2', String(vx + vw - 6));
+        ln.setAttribute('y1', y.toFixed(1));
+        ln.setAttribute('y2', y.toFixed(1));
+        ln.setAttribute('class', 'dv-gridline');
+        g.appendChild(ln);
+      }
+    }
+
+    const list = seriesOf(svg).filter((el) => el.tagName === 'polyline' || el.tagName === 'path');
+    list.forEach((el, i) => {
+      const idx = indexOf(el, i);
+      const color = current[idx];
+      let pts: { x: number; y: number }[] = [];
+      if (el.tagName === 'polyline') {
+        const raw = (el.getAttribute('points') ?? '').trim().split(/\s+/);
+        pts = raw.map((p) => {
+          const [x, y] = p.split(',').map(Number);
+          return { x, y };
+        }).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+      } else {
+        const path = el as SVGPathElement;
+        try {
+          const L = path.getTotalLength();
+          for (let k = 0; k <= 11; k++) {
+            const p = path.getPointAtLength((L * k) / 11);
+            pts.push({ x: p.x, y: p.y });
+          }
+        } catch { pts = []; }
+      }
+      if (!pts.length) return;
+
+      if (s.markers) {
+        for (const k of [0, Math.floor(pts.length / 3), Math.floor((2 * pts.length) / 3), pts.length - 1]) {
+          const p = pts[k];
+          const m = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          m.setAttribute('d', MARKS[idx]);
+          m.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+          m.setAttribute('fill', color);
+          m.setAttribute('class', 'dv-marker');
+          g.appendChild(m);
+        }
+      }
+      if (s.labels) {
+        const last = pts[pts.length - 1];
+        const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        t.setAttribute('x', (last.x + 6).toFixed(1));
+        t.setAttribute('y', (last.y + 3).toFixed(1));
+        t.setAttribute('fill', color);
+        t.setAttribute('class', 'dv-label');
+        t.textContent = el.getAttribute('data-series') ?? DATA_NAMES[idx];
+        g.appendChild(t);
+      }
+    });
+    svg.appendChild(g);
+  }
+
+  function crossFade(el: SVGGraphicsElement, name: string, oldValue: string | null): void {
+    const s = get();
+    if (prefersReducedMotion() || !oldValue || s.fade < 40) return;
+    if (ghostMap.size > 26) return;
+    const prev = ghostMap.get(el);
+    if (prev) { clearTimeout(prev.timer); prev.ghost.remove(); ghostMap.delete(el); }
+
+    const ghost = el.cloneNode(false) as SVGGraphicsElement;
+    ghost.removeAttribute('id');
+    ghost.removeAttribute('data-series');
+    ghost.removeAttribute('data-dv');
+    ghost.setAttribute(name, oldValue);
+    ghost.setAttribute('class', 'dv-ghost');
+    ghost.style.strokeDasharray = el.style.strokeDasharray;
+    ghost.style.strokeWidth = el.style.strokeWidth;
+    ghost.style.opacity = '1';
+    el.parentNode?.insertBefore(ghost, el);
+
+    const startOp = Math.max(0.05, 1 - s.overlap * 0.9);
+    el.style.transition = 'none';
+    el.style.opacity = String(startOp);
+    ghost.style.transition = `opacity ${s.fade}ms cubic-bezier(0.4,0,1,1)`;
+    requestAnimationFrame(() => {
+      el.style.transition = `opacity ${s.fade}ms cubic-bezier(0,0,0.2,1), stroke ${s.fade}ms linear, fill ${s.fade}ms linear`;
+      el.style.opacity = '1';
+      ghost.style.opacity = '0';
+    });
+    const timer = setTimeout(() => {
+      ghost.remove();
+      ghostMap.delete(el);
+    }, s.fade + 90);
+    ghostMap.set(el, { ghost, timer });
+  }
+
+  function attach(svg: SVGSVGElement): void {
+    if (charts.has(svg)) return;
+    charts.add(svg);
+    paint(svg);
+    decorate(svg);
+    const mo = new MutationObserver((recs) => {
+      if (applying || disposed) return;
+      let structural = false;
+      for (const r of recs) {
+        const t = r.target as SVGGraphicsElement;
+        if (r.type === 'childList') { structural = true; continue; }
+        if (t.classList?.contains('dv-ghost') || t.closest?.('.dv-deco')) continue;
+        const a = r.attributeName ?? '';
+        if (['d', 'points', 'height', 'y', 'width', 'x', 'cx', 'cy', 'r'].includes(a)) {
+          crossFade(t, a, r.oldValue);
+          structural = true;
+        }
+      }
+      if (structural) { paint(svg); decorate(svg); }
+    });
+    mo.observe(svg, {
+      attributes: true,
+      attributeOldValue: true,
+      attributeFilter: ['d', 'points', 'height', 'y', 'width', 'x', 'cx', 'cy', 'r'],
+      childList: true,
+      subtree: true
+    });
+    observers.set(svg, mo);
+  }
+
+  function apply(): void {
+    if (disposed) return;
+    const s = get();
+    current = dataColors(s, theme(), getWsHue());
+    current.forEach((c, i) => root.style.setProperty(`--dv-${i + 1}`, c));
+    root.style.setProperty('--dv-stroke', String(s.stroke));
+    root.style.setProperty('--dv-fade', `${s.fade}ms`);
+    root.style.setProperty('--dv-ink', theme() === 'light' ? 'oklch(0.30 0.02 250)' : 'oklch(0.92 0.01 250)');
+    for (const svg of charts) { paint(svg); decorate(svg); }
+  }
+
+  function scan(): void {
+    for (const svg of Array.from(document.querySelectorAll<SVGSVGElement>('svg[data-chart]'))) attach(svg);
+    apply();
+  }
+
+  const bodyMo = new MutationObserver((records) => {
+    if (disposed || document.visibilityState === 'hidden' || isOverlayOnlyMutation(records)) return;
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => {
+      if (!disposed && document.visibilityState === 'visible') scan();
+    }, 220);
+  });
+  bodyMo.observe(document.body, { childList: true, subtree: true });
+  const themeMo = new MutationObserver(apply);
+  themeMo.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  const onVis = (): void => {
+    if (document.visibilityState === 'visible') scan();
+  };
+  document.addEventListener('visibilitychange', onVis);
+  scan();
+
+  return {
+    stop() {
+      disposed = true;
+      clearTimeout(scanTimer);
+      bodyMo.disconnect();
+      themeMo.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      for (const [, mo] of observers) mo.disconnect();
+      observers.clear();
+      for (const [, rec] of ghostMap) { clearTimeout(rec.timer); rec.ghost.remove(); }
+      ghostMap.clear();
+      for (const svg of charts) svg.querySelector('.dv-deco')?.remove();
+      charts.clear();
+      for (let i = 1; i <= 8; i++) root.style.removeProperty(`--dv-${i}`);
+      root.style.removeProperty('--dv-stroke');
+      root.style.removeProperty('--dv-fade');
+      root.style.removeProperty('--dv-ink');
+    },
+    refresh: apply,
+    colors: () => current.slice(),
+    ghosts: () => ghostMap.size
+  };
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   MODERN LIGHT MODE — وضع فاتح حديث + وضع فاتح دافئ (~5000K)
+   لا أبيض نقي ولا أسود نقي: ورق مصبوغ بلطف ونص بحبر مزرق
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface LightTokens {
+  base: number; elev: number; overlay: number; inset: number;
+  border: number; borderSoft: number;
+  text: number; muted: number; dim: number;
+  accent: number; accentStrong: number; cSurface: number;
+}
+
+export const lightPresets: Record<'dark' | 'light' | 'warm', LightTokens> = {
+  dark: {
+    base: 0.15, elev: 0.21, overlay: 0.25, inset: 0.12,
+    border: 0.34, borderSoft: 0.25,
+    text: 0.95, muted: 0.70, dim: 0.64,
+    accent: 0.79, accentStrong: 0.85, cSurface: 0.02
+  },
+  light: {
+    base: 0.98, elev: 0.995, overlay: 0.965, inset: 0.955,
+    border: 0.86, borderSoft: 0.91,
+    text: 0.20, muted: 0.44, dim: 0.56,
+    accent: 0.50, accentStrong: 0.43, cSurface: 0.005
+  },
+  warm: {
+    base: 0.975, elev: 0.99, overlay: 0.955, inset: 0.945,
+    border: 0.85, borderSoft: 0.90,
+    text: 0.22, muted: 0.45, dim: 0.58,
+    accent: 0.51, accentStrong: 0.44, cSurface: 0.022
+  }
+};
+
+const LIGHT_DEFAULTS: Record<'dark' | 'light' | 'warm', LightTokens> = JSON.parse(
+  JSON.stringify(lightPresets)
+);
+
+export function lightBaseFor(theme: string): LightTokens {
+  return lightPresets[theme as 'dark' | 'light' | 'warm'] ?? lightPresets.dark;
+}
+
+export interface LightSettings {
+  mode: 'dark' | 'light' | 'warm';
+  kelvin: number;
+  tint: number;
+  textL: number;
+  separation: number;
+  contrast: number;
+  lineH: number;
+  tracking: number;
+  measure: number;
+  grain: boolean;
+  blueCut: number;
+  autoWarm: boolean;
+}
+
+export const defaultLight: LightSettings = {
+  mode: 'light',
+  kelvin: 7500,
+  tint: 1,
+  textL: 0.20,
+  separation: 0.55,
+  contrast: 0.06,
+  lineH: 1.72,
+  tracking: 0,
+  measure: 66,
+  grain: true,
+  blueCut: 0,
+  autoWarm: false
+};
+
+export const KELVIN_PRESETS = [
+  { k: 2700, label: '2700K شمعة' },
+  { k: 4000, label: '4000K دافئ' },
+  { k: 5000, label: '5000K قراءة' },
+  { k: 6500, label: '6500K نهار' },
+  { k: 7500, label: '7500K بارد' }
+];
+
+const lc = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+
+export function kelvinToPaper(k: number): { hue: number; chroma: number } {
+  const kk = lc(k, 2700, 7500);
+  if (kk <= 5000) {
+    const t = (kk - 2700) / 2300;
+    return { hue: 60 + t * 20, chroma: 0.055 - t * 0.033 };
+  }
+  const t = (kk - 5000) / 2500;
+  return { hue: 80 + t * 170, chroma: 0.022 - t * 0.017 };
+}
+
+export function installLightStudio(get: () => LightSettings): {
+  stop(): void; refresh(): void; css(): string;
+} {
+  if (typeof document === 'undefined' || typeof window === 'undefined')
+    return { stop: () => {}, refresh: () => {}, css: () => '' };
+  const root = document.documentElement;
+  let disposed = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+
+  const grain = document.createElement('div');
+  grain.className = 'paper-grain';
+  grain.setAttribute('aria-hidden', 'true');
+  const blue = document.createElement('div');
+  blue.className = 'blue-cut';
+  blue.setAttribute('aria-hidden', 'true');
+  document.body.append(grain, blue);
+
+  let last: Record<string, string> = {};
+
+  function apply(): void {
+    const s = get();
+    const d = LIGHT_DEFAULTS[s.mode];
+    const dark = s.mode === 'dark';
+    const dir = dark ? 1 : -1;
+    const sep = 0.35 + s.separation * 1.3;
+
+    let kelvin = s.kelvin;
+    if (s.autoWarm && !dark) {
+      const h = new Date().getHours() + new Date().getMinutes() / 60;
+      const evening = h >= 17 ? Math.min(1, (h - 17) / 3) : h < 7 ? 1 : 0;
+      kelvin = kelvin + (4200 - kelvin) * evening;
+    }
+    const paper = kelvinToPaper(kelvin);
+
+    const t: LightTokens = {
+      base: d.base,
+      elev: lc(d.base + (d.elev - d.base) * sep, 0.03, 0.998),
+      overlay: lc(d.base + (d.overlay - d.base) * sep, 0.03, 0.998),
+      inset: lc(d.base + (d.inset - d.base) * sep, 0.03, 0.998),
+      border: lc(d.border - dir * s.contrast * 0.20, 0.10, 0.96),
+      borderSoft: lc(d.borderSoft - dir * s.contrast * 0.14, 0.08, 0.97),
+      text: lc(s.textL + dir * s.contrast * 0.08, 0.08, 0.98),
+      muted: lc(s.textL + dir * (0.24 - s.contrast * 0.20), 0.12, 0.94),
+      dim: lc(s.textL + dir * (0.38 - s.contrast * 0.18), 0.14, 0.92),
+      accent: lc(d.accent + dir * s.contrast * 0.05, 0.20, 0.95),
+      accentStrong: lc(d.accentStrong + dir * s.contrast * 0.05, 0.18, 0.97),
+      cSurface: dark ? d.cSurface : paper.chroma * s.tint
+    };
+    Object.assign(lightPresets[s.mode], t);
+
+    const vars: Record<string, string> = {
+      '--l-base': t.base.toFixed(4),
+      '--l-elev': t.elev.toFixed(4),
+      '--l-overlay': t.overlay.toFixed(4),
+      '--l-inset': t.inset.toFixed(4),
+      '--l-border': t.border.toFixed(4),
+      '--l-border-soft': t.borderSoft.toFixed(4),
+      '--l-text': t.text.toFixed(4),
+      '--l-muted': t.muted.toFixed(4),
+      '--l-dim': t.dim.toFixed(4),
+      '--l-accent': t.accent.toFixed(4),
+      '--l-accent-strong': t.accentStrong.toFixed(4),
+      '--c-surface': t.cSurface.toFixed(4),
+      '--paper-h': (dark ? 250 : paper.hue).toFixed(1),
+      '--paper-c': (dark ? 0.02 : paper.chroma * s.tint).toFixed(4),
+      '--read-line': s.lineH.toFixed(2),
+      '--read-track': `${s.tracking.toFixed(2)}px`,
+      '--read-measure': `${Math.round(s.measure)}ch`,
+      '--grain-op': s.grain && !dark ? '0.055' : '0',
+      '--blue-cut': (s.blueCut * 0.17).toFixed(3),
+      '--shadow-1': dark ? '0 2px 10px #0007' : `0 2px 10px oklch(${t.text} 0.02 ${paper.hue} / 0.09)`,
+      '--shadow-2': dark ? '0 18px 50px #000a' : `0 18px 46px oklch(${t.text} 0.02 ${paper.hue} / 0.14)`,
+      '--shadow-3': dark ? '0 25px 100px #0008' : `0 26px 80px oklch(${t.text} 0.02 ${paper.hue} / 0.18)`
+    };
+    for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+    last = vars;
+    root.dataset.theme = s.mode;
+    root.dataset.paper = s.mode === 'warm' ? 'warm' : s.mode === 'light' ? 'cool' : 'dark';
+    root.dataset.reading = s.lineH >= 1.6 ? 'on' : 'off';
+  }
+
+  const syncTimer = (): void => {
+    if (disposed || document.visibilityState === 'hidden') {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+      return;
+    }
+    if (get().autoWarm) apply();
+    if (timer === undefined) {
+      timer = setInterval(() => {
+        if (!disposed && document.visibilityState === 'visible' && get().autoWarm) apply();
+      }, 60000);
+    }
+  };
+  document.addEventListener('visibilitychange', syncTimer);
+  apply();
+  syncTimer();
+
+  return {
+    stop() {
+      disposed = true;
+      if (timer !== undefined) clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncTimer);
+      grain.remove();
+      blue.remove();
+      for (const k of Object.keys(last)) root.style.removeProperty(k);
+      delete root.dataset.paper;
+      delete root.dataset.reading;
+    },
+    refresh: apply,
+    css() {
+      const s = get();
+      const p = lightPresets[s.mode];
+      const paper = kelvinToPaper(s.kelvin);
+      const h = s.mode === 'dark' ? 250 : paper.hue;
+      const c = s.mode === 'dark' ? 0.02 : paper.chroma * s.tint;
+      return [
+        `:root[data-theme='${s.mode}'] {`,
+        `  --bg-base:      oklch(${p.base.toFixed(3)} ${c.toFixed(4)} ${h.toFixed(1)});`,
+        `  --bg-elevated:  oklch(${p.elev.toFixed(3)} ${(c * 0.7).toFixed(4)} ${h.toFixed(1)});`,
+        `  --bg-overlay:   oklch(${p.overlay.toFixed(3)} ${(c * 1.2).toFixed(4)} ${h.toFixed(1)});`,
+        `  --bg-inset:     oklch(${p.inset.toFixed(3)} ${c.toFixed(4)} ${h.toFixed(1)});`,
+        `  --border:       oklch(${p.border.toFixed(3)} ${(c * 1.6).toFixed(4)} ${h.toFixed(1)});`,
+        `  --text-primary: oklch(${p.text.toFixed(3)} 0.02 ${h.toFixed(1)});`,
+        `  --text-muted:   oklch(${p.muted.toFixed(3)} 0.022 ${h.toFixed(1)});`,
+        `  --accent:       oklch(${p.accent.toFixed(3)} var(--ws-c) var(--ws-h));`,
+        `}`
+      ].join('\n');
+    }
+  };
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   MOTION AS STATE — آلة حالة حركة: كل حالة حركة مميزة، والانتقال حركة
+   الانتقالات محكومة بحراس + قنوات، فلا تتضارب حركتان على نفس الهدف
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export type MotionStateName =
+  | 'idle' | 'entering' | 'exiting' | 'moving' | 'feedback'
+  | 'loading' | 'success' | 'error' | 'focus' | 'empty' | 'switching';
+
+export type MotionEventName =
+  | 'ENTER' | 'EXIT' | 'MOVE' | 'PRESS' | 'LOAD' | 'RESOLVE' | 'FAIL'
+  | 'FOCUS' | 'BLUR' | 'EMPTY' | 'POPULATE' | 'SWITCH' | 'SETTLE' | 'RESET';
+
+export interface MotionSettings {
+  speed: number;
+  durationScale: number;
+  easing: 'auto' | 'standard' | 'decelerate' | 'accelerate' | 'spring' | 'emphasized';
+  stagger: number;
+  intensity: number;
+  policy: 'replace' | 'queue' | 'coalesce';
+  reduced: boolean;
+  autoCycle: boolean;
+  trace: boolean;
+}
+
+export const defaultMotionSettings: MotionSettings = {
+  speed: 1,
+  durationScale: 1,
+  easing: 'auto',
+  stagger: 34,
+  intensity: 1,
+  policy: 'replace',
+  reduced: false,
+  autoCycle: false,
+  trace: true
+};
+
+export const MOTION_EVENTS: { id: MotionEventName; label: string }[] = [
+  { id: 'ENTER', label: 'دخول' }, { id: 'EXIT', label: 'خروج' },
+  { id: 'MOVE', label: 'إزاحة' }, { id: 'PRESS', label: 'ضغط' },
+  { id: 'LOAD', label: 'تحميل' }, { id: 'RESOLVE', label: 'نجاح' },
+  { id: 'FAIL', label: 'خطأ' }, { id: 'FOCUS', label: 'تركيز' },
+  { id: 'BLUR', label: 'إلغاء تركيز' }, { id: 'EMPTY', label: 'فراغ' },
+  { id: 'POPULATE', label: 'امتلاء' }, { id: 'SWITCH', label: 'تبديل مساحة' },
+  { id: 'SETTLE', label: 'استقرار' }, { id: 'RESET', label: 'تصفير' }
+];
+
+interface StateDef {
+  label: string;
+  duration: number;
+  easing: keyof typeof motion.easing;
+  channel: string;
+  settle?: number;
+}
+
+const STATES: Record<MotionStateName, StateDef> = {
+  idle:      { label: 'سكون',   duration: 200, easing: 'standard',   channel: 'surface' },
+  entering:  { label: 'دخول',   duration: 250, easing: 'decelerate', channel: 'surface', settle: 320 },
+  exiting:   { label: 'خروج',   duration: 150, easing: 'accelerate', channel: 'surface', settle: 220 },
+  moving:    { label: 'إزاحة',  duration: 250, easing: 'standard',   channel: 'layout',  settle: 320 },
+  feedback:  { label: 'تغذية',  duration: 80,  easing: 'standard',   channel: 'item',    settle: 150 },
+  loading:   { label: 'تحميل',  duration: 400, easing: 'standard',   channel: 'surface' },
+  success:   { label: 'نجاح',   duration: 600, easing: 'spring',     channel: 'surface', settle: 760 },
+  error:     { label: 'خطأ',    duration: 200, easing: 'standard',   channel: 'surface', settle: 420 },
+  focus:     { label: 'تركيز',  duration: 250, easing: 'decelerate', channel: 'item' },
+  empty:     { label: 'فراغ',   duration: 400, easing: 'decelerate', channel: 'surface' },
+  switching: { label: 'تبديل',  duration: 400, easing: 'emphasized', channel: 'shell',   settle: 520 }
+};
+
+interface Edge { from: MotionStateName | '*'; event: MotionEventName; to: MotionStateName }
+
+const TRANSITIONS: Edge[] = [
+  { from: '*', event: 'RESET', to: 'idle' },
+  { from: '*', event: 'SWITCH', to: 'switching' },
+  { from: 'idle', event: 'ENTER', to: 'entering' },
+  { from: 'idle', event: 'EXIT', to: 'exiting' },
+  { from: 'idle', event: 'MOVE', to: 'moving' },
+  { from: 'idle', event: 'PRESS', to: 'feedback' },
+  { from: 'idle', event: 'LOAD', to: 'loading' },
+  { from: 'idle', event: 'FOCUS', to: 'focus' },
+  { from: 'idle', event: 'EMPTY', to: 'empty' },
+  { from: 'entering', event: 'LOAD', to: 'loading' },
+  { from: 'entering', event: 'PRESS', to: 'feedback' },
+  { from: 'moving', event: 'LOAD', to: 'loading' },
+  { from: 'focus', event: 'LOAD', to: 'loading' },
+  { from: 'focus', event: 'BLUR', to: 'idle' },
+  { from: 'focus', event: 'PRESS', to: 'feedback' },
+  { from: 'empty', event: 'POPULATE', to: 'entering' },
+  { from: 'empty', event: 'ENTER', to: 'entering' },
+  { from: 'loading', event: 'RESOLVE', to: 'success' },
+  { from: 'loading', event: 'FAIL', to: 'error' },
+  { from: 'success', event: 'ENTER', to: 'entering' },
+  { from: 'error', event: 'LOAD', to: 'loading' },
+  { from: '*', event: 'SETTLE', to: 'idle' }
+];
+
+const RING: MotionStateName[] = [
+  'entering', 'feedback', 'exiting', 'loading', 'success',
+  'error', 'focus', 'empty', 'switching', 'moving'
+];
+
+export const MOTION_NODES: { id: MotionStateName; label: string; x: number; y: number }[] = [
+  { id: 'idle', label: STATES.idle.label, x: 170, y: 118 },
+  ...RING.map((id, i) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / RING.length;
+    return { id, label: STATES[id].label, x: 170 + Math.cos(a) * 96, y: 118 + Math.sin(a) * 86 };
+  })
+];
+
+export const MOTION_EDGES: { id: string; a: MotionStateName; b: MotionStateName; d: string }[] =
+  RING.map((id) => {
+    const n = MOTION_NODES.find((v) => v.id === id)!;
+    const c = MOTION_NODES[0];
+    const mx = (n.x + c.x) / 2;
+    const my = (n.y + c.y) / 2;
+    const dx = n.x - c.x;
+    const dy = n.y - c.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const cx = mx - (dy / len) * 13;
+    const cy = my + (dx / len) * 13;
+    return { id: `idle:${id}`, a: 'idle' as MotionStateName, b: id, d: `M${c.x} ${c.y} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${n.x} ${n.y}` };
+  }).concat([
+    { id: 'loading:success', a: 'loading', b: 'success', d: 'M266 118 Q290 100 314 118' },
+    { id: 'loading:error', a: 'loading', b: 'error', d: 'M266 118 Q170 210 74 118' }
+  ]);
+
+export interface MotionTrace {
+  t: number; from: MotionStateName; event: MotionEventName; to: MotionStateName; ok: boolean; target: string;
+}
+
+function framesFor(name: MotionStateName, k: number): Keyframe[] {
+  const s = (v: number): number => v * k;
+  switch (name) {
+    case 'entering': return [{ opacity: 0, transform: `translateY(${s(9)}px) scale(.985)` }, { opacity: 1, transform: 'none' }];
+    case 'exiting': return [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${s(-5)}px) scale(.99)` }];
+    case 'moving': return [{ opacity: 0.86, transform: `translateX(${s(-7)}px)` }, { opacity: 1, transform: 'none' }];
+    case 'feedback': return [{ transform: 'scale(1)' }, { transform: `scale(${1 - 0.03 * k})`, offset: 0.45 }, { transform: 'scale(1)' }];
+    case 'loading': return [{ opacity: 0.72 }, { opacity: 1, offset: 0.5 }, { opacity: 0.72 }];
+    case 'success': return [{ transform: `scale(${1 - 0.06 * k})` }, { transform: `scale(${1 + 0.035 * k})`, offset: 0.55 }, { transform: 'scale(1)' }];
+    case 'error': return [
+      { transform: 'translateX(0)' }, { transform: `translateX(${s(-5)}px)`, offset: 0.2 },
+      { transform: `translateX(${s(5)}px)`, offset: 0.4 }, { transform: `translateX(${s(-3)}px)`, offset: 0.65 },
+      { transform: `translateX(${s(3)}px)`, offset: 0.85 }, { transform: 'translateX(0)' }
+    ];
+    case 'focus': return [{ transform: 'scale(1)' }, { transform: `scale(${1 + 0.012 * k})`, offset: 0.5 }, { transform: 'scale(1)' }];
+    case 'empty': return [{ opacity: 0.55, transform: `translateY(${s(7)}px)` }, { opacity: 1, transform: 'none' }];
+    case 'switching': return [
+      { opacity: 0.35, filter: `blur(${s(5)}px)`, transform: `translateX(${s(16)}px)` },
+      { opacity: 1, filter: 'blur(0px)', transform: 'none' }
+    ];
+    default: return [{ opacity: 1, transform: 'none' }];
+  }
+}
+
+interface Slot { anim: Animation | null; queue: (() => void)[] }
+
+export function installMotionState(
+  get: () => MotionSettings,
+  opts: { stage?: HTMLElement | null; root?: HTMLElement } = {}
+): {
+  stop(): void; refresh(): void; send(e: MotionEventName, target?: HTMLElement | null): boolean;
+  current(): MotionStateName; stats(): { active: number; queued: number; moves: number; blocked: number };
+  subscribe(fn: (r: MotionTrace) => void): () => void;
+} {
+  const noop = {
+    stop: () => {}, refresh: () => {}, send: () => false,
+    current: () => 'idle' as MotionStateName,
+    stats: () => ({ active: 0, queued: 0, moves: 0, blocked: 0 }),
+    subscribe: () => () => {}
+  };
+  if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
+
+  const root = opts.root ?? document.body;
+  const stage = opts.stage ?? document.getElementById('main-content');
+  const shell = document.querySelector<HTMLElement>('.app-shell');
+  const slots = new Map<HTMLElement, Map<string, Slot>>();
+  const subs = new Set<(r: MotionTrace) => void>();
+  let state: MotionStateName = 'idle';
+  let moves = 0;
+  let blocked = 0;
+  let disposed = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
+  let pending: { e: MotionEventName; t: HTMLElement | null } | null = null;
+  let cycleTimer: ReturnType<typeof setInterval> | undefined;
+  let obsTimer: ReturnType<typeof setTimeout> | undefined;
+  let selfWrite = false;
+
+  const slotFor = (el: HTMLElement, ch: string): Slot => {
+    let m = slots.get(el);
+    if (!m) { m = new Map(); slots.set(el, m); }
+    let s = m.get(ch);
+    if (!s) { s = { anim: null, queue: [] }; m.set(ch, s); }
+    return s;
+  };
+
+  const activeCount = (): number => {
+    let n = 0;
+    for (const [, m] of slots) for (const [, s] of m) if (s.anim?.playState === 'running') n++;
+    return n;
+  };
+  const queuedCount = (): number => {
+    let n = 0;
+    for (const [, m] of slots) for (const [, s] of m) n += s.queue.length;
+    return n;
+  };
+
+  function run(el: HTMLElement, name: MotionStateName, delay = 0): void {
+    const s = get();
+    const def = STATES[name];
+    const slot = slotFor(el, def.channel);
+    const reduce = s.reduced || prefersReducedMotion();
+    const dur = reduce ? 0 : Math.max(16, (def.duration * s.durationScale) / Math.max(0.15, s.speed));
+    const easeKey = s.easing === 'auto' ? def.easing : s.easing;
+    const easing = motion.easing[easeKey];
+
+    const start = (): void => {
+      slot.anim?.cancel();
+      selfWrite = true;
+      el.setAttribute('data-motion-state', name);
+      queueMicrotask(() => { selfWrite = false; });
+      if (reduce || typeof el.animate !== 'function') { slot.anim = null; drain(slot); return; }
+      const anim = el.animate(framesFor(name, s.intensity), {
+        duration: dur, easing, delay, fill: 'both'
+      });
+      slot.anim = anim;
+      anim.finished.then(() => {
+        if (slot.anim === anim) slot.anim = null;
+        try { anim.cancel(); } catch { /* finished */ }
+        drain(slot);
+      }).catch(() => { drain(slot); });
+    };
+
+    if (s.policy === 'queue' && slot.anim?.playState === 'running') {
+      if (slot.queue.length < 6) slot.queue.push(start);
+      return;
+    }
+    start();
+  }
+
+  function drain(slot: Slot): void {
+    const next = slot.queue.shift();
+    if (next) next();
+  }
+
+  function broadcast(name: MotionStateName, selector: string, cap = 14): void {
+    const s = get();
+    const list = Array.from(root.querySelectorAll<HTMLElement>(selector)).slice(0, cap);
+    list.forEach((el, i) => run(el, name, s.reduced ? 0 : i * s.stagger));
+  }
+
+  function emit(rec: MotionTrace): void {
+    for (const fn of subs) fn(rec);
+  }
+
+  function dispatch(e: MotionEventName, target?: HTMLElement | null, bypassCoalesce = false): boolean {
+    if (disposed) return false;
+    const s = get();
+    if (!bypassCoalesce && s.policy === 'coalesce' && e !== 'RESET' && e !== 'SETTLE') {
+      pending = { e, t: target ?? null };
+      clearTimeout(coalesceTimer);
+      coalesceTimer = setTimeout(() => {
+        const p = pending;
+        pending = null;
+        if (p && !disposed) dispatch(p.e, p.t, true);
+      }, 90);
+      return true;
+    }
+
+    const edge =
+      TRANSITIONS.find((t) => t.from === state && t.event === e) ??
+      TRANSITIONS.find((t) => t.from === '*' && t.event === e);
+
+    const el = target ?? stage ?? root;
+    if (!edge) {
+      blocked++;
+      if (s.trace) emit({ t: Date.now(), from: state, event: e, to: state, ok: false, target: el.className || el.tagName });
+      return false;
+    }
+
+    const from = state;
+    state = edge.to;
+    moves++;
+    clearTimeout(settleTimer);
+
+    const def = STATES[state];
+    const host = def.channel === 'shell' ? (shell ?? el) : el;
+    run(host, state);
+    if (stage && host !== stage) run(stage, state);
+
+    if (state === 'entering') broadcast('entering', '.idea-card, .source-card, .cluster-card, .vault-source');
+    if (state === 'switching') broadcast('entering', '.nav-item.active, .sidebar-workspace', 6);
+    if (state === 'moving') broadcast('moving', '.view-tabs a, .column-heading', 8);
+    if (state === 'empty') broadcast('empty', '.empty-state, .column-empty', 6);
+
+    if (def.settle) {
+      settleTimer = setTimeout(() => dispatch('SETTLE', null, true), def.settle / Math.max(0.2, s.speed));
+    }
+    if (s.trace) emit({ t: Date.now(), from, event: e, to: state, ok: true, target: host.className || host.tagName });
+    return true;
+  }
+
+  const send = (e: MotionEventName, target?: HTMLElement | null): boolean => dispatch(e, target, false);
+
+  function refresh(): void {
+    const s = get();
+    clearInterval(cycleTimer);
+    cycleTimer = undefined;
+    if (s.autoCycle && !disposed && document.visibilityState === 'visible' && !s.reduced && !prefersReducedMotion(root)) {
+      const script: MotionEventName[] = ['ENTER', 'PRESS', 'LOAD', 'RESOLVE', 'MOVE', 'FOCUS', 'BLUR', 'EMPTY', 'POPULATE', 'SWITCH'];
+      let i = 0;
+      cycleTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          send(script[i % script.length]);
+          i++;
+        }
+      }, 1500);
+    }
+  }
+
+  const onClick = (ev: MouseEvent): void => {
+    const t = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
+      '.button, .icon-button, .nav-item, .view-tabs a, .idea-card, .source-card'
+    );
+    if (t && !t.closest('.studio-rail, .motion-dock')) send('PRESS', t);
+  };
+  const onFocus = (ev: FocusEvent): void => {
+    const t = ev.target as HTMLElement | null;
+    if (t && t.matches('button, a, input, select, textarea, [tabindex]') && !t.closest('.studio-rail, .motion-dock'))
+      send('FOCUS', t);
+  };
+  const onInvalid = (ev: Event): void => {
+    const t = ev.target as HTMLElement | null;
+    if (t) send('FAIL', t);
+  };
+
+  const mo = new MutationObserver((recs) => {
+    if (selfWrite || disposed || document.visibilityState === 'hidden' || isOverlayOnlyMutation(recs)) return;
+    clearTimeout(obsTimer);
+    obsTimer = setTimeout(() => {
+      if (disposed || document.visibilityState === 'hidden') return;
+      for (const r of recs) {
+        const el = r.target as HTMLElement;
+        if (!el || !el.getAttribute) continue;
+        if (r.attributeName === 'data-motion-state') continue;
+        if (el.getAttribute('aria-busy') === 'true' || el.classList.contains('is-loading')) { send('LOAD', el); return; }
+        if (el.classList.contains('is-error')) { send('FAIL', el); return; }
+        if (el.classList.contains('is-success')) { send('RESOLVE'); return; }
+      }
+      const empty = root.querySelector('.empty-state, .column-empty');
+      if (empty && state === 'idle') send('EMPTY');
+      if (!empty && state === 'empty') send('POPULATE');
+    }, 130);
+  });
+
+  const stopMotionPref = watchMotionPreference(refresh, root);
+  document.addEventListener('visibilitychange', refresh);
+  root.addEventListener('click', onClick, true);
+  root.addEventListener('focusin', onFocus);
+  root.addEventListener('invalid', onInvalid, true);
+  mo.observe(root, { attributes: true, attributeFilter: ['class', 'aria-busy'], subtree: true, childList: true });
+  refresh();
+
+  return {
+    stop() {
+      disposed = true;
+      clearTimeout(settleTimer); clearTimeout(coalesceTimer); clearTimeout(obsTimer);
+      clearInterval(cycleTimer);
+      stopMotionPref();
+      document.removeEventListener('visibilitychange', refresh);
+      mo.disconnect();
+      root.removeEventListener('click', onClick, true);
+      root.removeEventListener('focusin', onFocus);
+      root.removeEventListener('invalid', onInvalid, true);
+      for (const [, m] of slots) for (const [, s] of m) { s.anim?.cancel(); s.queue.length = 0; }
+      slots.clear(); subs.clear();
+    },
+    refresh,
+    send,
+    current: () => state,
+    stats: () => ({ active: activeCount(), queued: queuedCount(), moves, blocked }),
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GENERATIVE MOTION — حركة توليدية مبنية على البيانات
+   • عدد العناصر يحدد إيقاع الدخول المتدرج (6 منحنيات توزيع)
+   • نبض البيانات: كل مؤشر يتنفس بفترة = مقلوب معدل تحديثه الفعلي
+   • السعة من مقدار التغيّر، والاضمحلال من عمر القراءة، والاضطراب من التقلب
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface GenSettings {
+  count: number;
+  budget: number;
+  curve: 'linear' | 'compress' | 'ease' | 'harmonic' | 'fibonacci' | 'golden';
+  rateScale: number;
+  amplitude: number;
+  turbulence: number;
+  halfLife: number;
+  waveform: 'sine' | 'breath' | 'heartbeat' | 'spike';
+  glow: number;
+  density: 'compact' | 'cozy' | 'roomy';
+  guides: boolean;
+  paused: boolean;
+  reduced: boolean;
+  cap: number;
+}
+
+export const defaultGen: GenSettings = {
+  count: 18,
+  budget: 900,
+  curve: 'harmonic',
+  rateScale: 1,
+  amplitude: 0.85,
+  turbulence: 0.28,
+  halfLife: 4.5,
+  waveform: 'breath',
+  glow: 0.6,
+  density: 'cozy',
+  guides: true,
+  paused: false,
+  reduced: false,
+  cap: 28
+};
+
+export interface PulseMetric {
+  id: string;
+  label: string;
+  short: string;
+  unit: string;
+  value: number;
+  decimals: number;
+  rate: number;
+  delta: number;
+  volatility: number;
+  series: number[];
+  lastAt: number;
+  nextAt: number;
+  impulse: number;
+  pulse: number;
+  updates: number;
+}
+
+const METRIC_SEED: Omit<PulseMetric, 'series' | 'lastAt' | 'nextAt' | 'impulse' | 'pulse' | 'updates'>[] = [
+  { id: 'ideas',    label: 'الأفكار النشطة',    short: 'أفكار',   unit: 'فكرة',  value: 128,  decimals: 0, rate: 42,  delta: 3.4,  volatility: 0.35 },
+  { id: 'gates',    label: 'بوابات معتمدة',     short: 'بوابات',  unit: 'بوابة', value: 37,   decimals: 0, rate: 18,  delta: 1.2,  volatility: 0.18 },
+  { id: 'reviews',  label: 'مراجعات معلّقة',    short: 'مراجعة',  unit: 'مراجعة', value: 9,    decimals: 0, rate: 9,   delta: -2.1, volatility: 0.42 },
+  { id: 'assets',   label: 'أصول المكتبة',      short: 'أصول',    unit: 'أصل',   value: 1932, decimals: 0, rate: 60,  delta: 5.8,  volatility: 0.22 },
+  { id: 'coverage', label: 'تغطية التوزيع',     short: 'تغطية',   unit: '%',     value: 78.4, decimals: 1, rate: 6,   delta: 0.9,  volatility: 0.12 },
+  { id: 'accuracy', label: 'دقة المراجعة',      short: 'دقة',     unit: '%',     value: 94.0, decimals: 1, rate: 24,  delta: 2.6,  volatility: 0.16 },
+  { id: 'latency',  label: 'زمن الاستجابة',     short: 'زمن',     unit: 'ms',    value: 240,  decimals: 0, rate: 120, delta: -4.7, volatility: 0.66 },
+  { id: 'handoffs', label: 'حزم الانتقال',      short: 'حزم',     unit: 'حزمة',  value: 15,   decimals: 0, rate: 3,   delta: 0.4,  volatility: 0.08 }
+];
+
+const CASCADE_SEL = '[data-cascade], .board-columns, .source-grid, .cluster-grid, .vault-grid';
+const INDICATOR_SEL =
+  '.vault-stats strong, .cluster-metrics strong, .column-count, .pipeline-summary strong, .score-ring > span';
+
+function genRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function staggerDelays(count: number, budget: number, curve: GenSettings['curve']): number[] {
+  const n = Math.max(1, Math.floor(count));
+  if (curve === 'linear') {
+    const step = budget / Math.max(6, n);
+    return Array.from({ length: n }, (_, i) => i * step);
+  }
+  if (curve === 'compress') return Array.from({ length: n }, (_, i) => (i * budget) / n);
+  if (curve === 'golden') return Array.from({ length: n }, (_, i) => ((i * 0.6180339887) % 1) * budget);
+
+  const w: number[] = [];
+  let fa = 1, fb = 1;
+  for (let i = 0; i < n; i++) {
+    if (curve === 'ease') w.push(Math.pow(i + 1, -0.65));
+    else if (curve === 'harmonic') w.push(1 / (i + 1));
+    else { w.push(fa); const t = fa + fb; fa = fb; fb = t; }
+  }
+  const sum = w.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0;
+  return w.map((v) => { const d = acc; acc += (v / sum) * budget; return d; });
+}
+
+function wave(p: number, kind: GenSettings['waveform']): number {
+  const x = p - Math.floor(p);
+  switch (kind) {
+    case 'sine': return 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
+    case 'breath': return Math.pow(Math.sin(Math.PI * x), 1.6);
+    case 'heartbeat': {
+      const g = (c: number, w: number): number => Math.exp(-((x - c) ** 2) / (2 * w * w));
+      return Math.min(1, g(0.12, 0.045) + 0.62 * g(0.31, 0.055));
+    }
+    case 'spike': return Math.exp(-((x - 0.07) ** 2) / 0.0022);
+    default: return 0;
+  }
+}
+
+export interface GenSnapshot {
+  now: number;
+  metrics: PulseMetric[];
+  events: Record<string, number[]>;
+  timing: { count: number; first: number; last: number; total: number };
+  ups: number;
+  running: number;
+}
+
+export function installGenerativeMotion(
+  get: () => GenSettings,
+  opts: { root?: HTMLElement } = {}
+): {
+  stop(): void; refresh(): void; replay(): void; reseed(seed?: number): void; snapshot(): GenSnapshot;
+} {
+  const noop = {
+    stop: () => {}, refresh: () => {}, replay: () => {}, reseed: () => {},
+    snapshot: (): GenSnapshot => ({ now: 0, metrics: [], events: {}, timing: { count: 0, first: 0, last: 0, total: 0 }, ups: 0, running: 0 })
+  };
+  if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
+
+  const root = opts.root ?? document.body;
+  let seed = 20260416;
+  let rnd = genRng(seed);
+  let metrics: PulseMetric[] = [];
+  const events: Record<string, number[]> = {};
+  const anims = new Set<Animation>();
+  const counts = new WeakMap<HTMLElement, number>();
+  let raf = 0, last = 0, disposed = false;
+  let obsTimer: ReturnType<typeof setTimeout> | undefined;
+  let visible = true;
+
+  function build(): void {
+    rnd = genRng(seed);
+    const now = performance.now();
+    metrics = METRIC_SEED.map((m) => {
+      const period = 60000 / Math.max(0.5, m.rate);
+      const series = Array.from({ length: 14 }, (_, i) =>
+        Math.max(0, m.value * (0.86 + rnd() * 0.26) + Math.sin(i / 2) * m.value * 0.03)
+      );
+      events[m.id] = [];
+      return { ...m, series, lastAt: now - rnd() * period, nextAt: now + rnd() * period, impulse: 0, pulse: 0, updates: 0 };
+    });
+  }
+
+  const periodOf = (m: PulseMetric): number =>
+    Math.min(9000, Math.max(220, 60000 / Math.max(0.4, m.rate * get().rateScale)));
+
+  function targets(): Map<string, HTMLElement[]> {
+    const map = new Map<string, HTMLElement[]>();
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>('[data-pulse-id]'))) {
+      const id = el.getAttribute('data-pulse-id') ?? '';
+      const list = map.get(id) ?? [];
+      list.push(el);
+      map.set(id, list);
+    }
+    const real = Array.from(root.querySelectorAll<HTMLElement>(INDICATOR_SEL));
+    real.forEach((el, i) => {
+      const id = metrics[i % metrics.length]?.id;
+      if (!id) return;
+      const list = map.get(id) ?? [];
+      list.push(el);
+      map.set(id, list);
+    });
+    return map;
+  }
+
+  let cache: Map<string, HTMLElement[]> = new Map();
+  let cacheAt = 0;
+
+  function frame(now: number): void {
+    raf = 0;
+    if (disposed) return;
+    const s = get();
+    const dt = Math.min(80, now - last || 16);
+    last = now;
+
+    if (now - cacheAt > 900) { cache = targets(); cacheAt = now; }
+
+    if (!s.paused && visible) {
+      for (const m of metrics) {
+        const period = periodOf(m);
+        if (now >= m.nextAt) {
+          const drift = (rnd() - 0.48) * m.volatility * m.value * 0.06;
+          const next = Math.max(0, m.value + drift);
+          m.delta = m.value === 0 ? 0 : ((next - m.value) / m.value) * 100;
+          m.value = next;
+          m.series = [...m.series.slice(-13), next];
+          m.lastAt = now;
+          m.impulse = 1;
+          m.updates++;
+          const jitter = 1 + (rnd() - 0.5) * s.turbulence * 0.8;
+          m.nextAt = now + period * jitter;
+          const list = events[m.id] ?? [];
+          list.push(now);
+          events[m.id] = list.slice(-34);
+        }
+        const age = now - m.lastAt;
+        const decay = Math.exp(-age / Math.max(300, s.halfLife * 1000));
+        const strength = Math.min(1, Math.abs(m.delta) / 6) * 0.65 + 0.35;
+        const turb = 1 + Math.sin(now / 340 + m.rate) * s.turbulence * 0.22;
+        m.pulse = s.reduced || prefersReducedMotion(root)
+          ? 0
+          : wave((now - m.lastAt) / period, s.waveform) * s.amplitude * strength * decay * turb;
+        m.impulse *= Math.exp(-dt / 230);
+      }
+    }
+
+    for (const m of metrics) {
+      for (const el of cache.get(m.id) ?? []) {
+        el.style.setProperty('--pulse', m.pulse.toFixed(3));
+        el.style.setProperty('--impulse', m.impulse.toFixed(3));
+      }
+    }
+    root.style.setProperty('--gen-glow', s.glow.toFixed(2));
+
+    if (!s.paused && visible) raf = requestAnimationFrame(frame);
+  }
+
+  function kick(): void {
+    if (!raf && !disposed && visible && !get().paused) {
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+  }
+
+  function replay(): void {
+    const s = get();
+    if (s.reduced || prefersReducedMotion()) return;
+    const containers = Array.from(root.querySelectorAll<HTMLElement>(CASCADE_SEL));
+    let items: HTMLElement[] = [];
+    for (const c of containers) {
+      counts.set(c, c.children.length);
+      for (const child of Array.from(c.children)) {
+        if (child instanceof HTMLElement) items.push(child);
+      }
+    }
+    items = items.slice(0, Math.max(1, s.cap));
+    const delays = staggerDelays(items.length, s.budget, s.curve);
+    const dur = Math.max(150, 280 / Math.max(0.25, s.rateScale));
+    items.forEach((el, i) => {
+      if (typeof el.animate !== 'function') return;
+      const a = el.animate(
+        [
+          { opacity: 0, transform: `translateY(${(7 + 7 * s.amplitude).toFixed(1)}px) scale(.972)` },
+          { opacity: 1, transform: 'none' }
+        ],
+        { duration: dur, delay: delays[i], easing: motion.easing.decelerate, fill: 'both' }
+      );
+      anims.add(a);
+      const done = (): void => { anims.delete(a); try { a.cancel(); } catch { /* done */ } };
+      a.finished.then(done).catch(done);
+    });
+  }
+
+  const mo = new MutationObserver((recs) => {
+    let dirty = false;
+    for (const r of recs) {
+      const t = r.target as HTMLElement;
+      if (!t || !(t instanceof HTMLElement)) continue;
+      const host = t.matches(CASCADE_SEL) ? t : t.closest<HTMLElement>(CASCADE_SEL);
+      if (host) { dirty = true; break; }
+    }
+    if (!dirty) return;
+    clearTimeout(obsTimer);
+    obsTimer = setTimeout(() => {
+      let changed = false;
+      for (const c of Array.from(root.querySelectorAll<HTMLElement>(CASCADE_SEL))) {
+        const prev = counts.get(c);
+        if (prev !== c.children.length) { counts.set(c, c.children.length); changed = true; }
+      }
+      if (changed) replay();
+    }, 170);
+  });
+
+  const onVis = (): void => {
+    visible = document.visibilityState === 'visible';
+    if (!visible || prefersReducedMotion(root)) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      for (const [, list] of cache) {
+        for (const el of list) {
+          el.style.setProperty('--pulse', '0');
+          el.style.setProperty('--impulse', '0');
+        }
+      }
+    } else {
+      kick();
+    }
+  };
+
+  build();
+  cache = targets();
+  const stopMotionPref = watchMotionPreference(onVis, root);
+  mo.observe(root, { childList: true, subtree: true });
+  document.addEventListener('visibilitychange', onVis);
+  onVis();
+
+  return {
+    stop() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(obsTimer);
+      stopMotionPref();
+      mo.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      for (const a of anims) { try { a.cancel(); } catch { /* done */ } }
+      anims.clear();
+      for (const [, list] of cache) for (const el of list) {
+        el.style.removeProperty('--pulse');
+        el.style.removeProperty('--impulse');
+      }
+      root.style.removeProperty('--gen-glow');
+    },
+    refresh() { cacheAt = 0; kick(); },
+    replay,
+    reseed(next?: number) {
+      seed = next ?? Math.floor(Math.random() * 1e9);
+      build();
+      cacheAt = 0;
+      replay();
+    },
+    snapshot() {
+      const s = get();
+      const d = staggerDelays(s.count, s.budget, s.curve);
+      const ups = metrics.reduce((a, m) => a + (m.rate * s.rateScale) / 60, 0);
+      return {
+        now: performance.now(),
+        metrics: metrics.map((m) => ({ ...m, series: m.series.slice() })),
+        events: Object.fromEntries(Object.entries(events).map(([k, v]) => [k, v.slice()])),
+        timing: { count: d.length, first: d[0] ?? 0, last: d[d.length - 1] ?? 0, total: (d[d.length - 1] ?? 0) + 280 },
+        ups,
+        running: anims.size
+      };
+    }
+  };
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   CONTEXTUAL / DIRECTIONAL MOTION — الانتقالات السياقية
+   الهندسة تحكم الحركة: موضع العنصر الجديد بالنسبة للقديم يحدد اتجاه الدخول
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export type CtxDir =
+  | 'left' | 'right' | 'up' | 'down'
+  | 'up-left' | 'up-right' | 'down-left' | 'down-right'
+  | 'center' | 'forward' | 'back';
+
+export interface CtxSettings {
+  distance: number;
+  duration: number;
+  easing: 'auto' | 'standard' | 'decelerate' | 'accelerate' | 'spring' | 'emphasized';
+  scaleFrom: number;
+  tilt: number;
+  stagger: number;
+  fade: number;
+  blur: number;
+  overshoot: number;
+  depth: number;
+  originAware: boolean;
+  flip: boolean;
+  trails: boolean;
+  guides: boolean;
+  reduced: boolean;
+  paused: boolean;
+  scope: 'auto' | 'rails' | 'tabs' | 'overlays' | 'all';
+}
+
+export const defaultCtx: CtxSettings = {
+  distance: 26,
+  duration: 320,
+  easing: 'auto',
+  scaleFrom: 0.97,
+  tilt: 1.6,
+  stagger: 30,
+  fade: 0.05,
+  blur: 2,
+  overshoot: 0.45,
+  depth: 12,
+  originAware: true,
+  flip: true,
+  trails: true,
+  guides: true,
+  reduced: false,
+  paused: false,
+  scope: 'all'
+};
+
+export const CTX_DIRS: { id: CtxDir; label: string; glyph: string; vx: number; vy: number }[] = [
+  { id: 'up-left',    label: 'أعلى يسار',  glyph: '↖', vx: -0.72, vy: -0.72 },
+  { id: 'up',         label: 'من الأعلى',  glyph: '↑', vx: 0,     vy: -1 },
+  { id: 'up-right',   label: 'أعلى يمين',  glyph: '↗', vx: 0.72,  vy: -0.72 },
+  { id: 'left',       label: 'من اليسار',  glyph: '←', vx: -1,    vy: 0 },
+  { id: 'center',     label: 'من المركز',  glyph: '◎', vx: 0,     vy: 0 },
+  { id: 'right',      label: 'من اليمين',  glyph: '→', vx: 1,     vy: 0 },
+  { id: 'down-left',  label: 'أسفل يسار',  glyph: '↙', vx: -0.72, vy: 0.72 },
+  { id: 'down',       label: 'من الأسفل',  glyph: '↓', vx: 0,     vy: 1 },
+  { id: 'down-right', label: 'أسفل يمين',  glyph: '↘', vx: 0.72,  vy: 0.72 },
+  { id: 'forward',    label: 'تقدّم للعمق', glyph: '⊕', vx: 0,    vy: 0 },
+  { id: 'back',       label: 'رجوع للخلف', glyph: '⊖', vx: 0,     vy: 0 }
+];
+
+const CTX_VEC = new Map(CTX_DIRS.map((d) => [d.id, d]));
+
+export function ctxVector(dir: CtxDir): { x: number; y: number } {
+  const d = CTX_VEC.get(dir) ?? CTX_VEC.get('center')!;
+  return { x: d.vx, y: d.vy };
+}
+
+export function ctxDirectionFrom(
+  from: DOMRect | null,
+  to: DOMRect | null
+): { dir: CtxDir; dx: number; dy: number; angle: number } {
+  if (!from || !to) return { dir: 'center', dx: 0, dy: 0, angle: 0 };
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (ax < 6 && ay < 6) return { dir: 'center', dx, dy, angle };
+  if (ax > ay * 1.6) return { dir: dx > 0 ? 'right' : 'left', dx, dy, angle };
+  if (ay > ax * 1.6) return { dir: dy > 0 ? 'down' : 'up', dx, dy, angle };
+  const v = dx > 0 ? (dy > 0 ? 'down-right' : 'up-right') : dy > 0 ? 'down-left' : 'up-left';
+  return { dir: v as CtxDir, dx, dy, angle };
+}
+
+const EDGE_MAP: Record<string, CtxDir> = {
+  '.dropdown': 'up-right', '.command-results': 'up-right', '.notification-popover': 'up-right',
+  '.idea-dialog': 'center', '.toast-item': 'right', '.toast-stack': 'right',
+  '.nav-branch': 'left', '.sidebar': 'left', '.inbox-panel': 'left',
+  '.agent-panel': 'right', '.inspector-content': 'right', '.inspector-hero': 'right',
+  '.presence-dock': 'down', '.display-dock': 'down', '.dv-dock': 'down',
+  '.light-dock': 'down', '.motion-dock': 'down', '.generative-dock': 'down',
+  '.context-dock': 'down', '.ws-palette-pop': 'up', '.expanded-filters': 'up'
+};
+const CTX_WATCH = Object.keys(EDGE_MAP).join(', ');
+
+const RAIL_SEL = '.nav-branch, .sidebar, .inbox-panel, .agent-panel, .inspector-content, .inspector-hero';
+const TAB_SEL = '.view-tabs a, .agent-mode-tabs button, .agent-categories button, .segmented-control button';
+const OVERLAY_SEL = '.dropdown, .command-results, .notification-popover, .idea-dialog, .toast-item, .ws-palette-pop';
+
+export interface CtxTrace {
+  t: number; dir: CtxDir; dx: number; dy: number; target: string; mode: 'enter' | 'exit' | 'flip' | 'auto';
+}
+
+function ctxFrames(dir: CtxDir, s: CtxSettings, exit: boolean): Keyframe[] {
+  const v = ctxVector(dir);
+  const d = s.distance;
+  const tx = v.x * d;
+  const ty = v.y * d;
+  const near: Keyframe = { translate: '0px 0px', scale: '1', rotate: '0deg', opacity: 1, filter: 'blur(0px)' };
+  let far: Keyframe = {
+    translate: `${tx.toFixed(1)}px ${ty.toFixed(1)}px`,
+    scale: String(s.scaleFrom),
+    rotate: `${(v.x * s.tilt).toFixed(2)}deg`,
+    opacity: s.fade,
+    filter: `blur(${s.blur}px)`
+  };
+  if (dir === 'center') far = { ...far, translate: '0px 0px', scale: String(s.scaleFrom) };
+  if (dir === 'forward') far = { ...far, translate: '0px 0px', scale: String(1 + s.depth / 100), opacity: s.fade };
+  if (dir === 'back') far = { ...far, translate: '0px 0px', scale: String(Math.max(0.5, 1 - s.depth / 100)), opacity: s.fade };
+
+  if (exit) return s.overshoot > 0.02
+    ? [near, { ...far, translate: `${(tx * 0.18).toFixed(1)}px ${(ty * 0.18).toFixed(1)}px`, offset: 0.22 }, far]
+    : [near, far];
+
+  return s.overshoot > 0.02
+    ? [far, { ...near, translate: `${(-tx * s.overshoot * 0.14).toFixed(1)}px ${(-ty * s.overshoot * 0.14).toFixed(1)}px`, offset: 0.7 }, near]
+    : [far, near];
+}
+
+export function installContextualTransitions(
+  get: () => CtxSettings,
+  opts: { root?: HTMLElement } = {}
+): {
+  stop(): void; refresh(): void;
+  enter(el: HTMLElement | null, dir?: CtxDir): void;
+  exit(el: HTMLElement | null, dir?: CtxDir): void;
+  demo(dir: CtxDir): void;
+  flip(el: HTMLElement | null, mutate: () => void): void;
+  openFrom(source: HTMLElement | null, target: HTMLElement | null): void;
+  stats(): { active: number; moves: number; dir: CtxDir; dx: number; dy: number };
+  subscribe(fn: (r: CtxTrace) => void): () => void;
+} {
+  const noop = {
+    stop: () => {}, refresh: () => {}, enter: () => {}, exit: () => {}, demo: () => {},
+    flip: (_e: HTMLElement | null, m: () => void) => m(), openFrom: () => {},
+    stats: () => ({ active: 0, moves: 0, dir: 'center' as CtxDir, dx: 0, dy: 0 }),
+    subscribe: () => () => {}
+  };
+  if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
+
+  const root = opts.root ?? document.body;
+  const running = new Map<HTMLElement, Animation>();
+  const subs = new Set<(r: CtxTrace) => void>();
+  const transient = new Set<HTMLElement>();
+  const transientTimers = new Set<ReturnType<typeof setTimeout>>();
+  let origin: DOMRect | null = null;
+  let tabIndex = 0;
+  let lastDir: CtxDir = 'center';
+  let lastDx = 0, lastDy = 0, moves = 0;
+  let disposed = false;
+  let obsTimer: ReturnType<typeof setTimeout> | undefined;
+  let selfWrite = false;
+
+  const supportsTranslate = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('translate', '1px 1px');
+
+  function emit(r: CtxTrace): void { for (const fn of subs) fn(r); }
+
+  function decorate(el: HTMLElement, dir: CtxDir, angle: number): void {
+    const s = get();
+    if (disposed || document.visibilityState === 'hidden' || s.reduced || prefersReducedMotion(root)) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    if (s.guides) {
+      const g = document.createElement('div');
+      g.className = 'ctx-guide';
+      g.setAttribute('aria-hidden', 'true');
+      g.style.left = `${r.left + r.width / 2}px`;
+      g.style.top = `${r.top + r.height / 2}px`;
+      g.style.setProperty('--ctx-a', `${angle.toFixed(1)}deg`);
+      const arrowEl = document.createElement('span');
+      arrowEl.className = 'ctx-arrow';
+      g.appendChild(arrowEl);
+      document.body.appendChild(g);
+      transient.add(g);
+      const t = setTimeout(() => {
+        transientTimers.delete(t);
+        g.remove();
+        transient.delete(g);
+      }, 620);
+      transientTimers.add(t);
+    }
+    if (s.trails) {
+      const v = ctxVector(dir);
+      const trail = document.createElement('div');
+      trail.className = 'ctx-trail';
+      trail.setAttribute('aria-hidden', 'true');
+      trail.style.left = `${r.left}px`;
+      trail.style.top = `${r.top}px`;
+      trail.style.width = `${r.width}px`;
+      trail.style.height = `${r.height}px`;
+      trail.style.setProperty('--ctx-tx', `${(-v.x * s.distance * 1.6).toFixed(1)}px`);
+      trail.style.setProperty('--ctx-ty', `${(-v.y * s.distance * 1.6).toFixed(1)}px`);
+      document.body.appendChild(trail);
+      transient.add(trail);
+      const t = setTimeout(() => {
+        transientTimers.delete(t);
+        trail.remove();
+        transient.delete(trail);
+      }, 520);
+      transientTimers.add(t);
+    }
+  }
+
+  function play(el: HTMLElement, dir: CtxDir, mode: 'enter' | 'exit', dx = 0, dy = 0, angle = 0, delay = 0): void {
+    const s = get();
+    if (s.paused || disposed || document.visibilityState === 'hidden') return;
+    const reduce = s.reduced || prefersReducedMotion(root);
+    const dur = reduce ? 0 : Math.max(60, s.duration);
+    const easeKey = s.easing === 'auto' ? (mode === 'exit' ? 'accelerate' : dir === 'center' ? 'spring' : 'decelerate') : s.easing;
+    const easing = motion.easing[easeKey];
+
+    running.get(el)?.cancel();
+    selfWrite = true;
+    el.setAttribute('data-ctx-dir', dir);
+    queueMicrotask(() => { selfWrite = false; });
+
+    if (s.originAware && origin && mode === 'enter') {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) {
+        el.style.transformOrigin = `${Math.min(100, Math.max(0, ((origin.left + origin.width / 2 - r.left) / r.width) * 100)).toFixed(1)}% ${Math.min(100, Math.max(0, ((origin.top + origin.height / 2 - r.top) / r.height) * 100)).toFixed(1)}%`;
+      }
+    }
+
+    let frames = ctxFrames(dir, s, mode === 'exit');
+    if (!supportsTranslate) {
+      frames = frames.map((f) => {
+        const t = String((f as Record<string, string>).translate ?? '0px 0px').split(' ');
+        const sc = String((f as Record<string, string>).scale ?? '1');
+        const ro = String((f as Record<string, string>).rotate ?? '0deg');
+        const out: Keyframe = { ...f, transform: `translate(${t[0]}, ${t[1] ?? '0px'}) scale(${sc}) rotate(${ro})` };
+        delete (out as Record<string, unknown>).translate;
+        delete (out as Record<string, unknown>).scale;
+        delete (out as Record<string, unknown>).rotate;
+        return out;
+      });
+    }
+
+    if (typeof el.animate !== 'function' || dur === 0) {
+      el.style.opacity = '1';
+      moves++; lastDir = dir; lastDx = dx; lastDy = dy;
+      emit({ t: Date.now(), dir, dx, dy, target: el.className || el.tagName, mode });
+      return;
+    }
+
+    const anim = el.animate(frames, { duration: dur, easing, delay, fill: 'both' });
+    running.set(el, anim);
+    if (mode === 'enter') decorate(el, dir, angle);
+    const done = (): void => {
+      if (running.get(el) === anim) running.delete(el);
+      try { anim.cancel(); } catch { /* settled */ }
+    };
+    anim.finished.then(done).catch(done);
+    moves++; lastDir = dir; lastDx = dx; lastDy = dy;
+    emit({ t: Date.now(), dir, dx, dy, target: el.className || el.tagName, mode });
+  }
+
+  function resolve(el: HTMLElement): { dir: CtxDir; dx: number; dy: number; angle: number } {
+    for (const sel of Object.keys(EDGE_MAP)) {
+      if (el.matches(sel)) {
+        const dir = EDGE_MAP[sel];
+        const v = ctxVector(dir);
+        return { dir, dx: v.x * 100, dy: v.y * 100, angle: (Math.atan2(v.y, v.x) * 180) / Math.PI };
+      }
+    }
+    const cs = getComputedStyle(el);
+    if (cs.position === 'fixed') {
+      const r = el.getBoundingClientRect();
+      if (r.right > innerWidth - 48) return { dir: 'right', dx: 100, dy: 0, angle: 0 };
+      if (r.left < 48) return { dir: 'left', dx: -100, dy: 0, angle: 180 };
+      if (r.bottom > innerHeight - 48) return { dir: 'down', dx: 0, dy: 100, angle: 90 };
+      if (r.top < 96) return { dir: 'up', dx: 0, dy: -100, angle: -90 };
+    }
+    return ctxDirectionFrom(origin, el.getBoundingClientRect());
+  }
+
+  function inScope(el: HTMLElement): boolean {
+    const s = get();
+    if (s.scope === 'all' || s.scope === 'auto') return true;
+    if (s.scope === 'rails') return el.matches(RAIL_SEL);
+    if (s.scope === 'tabs') return el.matches('.ideas-workspace, .board-columns, .timeline-view, .clusters-view, .vault-view, .mutation-view');
+    if (s.scope === 'overlays') return el.matches(OVERLAY_SEL);
+    return true;
+  }
+
+  function enter(el: HTMLElement | null, dir?: CtxDir): void {
+    if (!el) return;
+    const r = dir ? { dir, dx: ctxVector(dir).x * 100, dy: ctxVector(dir).y * 100, angle: 0 } : resolve(el);
+    play(el, r.dir, 'enter', r.dx, r.dy, r.angle);
+  }
+  function exit(el: HTMLElement | null, dir?: CtxDir): void {
+    if (!el) return;
+    const r = dir ? { dir, dx: 0, dy: 0, angle: 0 } : resolve(el);
+    play(el, r.dir, 'exit', r.dx, r.dy, r.angle);
+  }
+
+  function flip(el: HTMLElement | null, mutate: () => void): void {
+    const s = get();
+    if (!el || !s.flip || s.reduced || prefersReducedMotion() || typeof el.animate !== 'function') { mutate(); return; }
+    const first = el.getBoundingClientRect();
+    mutate();
+    const last = el.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = first.width / (last.width || 1);
+    const sy = first.height / (last.height || 1);
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+    running.get(el)?.cancel();
+    const anim = el.animate(
+      supportsTranslate
+        ? [{ translate: `${dx}px ${dy}px`, scale: `${sx} ${sy}` }, { translate: '0px 0px', scale: '1 1' }]
+        : [{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: 'none' }],
+      { duration: Math.max(80, s.duration), easing: motion.easing.standard, fill: 'both' }
+    );
+    running.set(el, anim);
+    const done = (): void => { if (running.get(el) === anim) running.delete(el); try { anim.cancel(); } catch { /* ok */ } };
+    anim.finished.then(done).catch(done);
+    moves++;
+    emit({ t: Date.now(), dir: lastDir, dx, dy, target: el.className || el.tagName, mode: 'flip' });
+  }
+
+  function openFrom(source: HTMLElement | null, target: HTMLElement | null): void {
+    if (source) origin = source.getBoundingClientRect();
+    if (!target) return;
+    const g = ctxDirectionFrom(origin, target.getBoundingClientRect());
+    play(target, g.dir, 'enter', g.dx, g.dy, g.angle);
+  }
+
+  function demo(dir: CtxDir): void {
+    const stage = root.querySelector<HTMLElement>('[data-ctx-stage]');
+    const ghost = root.querySelector<HTMLElement>('[data-ctx-ghost]');
+    const v = ctxVector(dir);
+    if (ghost) play(ghost, dir, 'exit', v.x * 100, v.y * 100, 0);
+    if (stage) play(stage, dir, 'enter', v.x * 100, v.y * 100, (Math.atan2(v.y, v.x) * 180) / Math.PI);
+    const strip = root.querySelectorAll<HTMLElement>('[data-ctx-strip] > *');
+    Array.from(strip).slice(0, 8).forEach((el, i) => play(el, dir, 'enter', 0, 0, 0, i * get().stagger));
+  }
+
+  const onPointer = (e: PointerEvent): void => {
+    const t = e.target as HTMLElement | null;
+    if (!t) return;
+    const picked = t.closest<HTMLElement>('button, a, .idea-card, .source-card, [role="button"]') ?? t;
+    origin = picked.getBoundingClientRect();
+    const tab = t.closest<HTMLElement>(TAB_SEL);
+    if (tab && tab.parentElement) tabIndex = Array.from(tab.parentElement.children).indexOf(tab);
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    const t = e.target as HTMLElement | null;
+    if (t && (e.key === 'Enter' || e.key === ' ')) origin = t.getBoundingClientRect();
+  };
+
+  const mo = new MutationObserver((recs) => {
+    if (selfWrite || disposed || get().paused || document.visibilityState === 'hidden') return;
+    const added: HTMLElement[] = [];
+    for (const r of recs) {
+      for (const n of Array.from(r.addedNodes)) {
+        if (!(n instanceof HTMLElement)) continue;
+        if (n.classList.contains('ctx-guide') || n.classList.contains('ctx-trail')) continue;
+        if (n.matches(CTX_WATCH)) added.push(n);
+        for (const c of Array.from(n.querySelectorAll<HTMLElement>(CTX_WATCH))) added.push(c);
+        if (r.target instanceof HTMLElement && r.target.matches(TAB_SEL)) {
+          const parent = r.target.parentElement;
+          const idx = parent ? Array.from(parent.children).indexOf(r.target) : tabIndex;
+          lastDir = idx >= tabIndex ? 'right' : 'left';
+          tabIndex = idx;
+        }
+      }
+    }
+    if (!added.length) return;
+    clearTimeout(obsTimer);
+    obsTimer = setTimeout(() => {
+      if (disposed || document.visibilityState === 'hidden') return;
+      const s = get();
+      added.slice(0, 16).forEach((el, i) => {
+        if (!el.isConnected || !inScope(el)) return;
+        const r = resolve(el);
+        play(el, r.dir, 'enter', r.dx, r.dy, r.angle, i * s.stagger);
+      });
+    }, 24);
+  });
+
+  const stopMotionPref = watchMotionPreference((reduced) => {
+    if (reduced) {
+      for (const [, a] of running) { try { a.cancel(); } catch { /* ok */ } }
+      running.clear();
+    }
+  }, root);
+  root.addEventListener('pointerdown', onPointer, true);
+  root.addEventListener('keydown', onKey, true);
+  mo.observe(root, { childList: true, subtree: true });
+
+  return {
+    stop() {
+      disposed = true;
+      clearTimeout(obsTimer);
+      for (const t of transientTimers) clearTimeout(t);
+      transientTimers.clear();
+      stopMotionPref();
+      mo.disconnect();
+      root.removeEventListener('pointerdown', onPointer, true);
+      root.removeEventListener('keydown', onKey, true);
+      for (const [, a] of running) { try { a.cancel(); } catch { /* ok */ } }
+      running.clear();
+      for (const t of transient) t.remove();
+      transient.clear();
+      subs.clear();
+    },
+    refresh() { /* settings read live */ },
+    enter, exit, demo, flip, openFrom,
+    stats: () => ({ active: running.size, moves, dir: lastDir, dx: lastDx, dy: lastDy }),
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+  };
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   CELEBRATORY MOTION — الحركة الاحتفالية / المكافأة البصرية
+   جسيمات تتناثر وتتلاشى + موجة لونية تنتشر من العنصر المكتمل
+   صامتة تمامًا، لا تحجب التفاعل، وتتوقف تلقائيًا عند سكون المشهد
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface CelebrateSettings {
+  count: number;
+  speed: number;
+  gravity: number;
+  drag: number;
+  life: number;
+  size: number;
+  spin: number;
+  turbulence: number;
+  rings: number;
+  ringSpeed: number;
+  ringWidth: number;
+  bloom: number;
+  palette: 'workspace' | 'success' | 'spectrum' | 'gold' | 'mono';
+  shapes: 'mixed' | 'confetti' | 'sparks' | 'stars' | 'rings';
+  wave: boolean;
+  particles: boolean;
+  shimmer: boolean;
+  glints: boolean;
+  trails: boolean;
+  reduced: boolean;
+  paused: boolean;
+  intensity: 'subtle' | 'balanced' | 'festive';
+}
+
+export const defaultCelebrate: CelebrateSettings = {
+  count: 74,
+  speed: 340,
+  gravity: 620,
+  drag: 0.86,
+  life: 1250,
+  size: 6.5,
+  spin: 5.2,
+  turbulence: 0.35,
+  rings: 3,
+  ringSpeed: 620,
+  ringWidth: 3.2,
+  bloom: 0.55,
+  palette: 'workspace',
+  shapes: 'mixed',
+  wave: true,
+  particles: true,
+  shimmer: true,
+  glints: true,
+  trails: false,
+  reduced: false,
+  paused: false,
+  intensity: 'balanced'
+};
+
+export const CELEBRATE_PRESETS: { id: CelebrateSettings['intensity']; label: string; count: number; rings: number; bloom: number }[] = [
+  { id: 'subtle', label: 'خفيف', count: 26, rings: 1, bloom: 0.3 },
+  { id: 'balanced', label: 'متوازن', count: 74, rings: 3, bloom: 0.55 },
+  { id: 'festive', label: 'احتفالي', count: 168, rings: 5, bloom: 0.85 }
+];
+
+export interface CelebrateTrace { t: number; label: string; x: number; y: number; count: number }
+
+interface Particle {
+  alive: boolean; x: number; y: number; vx: number; vy: number;
+  rot: number; spin: number; life: number; max: number; size: number;
+  color: string; shape: number; seed: number; trail: number[];
+}
+interface Wave { x: number; y: number; r: number; max: number; speed: number; width: number; color: string; delay: number }
+interface Shimmer { x: number; y: number; w: number; h: number; t: number; dur: number; color: string }
+
+const SHAPE_INDEX: Record<CelebrateSettings['shapes'], number[]> = {
+  mixed: [0, 1, 2, 3, 4],
+  confetti: [0],
+  sparks: [4],
+  stars: [2],
+  rings: [3]
+};
+
+export function installCelebration(
+  get: () => CelebrateSettings,
+  opts: { root?: HTMLElement } = {}
+): {
+  stop(): void; refresh(): void;
+  from(el: HTMLElement | null, o?: { label?: string; scale?: number }): void;
+  at(x: number, y: number, o?: { label?: string; scale?: number; rect?: DOMRect }): void;
+  stats(): { particles: number; waves: number; fps: number; bursts: number };
+  subscribe(fn: (r: CelebrateTrace) => void): () => void;
+  framePng(): string | null;
+} {
+  const noop = {
+    stop: () => {}, refresh: () => {}, from: () => {}, at: () => {},
+    stats: () => ({ particles: 0, waves: 0, fps: 0, bursts: 0 }),
+    subscribe: () => () => {}, framePng: () => null
+  };
+  if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
+
+  const root = opts.root ?? document.body;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'celebrate-canvas';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { canvas.remove(); return noop; }
+
+  const pool: Particle[] = [];
+  const waves: Wave[] = [];
+  const shimmers: Shimmer[] = [];
+  const subs = new Set<(r: CelebrateTrace) => void>();
+  const lastFire = new WeakMap<HTMLElement, number>();
+  const ackTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+  let colors: string[] = [];
+  let dpr = 1, raf = 0, last = 0, disposed = false;
+  let fps = 0, bursts = 0, visible = true;
+  let obsTimer: ReturnType<typeof setTimeout> | undefined;
+  let selfWrite = false;
+
+  function resize(): void {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    canvas.style.width = `${innerWidth}px`;
+    canvas.style.height = `${innerHeight}px`;
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function readColors(): void {
+    const cs = getComputedStyle(document.documentElement);
+    const pick = (n: string): string => cs.getPropertyValue(n).trim();
+    const dv = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => pick(`--dv-${i}`)).filter(Boolean);
+    const accent = pick('--accent') || '#66d6c4';
+    const success = pick('--success') || '#5fd39a';
+    const warning = pick('--warning') || '#e8c268';
+    const info = pick('--info') || '#6fb7e0';
+    const s = get();
+    if (s.palette === 'success') colors = [success, accent, info, success, warning];
+    else if (s.palette === 'gold') colors = [warning, '#f2d08a', accent, warning, '#ffe6b0'];
+    else if (s.palette === 'mono') colors = [accent, accent, success, accent];
+    else if (s.palette === 'spectrum') colors = dv.length ? dv : [accent, success, warning, info];
+    else colors = [accent, success, ...(dv.slice(0, 4)), warning];
+    if (!colors.length) colors = [accent];
+  }
+
+  const presetMul = (): number => {
+    const i = get().intensity;
+    return i === 'subtle' ? 0.45 : i === 'festive' ? 1.9 : 1;
+  };
+
+  function obtain(): Particle {
+    for (const p of pool) if (!p.alive) return p;
+    const p: Particle = {
+      alive: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0,
+      life: 0, max: 1, size: 4, color: '#fff', shape: 0, seed: 0, trail: []
+    };
+    pool.push(p);
+    return p;
+  }
+
+  function at(x: number, y: number, o?: { label?: string; scale?: number; rect?: DOMRect }): void {
+    const s = get();
+    if (s.paused || disposed) return;
+    const reduce = s.reduced || prefersReducedMotion();
+    const scale = o?.scale ?? 1;
+    const mul = presetMul() * scale;
+    readColors();
+    bursts++;
+
+    if (s.wave && !reduce) {
+      const rings = Math.max(1, Math.round(s.rings * (s.intensity === 'subtle' ? 0.6 : 1)));
+      for (let i = 0; i < rings; i++) {
+        waves.push({
+          x, y, r: 6, max: 190 + i * 74 + 120 * mul,
+          speed: s.ringSpeed * (1 - i * 0.09),
+          width: s.ringWidth * (1 - i * 0.12),
+          color: colors[i % colors.length],
+          delay: i * 90
+        });
+      }
+    } else if (s.wave && reduce) {
+      waves.push({ x, y, r: 40, max: 96, speed: 0, width: s.ringWidth, color: colors[0], delay: 0 });
+    }
+
+    if (s.shimmer && o?.rect && !reduce) {
+      shimmers.push({
+        x: o.rect.left, y: o.rect.top, w: o.rect.width, h: o.rect.height,
+        t: 0, dur: 620, color: colors[0]
+      });
+    }
+
+    if (s.particles) {
+      const n = reduce ? Math.min(10, Math.round(s.count * 0.12)) : Math.round(s.count * mul);
+      const shapes = SHAPE_INDEX[s.shapes];
+      for (let i = 0; i < n; i++) {
+        const p = obtain();
+        const ang = -Math.PI / 2 + (Math.random() - 0.5) * (Math.PI * 1.25);
+        const spd = s.speed * (0.42 + Math.random() * 0.9) * (reduce ? 0.18 : 1);
+        p.alive = true;
+        p.x = x + (Math.random() - 0.5) * 14;
+        p.y = y + (Math.random() - 0.5) * 10;
+        p.vx = Math.cos(ang) * spd;
+        p.vy = Math.sin(ang) * spd;
+        p.rot = Math.random() * Math.PI * 2;
+        p.spin = (Math.random() - 0.5) * s.spin * 2;
+        p.max = (s.life * (0.6 + Math.random() * 0.7)) / 1000;
+        p.life = p.max;
+        p.size = s.size * (0.55 + Math.random() * 0.9);
+        p.color = colors[Math.floor(Math.random() * colors.length)];
+        p.shape = shapes[Math.floor(Math.random() * shapes.length)];
+        p.seed = Math.random() * 6.28;
+        p.trail.length = 0;
+      }
+    }
+
+    for (const fn of subs) fn({ t: Date.now(), label: o?.label ?? 'إنجاز', x, y, count: Math.round(s.count * mul) });
+    kick();
+  }
+
+  function from(el: HTMLElement | null, o?: { label?: string; scale?: number }): void {
+    if (!el) { at(innerWidth / 2, innerHeight / 2, o); return; }
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) { at(innerWidth / 2, innerHeight / 2, o); return; }
+    selfWrite = true;
+    el.classList.add('is-celebrated');
+    const prevTimer = ackTimers.get(el);
+    if (prevTimer !== undefined) clearTimeout(prevTimer);
+    ackTimers.set(
+      el,
+      setTimeout(() => {
+        ackTimers.delete(el);
+        el.classList.remove('is-celebrated');
+      }, 1100),
+    );
+    queueMicrotask(() => { selfWrite = false; });
+    at(r.left + r.width / 2, r.top + r.height / 2, { ...o, rect: r });
+  }
+
+  function star(c: CanvasRenderingContext2D, r: number): void {
+    c.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? r : r * 0.44;
+      const a = (Math.PI / 5) * i - Math.PI / 2;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+  }
+
+  function draw(now: number): void {
+    raf = 0;
+    if (disposed) return;
+    const s = get();
+    const dt = Math.min(0.034, (now - last) / 1000 || 0.016);
+    last = now;
+    fps = fps ? fps * 0.9 + (1 / Math.max(0.001, dt)) * 0.1 : 1 / Math.max(0.001, dt);
+
+    const c = ctx!;
+    c.clearRect(0, 0, innerWidth, innerHeight);
+    const light = document.documentElement.dataset.theme === 'light' || document.documentElement.dataset.theme === 'warm';
+    const additive: GlobalCompositeOperation = light ? 'source-over' : 'lighter';
+
+    if (s.bloom > 0.01) {
+      for (const w of waves) {
+        if (w.delay > 0 || w.r < 4) continue;
+        const a = Math.max(0, 1 - w.r / w.max) * s.bloom * 0.5;
+        if (a <= 0.004) continue;
+        const g = c.createRadialGradient(w.x, w.y, 0, w.x, w.y, Math.max(24, w.r * 0.9));
+        g.addColorStop(0, w.color);
+        g.addColorStop(1, 'transparent');
+        c.save();
+        c.globalCompositeOperation = additive;
+        c.globalAlpha = a;
+        c.fillStyle = g;
+        c.beginPath();
+        c.arc(w.x, w.y, Math.max(24, w.r * 0.9), 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+    }
+
+    for (let i = waves.length - 1; i >= 0; i--) {
+      const w = waves[i];
+      if (w.delay > 0) { w.delay -= dt * 1000; continue; }
+      w.r += w.speed * dt;
+      const k = 1 - w.r / w.max;
+      if (k <= 0) { waves.splice(i, 1); continue; }
+      c.save();
+      c.globalCompositeOperation = additive;
+      c.globalAlpha = Math.pow(k, 1.35) * 0.9;
+      c.strokeStyle = w.color;
+      c.lineWidth = Math.max(0.4, w.width * k);
+      c.beginPath();
+      c.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      c.stroke();
+      c.globalAlpha = Math.pow(k, 2) * 0.28;
+      c.lineWidth = Math.max(1, w.width * k * 4);
+      c.stroke();
+      c.restore();
+    }
+
+    for (let i = shimmers.length - 1; i >= 0; i--) {
+      const sh = shimmers[i];
+      sh.t += dt * 1000;
+      const p = sh.t / sh.dur;
+      if (p >= 1) { shimmers.splice(i, 1); continue; }
+      const band = Math.max(40, sh.w * 0.35);
+      const bx = sh.x - band + p * (sh.w + band * 2);
+      const g = c.createLinearGradient(bx, 0, bx + band, 0);
+      g.addColorStop(0, 'transparent');
+      g.addColorStop(0.5, sh.color);
+      g.addColorStop(1, 'transparent');
+      c.save();
+      c.beginPath();
+      c.rect(sh.x, sh.y, sh.w, sh.h);
+      c.clip();
+      c.globalCompositeOperation = additive;
+      c.globalAlpha = Math.sin(Math.PI * p) * 0.4;
+      c.fillStyle = g;
+      c.fillRect(sh.x, sh.y, sh.w, sh.h);
+      c.restore();
+    }
+
+    let alive = 0;
+    for (const p of pool) {
+      if (!p.alive) continue;
+      p.life -= dt;
+      if (p.life <= 0 || p.y > innerHeight + 80) { p.alive = false; continue; }
+      alive++;
+      const dragK = Math.pow(s.drag, dt * 60);
+      p.vx *= dragK;
+      p.vy = p.vy * dragK + s.gravity * dt;
+      p.vx += Math.sin(now / 260 + p.seed) * s.turbulence * 34 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.spin * dt;
+
+      if (s.trails) {
+        p.trail.push(p.x, p.y);
+        if (p.trail.length > 8) p.trail.splice(0, p.trail.length - 8);
+      } else if (p.trail.length) p.trail.length = 0;
+
+      const k = Math.max(0, p.life / p.max);
+      const alpha = Math.pow(k, 0.75);
+
+      if (s.trails && p.trail.length >= 4) {
+        c.save();
+        c.globalCompositeOperation = additive;
+        c.strokeStyle = p.color;
+        c.lineWidth = Math.max(0.6, p.size * 0.34);
+        for (let t = 0; t < p.trail.length - 2; t += 2) {
+          c.globalAlpha = alpha * 0.1 * (t / p.trail.length);
+          c.beginPath();
+          c.moveTo(p.trail[t], p.trail[t + 1]);
+          c.lineTo(p.trail[t + 2], p.trail[t + 3]);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      c.save();
+      c.globalAlpha = alpha;
+      c.fillStyle = p.color;
+      c.strokeStyle = p.color;
+      if (p.shape === 4) c.globalCompositeOperation = additive;
+
+      if (p.shape === 4) {
+        c.lineWidth = Math.max(0.8, p.size * 0.32);
+        c.beginPath();
+        c.moveTo(p.x, p.y);
+        c.lineTo(p.x - p.vx * 0.022, p.y - p.vy * 0.022);
+        c.stroke();
+      } else {
+        c.translate(p.x, p.y);
+        c.rotate(p.rot);
+        if (p.shape === 0) {
+          const flip = Math.cos(now / 130 + p.seed);
+          c.scale(1, Math.max(0.18, Math.abs(flip)));
+          c.fillRect(-p.size / 2, -p.size * 0.34, p.size, p.size * 0.68);
+        } else if (p.shape === 1) {
+          c.beginPath();
+          c.arc(0, 0, p.size * 0.42, 0, Math.PI * 2);
+          c.fill();
+        } else if (p.shape === 2) {
+          star(c, p.size * 0.72);
+          c.fill();
+        } else {
+          c.lineWidth = Math.max(0.7, p.size * 0.22);
+          c.beginPath();
+          c.arc(0, 0, p.size * 0.5, 0, Math.PI * 2);
+          c.stroke();
+        }
+      }
+      c.restore();
+
+      if (s.glints && p.shape !== 4 && k > 0.55 && ((p.seed * 1000) | 0) % 3 === 0) {
+        const gl = (Math.sin(now / 90 + p.seed) + 1) / 2;
+        c.save();
+        c.globalCompositeOperation = additive;
+        c.globalAlpha = alpha * gl * 0.55;
+        c.strokeStyle = p.color;
+        c.lineWidth = 0.9;
+        const r = p.size * 1.5;
+        c.beginPath();
+        c.moveTo(p.x - r, p.y); c.lineTo(p.x + r, p.y);
+        c.moveTo(p.x, p.y - r); c.lineTo(p.x, p.y + r);
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    if ((alive > 0 || waves.length > 0 || shimmers.length > 0) && visible && !get().paused) {
+      raf = requestAnimationFrame(draw);
+    } else {
+      c.clearRect(0, 0, innerWidth, innerHeight);
+    }
+  }
+
+  function kick(): void {
+    if (!raf && !disposed && visible) { last = performance.now(); raf = requestAnimationFrame(draw); }
+  }
+
+  const onResize = (): void => { resize(); kick(); };
+  const onVis = (): void => {
+    visible = document.visibilityState === 'visible';
+    if (!visible) { if (raf) cancelAnimationFrame(raf); raf = 0; } else kick();
+  };
+  const onCustom = (e: Event): void => {
+    const d = (e as CustomEvent<{ x?: number; y?: number; label?: string; scale?: number }>).detail ?? {};
+    at(d.x ?? innerWidth / 2, d.y ?? innerHeight / 2, { label: d.label, scale: d.scale });
+  };
+
+  const mo = new MutationObserver((recs) => {
+    if (selfWrite || disposed || document.visibilityState === 'hidden') return;
+    clearTimeout(obsTimer);
+    obsTimer = setTimeout(() => {
+      if (disposed || document.visibilityState === 'hidden') return;
+      for (const r of recs) {
+        const el = r.target as HTMLElement;
+        if (!(el instanceof HTMLElement)) continue;
+        if (el.closest(OVERLAY_MUTATION_SELECTOR)) continue;
+        const hit =
+          el.classList.contains('is-success') ||
+          el.getAttribute('data-complete') === 'true';
+        if (!hit) continue;
+        const prev = lastFire.get(el) ?? 0;
+        if (Date.now() - prev < 1400) continue;
+        lastFire.set(el, Date.now());
+        from(el, { label: el.getAttribute('data-celebrate-label') ?? 'اكتمل' });
+      }
+    }, 90);
+  });
+
+  const stopMotionPref = watchMotionPreference((reduced) => {
+    if (reduced) {
+      pool.forEach((p) => { p.alive = false; });
+      waves.length = 0;
+      shimmers.length = 0;
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+    }
+  }, root);
+
+  resize();
+  readColors();
+  window.addEventListener('resize', onResize);
+  document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('vas:celebrate', onCustom);
+  mo.observe(root, { attributes: true, attributeFilter: ['class', 'data-complete'], subtree: true });
+
+  const themeMo = new MutationObserver(readColors);
+  themeMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tone'] });
+
+  return {
+    stop() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      clearTimeout(obsTimer);
+      for (const [el, t] of ackTimers) {
+        clearTimeout(t);
+        el.classList.remove('is-celebrated');
+      }
+      ackTimers.clear();
+      stopMotionPref();
+      mo.disconnect();
+      themeMo.disconnect();
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('vas:celebrate', onCustom);
+      pool.length = 0; waves.length = 0; shimmers.length = 0; subs.clear();
+      canvas.remove();
+    },
+    refresh() { readColors(); kick(); },
+    from, at,
+    stats() {
+      let n = 0;
+      for (const p of pool) if (p.alive) n++;
+      return { particles: n, waves: waves.length, fps: Math.round(fps), bursts };
+    },
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+    framePng() {
+      const out = document.createElement('canvas');
+      out.width = canvas.width; out.height = canvas.height;
+      const o = out.getContext('2d');
+      if (!o) return null;
+      o.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-base').trim() || '#09151c';
+      o.fillRect(0, 0, out.width, out.height);
+      o.drawImage(canvas, 0, 0);
+      return out.toDataURL('image/png');
+    }
+  };
+}
+/* ═══════════════════════════════════════════════════════════════════════
+   MOTION AS HINT — الحركة كتلميح / الإيماءة الإرشادية
+   وميض خفيف حول العناصر غير المُشاهَدة + سهم إرشادي يظهر لثانية يشير للإجراء التالي
+   صامت، لا يحجب التفاعل، ويُغلق بـ ESC، ويحفظ تقدّم كل مساحة عمل على حدة
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface HintSettings {
+  arrowSize: number;
+  arrowGap: number;
+  pulseIntensity: number;
+  pulseDuration: number;
+  gestureLife: number;
+  dim: number;
+  pad: number;
+  bounce: number;
+  wiggle: number;
+  glow: number;
+  stepDelay: number;
+  spotlight: boolean;
+  arrow: boolean;
+  labels: boolean;
+  badges: boolean;
+  autoAdvance: boolean;
+  reduced: boolean;
+  paused: boolean;
+}
+
+export const defaultHints: HintSettings = {
+  arrowSize: 30,
+  arrowGap: 16,
+  pulseIntensity: 0.85,
+  pulseDuration: 1400,
+  gestureLife: 1000,
+  dim: 0.42,
+  pad: 8,
+  bounce: 7,
+  wiggle: 4,
+  glow: 0.6,
+  stepDelay: 260,
+  spotlight: true,
+  arrow: true,
+  labels: true,
+  badges: true,
+  autoAdvance: true,
+  reduced: false,
+  paused: false,
+};
+
+export interface HintStep {
+  id: string;
+  target: string;
+  title: string;
+  body: string;
+  placement: 'top' | 'right' | 'bottom' | 'left';
+}
+
+export const HINT_TOURS: Record<string, { label: string; steps: HintStep[] }> = {
+  preview: {
+    label: 'جولة المصغّر',
+    steps: [
+      { id: 'pv-tabs', target: '[data-hint="pv-tabs"]', title: 'بدّل طريقة العرض', body: 'لوحة أو قائمة — نفس البيانات، قراءة مختلفة. جرّب النقر هنا.', placement: 'bottom' },
+      { id: 'pv-search', target: '[data-hint="pv-search"]', title: 'ابحث فورًا', body: 'البحث يصفّي البطاقات أثناء الكتابة بلا إعادة تحميل.', placement: 'bottom' },
+      { id: 'pv-add', target: '[data-hint="pv-add"]', title: 'أضف فكرة', body: 'زر الإضافة ينشئ سجلًا حقيقيًا في اللوحة ويُدخله بحركة.', placement: 'left' },
+      { id: 'pv-card', target: '[data-hint="pv-card"]', title: 'افتح التفاصيل', body: 'اختيار بطاقة يفتح اللوحة الجانبية المرتبطة بها.', placement: 'right' },
+      { id: 'pv-panel', target: '[data-hint="pv-panel"]', title: 'اللوحة السياقية', body: 'هنا تظهر التفاصيل والإجراءات الخاصة بالعنصر المحدد.', placement: 'left' },
+    ],
+  },
+  workspace: {
+    label: 'أول زيارة لمساحة العمل',
+    steps: [
+      { id: 'ws-badge', target: '.sidebar-workspace', title: 'مساحة العمل النشطة', body: 'الهوية اللونية للواجهة كلها مشتقة من هذه المساحة.', placement: 'right' },
+      { id: 'ws-rail', target: '.studio-rail', title: 'استوديوهات العرض', body: 'بدّل بين أنظمة الحركة واللون من هنا مباشرة.', placement: 'bottom' },
+      { id: 'ws-search', target: '.command-search', title: 'بحث الأوامر', body: 'انتقل لأي وحدة أو مشروع دون مغادرة لوحة المفاتيح.', placement: 'bottom' },
+      { id: 'ws-tabs', target: '.view-tabs', title: 'طرق العرض', body: 'Board · Timeline · Clusters · Mutation · Vault.', placement: 'bottom' },
+      { id: 'ws-add', target: '.add-idea-button', title: 'ابدأ بفكرة', body: 'أنشئ أول سجل، ثم طوّره عبر مراحل الإنتاج.', placement: 'left' },
+      { id: 'ws-agent', target: '.agent-panel', title: 'المساعد السياقي', body: 'اقتراحات محلية محاكاة — تتطلب مراجعتك قبل الاعتماد.', placement: 'left' },
+    ],
+  },
+  ideas: {
+    label: 'لوحة الأفكار',
+    steps: [
+      { id: 'id-search', target: '.workspace-search-row .search-field', title: 'صفِّ النتائج', body: 'اكتب جزءًا من العنوان أو الوسم.', placement: 'bottom' },
+      { id: 'id-filter', target: '.filter-button', title: 'مرشّحات متقدمة', body: 'حسب الفئة، الأولوية، الحالة، أو الوسم.', placement: 'bottom' },
+      { id: 'id-card', target: '.idea-card', title: 'بطاقة الفكرة', body: 'انقر لفتح المفتّش السياقي على اليمين.', placement: 'right' },
+      { id: 'id-inbox', target: '.inbox-panel', title: 'صندوق المصادر', body: 'مراجع أولية قابلة للحفظ والترقية إلى مشروع.', placement: 'right' },
+    ],
+  },
+};
+
+export interface HintTrace {
+  t: number;
+  kind: 'step' | 'gesture' | 'new' | 'done' | 'skip';
+  id: string;
+  label: string;
+}
+
+const HINT_KEY = 'vas-hints-seen-v1';
+
+function readSeen(): Record<string, string[]> {
+  try {
+    return JSON.parse(localStorage.getItem(HINT_KEY) ?? '{}') as Record<string, string[]>;
+  } catch {
+    return {};
+  }
+}
+function writeSeen(v: Record<string, string[]>): void {
+  try {
+    localStorage.setItem(HINT_KEY, JSON.stringify(v));
+  } catch {
+    /* optional */
+  }
+}
+
+function buildHintArrowSvg(size: number, dShaft: string, dHead: string): SVGSVGElement {
+  const svg = document.createElementNS(svgNamespace, 'svg');
+  svg.setAttribute('viewBox', '0 0 32 32');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('aria-hidden', 'true');
+  const shaft = document.createElementNS(svgNamespace, 'path');
+  shaft.setAttribute('class', 'ha-shaft');
+  shaft.setAttribute('d', dShaft);
+  shaft.setAttribute('fill', 'none');
+  shaft.setAttribute('stroke', 'currentColor');
+  shaft.setAttribute('stroke-width', '3.2');
+  shaft.setAttribute('stroke-linecap', 'round');
+  const head = document.createElementNS(svgNamespace, 'path');
+  head.setAttribute('class', 'ha-head');
+  head.setAttribute('d', dHead);
+  head.setAttribute('fill', 'none');
+  head.setAttribute('stroke', 'currentColor');
+  head.setAttribute('stroke-width', '3.2');
+  head.setAttribute('stroke-linecap', 'round');
+  head.setAttribute('stroke-linejoin', 'round');
+  svg.append(shaft, head);
+  return svg;
+}
+
+export function installMotionHints(
+  get: () => HintSettings,
+  opts: { root?: HTMLElement; scope?: () => string } = {},
+): {
+  stop(): void;
+  refresh(): void;
+  start(tour: string): void;
+  next(): void;
+  prev(): void;
+  skip(): void;
+  goto(i: number): void;
+  gesture(el: HTMLElement | null, label?: string): void;
+  scanNew(): void;
+  resetSeen(): void;
+  stats(): { step: number; total: number; fired: number; seen: number; active: string; done: boolean };
+  subscribe(fn: (r: HintTrace) => void): () => void;
+  arrowSvg(): string | null;
+} {
+  const noop = {
+    stop: () => {},
+    refresh: () => {},
+    start: () => {},
+    next: () => {},
+    prev: () => {},
+    skip: () => {},
+    goto: () => {},
+    gesture: () => {},
+    scanNew: () => {},
+    resetSeen: () => {},
+    stats: () => ({ step: 0, total: 0, fired: 0, seen: 0, active: '', done: false }),
+    subscribe: () => () => {},
+    arrowSvg: () => null,
+  };
+  if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
+
+  const root = opts.root ?? document.body;
+  const scopeKey = opts.scope ?? ((): string => 'global');
+  const subs = new Set<(r: HintTrace) => void>();
+  const wiredUnseen = new WeakSet<HTMLElement>();
+  const gestureNodes = new Set<HTMLElement>();
+  const gestureTimers = new Set<ReturnType<typeof setTimeout>>();
+
+  const layer = document.createElement('div');
+  layer.className = 'hint-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  const spot = document.createElement('div');
+  spot.className = 'hint-spot';
+  const arrow = document.createElement('div');
+  arrow.className = 'hint-arrow';
+  arrow.appendChild(buildHintArrowSvg(32, 'M4 16H22', 'M18 9l8 7-8 7'));
+
+  const card = document.createElement('div');
+  card.className = 'hint-card';
+  card.setAttribute('role', 'status');
+  const hcHead = document.createElement('div');
+  hcHead.className = 'hc-head';
+  const hcCount = document.createElement('span');
+  hcCount.className = 'hc-count';
+  const hcTitle = document.createElement('strong');
+  hcTitle.className = 'hc-title';
+  hcHead.append(hcCount, hcTitle);
+  const hcBody = document.createElement('p');
+  hcBody.className = 'hc-body';
+  const hcActions = document.createElement('div');
+  hcActions.className = 'hc-actions';
+  const hcPrev = document.createElement('button');
+  hcPrev.type = 'button';
+  hcPrev.className = 'button hc-prev';
+  hcPrev.textContent = 'السابق';
+  const hcNext = document.createElement('button');
+  hcNext.type = 'button';
+  hcNext.className = 'button primary hc-next';
+  hcNext.textContent = 'التالي';
+  const hcSkip = document.createElement('button');
+  hcSkip.type = 'button';
+  hcSkip.className = 'hc-skip';
+  hcSkip.setAttribute('aria-label', 'تخطي الجولة');
+  hcSkip.textContent = 'تخطي';
+  hcActions.append(hcPrev, hcNext, hcSkip);
+  card.append(hcHead, hcBody, hcActions);
+
+  layer.append(spot, arrow, card);
+  document.body.appendChild(layer);
+
+  let tourId = '';
+  let steps: HintStep[] = [];
+  let index = -1;
+  let fired = 0;
+  let disposed = false;
+  let gestureTimer: ReturnType<typeof setTimeout> | undefined;
+  let stepTimer: ReturnType<typeof setTimeout> | undefined;
+  let raf = 0;
+  let target: HTMLElement | null = null;
+  let advanceHandler: (() => void) | null = null;
+
+  const emit = (r: HintTrace): void => {
+    for (const fn of subs) fn(r);
+  };
+  const seenList = (): string[] => readSeen()[scopeKey()] ?? [];
+  function markSeen(id: string): void {
+    const all = readSeen();
+    const k = scopeKey();
+    const list = new Set(all[k] ?? []);
+    list.add(id);
+    all[k] = Array.from(list);
+    writeSeen(all);
+  }
+
+  function clearTarget(): void {
+    if (target && advanceHandler) target.removeEventListener('click', advanceHandler);
+    target?.classList.remove('hint-target');
+    target = null;
+    advanceHandler = null;
+  }
+
+  function hide(): void {
+    clearTarget();
+    clearTimeout(gestureTimer);
+    clearTimeout(stepTimer);
+    layer.classList.remove('is-on');
+    arrow.classList.remove('is-on');
+    card.classList.remove('is-on');
+    spot.classList.remove('is-on');
+  }
+
+  function place(): void {
+    const s = get();
+    if (!target || !target.isConnected || index < 0) {
+      hide();
+      return;
+    }
+    const r = target.getBoundingClientRect();
+    if (!r.width && !r.height) {
+      hide();
+      return;
+    }
+    const st = steps[index];
+    const pad = s.pad;
+
+    spot.style.left = `${r.left - pad}px`;
+    spot.style.top = `${r.top - pad}px`;
+    spot.style.width = `${r.width + pad * 2}px`;
+    spot.style.height = `${r.height + pad * 2}px`;
+    spot.style.setProperty('--hint-dim', String(s.dim));
+    spot.style.setProperty('--hint-glow', String(s.glow));
+    spot.classList.toggle('is-on', s.spotlight);
+
+    const size = s.arrowSize;
+    const gap = s.arrowGap;
+    let ax: number;
+    let ay: number;
+    let rot: number;
+    let bx: number;
+    let by: number;
+    if (st.placement === 'left') {
+      ax = r.left - gap - size;
+      ay = r.top + r.height / 2 - size / 2;
+      rot = 0;
+      bx = s.bounce;
+      by = 0;
+    } else if (st.placement === 'right') {
+      ax = r.right + gap;
+      ay = r.top + r.height / 2 - size / 2;
+      rot = 180;
+      bx = -s.bounce;
+      by = 0;
+    } else if (st.placement === 'top') {
+      ax = r.left + r.width / 2 - size / 2;
+      ay = r.top - gap - size;
+      rot = 90;
+      bx = 0;
+      by = s.bounce;
+    } else {
+      ax = r.left + r.width / 2 - size / 2;
+      ay = r.bottom + gap;
+      rot = -90;
+      bx = 0;
+      by = -s.bounce;
+    }
+    ax = Math.min(innerWidth - size - 8, Math.max(8, ax));
+    ay = Math.min(innerHeight - size - 8, Math.max(8, ay));
+
+    arrow.style.left = `${ax}px`;
+    arrow.style.top = `${ay}px`;
+    arrow.style.width = `${size}px`;
+    arrow.style.height = `${size}px`;
+    arrow.style.setProperty('--ha-rot', `${rot}deg`);
+    arrow.style.setProperty('--ha-bx', `${bx}px`);
+    arrow.style.setProperty('--ha-by', `${by}px`);
+    arrow.style.setProperty('--ha-wig', `${s.wiggle}deg`);
+    arrow.style.setProperty('--ha-life', `${s.gestureLife}ms`);
+    arrow.classList.toggle('is-on', s.arrow);
+
+    const cw = 246;
+    let cx = r.left + r.width / 2 - cw / 2;
+    let cy = r.bottom + gap + size + 10;
+    if (st.placement === 'top') cy = r.top - gap - size - 128;
+    if (st.placement === 'left') {
+      cx = r.left - gap - size - cw - 10;
+      cy = r.top + r.height / 2 - 60;
+    }
+    if (st.placement === 'right') {
+      cx = r.right + gap + size + 10;
+      cy = r.top + r.height / 2 - 60;
+    }
+    cx = Math.min(innerWidth - cw - 12, Math.max(12, cx));
+    cy = Math.min(innerHeight - 150, Math.max(12, cy));
+    card.style.left = `${cx}px`;
+    card.style.top = `${cy}px`;
+    card.style.width = `${cw}px`;
+    card.classList.toggle('is-on', s.labels);
+
+    layer.classList.add('is-on');
+  }
+
+  function show(): void {
+    const s = get();
+    if (s.paused || disposed || document.visibilityState === 'hidden') return;
+    clearTimeout(stepTimer);
+    clearTarget();
+    if (index < 0 || index >= steps.length) {
+      finish();
+      return;
+    }
+    const st = steps[index];
+    const el =
+      root.querySelector<HTMLElement>(st.target) ?? document.querySelector<HTMLElement>(st.target);
+    if (!el) {
+      index++;
+      show();
+      return;
+    }
+    target = el;
+    el.classList.add('hint-target');
+    el.style.setProperty('--hint-pulse', String(s.pulseIntensity));
+    el.style.setProperty('--hint-pdur', `${s.pulseDuration}ms`);
+    hcCount.textContent = `${index + 1}/${steps.length}`;
+    hcTitle.textContent = st.title;
+    hcBody.textContent = st.body;
+    hcPrev.disabled = index === 0;
+    hcNext.textContent = index === steps.length - 1 ? 'إنهاء' : 'التالي';
+    place();
+    fired++;
+    markSeen(st.id);
+    emit({ t: Date.now(), kind: 'step', id: st.id, label: st.title });
+
+    if (s.autoAdvance) {
+      advanceHandler = (): void => {
+        stepTimer = setTimeout(() => {
+          if (!disposed) next();
+        }, s.stepDelay);
+      };
+      el.addEventListener('click', advanceHandler, { once: true });
+    }
+    if (!s.reduced && !prefersReducedMotion(root)) {
+      clearTimeout(gestureTimer);
+      gestureTimer = setTimeout(() => arrow.classList.remove('is-on'), Math.max(300, s.gestureLife));
+    }
+  }
+
+  function finish(): void {
+    hide();
+    const all = readSeen();
+    const k = scopeKey();
+    all[k] = Array.from(new Set([...(all[k] ?? []), `tour:${tourId}:done`]));
+    writeSeen(all);
+    emit({ t: Date.now(), kind: 'done', id: tourId, label: HINT_TOURS[tourId]?.label ?? tourId });
+    index = steps.length;
+  }
+
+  function next(): void {
+    if (index >= steps.length) return;
+    index++;
+    if (index >= steps.length) finish();
+    else show();
+  }
+  function prev(): void {
+    if (index <= 0) return;
+    index--;
+    show();
+  }
+  function skip(): void {
+    emit({ t: Date.now(), kind: 'skip', id: tourId, label: 'تخطي' });
+    index = steps.length;
+    hide();
+  }
+  function goto(i: number): void {
+    if (!steps.length) return;
+    index = Math.min(steps.length - 1, Math.max(0, i));
+    show();
+  }
+  function start(id: string): void {
+    const t = HINT_TOURS[id];
+    if (!t) return;
+    tourId = id;
+    steps = t.steps;
+    index = 0;
+    show();
+    scanNew();
+  }
+
+  function gesture(el: HTMLElement | null, label?: string): void {
+    const s = get();
+    if (!el || s.paused || disposed || document.visibilityState === 'hidden') return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    const g = document.createElement('div');
+    g.className = 'hint-gesture';
+    g.setAttribute('aria-hidden', 'true');
+    g.style.left = `${Math.min(innerWidth - 60, r.right + 10)}px`;
+    g.style.top = `${Math.max(8, r.top + r.height / 2 - 16)}px`;
+    g.style.setProperty('--ha-life', `${s.gestureLife}ms`);
+    g.style.setProperty('--ha-bx', `${s.bounce}px`);
+    g.appendChild(buildHintArrowSvg(26, 'M28 16H10', 'M14 9l-8 7 8 7'));
+    if (label) {
+      const span = document.createElement('span');
+      span.textContent = label;
+      g.appendChild(span);
+    }
+    document.body.appendChild(g);
+    gestureNodes.add(g);
+    const t = setTimeout(() => {
+      gestureTimers.delete(t);
+      g.remove();
+      gestureNodes.delete(g);
+    }, Math.max(400, s.gestureLife) + 260);
+    gestureTimers.add(t);
+    fired++;
+    emit({ t: Date.now(), kind: 'gesture', id: label ?? 'gesture', label: label ?? 'إيماءة' });
+  }
+
+  function scanNew(): void {
+    const s = get();
+    if (!s.badges) {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.hint-unseen'))) {
+        el.classList.remove('hint-unseen');
+        el.querySelector('.hint-dot')?.remove();
+      }
+      return;
+    }
+    const seen = new Set(seenList());
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('[data-hint-id]'))) {
+      const id = el.getAttribute('data-hint-id');
+      if (!id) continue;
+      if (seen.has(id)) {
+        el.classList.remove('hint-unseen');
+        el.querySelector('.hint-dot')?.remove();
+        continue;
+      }
+      el.classList.add('hint-unseen');
+      el.style.setProperty('--hint-pulse', String(s.pulseIntensity));
+      el.style.setProperty('--hint-pdur', `${s.pulseDuration}ms`);
+      if (!el.querySelector('.hint-dot')) {
+        const dot = document.createElement('span');
+        dot.className = 'hint-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        el.appendChild(dot);
+      }
+      if (!wiredUnseen.has(el)) {
+        wiredUnseen.add(el);
+        const once = (): void => {
+          wiredUnseen.delete(el);
+          markSeen(id);
+          el.classList.remove('hint-unseen');
+          el.querySelector('.hint-dot')?.remove();
+          emit({ t: Date.now(), kind: 'new', id, label: 'شوهد' });
+        };
+        el.addEventListener('click', once, { once: true });
+      }
+    }
+  }
+
+  function resetSeen(): void {
+    const all = readSeen();
+    delete all[scopeKey()];
+    writeSeen(all);
+    scanNew();
+  }
+
+  const onScroll = (): void => {
+    if (raf || index < 0 || !layer.classList.contains('is-on')) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      place();
+    });
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (!layer.classList.contains('is-on')) return;
+    if (e.key === 'Escape') skip();
+    else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+      e.preventDefault();
+      next();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      prev();
+    }
+  };
+  const onVis = (): void => {
+    if (document.visibilityState === 'hidden') hide();
+  };
+
+  hcNext.addEventListener('click', next);
+  hcPrev.addEventListener('click', prev);
+  hcSkip.addEventListener('click', skip);
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  window.addEventListener('resize', onScroll);
+  document.addEventListener('keydown', onKey);
+  document.addEventListener('visibilitychange', onVis);
+
+  const stopMotionPref = watchMotionPreference((reduced) => {
+    if (reduced) clearTimeout(gestureTimer);
+  }, root);
+
+  const mo = new MutationObserver(() => {
+    if (disposed || document.visibilityState === 'hidden') return;
+    if (index >= 0 && target && !target.isConnected) next();
+  });
+  mo.observe(root, { childList: true, subtree: true });
+  scanNew();
+
+  return {
+    stop() {
+      disposed = true;
+      clearTimeout(gestureTimer);
+      clearTimeout(stepTimer);
+      for (const t of gestureTimers) clearTimeout(t);
+      gestureTimers.clear();
+      if (raf) cancelAnimationFrame(raf);
+      hide();
+      stopMotionPref();
+      mo.disconnect();
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onScroll);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVis);
+      for (const g of gestureNodes) g.remove();
+      gestureNodes.clear();
+      document.querySelectorAll('.hint-dot').forEach((n) => n.remove());
+      document.querySelectorAll('.hint-unseen').forEach((n) => n.classList.remove('hint-unseen'));
+      layer.remove();
+      subs.clear();
+    },
+    refresh() {
+      if (index >= 0 && index < steps.length) place();
+      scanNew();
+    },
+    start,
+    next,
+    prev,
+    skip,
+    goto,
+    gesture,
+    scanNew,
+    resetSeen,
+    stats() {
+      const list = seenList();
+      return {
+        step: Math.max(0, index),
+        total: steps.length,
+        fired,
+        seen: list.length,
+        active: index >= 0 && index < steps.length ? steps[index].title : '',
+        done: steps.length > 0 && index >= steps.length,
+      };
+    },
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    arrowSvg() {
+      const svg = arrow.querySelector('svg');
+      if (!svg) return null;
+      const clone = svg.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('xmlns', svgNamespace);
+      const col = getComputedStyle(arrow).color || '#66d6c4';
+      clone.querySelectorAll('path').forEach((p) => {
+        p.setAttribute('stroke', col);
+        p.removeAttribute('class');
+      });
+      return new XMLSerializer().serializeToString(clone);
+    },
   };
 }
