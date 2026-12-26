@@ -214,8 +214,8 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <strong>Playback Replay (Local Event Log): {run.id}</strong>
-                <span class="cw-pill ml-2">Run: {store.selectedRunReduced.run.status}</span>
-                <span class="cw-pill ml-1"
+                <span class="cw-pill ms-2">Run: {store.selectedRunReduced.run.status}</span>
+                <span class="cw-pill ms-1"
                   >External: {store.selectedRunReduced.run.externalJobStatus}</span
                 >
               </div>

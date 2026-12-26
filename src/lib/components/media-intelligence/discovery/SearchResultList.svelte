@@ -62,7 +62,7 @@
           <strong class="text-xs text-[#e0edf1]">{store.emptyDiagnosis.headline}</strong>
         </div>
         <p class="text-[11px] text-[#9eb8c5]">{store.emptyDiagnosis.detail}</p>
-        <ul class="m-0 list-disc pl-5 text-[10px] text-[#8aa6b4]">
+        <ul class="m-0 list-disc ps-5 text-[10px] text-[#8aa6b4]">
           {#each store.emptyDiagnosis.reasons as reason (reason)}
             <li>{reason}</li>
           {/each}

@@ -105,7 +105,7 @@
           class="an-badge crit cursor-pointer"
           onclick={() => (store.learningWorkbenchMode = 'evolution')}
         >
-          <AlertTriangle size={10} class="mr-1 inline" />
+          <AlertTriangle size={10} class="me-1 inline" />
           {debt.overdueReviewsCount} lesson{debt.overdueReviewsCount === 1 ? '' : 's'} require revalidation
         </button>
       {/if}

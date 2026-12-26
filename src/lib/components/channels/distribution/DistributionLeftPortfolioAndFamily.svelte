@@ -128,7 +128,7 @@
       </div>
     {/if}
 
-    <div class="flex max-h-[540px] flex-col gap-1.5 overflow-y-auto pr-0.5">
+    <div class="flex max-h-[540px] flex-col gap-1.5 overflow-y-auto pe-0.5">
       {#each store.v29ContentFamily as variant (variant.revisionId)}
         {@const matchingBinding = store.v29PlanBindings.find(
           (b) => b.contentVariantRevisionRef === variant.revisionId,
@@ -142,7 +142,7 @@
           <div class="flex items-center justify-between gap-1">
             <button
               type="button"
-              class="truncate text-left font-semibold text-slate-100 hover:text-teal-300"
+              class="truncate text-start font-semibold text-slate-100 hover:text-teal-300"
               dir={variant.textDirection}
               onclick={() => {
                 if (matchingBinding) {

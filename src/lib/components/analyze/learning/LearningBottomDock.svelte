@@ -102,7 +102,7 @@
               <div class="an-card-elevated space-y-1.5" data-contradiction-card={ctr.id}>
                 <div class="flex flex-wrap items-center justify-between gap-1.5">
                   <strong class="text-slate-100">
-                    <Scale size={11} class="mr-1 inline text-amber-400" />
+                    <Scale size={11} class="me-1 inline text-amber-400" />
                     {ctr.id}: {ctr.title}
                   </strong>
                   <div class="flex flex-wrap items-center gap-1">
@@ -287,7 +287,7 @@
                 class="rounded border border-slate-800 bg-slate-950/75 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
               >
                 <div>
-                  <span class="an-badge info mr-1">{dep.entityKind}</span>
+                  <span class="an-badge info me-1">{dep.entityKind}</span>
                   <strong class="text-slate-200">{dep.summary}</strong>
                 </div>
                 <span
@@ -495,7 +495,7 @@
                 <div class="rounded border border-slate-800 bg-slate-950/70 px-2 py-1 text-[8px]">
                   <code class="text-teal-300">{sc.scriptName}</code> →
                   <span class="text-slate-300">{sc.frontendEngineCounterpart}</span>
-                  <span class="an-badge ml-1 {sc.verifiedInRegistry ? 'pos' : 'sim'}">
+                  <span class="an-badge ms-1 {sc.verifiedInRegistry ? 'pos' : 'sim'}">
                     {sc.verifiedInRegistry ? 'registry-verified' : 'unverified'}
                   </span>
                 </div>

@@ -55,9 +55,11 @@
                   class="text-start font-semibold text-[#60a5fa] hover:underline"
                   onclick={() => (store.selectedModelId = model.id)}
                 >
-                  {model.displayName}
+                  <bdi>{model.displayName}</bdi>
                 </button>
-                <div class="text-[11px] text-slate-400">{model.id}@{model.revisionId}</div>
+                <div class="text-[11px] text-slate-400" dir="ltr">
+                  {model.id}@{model.revisionId}
+                </div>
               </td>
               <td>
                 <span
@@ -280,7 +282,7 @@
         {:else}
           <div class="text-rose-300 font-semibold">No eligible route</div>
         {/if}
-        <ul class="list-disc pl-4 text-slate-300">
+        <ul class="list-disc ps-4 text-slate-300">
           {#each store.routingDecision.reasons as reason (reason)}
             <li>{reason}</li>
           {/each}
@@ -295,7 +297,7 @@
           {#each store.routingDecision.excludedRoutes as ex (ex.routeId)}
             <li>
               <strong class="text-rose-300">{ex.routeId}</strong>
-              <span class="ais-badge ais-badge-muted ml-1">{ex.stepFailed}</span>:
+              <span class="ais-badge ais-badge-muted ms-1">{ex.stepFailed}</span>:
               {ex.reasons.join(' ')}
             </li>
           {/each}

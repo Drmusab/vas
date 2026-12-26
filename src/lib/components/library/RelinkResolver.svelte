@@ -68,7 +68,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <strong class="text-xs text-[#e6f3f6]">{ev.candidate.filename}</strong>
-                <span class="ml-2 font-mono text-[10px] text-[#94b6c4]">
+                <span class="ms-2 font-mono text-[10px] text-[#94b6c4]">
                   Asset {ev.candidate.assetId} · Expected {ev.candidate.expectedVersionId}
                 </span>
               </div>
@@ -87,7 +87,7 @@
             {#if ev.evidence.length > 0}
               <div>
                 <div class="text-[10px] font-semibold text-[#8be6d5]">Matching Evidence:</div>
-                <ul class="m-0 list-disc pl-4 text-[10px] text-[#c7e2e8]">
+                <ul class="m-0 list-disc ps-4 text-[10px] text-[#c7e2e8]">
                   {#each ev.evidence as item (item)}
                     <li>{item}</li>
                   {/each}
@@ -98,7 +98,7 @@
             {#if ev.mismatches.length > 0}
               <div>
                 <div class="text-[10px] font-semibold text-[#f4b0b8]">Mismatches / Blockers:</div>
-                <ul class="m-0 list-disc pl-4 text-[10px] text-[#f5c4ca]">
+                <ul class="m-0 list-disc ps-4 text-[10px] text-[#f5c4ca]">
                   {#each ev.mismatches as item (item)}
                     <li>{item}</li>
                   {/each}

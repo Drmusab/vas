@@ -105,7 +105,7 @@
         {/if}
         <div>
           <strong class="text-amber-300">3. Alternative Explanations:</strong>
-          <ul class="mt-0.5 list-disc space-y-0.5 pl-4 text-slate-300">
+          <ul class="mt-0.5 list-disc space-y-0.5 ps-4 text-slate-300">
             {#each fnd.alternativeExplanations as alt (alt)}
               <li>{alt}</li>
             {/each}
@@ -158,7 +158,7 @@
 
       {#if fnd.reviewStatus === 'stale' || fnd.reviewStatus === 'rejected'}
         <div class="rounded border border-rose-500/40 bg-rose-950/25 p-1.5 text-rose-200">
-          <AlertTriangle size={11} class="mr-1 inline text-rose-400" />
+          <AlertTriangle size={11} class="me-1 inline text-rose-400" />
           Handoff blocked while finding status is <code>{fnd.reviewStatus}</code>. Re-evaluate
           against current definitions first.
         </div>

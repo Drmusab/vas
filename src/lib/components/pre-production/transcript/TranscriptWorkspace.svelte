@@ -194,7 +194,7 @@
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .tx-empty-project {
     max-width: 760px;

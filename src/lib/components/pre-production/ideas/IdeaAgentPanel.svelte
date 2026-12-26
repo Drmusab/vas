@@ -575,7 +575,7 @@
     border-radius: 7px;
     background: light-dark(var(--bg-elevated), #10242c);
     padding: 9px;
-    text-align: left;
+    text-align: start;
   }
   .entity-members img {
     width: 35px;
@@ -621,7 +621,7 @@
     border-radius: 6px;
     font-size: 11px;
     line-height: 1.6;
-    text-align: left;
+    text-align: start;
   }
   .entity-inspector .entity-warning {
     color: light-dark(oklch(0.45 0.09 88.8), #d7bd7b);
@@ -696,7 +696,7 @@
     justify-content: space-between;
     align-items: center;
     background: transparent;
-    text-align: left;
+    text-align: start;
     width: 100%;
     font-size: 11px;
     line-height: 1.5;
@@ -716,7 +716,7 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 10px;
-    text-align: left;
+    text-align: start;
   }
   .role-list > button.chosen {
     border-color: light-dark(oklch(0.62 0.055 181), #45766d);
@@ -804,7 +804,7 @@
     font-size: 9px;
     color: light-dark(oklch(0.45 0.073 93.3), #c4b47f);
     max-width: 96px;
-    text-align: right;
+    text-align: end;
   }
   .skill-row > div > span.running {
     color: var(--teal);
@@ -870,7 +870,7 @@
   }
   .run-progress {
     display: block;
-    text-align: right;
+    text-align: end;
     color: var(--muted);
     font-size: 8px;
     margin-top: 4px;
@@ -891,8 +891,8 @@
     font-size: 10px;
   }
   .proposal-card .proposed-field {
-    border-left: 2px solid light-dark(oklch(0.62 0.06 174.4), #46796b);
-    padding-left: 9px;
+    border-inline-start: 2px solid light-dark(oklch(0.62 0.06 174.4), #46796b);
+    padding-inline-start: 9px;
     margin: 10px 0;
   }
   .proposed-field > strong {

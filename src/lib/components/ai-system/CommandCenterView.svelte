@@ -213,7 +213,7 @@
       </div>
       <ol aria-live="polite" class="mt-3 space-y-1 text-xs text-slate-300">
         {#each store.sceneEvents as event (event.id)}
-          <li class="border-l-2 border-teal-500 pl-2">{event.summary}</li>
+          <li class="border-s-2 border-teal-500 ps-2">{event.summary}</li>
         {/each}
       </ol>
     </section>
@@ -238,31 +238,31 @@
       <div class="grid gap-2 sm:grid-cols-2 text-xs">
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Domain Owner:</span>
-          <strong class="ml-1 text-slate-100">Storyboard → Media Library</strong>
+          <strong class="ms-1 text-slate-100">Storyboard → Media Library</strong>
         </div>
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Council Pattern:</span>
-          <strong class="ml-1 text-[#a78bfa]">Producer–Critic (CS-201 · 2 roles)</strong>
+          <strong class="ms-1 text-[#a78bfa]">Producer–Critic (CS-201 · 2 roles)</strong>
         </div>
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Capabilities:</span>
-          <strong class="ml-1 text-[#2dd4bf]"
+          <strong class="ms-1 text-[#2dd4bf]"
             >image-generation-brief + generated-media-review</strong
           >
         </div>
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Model & Provider:</span>
-          <strong class="ml-1 text-[#60a5fa]">Beta Vision Pro · Mock Cloud Beta</strong>
+          <strong class="ms-1 text-[#60a5fa]">Beta Vision Pro · Mock Cloud Beta</strong>
         </div>
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Context Snapshot:</span>
-          <strong class="ml-1 text-slate-200"
+          <strong class="ms-1 text-slate-200"
             >{store.assembledContextPacket.estimatedInputTokens} est. tok (Task-sized, not 128K)</strong
           >
         </div>
         <div class="ais-panel-elevated">
           <span class="text-slate-400">Authority Envelope:</span>
-          <strong class="ml-1 text-amber-300">Stage allowed · Registration requires grant</strong>
+          <strong class="ms-1 text-amber-300">Stage allowed · Registration requires grant</strong>
         </div>
       </div>
     </section>

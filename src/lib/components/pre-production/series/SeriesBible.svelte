@@ -1108,7 +1108,7 @@
     min-width: 640px;
   }
   .canon-table tbody th {
-    text-align: left;
+    text-align: start;
     min-width: 210px;
   }
   .canon-table small {
@@ -1127,7 +1127,7 @@
   .entry-title {
     background: transparent;
     padding: 0;
-    text-align: left;
+    text-align: start;
     color: #c9e1dd;
     font-size: 12px;
     font-weight: 550;
@@ -1170,7 +1170,7 @@
     margin-bottom: 0;
   }
   .inspector-tabs button span {
-    margin-left: 4px;
+    margin-inline-start: 4px;
     font-size: 9px;
     color: #84d3c5;
   }
@@ -1231,7 +1231,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    text-align: left;
+    text-align: start;
     padding: 8px 10px;
     border: 1px solid var(--border);
     border-radius: 6px;

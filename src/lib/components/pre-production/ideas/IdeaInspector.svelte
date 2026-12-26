@@ -121,11 +121,11 @@
   </div>
   <div class="identity">
     <span class="eyebrow">IDEA · REVISION {idea.revision}</span>
-    <h3 class="inspector-title" data-shared-title>{idea.title}</h3>
+    <h3 class="inspector-title" data-shared-title dir="auto"><bdi>{idea.title}</bdi></h3>
     {#if idea.parentIdeaId}<span class="tag">Derived from another idea</span>{/if}
   </div>
   {#if tab === 'Details'}
-    <p class="inspector-description">{idea.description}</p>
+    <p class="inspector-description" dir="auto">{idea.description}</p>
     <div class="inspector-properties">
       <label
         ><span>Workflow</span><select
@@ -195,13 +195,16 @@
         {#if linkedProject}
           {#if linkedProject.archived}
             <p class="promotion-note">
-              Promoted to <strong>{linkedProject.title}</strong> ({linkedProject.projectId}), which
-              is currently archived. Restore it from Archive to continue editing or Research intake.
+              Promoted to <strong><bdi>{linkedProject.title}</bdi></strong> (<span dir="ltr"
+                >{linkedProject.projectId}</span
+              >), which is currently archived. Restore it from Archive to continue editing or
+              Research intake.
             </p>
           {:else}
             <p class="promotion-note">
-              Promoted to Draft/production project <strong dir="auto">{linkedProject.title}</strong>
-              ({linkedProject.status} · {linkedProject.projectId}). Repeated promotion is blocked.
+              Promoted to Draft/production project <strong><bdi>{linkedProject.title}</bdi></strong>
+              ({linkedProject.status} · <span dir="ltr">{linkedProject.projectId}</span>). Repeated
+              promotion is blocked.
             </p>
             <div class="inspector-actions">
               <a class="button" href={linkedProject.overviewHref}
@@ -524,7 +527,7 @@
     margin: 4px 0;
   }
   .linked-source .icon-button {
-    margin-left: auto;
+    margin-inline-start: auto;
     width: 20px;
   }
   .inspector-v3 .form-label {

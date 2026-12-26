@@ -86,7 +86,7 @@
               <div class="an-card-elevated flex items-center justify-between gap-2">
                 <div>
                   <strong class="text-slate-100">{row.publication.title}</strong>
-                  <span class="ml-1 text-slate-400">
+                  <span class="ms-1 text-slate-400">
                     ({row.publication.platform} · {row.ageDays}d)
                   </span>
                 </div>

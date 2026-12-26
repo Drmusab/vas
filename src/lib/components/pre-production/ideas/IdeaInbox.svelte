@@ -175,7 +175,7 @@
     color: var(--teal);
     padding: 8px 0 2px;
     background: transparent;
-    text-align: left;
+    text-align: start;
     width: 100%;
   }
   .source-link:disabled {

@@ -272,12 +272,12 @@
 
           <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
             <label class="relative inline-flex items-center">
-              <Search size={11} class="pointer-events-none absolute left-2 text-slate-400" />
+              <Search size={11} class="pointer-events-none absolute start- text-slate-400" />
               <input
                 type="search"
                 placeholder="Search ID, title, goal..."
                 aria-label="Search opportunities portfolio"
-                class="rounded border border-slate-700/80 bg-slate-900/80 py-1 pr-2 pl-6 text-[10px] text-slate-100"
+                class="rounded border border-slate-700/80 bg-slate-900/80 py-1 pe-2 ps-6 text-[10px] text-slate-100"
                 value={store.opportunitySearchQuery}
                 oninput={(e) => (store.opportunitySearchQuery = e.currentTarget.value)}
               />
@@ -327,18 +327,18 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left text-[9.5px]">
+          <table class="w-full border-collapse text-start text-[9.5px]">
             <thead>
               <tr class="border-b border-slate-800 text-[8.5px] text-slate-400 uppercase">
-                <th class="py-1.5 pr-1.5">Shortlist</th>
-                <th class="py-1.5 pr-2">Opportunity</th>
-                <th class="py-1.5 pr-2">Category</th>
-                <th class="py-1.5 pr-2">Base Value</th>
-                <th class="py-1.5 pr-2">Effort</th>
-                <th class="py-1.5 pr-2">Evidence</th>
-                <th class="py-1.5 pr-2">Eligibility</th>
-                <th class="py-1.5 pr-2">Priority</th>
-                <th class="py-1.5 pr-2">Lifecycle</th>
+                <th class="py-1.5 pe-1.5">Shortlist</th>
+                <th class="py-1.5 pe-2">Opportunity</th>
+                <th class="py-1.5 pe-2">Category</th>
+                <th class="py-1.5 pe-2">Base Value</th>
+                <th class="py-1.5 pe-2">Effort</th>
+                <th class="py-1.5 pe-2">Evidence</th>
+                <th class="py-1.5 pe-2">Eligibility</th>
+                <th class="py-1.5 pe-2">Priority</th>
+                <th class="py-1.5 pe-2">Lifecycle</th>
                 <th class="py-1.5">Owner</th>
               </tr>
             </thead>
@@ -350,7 +350,7 @@
                   data-priority-status={row.priority.status}
                   class="hover:bg-slate-900/60 {isSel ? 'bg-teal-950/25' : ''}"
                 >
-                  <td class="py-1.5 pr-1.5 text-center">
+                  <td class="py-1.5 pe-1.5 text-center">
                     <button
                       type="button"
                       aria-label={`Toggle shortlist for ${row.opportunity.id}`}
@@ -364,10 +364,10 @@
                       />
                     </button>
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     <button
                       type="button"
-                      class="text-left font-bold text-slate-100 hover:text-teal-300"
+                      class="text-start font-bold text-slate-100 hover:text-teal-300"
                       onclick={() => store.selectOpportunityV16(row.opportunity.id)}
                     >
                       <span class="font-mono text-teal-300">{row.opportunity.id}</span>
@@ -376,10 +376,10 @@
                       </span>
                     </button>
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     <span class="an-badge comp">{row.opportunity.category}</span>
                   </td>
-                  <td class="py-1.5 pr-2 font-mono">
+                  <td class="py-1.5 pe-2 font-mono">
                     {#if row.valueEstimate?.baseScenarioValue !== undefined && row.valueEstimate?.baseScenarioValue !== null}
                       <span
                         class={row.valueEstimate.baseScenarioValue < 0
@@ -394,13 +394,13 @@
                       <span class="text-slate-500">Unestimated</span>
                     {/if}
                   </td>
-                  <td class="py-1.5 pr-2 font-mono text-slate-200">
+                  <td class="py-1.5 pe-2 font-mono text-slate-200">
                     {row.feasibility?.estimatedEffortHours !== null &&
                     row.feasibility?.estimatedEffortHours !== undefined
                       ? `${row.feasibility.estimatedEffortHours}h`
                       : '—'}
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     <span
                       class="an-badge {row.opportunity.evidenceStatus === 'supported'
                         ? 'pos'
@@ -412,7 +412,7 @@
                       {row.opportunity.evidenceStatus}
                     </span>
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     {#if !row.eligibilityByAction.prioritize.eligible}
                       <span class="an-badge crit">
                         <Lock size={9} />
@@ -424,17 +424,17 @@
                       <span class="an-badge pos">Dev-Eligible</span>
                     {/if}
                   </td>
-                  <td class="py-1.5 pr-2 font-mono">
+                  <td class="py-1.5 pe-2 font-mono">
                     {#if row.priority.status === 'rankable'}
                       <strong class="text-teal-300">{row.priority.score}/100</strong>
                     {:else}
                       <span class="an-badge crit">{row.priority.status}</span>
                     {/if}
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     <span class="an-badge sim">{row.opportunity.status}</span>
                     {#if row.opportunity.freshness !== 'current'}
-                      <span class="ml-0.5 text-[8px] text-amber-300">
+                      <span class="ms-0.5 text-[8px] text-amber-300">
                         ({row.opportunity.freshness})
                       </span>
                     {/if}
@@ -461,7 +461,7 @@
             <strong class="text-slate-100">
               Investment Shortlist vs. Runway Capacity Snapshot:
             </strong>
-            <span class="ml-1 font-mono text-teal-300">
+            <span class="ms-1 font-mono text-teal-300">
               {store.portfolioCapacityEval.totalShortlistedHours}h shortlisted /
               {store.portfolioCapacityEval.availableRunwayHours ?? '—'}h available
             </span>
@@ -546,7 +546,7 @@
       </span>
     </div>
 
-    <div class="flex flex-wrap items-center gap-1.5 border-l border-slate-800 pl-2">
+    <div class="flex flex-wrap items-center gap-1.5 border-s border-slate-800 ps-2">
       <span class="font-semibold text-slate-400">Branching Exits:</span>
       <span class="an-badge sim">Deferred ({lifecycleCounts.deferred})</span>
       <span class="an-badge crit">Rejected ({lifecycleCounts.rejected})</span>

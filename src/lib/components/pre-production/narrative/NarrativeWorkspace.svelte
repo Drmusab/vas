@@ -441,11 +441,11 @@
     font-size: 12px;
   }
   .n-scoped-banner .n-actions {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .n-stale-panel ul {
     margin: 6px 0 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
   }
   .n-empty-project {
     max-width: 780px;

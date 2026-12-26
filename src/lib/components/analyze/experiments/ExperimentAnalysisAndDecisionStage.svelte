@@ -71,33 +71,33 @@
         {#if row.snapshot?.kind === 'binary-aggregate'}
           <!-- Group Comparison Table (Section 19.1) -->
           <div class="overflow-x-auto">
-            <table class="w-full border-collapse text-left text-[9px]">
+            <table class="w-full border-collapse text-start text-[9px]">
               <thead>
                 <tr class="border-b border-slate-800 text-[8px] text-slate-400 uppercase">
-                  <th class="py-1 pr-2">Group</th>
-                  <th class="py-1 pr-2">Assigned</th>
-                  <th class="py-1 pr-2">Analyzable</th>
-                  <th class="py-1 pr-2">Outcomes</th>
-                  <th class="py-1 pr-2">Observed Rate</th>
-                  <th class="py-1 pr-2">Excluded</th>
+                  <th class="py-1 pe-2">Group</th>
+                  <th class="py-1 pe-2">Assigned</th>
+                  <th class="py-1 pe-2">Analyzable</th>
+                  <th class="py-1 pe-2">Outcomes</th>
+                  <th class="py-1 pe-2">Observed Rate</th>
+                  <th class="py-1 pe-2">Excluded</th>
                   <th class="py-1">Missing</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70 font-mono">
                 {#each row.snapshot.groups as grp (grp.variantId)}
                   <tr>
-                    <td class="py-1.5 pr-2 font-sans font-bold text-slate-100">
+                    <td class="py-1.5 pe-2 font-sans font-bold text-slate-100">
                       {grp.variantLabel}
                     </td>
-                    <td class="py-1.5 pr-2 text-slate-300">{grp.assignedUnits.toLocaleString()}</td>
-                    <td class="py-1.5 pr-2 text-slate-100">
+                    <td class="py-1.5 pe-2 text-slate-300">{grp.assignedUnits.toLocaleString()}</td>
+                    <td class="py-1.5 pe-2 text-slate-100">
                       {grp.analyzableUnits.toLocaleString()}
                     </td>
-                    <td class="py-1.5 pr-2 text-teal-300">{grp.successes.toLocaleString()}</td>
-                    <td class="py-1.5 pr-2 font-bold text-sky-300">
+                    <td class="py-1.5 pe-2 text-teal-300">{grp.successes.toLocaleString()}</td>
+                    <td class="py-1.5 pe-2 font-bold text-sky-300">
                       {((grp.successes / grp.analyzableUnits) * 100).toFixed(2)}%
                     </td>
-                    <td class="py-1.5 pr-2 text-slate-400">{grp.excludedUnits}</td>
+                    <td class="py-1.5 pe-2 text-slate-400">{grp.excludedUnits}</td>
                     <td class="py-1.5 text-slate-400">{grp.missingOutcomeUnits}</td>
                   </tr>
                 {/each}
@@ -379,7 +379,7 @@
             </div>
 
             {#if store.showTimeSeriesTable}
-              <table class="w-full border-collapse text-left font-mono text-[8.5px]">
+              <table class="w-full border-collapse text-start font-mono text-[8.5px]">
                 <thead>
                   <tr class="border-b border-slate-800 text-slate-400">
                     <th class="py-1">Point</th>
@@ -435,7 +435,7 @@
             >
               <div>
                 <strong class="font-mono text-teal-300">{fp.experimentId}</strong>
-                <span class="ml-1 text-slate-300"
+                <span class="ms-1 text-slate-300"
                   >{fp.title.replace(`${fp.experimentId} — `, '')}</span
                 >
               </div>
@@ -443,7 +443,7 @@
                 <span class={fp.effectPp < 0 ? 'text-rose-300' : 'text-teal-300'}>
                   {fp.effectPp >= 0 ? '+' : ''}{fp.effectPp.toFixed(2)} pp
                 </span>
-                <span class="ml-1 text-[9px] text-slate-400">
+                <span class="ms-1 text-[9px] text-slate-400">
                   [95% CI: {fp.lowerPp >= 0 ? '+' : ''}{fp.lowerPp.toFixed(2)} to
                   {fp.upperPp >= 0 ? '+' : ''}{fp.upperPp.toFixed(2)} pp]
                 </span>
@@ -594,7 +594,7 @@
           <div
             class="rounded border border-amber-500/40 bg-amber-950/25 p-2 text-[9px] text-amber-100"
           >
-            <AlertTriangle size={11} class="mr-1 inline text-amber-400" />
+            <AlertTriangle size={11} class="me-1 inline text-amber-400" />
             <strong>Adopt Within Scope Disabled:</strong>
             {row.decisionEligibility.adoptBlockingReasons.join(' · ')}
           </div>
@@ -669,7 +669,7 @@
             {/each}
           </div>
           <div class="pt-1">
-            <CheckCircle2 size={10} class="mr-1 inline text-teal-400" />
+            <CheckCircle2 size={10} class="me-1 inline text-teal-400" />
             <span class="text-[8.5px] text-slate-300">
               Active Handoff Previews in Workspace: {store.workspaceV18Handoffs.length}
             </span>

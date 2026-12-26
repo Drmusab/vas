@@ -89,7 +89,7 @@
                 </td>
                 <td>
                   <span class="ais-badge ais-badge-muted">{mem.kind}</span>
-                  <span class="ml-1 font-mono text-[10px] text-slate-400">{mem.tier}</span>
+                  <span class="ms-1 font-mono text-[10px] text-slate-400">{mem.tier}</span>
                 </td>
                 <td class="font-mono text-[11px] text-slate-300">{mem.scope.kind}</td>
                 <td class="font-mono text-[11px] text-slate-300">
@@ -275,7 +275,7 @@
                 : 'Awaiting human resolution'}
             </span>
           </div>
-          <ul class="list-disc pl-5 text-[11px] text-slate-300">
+          <ul class="list-disc ps-5 text-[11px] text-slate-300">
             {#each conf.possibleInterpretations as interp (interp)}
               <li>{interp}</li>
             {/each}

@@ -115,7 +115,7 @@
           Revision:
           <select
             aria-label="Select agent revision"
-            class="ais-select ml-1"
+            class="ais-select ms-1"
             value={store.selectedAgentRevisionId}
             onchange={(e) =>
               (store.selectedAgentRevisionId = (e.currentTarget as HTMLSelectElement).value)}
@@ -346,7 +346,7 @@
                   responsibilitiesText: (e.currentTarget as HTMLTextAreaElement).value,
                 })}></textarea>
           {:else}
-            <ul class="list-disc space-y-0.5 pl-4 text-slate-300">
+            <ul class="list-disc space-y-0.5 ps-4 text-slate-300">
               {#each store.selectedAgentMission.responsibilities as resp (resp)}
                 <li>{resp}</li>
               {/each}
@@ -372,7 +372,7 @@
                   nonGoalsText: (e.currentTarget as HTMLTextAreaElement).value,
                 })}></textarea>
           {:else}
-            <ul class="list-disc space-y-0.5 pl-4 text-slate-300">
+            <ul class="list-disc space-y-0.5 ps-4 text-slate-300">
               {#each store.selectedAgentMission.nonGoals as ng (ng)}
                 <li>{ng}</li>
               {/each}
@@ -384,7 +384,7 @@
       <div class="grid gap-2 md:grid-cols-3">
         <div class="ais-panel-elevated">
           <strong class="text-slate-200">Quality Requirements</strong>
-          <ul class="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">
+          <ul class="mt-1 list-disc space-y-0.5 ps-4 text-slate-300">
             {#each store.selectedAgentMission.qualityRequirements as qr (qr)}
               <li>{qr}</li>
             {/each}
@@ -392,7 +392,7 @@
         </div>
         <div class="ais-panel-elevated">
           <strong class="text-slate-200">Escalation Conditions</strong>
-          <ul class="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">
+          <ul class="mt-1 list-disc space-y-0.5 ps-4 text-slate-300">
             {#each store.selectedAgentMission.escalationConditions as esc (esc)}
               <li>{esc}</li>
             {/each}
@@ -400,7 +400,7 @@
         </div>
         <div class="ais-panel-elevated">
           <strong class="text-slate-200">Failure Behavior &amp; Domains</strong>
-          <ul class="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">
+          <ul class="mt-1 list-disc space-y-0.5 ps-4 text-slate-300">
             {#each store.selectedAgentMission.failureBehavior as fb (fb)}
               <li>{fb}</li>
             {/each}
@@ -544,7 +544,7 @@
                     {assessment.eligibility}
                   </span>
                   {#if assessment.degradedModePermitted && assessment.eligibility !== 'eligible'}
-                    <span class="ais-badge ais-badge-ops ml-1">Degraded OK</span>
+                    <span class="ais-badge ais-badge-ops ms-1">Degraded OK</span>
                   {/if}
                   <p class="mt-0.5 max-w-xs text-[11px] text-slate-400">
                     {assessment.findings[0]}

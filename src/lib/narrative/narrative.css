@@ -186,7 +186,7 @@
   border: 1px solid #2e4452;
   background: #10212c;
   border-radius: 7px;
-  text-align: left;
+  text-align: start;
   font-size: 10px;
   color: #a4bac7;
 }
@@ -290,7 +290,7 @@
   font-size: 11px;
 }
 .n-lane-label small {
-  margin-left: 4px;
+  margin-inline-start: 4px;
   font-size: 9px;
 }
 .n-source-lane,
@@ -312,7 +312,7 @@
 }
 .n-source-node {
   padding: 10px;
-  text-align: left;
+  text-align: start;
   min-height: 80px;
 }
 .n-source-node strong,
@@ -348,7 +348,7 @@
 }
 .n-chapter-node > button {
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: transparent;
   padding: 9px;
   min-height: 86px;
@@ -397,7 +397,7 @@
 .n-thread-label {
   width: 160px;
   flex-shrink: 0;
-  text-align: left;
+  text-align: start;
   padding: 10px;
   border: 1px solid;
   border-radius: 5px;
@@ -452,7 +452,7 @@
 .n-chapter-select {
   padding: 9px 6px;
   flex: 1;
-  text-align: left;
+  text-align: start;
   background: transparent;
   min-width: 0;
 }
@@ -488,7 +488,7 @@
   align-items: start;
   padding: 9px 7px;
   background: transparent;
-  text-align: left;
+  text-align: start;
   flex: 1;
   min-width: 0;
 }
@@ -556,7 +556,7 @@
   background: #1a2e3e;
   border: 1px solid #46617b;
   border-radius: 5px;
-  text-align: left;
+  text-align: start;
   padding: 5px;
 }
 .n-graph-node.selected {
@@ -587,7 +587,7 @@
   display: grid;
   gap: 4px;
   width: 100%;
-  text-align: left;
+  text-align: start;
   padding: 10px 4px;
   background: transparent;
   border-bottom: 1px solid #2b414c;
@@ -605,7 +605,7 @@
 .n-beat-table table {
   width: 100%;
   border-collapse: collapse;
-  text-align: left;
+  text-align: start;
   font-size: 10px;
 }
 .n-beat-table th,
@@ -653,7 +653,7 @@
 }
 .n-review button {
   display: block;
-  text-align: left;
+  text-align: start;
   width: 100%;
   padding: 10px 12px;
   background: transparent;
@@ -708,7 +708,7 @@
 .n-source-list button {
   display: block;
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: #152a36;
   border: 1px solid #304956;
   border-radius: 5px;
@@ -732,12 +732,12 @@
   color: #83d7c9;
   font-size: 10px;
   padding: 0;
-  text-align: left;
+  text-align: start;
 }
 .n-text-row {
   background: transparent;
   color: #a1bccb;
-  text-align: left;
+  text-align: start;
   font-size: 10px;
   line-height: 1.6;
   display: block;
@@ -807,7 +807,7 @@
 .n-promise {
   display: grid;
   gap: 8px;
-  text-align: left;
+  text-align: start;
   padding: 11px;
   background: #1b2a3a;
   border: 1px solid #3c4a60;
@@ -921,7 +921,7 @@
 }
 .n-dialog blockquote {
   background: #1a303d;
-  border-left: 3px solid #70b7b1;
+  border-inline-start: 3px solid #70b7b1;
   margin: 12px 0;
   padding: 16px;
   font-size: 12px;
@@ -964,7 +964,7 @@
 }
 .n-framework-guidance {
   padding: 9px;
-  border-left: 2px solid #91b8bb;
+  border-inline-start: 2px solid #91b8bb;
   background: #1b303c;
   font-size: 10px !important;
 }

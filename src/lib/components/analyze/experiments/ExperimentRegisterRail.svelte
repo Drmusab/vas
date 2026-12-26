@@ -157,12 +157,12 @@
   {/if}
 
   <label class="relative flex items-center">
-    <Search size={11} class="pointer-events-none absolute left-2 text-slate-400" />
+    <Search size={11} class="pointer-events-none absolute start- text-slate-400" />
     <input
       type="search"
       aria-label="Search experiments and hypotheses"
       placeholder="Search EXP / HYP / title..."
-      class="w-full rounded border border-slate-700/80 bg-slate-950/80 py-1 pr-2 pl-6 text-[9.5px] text-slate-100"
+      class="w-full rounded border border-slate-700/80 bg-slate-950/80 py-1 pe-2 ps-6 text-[9.5px] text-slate-100"
       value={store.experimentSearchQuery}
       oninput={(e) => (store.experimentSearchQuery = e.currentTarget.value)}
     />
@@ -225,13 +225,13 @@
     </div>
 
     <!-- Canonical Experiment Register List -->
-    <div class="max-h-[680px] space-y-1.5 overflow-y-auto pr-0.5">
+    <div class="max-h-[680px] space-y-1.5 overflow-y-auto pe-0.5">
       {#each store.filteredV18Experiments as item (item.record.id)}
         {@const isSel = store.selectedV18Row?.record.id === item.record.id}
         <button
           type="button"
           data-exp-register-card={item.record.id}
-          class="an-card-elevated w-full space-y-1 text-left text-[9.5px] {isSel
+          class="an-card-elevated w-full space-y-1 text-start text-[9.5px] {isSel
             ? 'ring-1 ring-teal-400'
             : ''}"
           onclick={() => store.selectExperimentV18(item.record.id)}
@@ -296,13 +296,13 @@
       {/each}
     {/if}
 
-    <div class="max-h-[600px] space-y-1.5 overflow-y-auto pr-0.5">
+    <div class="max-h-[600px] space-y-1.5 overflow-y-auto pe-0.5">
       {#each store.workspaceV18Hypotheses as hyp (hyp.id)}
         {@const isHypSel = store.selectedV18Hypothesis?.id === hyp.id}
         <button
           type="button"
           data-hyp-card={hyp.id}
-          class="an-card-elevated w-full space-y-1 text-left text-[9.5px] {isHypSel
+          class="an-card-elevated w-full space-y-1 text-start text-[9.5px] {isHypSel
             ? 'ring-1 ring-sky-400'
             : ''}"
           onclick={() => {

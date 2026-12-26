@@ -512,7 +512,7 @@
     margin-top: 5px;
   }
   .cluster-title {
-    text-align: left;
+    text-align: start;
     color: inherit;
     background: none;
     font-size: inherit;
@@ -663,7 +663,7 @@
     gap: 7px;
     background: light-dark(var(--bg-overlay), #122c35);
     color: var(--text-primary);
-    text-align: left;
+    text-align: start;
     border: 1px solid light-dark(var(--border), #2c4853);
     padding: 9px;
     border-radius: 5px;
@@ -675,7 +675,7 @@
     margin-top: 3px;
   }
   .cluster-members > button :global(svg:last-child) {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .cluster-membership-actions {
     display: grid;
@@ -696,7 +696,7 @@
   }
   .cluster-progression ol {
     list-style: decimal;
-    padding-left: 20px;
+    padding-inline-start: 20px;
     margin-top: 10px;
     color: light-dark(oklch(0.45 0.079 180.8), #6bb7a9);
     display: grid;
@@ -704,7 +704,7 @@
   }
   .cluster-progression li button {
     padding: 0;
-    text-align: left;
+    text-align: start;
     color: var(--text-primary);
     font-size: 11px;
     background: none;

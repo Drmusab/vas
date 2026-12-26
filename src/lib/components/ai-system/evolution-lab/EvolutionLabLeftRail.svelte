@@ -109,7 +109,7 @@
         {debt.scopedItems.length} open
       </span>
     </div>
-    <div class="max-h-48 space-y-1.5 overflow-y-auto pr-0.5">
+    <div class="max-h-48 space-y-1.5 overflow-y-auto pe-0.5">
       {#each debt.scopedItems as item (item.id)}
         <div class="rounded border border-[#2b3c4b] bg-[#0e1720] p-1.5 space-y-0.5">
           <div class="flex items-center justify-between gap-1">

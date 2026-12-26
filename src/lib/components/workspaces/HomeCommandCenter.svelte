@@ -311,7 +311,7 @@
         {@const health = healthReports.get(ws.workspaceId)}
         <a class="vp-space" data-tone={ws.tone} href={resolveWorkspaceHref(ws.workspaceId)}>
           <WorkspaceBadge tone={ws.tone} large />
-          <h2 dir="auto">{ws.name}</h2>
+          <h2 dir="auto"><bdi>{ws.name}</bdi></h2>
           <p class="vp-niche" dir="auto">{ws.niche}</p>
           <div class="vp-cardfoot">
             <span class="vp-cardfoot-meta">

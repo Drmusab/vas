@@ -354,7 +354,7 @@
                       {@const res = store.v29BindingResolutions.get(binding.revisionId)}
                       <button
                         type="button"
-                        class="flex flex-col gap-0.5 rounded border px-1.5 py-1 text-left text-[10px] {store
+                        class="flex flex-col gap-0.5 rounded border px-1.5 py-1 text-start text-[10px] {store
                           .v29SelectedBinding?.revisionId === binding.revisionId
                           ? 'border-teal-400 bg-teal-950/40'
                           : 'border-slate-700 bg-slate-900/60'}"

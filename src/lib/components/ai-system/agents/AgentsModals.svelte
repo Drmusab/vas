@@ -79,7 +79,7 @@
             Select Role Blueprint (Zero Inherited Execution Grants):
             <select
               aria-label="Select Role Blueprint in Creation Studio"
-              class="ais-select ml-2"
+              class="ais-select ms-2"
               value={store.selectedBlueprintId}
               onchange={(e) =>
                 store.applyBlueprintToCreationDraft((e.currentTarget as HTMLSelectElement).value)}
@@ -352,7 +352,7 @@
           </div>
 
           {#if store.lastManifestValidation.strippedPrivilegeClaims.length > 0}
-            <ul class="list-disc space-y-0.5 pl-4 text-amber-300">
+            <ul class="list-disc space-y-0.5 ps-4 text-amber-300">
               {#each store.lastManifestValidation.strippedPrivilegeClaims as claim (claim)}
                 <li>{claim}</li>
               {/each}
@@ -360,7 +360,7 @@
           {/if}
 
           {#if store.lastManifestValidation.issues.length > 0}
-            <ul class="list-disc space-y-0.5 pl-4 text-rose-300">
+            <ul class="list-disc space-y-0.5 ps-4 text-rose-300">
               {#each store.lastManifestValidation.issues as issue (issue.code + issue.field)}
                 <li>[{issue.code} · {issue.severity}] {issue.message}</li>
               {/each}

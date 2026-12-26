@@ -246,7 +246,7 @@
           <h3 class="text-xs font-semibold text-[#e3eff2]">
             {store.selectedAssetSummary.headline}
           </h3>
-          <ul class="m-0 list-disc space-y-1.5 pl-5 text-[11px] text-[#bdd3dc]">
+          <ul class="m-0 list-disc space-y-1.5 ps-5 text-[11px] text-[#bdd3dc]">
             {#each store.selectedAssetSummary.bullets as bullet (bullet)}
               <li>{bullet}</li>
             {/each}

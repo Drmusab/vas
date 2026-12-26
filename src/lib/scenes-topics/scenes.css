@@ -22,7 +22,7 @@
   border: 1px solid #3b6161;
   padding: 3px 6px;
   border-radius: 4px;
-  margin-left: 7px;
+  margin-inline-start: 7px;
 }
 .scenes-workspace h2 {
   font-size: 13px;
@@ -160,7 +160,7 @@
   color: #8cded0;
   padding: 2px 0;
   font-size: 10px;
-  text-align: left;
+  text-align: start;
 }
 .st-link:hover {
   text-decoration: underline;
@@ -178,7 +178,7 @@
   border-radius: 4px;
   padding: 3px 6px;
   font-size: 9px;
-  text-align: left;
+  text-align: start;
 }
 .st-chip:hover,
 .st-chip.active {
@@ -399,15 +399,15 @@
 }
 .st-ruler > span {
   position: absolute;
-  border-left: 1px solid #38535d;
-  padding-left: 4px;
+  border-inline-start: 1px solid #38535d;
+  padding-inline-start: 4px;
   height: 19px;
 }
 .st-ruler > span.last {
   transform: translateX(-100%);
   border: 0;
-  border-right: 1px solid #38535d;
-  padding-right: 3px;
+  border-inline-end: 1px solid #38535d;
+  padding-inline-end: 3px;
 }
 .st-scene-track {
   position: relative;
@@ -427,7 +427,7 @@
   flex-direction: column;
   align-items: stretch;
   padding: 1px;
-  text-align: left;
+  text-align: start;
   color: #cce0ed;
 }
 .st-scene-block > img {
@@ -537,7 +537,7 @@
   position: absolute;
   top: 25px;
   bottom: 0;
-  border-left: 1px solid #91ede1;
+  border-inline-start: 1px solid #91ede1;
   z-index: 5;
   pointer-events: none;
 }
@@ -628,28 +628,28 @@
   align-items: center;
   gap: 3px;
   border-bottom: 1px solid #2a414c;
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
   position: relative;
   padding: 4px 6px 4px 5px;
   background: #10232e;
 }
 .st-scene-row.selected {
   background: #1c3d42;
-  border-left-color: #82d8c7;
+  border-inline-start-color: #82d8c7;
 }
 .st-scene-row.related {
   background: #233344;
-  border-left-color: #a89bca;
+  border-inline-start-color: #a89bca;
 }
 .st-scene-row.selected.related {
   background: #274a4b;
-  border-left-color: #83e2ce;
+  border-inline-start-color: #83e2ce;
 }
 .st-scene-select {
   display: flex;
   align-items: center;
   gap: 6px;
-  text-align: left;
+  text-align: start;
   background: none;
   padding: 5px 0;
   flex: 1;
@@ -702,10 +702,10 @@
   gap: 7px;
   background: #11232d;
   border-bottom: 1px solid #283f4b;
-  border-left: 2px solid transparent;
+  border-inline-start: 2px solid transparent;
   width: 100%;
   padding: 10px;
-  text-align: left;
+  text-align: start;
 }
 .st-topic-row > span:last-child {
   flex: 1;
@@ -713,7 +713,7 @@
 }
 .st-topic-row.selected {
   background: #28374b;
-  border-left-color: #b2a4d6;
+  border-inline-start-color: #b2a4d6;
 }
 .st-topic-row.related:not(.selected) {
   background: #1c303c;
@@ -784,7 +784,7 @@
 .st-matrix th,
 .st-matrix td {
   padding: 2px;
-  border-right: 1px solid #243e48;
+  border-inline-end: 1px solid #243e48;
   border-bottom: 1px solid #203843;
   text-align: center;
   font-weight: 400;
@@ -802,8 +802,8 @@
   background: #132b36;
   min-width: 110px;
   max-width: 135px;
-  text-align: left;
-  padding-left: 7px;
+  text-align: start;
+  padding-inline-start: 7px;
 }
 .st-matrix thead th:first-child {
   z-index: 5;
@@ -820,7 +820,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-align: left;
+  text-align: start;
 }
 .st-matrix td.selected,
 .st-matrix th.selected {
@@ -987,7 +987,7 @@
   border-radius: 5px;
   background: #162c37;
   color: #8bc7c1;
-  text-align: left;
+  text-align: start;
   min-width: 0;
 }
 .st-reference > span {
@@ -1023,9 +1023,9 @@
 .st-occurrence-link {
   display: block;
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: #162e39;
-  border-left: 2px solid #8796b8;
+  border-inline-start: 2px solid #8796b8;
   color: #b9cddd;
   padding: 8px 10px;
   margin: 7px 0;
@@ -1046,7 +1046,7 @@
   border: 1px solid #2e4b59;
   border-radius: 5px;
   padding: 10px;
-  text-align: left;
+  text-align: start;
   margin: 7px 0;
 }
 .st-related-scene strong {
@@ -1123,7 +1123,7 @@
   min-height: 64px;
   padding: 10px;
   color: #8db5c0;
-  text-align: left;
+  text-align: start;
 }
 .st-advisor-roles button > span {
   font-size: 10px;
@@ -1193,7 +1193,7 @@
 .st-queue-item {
   display: flex;
   flex-direction: column;
-  text-align: left;
+  text-align: start;
   background: #132b35;
   border-bottom: 1px solid #304b56;
   padding: 8px;
@@ -1271,7 +1271,7 @@
   margin-top: 15px;
 }
 .st-dialog blockquote {
-  border-left: 2px solid #75b9ac;
+  border-inline-start: 2px solid #75b9ac;
   padding: 12px;
   background: #162e38;
   margin: 14px 0;
@@ -1360,7 +1360,7 @@
   }
   .st-advisor-opportunities {
     border-top: 0;
-    border-left: 1px solid #314954;
+    border-inline-start: 1px solid #314954;
   }
   .st-advisor-body {
     max-height: 560px;
@@ -1412,7 +1412,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .st-advisor-opportunities {
-    border-left: 0;
+    border-inline-start: 0;
     border-top: 1px solid #314954;
   }
   .st-project select {

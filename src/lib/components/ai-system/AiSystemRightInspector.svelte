@@ -99,7 +99,7 @@
             ? 'Eligible for Workspace'
             : 'Ineligible / Blocked'}
         </span>
-        <ul class="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">
+        <ul class="mt-1 list-disc space-y-0.5 ps-4 text-slate-300">
           {#each store.selectedAgentEligibility.reasons as reason (reason)}
             <li>{reason}</li>
           {/each}
@@ -141,7 +141,7 @@
       </div>
       <div class="ais-panel-elevated space-y-1">
         <div class="font-semibold text-slate-200">Known Limitations</div>
-        <ul class="list-disc space-y-0.5 pl-4 text-slate-300">
+        <ul class="list-disc space-y-0.5 ps-4 text-slate-300">
           {#each cap.knownLimitations as lim (lim)}
             <li>{lim}</li>
           {/each}

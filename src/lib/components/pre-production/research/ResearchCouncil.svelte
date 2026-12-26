@@ -340,7 +340,7 @@
     margin-top: 5px;
   }
   .council-heading > .icon-button {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .council-symbol {
     width: 35px;
@@ -447,7 +447,7 @@
     align-items: center;
     gap: 8px;
     background: transparent;
-    text-align: left;
+    text-align: start;
     padding: 0;
     min-width: 0;
     flex: 1;
@@ -478,7 +478,7 @@
     gap: 4px;
     font-size: 8px;
     color: var(--muted);
-    padding-left: 4px;
+    padding-inline-start: 4px;
   }
   .assignment-toggle input,
   .selection-toggle input {
@@ -606,8 +606,8 @@
   }
   .finding-card .limitation {
     font-size: 10px;
-    border-left: 2px solid #7e6b3e;
-    padding-left: 8px;
+    border-inline-start: 2px solid #7e6b3e;
+    padding-inline-start: 8px;
     color: #bcb086;
   }
   .finding-card .text-button {

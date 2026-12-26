@@ -78,7 +78,7 @@
           Status:
           <select
             aria-label="Filter runs by status"
-            class="ais-select ml-1"
+            class="ais-select ms-1"
             value={store.runStatusFilter}
             onchange={(e) => (store.runStatusFilter = (e.currentTarget as HTMLSelectElement).value)}
           >
@@ -195,7 +195,7 @@
       <h2 class="ais-panel-title">Flight Recorder · {run.id}</h2>
       <ol class="space-y-2 text-xs">
         {#each store.selectedRunEvents as event (event.id)}
-          <li class="border-l-2 border-teal-600 pl-3 break-words">
+          <li class="border-s-2 border-teal-600 ps-3 break-words">
             <strong>{event.sequence} · {event.eventType}</strong> · {event.occurredAt} · {event
               .actorRef.id}
             <p>{event.summary}</p>

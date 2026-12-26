@@ -334,7 +334,7 @@
 
       {#if !row.eligibilityByAction['approve-for-development'].eligible}
         <p class="text-[8.5px] text-amber-200">
-          <AlertTriangle size={9} class="mr-0.5 inline text-amber-400" />
+          <AlertTriangle size={9} class="me-0.5 inline text-amber-400" />
           Dev Approval Disabled: {row.eligibilityByAction['approve-for-development']
             .blockingReasons[0]}
         </p>

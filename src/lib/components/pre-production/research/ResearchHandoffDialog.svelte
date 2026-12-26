@@ -129,7 +129,7 @@
     overflow-wrap: anywhere;
   }
   .research-handoff-dialog ul {
-    padding-left: 20px;
+    padding-inline-start: 20px;
   }
   .research-handoff-dialog summary {
     font-size: 12px;

@@ -158,11 +158,11 @@
                   <div class="flex items-start justify-between gap-1">
                     <button
                       type="button"
-                      class="text-left font-bold text-slate-100 hover:text-teal-300"
+                      class="text-start font-bold text-slate-100 hover:text-teal-300"
                       onclick={() => store.selectAudienceSegment(card.segment.id)}
                     >
                       <span
-                        class="mr-1 inline-block h-2 w-2 rounded-full"
+                        class="me-1 inline-block h-2 w-2 rounded-full"
                         style={`background-color: ${partitionColors[idx % partitionColors.length]}`}
                       ></span>
                       {card.segment.label}
@@ -212,7 +212,7 @@
           <strong class="block font-semibold text-amber-300">
             Partition Integrity Guard Disengaged 100% Donut/Stacked Chart:
           </strong>
-          <ul class="mt-1 list-disc space-y-0.5 pl-4 text-amber-200/90">
+          <ul class="mt-1 list-disc space-y-0.5 ps-4 text-amber-200/90">
             {#each store.exclusivePartitionEvaluation.reasons as reason (reason)}
               <li>{reason}</li>
             {/each}
@@ -250,7 +250,7 @@
             <div class="flex items-center justify-between gap-2">
               <button
                 type="button"
-                class="text-left font-bold text-slate-100 hover:text-sky-300"
+                class="text-start font-bold text-slate-100 hover:text-sky-300"
                 onclick={() => store.selectAudienceSegment(card.segment.id)}
               >
                 {card.segment.label}
@@ -323,32 +323,32 @@
       </div>
 
       <div class="overflow-x-auto">
-        <table class="w-full border-collapse text-left text-[10px]">
+        <table class="w-full border-collapse text-start text-[10px]">
           <thead>
             <tr class="border-b border-slate-800 text-[9px] text-slate-400 uppercase">
-              <th class="py-1.5 pr-3">Cohort Segment</th>
-              <th class="py-1.5 pr-3">Baseline Share</th>
-              <th class="py-1.5 pr-3">Current Share</th>
-              <th class="py-1.5 pr-3">Share Change (pp)</th>
-              <th class="py-1.5 pr-3">Relative Count Growth (%)</th>
+              <th class="py-1.5 pe-3">Cohort Segment</th>
+              <th class="py-1.5 pe-3">Baseline Share</th>
+              <th class="py-1.5 pe-3">Current Share</th>
+              <th class="py-1.5 pe-3">Share Change (pp)</th>
+              <th class="py-1.5 pe-3">Relative Count Growth (%)</th>
               <th class="py-1.5">Methodological Status</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/70">
             {#each store.compositionDynamicsComparison.rows as row (row.segmentId)}
               <tr class="hover:bg-slate-900/50">
-                <td class="py-1.5 pr-3 font-semibold text-slate-100">{row.label}</td>
-                <td class="py-1.5 pr-3 font-mono text-slate-300">
+                <td class="py-1.5 pe-3 font-semibold text-slate-100">{row.label}</td>
+                <td class="py-1.5 pe-3 font-mono text-slate-300">
                   {row.shareDelta.status === 'ok'
                     ? `${row.shareDelta.value.previousSharePct}%`
                     : '—'}
                 </td>
-                <td class="py-1.5 pr-3 font-mono text-slate-200">
+                <td class="py-1.5 pe-3 font-mono text-slate-200">
                   {row.shareDelta.status === 'ok'
                     ? `${row.shareDelta.value.currentSharePct}%`
                     : '—'}
                 </td>
-                <td class="py-1.5 pr-3 font-mono">
+                <td class="py-1.5 pe-3 font-mono">
                   {#if row.shareDelta.status === 'ok'}
                     <span
                       class={row.shareDelta.value.percentagePointDelta >= 0
@@ -362,7 +362,7 @@
                     <span class="text-rose-300">{row.shareDelta.status}</span>
                   {/if}
                 </td>
-                <td class="py-1.5 pr-3 font-mono">
+                <td class="py-1.5 pe-3 font-mono">
                   {#if row.countGrowth.status === 'ok'}
                     <span class="text-sky-300">
                       {row.countGrowth.value.relativeGrowthPct >= 0 ? '+' : ''}{row.countGrowth

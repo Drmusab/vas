@@ -3,7 +3,7 @@
   padding: 6px 12px;
 }
 .gp-active .st-settings:not([open]) {
-  float: right;
+  float: inline-end;
   margin: 6px 0;
   padding: 2px 9px;
 }
@@ -35,8 +35,8 @@
 }
 .gp-mechanism {
   flex: 1 1 190px;
-  border-left: 1px solid #47717f;
-  padding-left: 14px;
+  border-inline-start: 1px solid #47717f;
+  padding-inline-start: 14px;
 }
 .gp-top {
   grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.94fr) minmax(0, 1.08fr);
@@ -147,7 +147,7 @@
   width: 100%;
   display: grid;
   grid-template-columns: 21px minmax(0, 1fr) auto;
-  text-align: left;
+  text-align: start;
   gap: 7px;
   padding: 8px;
   background: linear-gradient(108deg, #102e39, #0b202d);
@@ -193,7 +193,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-left: 6px;
+  padding-inline-start: 6px;
   border-inline-start: 1px solid #43616c;
   font-size: 0.95em;
 }
@@ -224,7 +224,7 @@
 }
 .gp-line > :last-child,
 .gp-check > :last-child {
-  text-align: right;
+  text-align: end;
 }
 .gp-line > :first-child {
   flex-shrink: 0.65;

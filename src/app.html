@@ -1,7 +1,40 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
+    <script>
+      try {
+        var saved = localStorage.getItem('vas-locale-v1');
+        var next = null;
+        if (saved === 'ar' || saved === 'en') {
+          next = saved;
+        } else {
+          var langs =
+            Array.isArray(navigator.languages) && navigator.languages.length
+              ? navigator.languages
+              : navigator.language
+                ? [navigator.language]
+                : [];
+          for (var i = 0; i < langs.length; i++) {
+            var tag = String(langs[i] || '').toLowerCase();
+            if (tag === 'ar' || tag.indexOf('ar-') === 0) {
+              next = 'ar';
+              break;
+            }
+            if (tag === 'en' || tag.indexOf('en-') === 0) {
+              next = 'en';
+              break;
+            }
+          }
+        }
+        if (next !== 'ar' && next !== 'en') next = 'en';
+        document.documentElement.lang = next;
+        document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+      } catch (_e) {
+        document.documentElement.lang = 'en';
+        document.documentElement.dir = 'ltr';
+      }
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#09151c" />

@@ -40,7 +40,7 @@
     <div class="ais-panel-elevated flex flex-wrap items-center justify-between gap-2 text-xs">
       <div>
         <strong class="text-slate-200">{store.selectedCouncilProfile.name}</strong>
-        <span class="ais-badge ais-badge-ops ml-1.5">
+        <span class="ais-badge ais-badge-ops ms-1.5">
           Configured pattern: {store.selectedCouncilProfile.pattern}
         </span>
         <p class="mt-0.5 text-slate-400">{store.selectedCouncilProfile.objective}</p>
@@ -120,7 +120,7 @@
               {store.minimalCouncilPreview.result.omittedOptionalRoleIds.join(', ')}
             </div>
           {/if}
-          <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+          <ul class="list-disc space-y-0.5 ps-4 text-[11px] text-slate-300">
             {#each store.minimalCouncilPreview.result.rationale as rat (rat)}
               <li>{rat}</li>
             {/each}
@@ -131,7 +131,7 @@
               Incomplete Composition — Unfilled Required Slots:
               {store.minimalCouncilPreview.result.unfilledRequiredRoleIds.join(', ')}
             </div>
-            <ul class="mt-1 list-disc pl-4">
+            <ul class="mt-1 list-disc ps-4">
               {#each store.minimalCouncilPreview.result.findings as f (f)}
                 <li>{f}</li>
               {/each}
@@ -140,7 +140,7 @@
         {:else}
           <div class="rounded border border-rose-500/35 bg-rose-950/25 p-2 text-rose-200">
             <div class="font-semibold">Composition Blocked — Human Escalation Required</div>
-            <ul class="mt-1 list-disc pl-4">
+            <ul class="mt-1 list-disc ps-4">
               {#each store.minimalCouncilPreview.result.findings as f (f)}
                 <li>{f}</li>
               {/each}
@@ -169,7 +169,7 @@
         <strong class="text-slate-200">
           Mandatory Candidate Exclusions ({store.minimalCouncilPreview.exclusions.length})
         </strong>
-        <div class="max-h-56 space-y-1 overflow-y-auto pr-1">
+        <div class="max-h-56 space-y-1 overflow-y-auto pe-1">
           {#each store.minimalCouncilPreview.exclusions.slice(0, 10) as ex (ex.roleRequirementId + ex.agentId)}
             <div class="rounded border border-[#2b3c4b] bg-[#0f1822] p-1.5">
               <div class="flex flex-wrap items-center justify-between gap-1">
@@ -263,7 +263,7 @@
           <strong>{store.selectedHandoffValidation.responsibilityOwnerId ?? 'Ambiguous'}</strong>
           · Remaining Depth: {store.selectedHandoffValidation.remainingDepth}
           {#if store.selectedHandoffValidation.cycleDetected}
-            <span class="ais-badge ais-badge-blocked ml-1">Cycle Detected</span>
+            <span class="ais-badge ais-badge-blocked ms-1">Cycle Detected</span>
           {/if}
         </div>
         <div>
@@ -271,7 +271,7 @@
           [{store.selectedHandoffValidation.effectiveDelegatedOperations.join(', ') || 'None'}]
         </div>
         {#if store.selectedHandoffValidation.reasons.length > 0}
-          <ul class="list-disc space-y-0.5 pl-4 text-rose-300">
+          <ul class="list-disc space-y-0.5 ps-4 text-rose-300">
             {#each store.selectedHandoffValidation.reasons as reason (reason)}
               <li>{reason}</li>
             {/each}

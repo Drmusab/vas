@@ -102,7 +102,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <code class="text-[11px] font-semibold text-[#96eee0]">{skill.name}</code>
-                <span class="ml-2 text-[10px] text-[#7ea0af]">
+                <span class="ms-2 text-[10px] text-[#7ea0af]">
                   ID: <code>{skill.skillId}</code> · {skill.lifecycleStage}
                 </span>
               </div>

@@ -399,7 +399,7 @@
     font-size: 10px;
     padding: 8px;
     border: 1px solid var(--border);
-    border-left: 2px solid var(--dimension-color);
+    border-inline-start: 2px solid var(--dimension-color);
     border-radius: 5px;
   }
   .dimension-options input,
@@ -441,10 +441,10 @@
     gap: 10px;
     background: var(--raised);
     border: 1px solid var(--border);
-    border-left: 2px solid var(--dimension-color);
+    border-inline-start: 2px solid var(--dimension-color);
     border-radius: 8px;
     padding: 12px;
-    text-align: left;
+    text-align: start;
   }
   .dimension-group > span {
     color: var(--dimension-color);
@@ -459,7 +459,7 @@
     margin-top: 4px;
   }
   .dimension-group > :last-child {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .gallery-controls {
     display: flex;
@@ -498,7 +498,7 @@
   .mutation-actions > span {
     color: var(--muted);
     font-size: 10px;
-    margin-right: auto;
+    margin-inline-end: auto;
   }
   .mutation-actions .button {
     font-size: 10px;
@@ -547,7 +547,7 @@
     top: 8px;
   }
   .mutation-open {
-    text-align: left;
+    text-align: start;
     padding: 12px;
     background: transparent;
     display: block;

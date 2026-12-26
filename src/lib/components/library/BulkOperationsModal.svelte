@@ -114,7 +114,7 @@
           ineligible
         </strong>
         {#if preflight.ineligible.length > 0}
-          <ul class="m-0 list-disc pl-4 text-[10px] text-[#f4d482]">
+          <ul class="m-0 list-disc ps-4 text-[10px] text-[#f4d482]">
             {#each preflight.ineligible as item (item.assetId)}
               <li>{item.displayName}: {item.reason}</li>
             {/each}

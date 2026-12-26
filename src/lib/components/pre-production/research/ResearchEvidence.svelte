@@ -961,7 +961,7 @@
     margin: 12px 0;
   }
   .desk-sources > button {
-    text-align: left;
+    text-align: start;
     display: grid;
     gap: 7px;
     border: 1px solid var(--border);
@@ -1116,7 +1116,7 @@
     border: 1px solid #2d4953;
     border-radius: 6px;
     padding: 15px;
-    text-align: left;
+    text-align: start;
     color: #bcd1da;
   }
   .annotated-document > button.selected,
@@ -1285,7 +1285,7 @@
   .source-lineage .text-button {
     font-size: 11px;
     white-space: normal;
-    text-align: left;
+    text-align: start;
   }
   .revision-panel {
     padding-top: 17px;
@@ -1386,7 +1386,7 @@
     table-layout: fixed;
   }
   caption {
-    text-align: left;
+    text-align: start;
     padding: 11px 13px;
     background: #122b31;
     color: #8facb4;
@@ -1398,7 +1398,7 @@
     padding: 12px 11px;
     vertical-align: top;
     border-bottom: 1px solid var(--border);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     font-size: 11px;
     line-height: 1.75;
     overflow-wrap: anywhere;
@@ -1406,7 +1406,7 @@
   thead th {
     background: #0b1d26;
     color: #a1bcc7;
-    text-align: left;
+    text-align: start;
     font-size: 10px;
     font-weight: 500;
   }
@@ -1418,7 +1418,7 @@
   }
   tbody th {
     font-weight: 400;
-    text-align: left;
+    text-align: start;
   }
   tbody tr.selected {
     background: #15332e;
@@ -1431,7 +1431,7 @@
     background: none;
     padding: 0;
     color: #c1d6dc;
-    text-align: left;
+    text-align: start;
   }
   tbody th code {
     color: #83bdb5;
@@ -1450,7 +1450,7 @@
   .matrix-source {
     display: block;
     background: none;
-    text-align: left;
+    text-align: start;
     color: #a9c9d3;
     padding: 0;
     margin-bottom: 10px;
@@ -1515,12 +1515,12 @@
   .claim-evidence-links > article {
     padding: 13px;
     border: 1px solid var(--border);
-    border-left: 2px solid #528b7a;
+    border-inline-start: 2px solid #528b7a;
     border-radius: 6px;
     background: #0f232d;
   }
   .claim-evidence-links > article.conflicting-link {
-    border-left-color: #cb8894;
+    border-inline-start-color: #cb8894;
   }
   .claim-evidence-links > article > div {
     display: flex;
@@ -1552,7 +1552,7 @@
     display: flex;
     align-items: start;
     gap: 6px;
-    text-align: left;
+    text-align: start;
     color: #83c5b6;
     background: none;
     font-size: 10px;
@@ -1616,7 +1616,7 @@
   }
   .challenge-result ul {
     list-style: disc;
-    padding-left: 17px;
+    padding-inline-start: 17px;
   }
   .challenge-result dl {
     margin: 12px 0;
@@ -1729,7 +1729,7 @@
     display: grid;
     gap: 8px;
     padding: 12px;
-    text-align: left;
+    text-align: start;
     background: #20291f;
     border: 1px solid #424c33;
     border-radius: 6px;

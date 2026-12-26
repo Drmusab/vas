@@ -611,7 +611,7 @@
     font-size: 11px;
     line-height: 1.6;
     flex: 1;
-    text-align: left;
+    text-align: start;
     padding: 0;
   }
   .query-repeat small {
@@ -652,7 +652,7 @@
   .source-result-select {
     display: grid;
     gap: 8px;
-    text-align: left;
+    text-align: start;
     width: 100%;
     padding: 13px 35px 13px 12px;
     background: none;
@@ -797,7 +797,7 @@
     color: #8facb9;
   }
   .document-heading small {
-    margin-left: auto;
+    margin-inline-start: auto;
     font-size: 9px;
   }
   .document-text {

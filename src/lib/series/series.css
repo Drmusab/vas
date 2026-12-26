@@ -70,19 +70,19 @@
   padding: 12px 14px;
   border-radius: 8px;
   border: 1px solid var(--ss-amber-border, #635334);
-  border-left: 3px solid var(--ss-amber, #e2bd73);
+  border-inline-start: 3px solid var(--ss-amber, #e2bd73);
   background: var(--ss-amber-bg, #2c261b);
   font-size: 11px;
   line-height: 1.6;
 }
 .ss-warning-card.blocking {
   border-color: #6c4650;
-  border-left-color: #e49aa6;
+  border-inline-start-color: #e49aa6;
   background: #2b1e25;
 }
 .ss-warning-card.protected {
   border-color: var(--ss-lavender-border, #5c4b7b);
-  border-left-color: var(--ss-lavender, #c8b2eb);
+  border-inline-start-color: var(--ss-lavender, #c8b2eb);
   background: var(--ss-lavender-bg, #262036);
 }
 .ss-warning-grid {
@@ -297,7 +297,7 @@
 .ss-table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .ss-table th {
@@ -384,7 +384,7 @@
   margin: 8px 0;
 }
 .ss-dialog ul {
-  padding-left: 20px;
+  padding-inline-start: 20px;
 }
 .ss-dialog footer {
   display: flex;

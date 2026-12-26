@@ -157,7 +157,7 @@
         <div
           class="rounded border border-slate-800 bg-slate-950/60 p-1.5 text-[8.5px] text-slate-300"
         >
-          <CheckCircle2 size={10} class="mr-1 inline text-emerald-400" />
+          <CheckCircle2 size={10} class="me-1 inline text-emerald-400" />
           <span>State: <code>no-detected-issue</code> under concurrent split.</span>
         </div>
       {:else}

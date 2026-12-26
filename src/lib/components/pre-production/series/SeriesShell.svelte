@@ -450,8 +450,8 @@
   .season-context {
     width: 250px;
     flex-shrink: 0;
-    border-left: 1px solid var(--border);
-    padding-left: 20px;
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: 20px;
   }
   .season-context select {
     display: block;
@@ -554,7 +554,7 @@
     }
     .season-context {
       width: 190px;
-      padding-left: 12px;
+      padding-inline-start: 12px;
     }
   }
   @media (max-width: 650px) {
@@ -564,8 +564,8 @@
     }
     .season-context {
       width: 100%;
-      padding-left: 0;
-      border-left: 0;
+      padding-inline-start: 0;
+      border-inline-start: 0;
       border-top: 1px solid var(--border);
       padding-top: 12px;
     }

@@ -152,8 +152,8 @@
             <div class="an-card-elevated flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span class="an-badge comp">{ev.category}</span>
-                <strong class="ml-1.5 text-slate-100">{ev.summary}</strong>
-                <span class="ml-1 text-[8.5px] text-slate-400">({ev.knownStateSummary})</span>
+                <strong class="ms-1.5 text-slate-100">{ev.summary}</strong>
+                <span class="ms-1 text-[8.5px] text-slate-400">({ev.knownStateSummary})</span>
               </div>
               <code class="text-[8.5px] text-teal-300">{ev.timestamp} · {ev.refLabel}</code>
             </div>

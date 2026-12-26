@@ -474,7 +474,7 @@
     font-size: 11px;
   }
   .registry-provenance details {
-    margin-left: auto;
+    margin-inline-start: auto;
     max-width: 42%;
     min-width: 145px;
     font-size: 11px;
@@ -590,7 +590,7 @@
   .registry-table {
     width: 100%;
     min-width: 570px;
-    text-align: left;
+    text-align: start;
     border-collapse: collapse;
   }
   .registry-table th {
@@ -628,7 +628,7 @@
   }
   .skill-open {
     display: block;
-    text-align: left;
+    text-align: start;
     width: 100%;
     background: transparent;
     color: inherit;
@@ -823,7 +823,7 @@
   .script-references ul {
     max-height: 170px;
     overflow: auto;
-    padding-left: 14px;
+    padding-inline-start: 14px;
     list-style: disc;
   }
   .script-references li {
@@ -928,7 +928,7 @@
   }
   .selected-skills h3 > span {
     color: #85b9ad;
-    margin-left: 6px;
+    margin-inline-start: 6px;
   }
   .selected-skills header > span {
     color: #7d99a5;
@@ -949,7 +949,7 @@
     color: #b4cbd0;
     padding: 8px;
     font-size: 10px;
-    text-align: left;
+    text-align: start;
     overflow-wrap: anywhere;
   }
   .selected-skills button > span {
@@ -999,7 +999,7 @@
       flex-wrap: wrap;
     }
     .registry-provenance details {
-      margin-left: 28px;
+      margin-inline-start: 28px;
       max-width: none;
       width: 100%;
     }

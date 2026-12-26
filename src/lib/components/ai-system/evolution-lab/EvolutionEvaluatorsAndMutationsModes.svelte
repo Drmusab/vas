@@ -238,7 +238,7 @@
             Protected constraints intact: {mut.protectedConstraintRefs.join(', ')}.
           </p>
         {:else}
-          <ul class="list-disc pl-4 text-[11px] text-rose-300">
+          <ul class="list-disc ps-4 text-[11px] text-rose-300">
             {#each bCheck.violations as v (v)}
               <li>{v}</li>
             {/each}

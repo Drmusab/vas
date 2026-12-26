@@ -126,7 +126,7 @@
       {#each store.kpiCards as card (card.definition.id)}
         <button
           type="button"
-          class="an-card-elevated text-left transition {store.selectedMetricId ===
+          class="an-card-elevated text-start transition {store.selectedMetricId ===
           card.definition.id
             ? 'ring-1 ring-teal-400'
             : ''}"
@@ -203,7 +203,7 @@
         </p>
       {:else if showTrendTable}
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-[10px]">
+          <table class="w-full text-start text-[10px]">
             <thead class="border-b border-slate-700 text-slate-400">
               <tr>
                 <th class="py-1">Date</th>

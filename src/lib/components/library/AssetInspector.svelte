@@ -533,7 +533,7 @@
           </label>
 
           {#if store.selectedRightsEvaluation}
-            <ul class="m-0 list-disc pl-4 text-[10.5px] text-[#c7dce5]">
+            <ul class="m-0 list-disc ps-4 text-[10.5px] text-[#c7dce5]">
               {#each store.selectedRightsEvaluation.reasons as reason (reason)}
                 <li>{reason}</li>
               {/each}

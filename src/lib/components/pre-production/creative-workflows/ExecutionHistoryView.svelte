@@ -26,7 +26,7 @@
         <button
           type="button"
           data-run-row={run.id}
-          class="cw-card w-full text-left transition {store.selectedRun?.id === run.id
+          class="cw-card w-full text-start transition {store.selectedRun?.id === run.id
             ? 'border-teal-400 bg-slate-900'
             : ''}"
           onclick={() => (store.selectedRunId = run.id)}

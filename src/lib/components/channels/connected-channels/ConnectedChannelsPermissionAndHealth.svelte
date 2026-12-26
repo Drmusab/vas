@@ -157,7 +157,7 @@
         {#if store.v28SelectedEvidenceConflict?.conflict}
           <div class="chn-card border-red-500/50 text-xs">
             <strong class="text-red-300">Conflicting Evidence Detected (Both Preserved)</strong>
-            <ul class="mt-1 list-disc pl-4 text-[11px] text-slate-200">
+            <ul class="mt-1 list-disc ps-4 text-[11px] text-slate-200">
               {#each store.v28SelectedEvidenceConflict.conflict.conflictingClaims as cl (cl)}
                 <li>{cl}</li>
               {/each}

@@ -152,7 +152,7 @@
       {/if}
     </div>
 
-    <div class="max-h-48 space-y-0.5 overflow-y-auto pr-0.5">
+    <div class="max-h-48 space-y-0.5 overflow-y-auto pe-0.5">
       {#each store.v24SourceOwners as owner (owner.id)}
         {@const refCount = owner.referenceCountByWorkspace[store.workspaceId] ?? 0}
         <button

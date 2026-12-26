@@ -56,7 +56,7 @@
   }
   summary :global(svg) {
     vertical-align: middle;
-    margin-right: 0.5rem;
+    margin-inline-end: 0.5rem;
   }
   summary:focus-visible {
     outline: 2px solid var(--accent, #39ddda);

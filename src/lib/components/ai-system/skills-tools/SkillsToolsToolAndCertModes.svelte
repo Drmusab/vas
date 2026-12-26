@@ -388,8 +388,8 @@
           >
             <div>
               <span class="font-mono font-semibold text-[#2dd4bf]">{led.id}</span>
-              <span class="ml-1 font-semibold text-slate-200">[{led.category}]</span>
-              <span class="ml-1 text-slate-300">{led.summary}</span>
+              <span class="ms-1 font-semibold text-slate-200">[{led.category}]</span>
+              <span class="ms-1 text-slate-300">{led.summary}</span>
             </div>
             <span class="text-[11px] text-slate-400">{led.reviewerOrSource} · {led.outcome}</span>
           </div>

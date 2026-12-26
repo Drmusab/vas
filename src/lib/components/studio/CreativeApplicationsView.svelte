@@ -41,7 +41,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <label class="relative">
           <span class="sr-only">Search creative applications</span>
-          <Search size={13} class="absolute top-2 left-2.5 text-slate-400" />
+          <Search size={13} class="absolute top-2 start-.5 text-slate-400" />
           <input
             type="search"
             class="st-input with-icon"
@@ -245,7 +245,7 @@
 
       <label class="relative">
         <span class="sr-only">Search Gate 03 capabilities</span>
-        <Search size={13} class="absolute top-2 left-2.5 text-slate-400" />
+        <Search size={13} class="absolute top-2 start-.5 text-slate-400" />
         <input
           type="search"
           class="st-input with-icon"

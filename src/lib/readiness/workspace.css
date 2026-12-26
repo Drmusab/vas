@@ -71,7 +71,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  text-align: left;
+  text-align: start;
 }
 .readiness button:hover:not(:disabled),
 .readiness select:hover {
@@ -115,7 +115,7 @@
 }
 .rd-heading {
   gap: 10px;
-  margin-right: 5px;
+  margin-inline-end: 5px;
 }
 .rd-heading p {
   color: var(--rd-muted);
@@ -388,7 +388,7 @@
   color: var(--rd-muted);
 }
 .rd-dl dd {
-  text-align: right;
+  text-align: end;
   overflow-wrap: anywhere;
 }
 .rd-wide,
@@ -424,7 +424,7 @@
 .rd-table-wrap td {
   border-bottom: 1px solid #294450;
   padding: 5px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
 }
 .rd-table-wrap th {
@@ -531,7 +531,7 @@
 .rd-success,
 .rd-alert {
   font-size: 11px;
-  text-align: left;
+  text-align: start;
 }
 .readiness .rd-reason {
   display: flex;
@@ -718,7 +718,7 @@
   padding: 3px;
 }
 .rd-check small {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .readiness input[type='checkbox'] {
   accent-color: var(--rd-cyan);

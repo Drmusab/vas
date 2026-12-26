@@ -118,7 +118,7 @@
   padding: 2px 6px;
   color: #86cec6;
   letter-spacing: 0.3px;
-  margin-left: 3px;
+  margin-inline-start: 3px;
 }
 .tx-actions {
   display: flex;
@@ -198,7 +198,7 @@
 }
 .tx-context-meta .tx-muted {
   flex-basis: 100%;
-  text-align: right;
+  text-align: end;
 }
 .tx-disclosure {
   font-size: 10px;
@@ -301,7 +301,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  text-align: left;
+  text-align: start;
   padding: 2px 0;
 }
 .tx-link:hover {
@@ -319,7 +319,7 @@
   grid-template-columns: 110px minmax(0, 1fr) 110px;
   align-items: center;
   gap: 16px;
-  text-align: left;
+  text-align: start;
   width: 100%;
   background: #0d1d27;
   border-bottom: 1px solid #233b46;
@@ -398,7 +398,7 @@
   font-size: 10px;
   color: #94aeb9;
   font-weight: 400;
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }
 .tx-editor-options {
   display: flex;
@@ -419,11 +419,11 @@
 .tx-segment {
   padding: 14px 13px;
   border-bottom: 1px solid #263b46;
-  border-left: 3px solid transparent;
+  border-inline-start: 3px solid transparent;
   background: #0f202a;
 }
 .tx-segment.selected {
-  border-left-color: #7cd9c9;
+  border-inline-start-color: #7cd9c9;
   background: #18323b;
 }
 .tx-segment-meta {
@@ -472,7 +472,7 @@
 .tx-confidence {
   font-size: 9px;
   color: #8dafaa;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .tx-confidence small {
   font-size: 8px;
@@ -615,7 +615,7 @@
   gap: 5px;
   color: #c8eee6;
   background: #0a292be8;
-  border-left: 2px solid #7ed9c6;
+  border-inline-start: 2px solid #7ed9c6;
   padding: 5px 8px;
   font-size: 10px;
 }
@@ -626,7 +626,7 @@
   right: 10px;
   padding: 4px 8px;
   background: #342d19eb;
-  border-left: 2px solid #ddc274;
+  border-inline-start: 2px solid #ddc274;
   color: #e7d39d;
   font-size: 10px;
 }
@@ -834,7 +834,7 @@
 }
 .tx-status {
   font-size: 8px;
-  margin-left: auto;
+  margin-inline-start: auto;
   color: #9db6c3;
 }
 .tx-recommendation .button {
@@ -856,7 +856,7 @@
 .tx-reference {
   display: flex;
   flex-direction: column;
-  text-align: left;
+  text-align: start;
   padding: 10px;
   width: 100%;
   background: #162b35;
@@ -894,7 +894,7 @@
 }
 .transcript-workspace blockquote {
   font-size: 12px;
-  border-left: 2px solid #57988e;
+  border-inline-start: 2px solid #57988e;
   margin: 10px 0 14px;
   background: #112731;
   padding: 10px 12px;
@@ -904,7 +904,7 @@
 .tx-concept {
   display: block;
   width: 100%;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .tx-concept span {
@@ -1010,9 +1010,9 @@
   flex-direction: column;
   align-items: flex-start;
   padding: 2px 14px;
-  border-right: 1px solid #2c414b;
+  border-inline-end: 1px solid #2c414b;
   gap: 4px;
-  text-align: left;
+  text-align: start;
 }
 .tx-metrics button:last-child {
   border: 0;
@@ -1125,7 +1125,7 @@
     max-height: 480px;
   }
   .tx-confidence {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .tx-context-meta {
     max-width: 245px;
@@ -1292,8 +1292,8 @@
     gap: 9px;
   }
   .tx-search {
-    padding-left: 10px;
-    padding-right: 10px;
+    padding-inline-start: 10px;
+    padding-inline-end: 10px;
   }
   .tx-search-field input {
     font-size: 11px;
@@ -1306,11 +1306,11 @@
     flex-wrap: wrap;
   }
   .tx-tabs button {
-    padding-left: 7px;
-    padding-right: 7px;
+    padding-inline-start: 7px;
+    padding-inline-end: 7px;
   }
   .tx-context-meta .tx-muted {
-    text-align: left;
+    text-align: start;
   }
   .tx-context-actions .button {
     min-height: 33px;

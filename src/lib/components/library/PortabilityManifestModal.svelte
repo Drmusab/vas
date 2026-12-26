@@ -124,7 +124,7 @@
         {#if manifest.warnings.length > 0}
           <div class="lib-subbox warn">
             <strong class="text-[11px]">Portability Findings &amp; Warnings</strong>
-            <ul class="m-0 list-disc pl-4 text-[10px] text-[#ecd495]">
+            <ul class="m-0 list-disc ps-4 text-[10px] text-[#ecd495]">
               {#each manifest.warnings as warn (warn)}
                 <li>{warn}</li>
               {/each}

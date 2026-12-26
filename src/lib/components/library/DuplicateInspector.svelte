@@ -72,7 +72,7 @@
             {/if}
           </div>
 
-          <ul class="m-0 list-disc pl-4 text-[10px] text-[#c7dfe8]">
+          <ul class="m-0 list-disc ps-4 text-[10px] text-[#c7dfe8]">
             {#each cls.evidence as ev (ev)}
               <li>{ev}</li>
             {/each}

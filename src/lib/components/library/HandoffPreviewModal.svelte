@@ -62,7 +62,7 @@
       {#if ho.warnings.length > 0}
         <div class="lib-subbox warn">
           <strong class="text-[11px]">Integration &amp; Rights Warnings</strong>
-          <ul class="m-0 list-disc pl-4 text-[10.5px] text-[#eed495]">
+          <ul class="m-0 list-disc ps-4 text-[10.5px] text-[#eed495]">
             {#each ho.warnings as warn (warn)}
               <li>{warn}</li>
             {/each}

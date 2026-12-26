@@ -64,7 +64,7 @@
         Edge Type:
         <select
           aria-label="Filter agent relationships by type"
-          class="ais-select ml-1"
+          class="ais-select ms-1"
           value={selectedRelationshipFilter}
           onchange={(e) =>
             (selectedRelationshipFilter = (e.currentTarget as HTMLSelectElement).value)}
@@ -200,7 +200,7 @@
         Compare {store.selectedAgent.id} against:
         <select
           aria-label="Select partner agent for overlap analysis"
-          class="ais-select ml-1"
+          class="ais-select ms-1"
           value={store.overlapPartnerAgent.id}
           onchange={(e) =>
             (store.overlapPartnerAgentId = (e.currentTarget as HTMLSelectElement).value)}
@@ -274,7 +274,7 @@
 
     <div class="ais-panel-elevated text-xs">
       <strong class="text-slate-200">Governed Recommendations (Human Review Only):</strong>
-      <ul class="mt-1 list-disc space-y-0.5 pl-4 text-slate-300">
+      <ul class="mt-1 list-disc space-y-0.5 ps-4 text-slate-300">
         {#each store.selectedOverlapAssessment.recommendations as rec (rec)}
           <li>{rec}</li>
         {/each}
@@ -344,9 +344,9 @@
           <strong class="text-slate-200">
             Cell Inspector · {selectedMatrixCell.agentId} × {selectedMatrixCell.dimension}:
           </strong>
-          <span class="ml-1 text-slate-300">{selectedMatrixCell.summary}</span>
+          <span class="ms-1 text-slate-300">{selectedMatrixCell.summary}</span>
           {#if selectedMatrixCell.capabilityRefs.length > 0}
-            <span class="ml-2 font-mono text-[#2dd4bf]">
+            <span class="ms-2 font-mono text-[#2dd4bf]">
               [{selectedMatrixCell.capabilityRefs
                 .map((r) => `${r.entityId}@${r.revisionId}`)
                 .join(', ')}]

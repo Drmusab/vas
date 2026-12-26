@@ -222,7 +222,7 @@
 }
 .research-record button.record-open {
   display: block;
-  text-align: left;
+  text-align: start;
   width: 100%;
   background: none;
   color: var(--text);
@@ -321,8 +321,8 @@
   width: auto !important;
 }
 .research-provenance {
-  border-left: 2px solid #3b665c;
-  padding-left: 11px;
+  border-inline-start: 2px solid #3b665c;
+  padding-inline-start: 11px;
   font-size: 11px;
   color: var(--muted);
   line-height: 1.7;
@@ -343,7 +343,7 @@
 .research-table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .research-table th {
@@ -402,7 +402,7 @@
   box-shadow: 0 8px 30px #0005;
 }
 .research-toast button {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .research-lab.compact .research-section {
   padding: 12px;

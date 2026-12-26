@@ -134,7 +134,7 @@
       </button>
     {/if}
 
-    <div class="max-h-44 space-y-1 overflow-y-auto pr-0.5">
+    <div class="max-h-44 space-y-1 overflow-y-auto pe-0.5">
       {#each store.normalizedSkillsMapAtlas.stageBreakdown as st (st.name)}
         {@const val =
           store.atlasMetricMode === 'skills'
@@ -167,7 +167,7 @@
   </div>
 
   <!-- Curated & Filtered Capability List -->
-  <div class="space-y-1.5 max-h-[500px] overflow-y-auto pr-0.5">
+  <div class="space-y-1.5 max-h-[500px] overflow-y-auto pe-0.5">
     {#if topRailRows.length === 0}
       <div class="ais-panel-elevated text-xs text-slate-400 space-y-1.5">
         <p class="font-semibold text-slate-200">0 capabilities match active filters.</p>

@@ -68,7 +68,7 @@
 <section class="au-card au-work">
   <div class="au-row">
     <h2><MessagesSquare />Conversation Workbench</h2>
-    <span class="au-chip au-push">{i.id} · r{i.revision}</span>
+    <span class="au-chip au-push" dir="ltr">{i.id} · r{i.revision}</span>
   </div>
   <div class="au-box">
     <div class="au-row">
@@ -82,7 +82,7 @@
     {:else}
       <p class="au-message" dir="auto">{i.body}</p>
       <div class="au-row">
-        <span class="au-avatar">{i.actor.slice(-2)}</span><strong>{i.actor}</strong><span
+        <span class="au-avatar">{i.actor.slice(-2)}</span><strong><bdi>{i.actor}</bdi></strong><span
           class="au-chip">{category(c, i)}</span
         >{#if i.visibility === 'Private'}<button onclick={() => (revealed = false)}>Conceal</button
           >{/if}
@@ -108,7 +108,7 @@
           <div class="au-reply">
             <span class="au-avatar">{x.actor.slice(-2)}</span>
             <div>
-              <b>{x.actor}</b> · {clock(x.observed)}
+              <b><bdi>{x.actor}</bdi></b> · <span dir="ltr">{clock(x.observed)}</span>
               <p dir="auto">{x.visibility === 'Public' || revealed ? x.body : 'Restricted'}</p>
             </div>
           </div>

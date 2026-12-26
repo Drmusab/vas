@@ -139,7 +139,7 @@
 }
 
 .an-input.with-icon {
-  padding-left: 28px;
+  padding-inline-start: 28px;
 }
 
 .an-notice {
@@ -238,11 +238,11 @@
 }
 
 .an-left-rail {
-  border-right: 1px solid var(--an-border-subtle);
+  border-inline-end: 1px solid var(--an-border-subtle);
 }
 
 .an-right-rail {
-  border-left: 1px solid var(--an-border-subtle);
+  border-inline-start: 1px solid var(--an-border-subtle);
 }
 
 .an-rail-tabs {

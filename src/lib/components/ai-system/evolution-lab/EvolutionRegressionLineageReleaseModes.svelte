@@ -376,7 +376,7 @@
             ? 'NONE (Blocked by EVO-EC-35)'
             : canary.compatibleRollbackRevisionRef}
         </div>
-        <ul class="list-disc pl-4 text-[11px] text-slate-300">
+        <ul class="list-disc ps-4 text-[11px] text-slate-300">
           {#each canary.stopConditions as sc (sc)}
             <li>{sc}</li>
           {/each}

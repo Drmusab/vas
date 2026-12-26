@@ -228,11 +228,11 @@
 }
 
 .cw-left-rail {
-  border-right: 1px solid var(--cw-border-subtle);
+  border-inline-end: 1px solid var(--cw-border-subtle);
 }
 
 .cw-right-rail {
-  border-left: 1px solid var(--cw-border-subtle);
+  border-inline-start: 1px solid var(--cw-border-subtle);
 }
 
 .cw-rail-tabs {

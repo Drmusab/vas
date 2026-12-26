@@ -299,7 +299,7 @@
               <p class="text-[11px] text-slate-300">{f}</p>
             {/each}
             {#if bgt.remediationProposals.length > 0}
-              <ul class="list-disc pl-4 text-[11px] text-amber-200">
+              <ul class="list-disc ps-4 text-[11px] text-amber-200">
                 {#each bgt.remediationProposals as rp (rp)}
                   <li>{rp}</li>
                 {/each}

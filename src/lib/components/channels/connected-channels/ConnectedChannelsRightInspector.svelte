@@ -86,34 +86,34 @@
       </div>
       <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px]">
         <span class="text-slate-400">Platform / Handle</span>
-        <span class="text-right text-slate-200">
+        <span class="text-end text-slate-200">
           {row.destination.platformRef} · {row.destination.handle ?? '—'}
         </span>
         <span class="text-slate-400">External ID</span>
         <span
-          class="truncate text-right font-mono text-[10px] text-slate-200"
+          class="truncate text-end font-mono text-[10px] text-slate-200"
           title={row.destination.externalDestinationId ?? 'null'}
         >
           {row.destination.externalDestinationId ?? 'null (unverified manual)'}
         </span>
         <span class="text-slate-400">Namespace</span>
-        <span class="text-right font-mono text-[10px] text-slate-300">
+        <span class="text-end font-mono text-[10px] text-slate-300">
           {row.destination.identifierNamespace ?? 'none'}
         </span>
         <span class="text-slate-400">Primary Route</span>
-        <span class="text-right font-mono text-[10px] text-slate-200">
+        <span class="text-end font-mono text-[10px] text-slate-200">
           {row.connection ? `${row.connection.id} (${row.connection.method})` : 'No connection'}
         </span>
         <span class="text-slate-400">Controlling Identity</span>
-        <span class="text-right text-[10px] text-slate-300">
+        <span class="text-end text-[10px] text-slate-300">
           {row.identity?.maskedIdentifier ?? 'None / Manual'}
         </span>
         <span class="text-slate-400">Credential State</span>
-        <span class="text-right text-slate-200">
+        <span class="text-end text-slate-200">
           {row.credential?.state ?? 'not-required'} (Zero secrets)
         </span>
         <span class="text-slate-400">Workspace Binding</span>
-        <span class="text-right text-slate-200">
+        <span class="text-end text-slate-200">
           {row.binding
             ? `${row.binding.sharingPolicy} · ${row.binding.accessLevel} (${row.binding.status})`
             : 'Unassigned'}
@@ -220,19 +220,19 @@
       <p class="text-[11px] text-slate-300">{row.health.headlineAssessment}</p>
       <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 border-t border-slate-800 pt-1 text-[10px]">
         <span class="text-slate-400">Identity Verified</span>
-        <span class="text-right text-slate-200"
+        <span class="text-end text-slate-200"
           >{row.health.freshnessClock.lastIdentityVerification}</span
         >
         <span class="text-slate-400">Capability Observed</span>
-        <span class="text-right text-slate-200"
+        <span class="text-end text-slate-200"
           >{row.health.freshnessClock.lastCapabilityObservation}</span
         >
         <span class="text-slate-400">Credential Expiry</span>
-        <span class="text-right text-slate-200"
+        <span class="text-end text-slate-200"
           >{row.health.freshnessClock.knownCredentialExpiration}</span
         >
         <span class="text-slate-400">Recommended Review</span>
-        <span class="text-right text-slate-200"
+        <span class="text-end text-slate-200"
           >{row.health.freshnessClock.nextRecommendedReview}</span
         >
       </div>

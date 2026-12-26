@@ -299,7 +299,7 @@
       {#each bridgeDestinations as dest (dest.key)}
         <button
           type="button"
-          class="flex items-center justify-between rounded border border-slate-700/80 bg-slate-900/75 px-2.5 py-1.5 text-left hover:border-teal-400"
+          class="flex items-center justify-between rounded border border-slate-700/80 bg-slate-900/75 px-2.5 py-1.5 text-start hover:border-teal-400"
           onclick={() => store.createRetentionBridgeProposal(dest.key)}
         >
           <span>

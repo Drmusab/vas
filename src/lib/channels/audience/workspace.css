@@ -132,7 +132,7 @@
   background: light-dark(oklch(0.46 0.094 190.7), #9cfff9);
 }
 .au-push {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .au-row,
 .au-line,
@@ -154,7 +154,7 @@
   position: relative;
 }
 .aud31 .au-search input {
-  padding-left: 30px;
+  padding-inline-start: 30px;
   width: 100%;
 }
 .au-search svg {
@@ -364,7 +364,7 @@
   gap: 5px;
   width: 100%;
   align-items: center;
-  text-align: left;
+  text-align: start;
   padding: 6px 3px;
   border: 1px solid transparent;
   border-bottom-color: var(--line);
@@ -491,13 +491,13 @@
 }
 .au-line > :last-child {
   max-width: 65%;
-  text-align: right;
+  text-align: end;
 }
 .au-card .au-advice {
   display: grid;
   grid-template-columns: 20px 1fr auto;
   justify-content: start;
-  text-align: left;
+  text-align: start;
   padding: 6px;
   background: light-dark(var(--bg-elevated), #051824);
   border-color: light-dark(oklch(0.62 0.056 228.8), #1f495b);
@@ -620,6 +620,6 @@
     display: none;
   }
   .au-queue .au-push {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 }

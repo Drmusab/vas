@@ -66,7 +66,7 @@
   border-radius: 10px;
 }
 .km-project {
-  margin-left: auto;
+  margin-inline-start: auto;
   max-width: 35%;
 }
 .km-project label {
@@ -109,7 +109,7 @@
   font-size: 11px;
 }
 .km-toolbar-end {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .km-role-filters,
 .km-tabs {
@@ -232,7 +232,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  text-align: left;
+  text-align: start;
   flex: 1;
   background: transparent;
   padding: 0;
@@ -240,7 +240,7 @@
 .km-row > input {
   width: 12px;
   height: 12px;
-  margin-right: 3px;
+  margin-inline-end: 3px;
 }
 .km-thumb {
   flex: none;
@@ -443,7 +443,7 @@
   gap: 12px;
 }
 .km-transcript small {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .km-actions {
   flex-wrap: wrap;
@@ -596,7 +596,7 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  text-align: left;
+  text-align: start;
   background: transparent;
   padding: 6px 0;
   border-bottom: 1px solid #283b47;
@@ -607,7 +607,7 @@
 }
 .km-context-row strong {
   font-size: 10px;
-  margin-right: 3px;
+  margin-inline-end: 3px;
 }
 .km-context-row span span {
   display: block;
@@ -677,7 +677,7 @@
   padding: 2px 0;
 }
 .km-key b {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 10px;
   color: #c0d1d8;
 }
@@ -689,7 +689,7 @@
 }
 .km-bottom > button {
   padding: 10px 12px;
-  text-align: left;
+  text-align: start;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -797,7 +797,7 @@
   background: #10202a;
 }
 .km-choice {
-  text-align: left;
+  text-align: start;
   display: grid;
   gap: 2px;
 }
@@ -809,10 +809,10 @@
   margin: 4px 0;
 }
 .km-dialog .km-finding {
-  border-left: 3px solid #dbb578;
+  border-inline-start: 3px solid #dbb578;
 }
 .km-dialog .km-finding.blocking {
-  border-left-color: #e5969b;
+  border-inline-start-color: #e5969b;
 }
 .km-finding b {
   text-transform: capitalize;
@@ -824,7 +824,7 @@
 }
 .km-dialog th,
 .km-dialog td {
-  text-align: left;
+  text-align: start;
   padding: 4px;
   border-bottom: 1px solid #293e4a;
 }
@@ -836,7 +836,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  text-align: left;
+  text-align: start;
 }
 .km-compare-still {
   height: 95px;
@@ -902,7 +902,7 @@
     flex-wrap: wrap;
   }
   .km-project {
-    margin-left: 0;
+    margin-inline-start: 0;
     max-width: 100%;
   }
   .km-main,
@@ -910,7 +910,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .km-toolbar-end {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .km-library .km-rows {
     max-height: 240px;

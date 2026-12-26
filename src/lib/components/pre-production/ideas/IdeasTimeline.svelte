@@ -307,7 +307,7 @@
     flex-wrap: wrap;
   }
   .dependency-node {
-    text-align: left;
+    text-align: start;
     color: inherit;
   }
   .dependency-node strong {
@@ -344,7 +344,7 @@
     font-size: 10px;
     max-width: 100%;
     white-space: normal;
-    text-align: left;
+    text-align: start;
   }
   @media (max-width: 760px) {
     .timeline-controls {

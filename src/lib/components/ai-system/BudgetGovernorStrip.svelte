@@ -25,25 +25,25 @@
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <span class="ais-panel-elevated py-1">
           <span class="text-slate-400">Limit:</span>
-          <strong class="ml-1 text-slate-100">{formatMicrosUsd(b.configuredLimitMicrosUsd)}</strong>
+          <strong class="ms-1 text-slate-100">{formatMicrosUsd(b.configuredLimitMicrosUsd)}</strong>
         </span>
         <span class="ais-panel-elevated py-1">
           <span class="text-slate-400">Confirmed Spend:</span>
-          <strong class="ml-1 text-sky-300">{formatMicrosUsd(b.confirmedSpendMicrosUsd)}</strong>
+          <strong class="ms-1 text-sky-300">{formatMicrosUsd(b.confirmedSpendMicrosUsd)}</strong>
         </span>
         <span class="ais-panel-elevated py-1">
           <span class="text-slate-400">Active Reserved:</span>
-          <strong class="ml-1 text-amber-300">{formatMicrosUsd(b.activeReservedMicrosUsd)}</strong>
+          <strong class="ms-1 text-amber-300">{formatMicrosUsd(b.activeReservedMicrosUsd)}</strong>
         </span>
         <span class="ais-panel-elevated py-1">
           <span class="text-slate-400">Unsettled Hold:</span>
-          <strong class="ml-1 text-amber-200"
+          <strong class="ms-1 text-amber-200"
             >{formatMicrosUsd(b.unsettledExternalMicrosUsd)}</strong
           >
         </span>
         <span class="ais-panel-elevated py-1">
           <span class="text-slate-400">Available:</span>
-          <strong class="ml-1 text-emerald-300">{formatMicrosUsd(b.availableMicrosUsd)}</strong>
+          <strong class="ms-1 text-emerald-300">{formatMicrosUsd(b.availableMicrosUsd)}</strong>
         </span>
         <span class="ais-badge ais-badge-approval">
           Unknown-Cost Ops: {b.unknownCostOperationsCount} (Blocked on hard ceiling)

@@ -257,7 +257,7 @@
 
       <div class="rounded border border-slate-700/70 bg-slate-900/60 p-2">
         <strong class="block text-[9.5px] text-sky-300">External Editor Practice Steps:</strong>
-        <ol class="mt-1 list-decimal space-y-1 pl-4 text-[9.5px] text-slate-300">
+        <ol class="mt-1 list-decimal space-y-1 ps-4 text-[9.5px] text-slate-300">
           {#each topic.normalExternalWorkflowSteps as step (step)}
             <li>{step}</li>
           {/each}
@@ -324,7 +324,7 @@
       <strong class="text-[10.5px] text-amber-300">
         video-editor-handoff-skill ({store.handoffScripts.length} Script Roles · Fixture Only)
       </strong>
-      <div class="max-h-40 space-y-1 overflow-y-auto pr-1 text-[9px]">
+      <div class="max-h-40 space-y-1 overflow-y-auto pe-1 text-[9px]">
         {#each store.handoffScripts as sc (sc.scriptName)}
           <div class="rounded bg-slate-900/70 px-2 py-1">
             <code class="text-teal-300">{sc.scriptName}</code>

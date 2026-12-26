@@ -193,7 +193,7 @@
       </button>
     {/each}
 
-    <span class="ml-auto text-[9.5px] text-slate-400">
+    <span class="ms-auto text-[9.5px] text-slate-400">
       Experiments:
       <strong class="text-teal-300">{store.evaluatedV18Experiments.length}</strong> · Hypotheses:
       <strong class="text-sky-300">{store.workspaceV18Hypotheses.length}</strong> · Collisions:

@@ -188,7 +188,7 @@
       <div class="text-[11px] text-slate-300">
         Environments: <span class="font-mono">{rev.supportedEnvironments.join(', ')}</span>
       </div>
-      <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-slate-400">
+      <ul class="list-disc space-y-0.5 ps-4 text-[11px] text-slate-400">
         {#each rev.knownLimitations as lim (lim)}
           <li>{lim}</li>
         {/each}

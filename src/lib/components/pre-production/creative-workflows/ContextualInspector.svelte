@@ -202,7 +202,7 @@
           <div class="border-t border-slate-800 pt-2 text-[9.5px] text-slate-400">
             <strong class="block text-slate-300">Pinned Context References</strong>
             {#each node.contextRefs as r (`${r.entityId}-${r.revisionId}`)}
-              <span class="cw-pill mr-1 mt-1">{r.entityId}@{r.revisionId}</span>
+              <span class="cw-pill me-1 mt-1">{r.entityId}@{r.revisionId}</span>
             {:else}
               <span>None pinned on instance.</span>
             {/each}
@@ -749,7 +749,7 @@
         <strong class="block text-slate-100">Artifact Provenance &amp; Lineage Chain</strong>
         {#if store.selectedCandidate && candidateLineage}
           {@const lin = candidateLineage.lineage}
-          <ol class="space-y-1.5 border-l-2 border-teal-500/50 pl-3 text-[9.5px]">
+          <ol class="space-y-1.5 border-s-2 border-teal-500/50 ps-3 text-[9.5px]">
             <li>
               <strong>1. Scene / Shot Context:</strong>
               {lin.sceneRef?.entityId ?? '—'} · {lin.shotRef?.entityId ?? '—'}

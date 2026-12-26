@@ -336,7 +336,7 @@
   background: transparent;
   color: #b4ced9;
   font-size: 11px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -401,7 +401,7 @@
   border: 1px solid #223947;
   background: #0c1a23;
   overflow: hidden;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition:
     border-color 140ms ease,
@@ -564,8 +564,8 @@
 .tpl-sandbox-frame.ratio-916 {
   width: 112px;
   margin: 6px auto;
-  border-left: 1px solid #213c4a;
-  border-right: 1px solid #213c4a;
+  border-inline-start: 1px solid #213c4a;
+  border-inline-end: 1px solid #213c4a;
 }
 
 .tpl-sandbox-frame.ratio-916 .tpl-poster {
@@ -575,8 +575,8 @@
 .tpl-sandbox-frame.ratio-11 {
   width: 176px;
   margin: 6px auto;
-  border-left: 1px solid #213c4a;
-  border-right: 1px solid #213c4a;
+  border-inline-start: 1px solid #213c4a;
+  border-inline-end: 1px solid #213c4a;
 }
 
 .tpl-sandbox-frame.ratio-11 .tpl-poster {
@@ -646,7 +646,7 @@
 
 .tpl-kv-v {
   color: #e3f2f6;
-  text-align: right;
+  text-align: end;
   word-break: break-word;
 }
 
@@ -791,7 +791,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 5px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   min-width: 0;
 }
@@ -828,7 +828,7 @@
 }
 
 .tpl-table th {
-  text-align: left;
+  text-align: start;
   color: #7ea0b0;
   font-weight: 600;
   padding: 5px 6px;

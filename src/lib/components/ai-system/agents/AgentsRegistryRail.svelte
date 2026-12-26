@@ -86,7 +86,7 @@
       </button>
     </div>
   {:else}
-    <div class="max-h-[720px] space-y-1.5 overflow-y-auto pr-0.5">
+    <div class="max-h-[720px] space-y-1.5 overflow-y-auto pe-0.5">
       {#each store.filteredAgents as agent (agent.id)}
         {@const primaryRev =
           store.agentRevisions.find(

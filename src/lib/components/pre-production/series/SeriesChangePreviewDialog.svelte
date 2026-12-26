@@ -582,7 +582,7 @@
     display: grid;
     gap: 4px;
     width: 100%;
-    text-align: left;
+    text-align: start;
     padding: 9px 10px;
     border-radius: 6px;
     border: 1px solid var(--border);

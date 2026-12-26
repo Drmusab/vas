@@ -146,7 +146,7 @@
           <button
             type="button"
             data-candidate-item={c.id}
-            class="an-card-elevated w-full space-y-1 text-left text-[9.5px] {store.selectedLearningCandidateId ===
+            class="an-card-elevated w-full space-y-1 text-start text-[9.5px] {store.selectedLearningCandidateId ===
             c.id
               ? 'ring-1 ring-teal-400'
               : ''}"
@@ -175,7 +175,7 @@
             </div>
             {#if c.extractionOrigin === 'simulated-advisor'}
               <div class="text-[8.5px] text-amber-300">
-                <ShieldAlert size={9} class="mr-0.5 inline" />
+                <ShieldAlert size={9} class="me-0.5 inline" />
                 AI extraction — requires empirical proof
               </div>
             {/if}

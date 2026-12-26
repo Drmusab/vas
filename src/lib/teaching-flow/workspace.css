@@ -156,7 +156,7 @@
   border: 1px solid #365260;
   background: #0c1c25;
   border-radius: 6px;
-  padding-left: 10px;
+  padding-inline-start: 10px;
 }
 .tf-search input {
   border: 0 !important;
@@ -242,7 +242,7 @@
 }
 .tf-panel > summary:after {
   content: '⌄';
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .tf-panel-title {
   display: flex;
@@ -257,7 +257,7 @@
   flex-shrink: 0;
 }
 .tf-panel-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   gap: 4px;
 }
@@ -321,7 +321,7 @@
   border: 0 !important;
   background: transparent !important;
   padding: 3px 0 !important;
-  text-align: left;
+  text-align: start;
   justify-content: flex-start !important;
   width: 100%;
   align-items: flex-start !important;
@@ -383,7 +383,7 @@
   display: flex !important;
   flex-direction: column;
   align-items: flex-start !important;
-  text-align: left;
+  text-align: start;
   width: 100%;
   background: transparent !important;
   border: 0 !important;
@@ -600,7 +600,7 @@
 .tf-workspace table {
   border-collapse: collapse;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font-size: 11px;
 }
 .tf-workspace th,
@@ -767,8 +767,8 @@
   }
   .tf-dialog:has(.tf-panel) {
     width: min(480px, 95vw);
-    margin-left: auto;
-    margin-right: 10px;
+    margin-inline-start: auto;
+    margin-inline-end: 10px;
     max-height: 94vh;
   }
   .tf-metrics > div,

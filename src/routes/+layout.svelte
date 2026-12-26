@@ -7,6 +7,13 @@
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import {
+    applyDocumentLocale,
+    initLocale,
+    locale,
+    tKey,
+    watchLocaleStorage,
+  } from '$lib/data/navigation';
+  import {
     enterFly,
     exitFade,
     installAdaptiveDisplay,
@@ -1040,6 +1047,12 @@
   }
 
   $effect(() => {
+    const l = $locale;
+    if (!hydrated || !browser) return;
+    applyDocumentLocale(l);
+  });
+
+  $effect(() => {
     if (!hydrated || !browser) return;
     document.documentElement.dataset.studio = studio;
     try {
@@ -1770,6 +1783,8 @@
     } catch {
       /* Optional browser storage. */
     }
+    initLocale();
+    const stopLocaleStorage = watchLocaleStorage();
 
     const refreshTheme = () =>
       applyTheme(themeOverride ?? (systemTheme.matches ? 'light' : 'dark'));
@@ -1966,6 +1981,7 @@
       cancelRestore();
       document.removeEventListener('visibilitychange', visibilityChanged);
       document.removeEventListener('keydown', onStudioKey);
+      stopLocaleStorage();
       document.removeEventListener('visibilitychange', sweepContexts);
       window.removeEventListener('pagehide', endContexts);
       window.clearInterval(ctxTimer);
@@ -2072,14 +2088,16 @@
       <details class="ws-palette">
         <summary
           class="ws-palette-chip"
-          aria-label="Workspace accent palette"
+          aria-label={tKey('shell.palette.aria', $locale)}
           title={paletteBase.name}
         >
           <span class="ws-swatch" aria-hidden="true"></span>
         </summary>
         <div class="ws-palette-pop">
           <strong>{paletteBase.name}</strong>
-          <label for="ws-hue">Hue <output>{paletteHue}°</output></label>
+          <label for="ws-hue"
+            >{tKey('shell.palette.hue', $locale)} <output>{paletteHue}°</output></label
+          >
           <input
             id="ws-hue"
             type="range"
@@ -2089,7 +2107,10 @@
             value={paletteHue}
             oninput={(event) => updatePalette(event.currentTarget.valueAsNumber, paletteChroma)}
           />
-          <label for="ws-chroma">Chroma <output>{paletteChroma.toFixed(3)}</output></label>
+          <label for="ws-chroma"
+            >{tKey('shell.palette.chroma', $locale)}
+            <output>{paletteChroma.toFixed(3)}</output></label
+          >
           <input
             id="ws-chroma"
             type="range"
@@ -2100,7 +2121,7 @@
             oninput={(event) => updatePalette(paletteHue, event.currentTarget.valueAsNumber)}
           />
           <button type="button" class="button" onclick={resetPalette}
-            >Reset workspace palette</button
+            >{tKey('shell.palette.reset', $locale)}</button
           >
         </div>
       </details>
@@ -3413,7 +3434,7 @@
           <strong>مسار AI Learning</strong>
           <span>{clPct}%</span>
         </header>
-        <div class="cl-track"><i style={`width:${clPct}%`}></i></div>
+        <div class="cl-track"><i style={`--p:${(clPct / 100).toFixed(4)}`}></i></div>
 
         {#each lessons as l (l.id)}
           <div class="cl-lesson" class:done={l.done}>
@@ -3647,7 +3668,7 @@
         </div>
       </div>
 
-      <div class="hn-progress"><i style={`width:${hnPct}%`}></i></div>
+      <div class="hn-progress"><i style={`--p:${(hnPct / 100).toFixed(4)}`}></i></div>
       <p class="hn-step">
         {hnStats.done ? 'انتهت الجولة — يمكنك إعادتها' : (hnStep?.title ?? 'جاهز')}
       </p>

@@ -68,7 +68,7 @@
           class="rounded-md border border-[#72363d] bg-[#2a161a] p-2.5 text-[11px] text-[#f3a8b0]"
         >
           <strong>Validation errors:</strong>
-          <ul class="m-0 mt-1 list-disc pl-5">
+          <ul class="m-0 mt-1 list-disc ps-5">
             {#each store.handoffErrors as err (err)}
               <li>{err}</li>
             {/each}
@@ -81,7 +81,7 @@
           class="rounded-md border border-[#6e5c31] bg-[#262115] p-2.5 text-[11px] text-[#ebd28b]"
         >
           <strong>Review warnings:</strong>
-          <ul class="m-0 mt-1 list-disc pl-5">
+          <ul class="m-0 mt-1 list-disc ps-5">
             {#each store.handoffPreview.warnings as warn (warn)}
               <li>{warn}</li>
             {/each}

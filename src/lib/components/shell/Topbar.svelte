@@ -2,12 +2,17 @@
   import { page } from '$app/state';
   import { browser } from '$app/environment';
   import { onMount, type Snippet } from 'svelte';
-  import { Sun, Moon } from 'lucide-svelte';
+  import { Sun, Moon, Languages } from 'lucide-svelte';
   import Icon from '$lib/components/Icon.svelte';
   import {
     breadcrumbsForLocation,
     findNavTrail,
+    labelFor,
+    locale,
+    localizedCommandDestination,
     searchCommandDestinations,
+    setLocale,
+    tKey,
     type BreadcrumbSegment,
   } from '$lib/data/navigation';
   import { seriesPageForPath } from '$lib/data/series-navigation';
@@ -89,7 +94,10 @@
 
   let backLink = $derived.by<{ href: string; label: string } | null>(() => {
     if (portalLocation?.kind === 'script') {
-      return { href: portalHref(portalLocation.project), label: 'Back to project' };
+      return {
+        href: portalHref(portalLocation.project),
+        label: tKey('shell.backToProject', $locale),
+      };
     }
     if (portalLocation?.kind === 'project') {
       return { href: portalHref(portalLocation.workspace), label: portalLocation.workspace.name };
@@ -101,10 +109,10 @@
       return { href: portalHref(portalLocation.workspace), label: portalLocation.workspace.name };
     }
     if (portalLocation?.kind === 'workspace') {
-      return { href: portalHref(), label: 'Home' };
+      return { href: portalHref(), label: tKey('shell.home', $locale) };
     }
     if (!isPortalRoute && scopedProject) {
-      return { href: portalHref(scopedProject), label: 'Project Overview' };
+      return { href: portalHref(scopedProject), label: tKey('shell.projectOverview', $locale) };
     }
     if (!isPortalRoute && scopedWorkspace) {
       return { href: portalHref(scopedWorkspace), label: scopedWorkspace.name };
@@ -119,58 +127,59 @@
   );
 
   let crumbs = $derived.by<BreadcrumbSegment[]>(() => {
+    const homeLabel = tKey('shell.home', $locale);
     if (portalLocation) {
       switch (portalLocation.kind) {
         case 'home':
-          return [{ label: 'Home', current: true }];
+          return [{ label: homeLabel, current: true }];
         case 'news':
           return [
-            { label: 'Home', href: portalHref(), current: false },
-            { label: 'News', current: true },
+            { label: homeLabel, href: portalHref(), current: false },
+            { label: tKey('shell.news', $locale), current: true },
           ];
         case 'agenda':
           return [
-            { label: 'Home', href: portalHref(), current: false },
-            { label: 'Calendar', current: true },
+            { label: homeLabel, href: portalHref(), current: false },
+            { label: tKey('shell.calendar', $locale), current: true },
           ];
         case 'archive':
           return [
-            { label: 'Home', href: portalHref(), current: false },
-            { label: 'Archive', current: true },
+            { label: homeLabel, href: portalHref(), current: false },
+            { label: tKey('shell.archive', $locale), current: true },
           ];
         case 'projects':
           return [
-            { label: 'Home', href: portalHref(), current: false },
-            { label: 'Projects', current: true },
+            { label: homeLabel, href: portalHref(), current: false },
+            { label: tKey('shell.projects', $locale), current: true },
           ];
         case 'workspace':
           return [
-            { label: 'Home', href: portalHref(), current: false },
+            { label: homeLabel, href: portalHref(), current: false },
             { label: portalLocation.workspace.name, current: true },
           ];
         case 'workspace-projects':
           return [
-            { label: 'Home', href: portalHref(), current: false },
+            { label: homeLabel, href: portalHref(), current: false },
             {
               label: portalLocation.workspace.name,
               href: portalHref(portalLocation.workspace),
               current: false,
             },
-            { label: 'Projects', current: true },
+            { label: tKey('shell.projects', $locale), current: true },
           ];
         case 'workspace-agenda':
           return [
-            { label: 'Home', href: portalHref(), current: false },
+            { label: homeLabel, href: portalHref(), current: false },
             {
               label: portalLocation.workspace.name,
               href: portalHref(portalLocation.workspace),
               current: false,
             },
-            { label: 'Calendar', current: true },
+            { label: tKey('shell.calendar', $locale), current: true },
           ];
         case 'project':
           return [
-            { label: 'Home', href: portalHref(), current: false },
+            { label: homeLabel, href: portalHref(), current: false },
             {
               label: portalLocation.workspace.name,
               href: portalHref(portalLocation.workspace),
@@ -180,7 +189,7 @@
           ];
         case 'script':
           return [
-            { label: 'Home', href: portalHref(), current: false },
+            { label: homeLabel, href: portalHref(), current: false },
             {
               label: portalLocation.workspace.name,
               href: portalHref(portalLocation.workspace),
@@ -191,22 +200,28 @@
               href: portalHref(portalLocation.project),
               current: false,
             },
-            { label: portalLocation.readOnly ? 'Script (Read-only)' : 'Script', current: true },
+            {
+              label: portalLocation.readOnly
+                ? tKey('shell.scriptReadOnly', $locale)
+                : tKey('shell.script', $locale),
+              current: true,
+            },
           ];
         case 'invalid':
           return [
-            { label: 'Home', href: portalHref(), current: false },
-            { label: 'Unavailable', current: true },
+            { label: homeLabel, href: portalHref(), current: false },
+            { label: tKey('shell.unavailable', $locale), current: true },
           ];
       }
     }
 
     if (scopedWorkspace) {
       const trail = findNavTrail(page.url.pathname, activeView);
-      const leafLabel = trail.at(-1)?.label ?? 'Module';
+      const leaf = trail.at(-1);
+      const leafLabel = leaf ? labelFor(leaf, $locale) : tKey('shell.module', $locale);
       if (scopedProject) {
         return [
-          { label: 'Home', href: portalHref(), current: false },
+          { label: homeLabel, href: portalHref(), current: false },
           {
             label: scopedWorkspace.name,
             href: portalHref(scopedWorkspace),
@@ -222,14 +237,14 @@
       }
       if (inSeriesStudio) {
         return [
-          { label: 'Home', href: portalHref(), current: false },
+          { label: homeLabel, href: portalHref(), current: false },
           {
             label: scopedWorkspace.name,
             href: portalHref(scopedWorkspace),
             current: false,
           },
           {
-            label: 'Series Studio',
+            label: tKey('shell.context.series', $locale),
             href: seriesWorkspaceHref(scopedWorkspace.workspaceId),
             current: false,
           },
@@ -237,7 +252,7 @@
         ];
       }
       return [
-        { label: 'Home', href: portalHref(), current: false },
+        { label: homeLabel, href: portalHref(), current: false },
         {
           label: scopedWorkspace.name,
           href: portalHref(scopedWorkspace),
@@ -247,7 +262,7 @@
       ];
     }
 
-    return breadcrumbsForLocation(page.url.pathname, activeView, urlSearch);
+    return breadcrumbsForLocation(page.url.pathname, activeView, urlSearch, $locale);
   });
 
   let newEpisodeHref = $derived(
@@ -266,7 +281,11 @@
     return `/pre-production/ideas?${params.toString()}`;
   });
 
-  let searchMatches = $derived(searchCommandDestinations(search));
+  let searchMatches = $derived(
+    searchCommandDestinations(search, undefined, $locale).map((link) =>
+      localizedCommandDestination(link, $locale),
+    ),
+  );
 </script>
 
 <svelte:window
@@ -293,7 +312,7 @@
       <button
         type="button"
         class="icon-button mobile-menu"
-        aria-label="Open navigation"
+        aria-label={tKey('shell.openNav', $locale)}
         onclick={onmenu}
       >
         <Icon name="menu" size={20} />
@@ -301,18 +320,18 @@
     {/if}
     {#if backLink}
       <a class="topbar-back" href={backLink.href}>
-        <Icon name="left" size={14} />
-        <span dir="auto">{backLink.label}</span>
+        <Icon name="left" size={14} class="rtl-flip-icon" />
+        <span dir="auto"><bdi>{backLink.label}</bdi></span>
       </a>
     {/if}
-    <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <nav class="breadcrumbs" aria-label={tKey('shell.breadcrumb', $locale)}>
       {#each crumbs as crumb, index (`${crumb.label}-${index}`)}
         {#if index > 0}<Icon
             name="right"
             size={12}
-            class={index === 2 ? 'area-chevron' : ''}
+            class={index === 2 ? 'area-chevron rtl-flip-icon' : 'rtl-flip-icon'}
           />{/if}{#if crumb.current}<strong class="crumb-view" dir="auto" aria-current="page"
-            >{crumb.label}</strong
+            ><bdi>{crumb.label}</bdi></strong
           >{:else if crumb.href}<a
             class={index === 0
               ? 'crumb-workspace crumb-link'
@@ -320,10 +339,11 @@
                 ? 'crumb-area crumb-link'
                 : 'crumb-link'}
             dir="auto"
-            href={crumb.href}>{crumb.label}</a
-          >{:else if index === 0}<span class="crumb-workspace" dir="auto">{crumb.label}</span
-          >{:else if index === 1}<span class="crumb-area" dir="auto">{crumb.label}</span
-          >{:else}<span dir="auto">{crumb.label}</span>{/if}
+            href={crumb.href}><bdi>{crumb.label}</bdi></a
+          >{:else if index === 0}<span class="crumb-workspace" dir="auto"
+            ><bdi>{crumb.label}</bdi></span
+          >{:else if index === 1}<span class="crumb-area" dir="auto"><bdi>{crumb.label}</bdi></span
+          >{:else}<span dir="auto"><bdi>{crumb.label}</bdi></span>{/if}
       {/each}
     </nav>
   </div>
@@ -331,14 +351,14 @@
     {#if scriptEpisodeHref}
       <a class="topbar-context-link" href={scriptEpisodeHref}>
         <Icon name="layers" size={14} />
-        <span>Open episode</span>
+        <span>{tKey('shell.openEpisode', $locale)}</span>
       </a>
     {/if}
     <div class="command-search">
       <Icon name="search" size={15} /><input
         bind:this={searchInput}
-        aria-label="Search workspace pages"
-        placeholder="Search pages, Studio, Analyze..."
+        aria-label={tKey('shell.searchPagesAria', $locale)}
+        placeholder={tKey('shell.searchPlaceholder', $locale)}
         bind:value={search}
         onfocus={() => (showSearch = true)}
         oninput={() => (showSearch = true)}
@@ -346,53 +366,77 @@
           setTimeout(() => {
             if (document.activeElement !== searchInput) showSearch = false;
           }, 150)}
-      /><kbd>Ctrl K</kbd>
-      {#if showSearch}<div class="command-results" role="region" aria-label="Jump to destination">
-          <span class="eyebrow">JUMP TO</span>{#each searchMatches as link (link.href)}<a
+      /><kbd dir="ltr">Ctrl K</kbd>
+      {#if showSearch}<div
+          class="command-results"
+          role="region"
+          aria-label={tKey('shell.jumpToRegion', $locale)}
+        >
+          <span class="eyebrow">{tKey('shell.jumpTo', $locale)}</span
+          >{#each searchMatches as link (link.href)}<a
               href={link.href}
               onclick={() => {
                 showSearch = false;
                 search = '';
               }}
             >
-              <Icon name="arrow" size={14} />
+              <Icon name="arrow" size={14} class="rtl-flip-icon" />
               <span class="command-item-text">
-                <strong>{link.label}</strong>
-                {#if link.group}<small>{link.group}</small>{/if}
+                <strong dir="auto"><bdi>{link.label}</bdi></strong>
+                {#if link.group}<small dir="auto">{link.group}</small>{/if}
               </span>
-            </a>{:else}<p>No matching pages</p>{/each}
+            </a>{:else}<p>{tKey('shell.noMatchingPages', $locale)}</p>{/each}
         </div>{/if}
     </div>
     {#if isPortalRoute}
-      <span
-        class="topbar-session-pill"
-        title="The workspace catalog is saved in this browser. Module drafts, calendar bookings, and other working data may stay in the current session."
-      >
-        Catalog saved locally
+      <span class="topbar-session-pill" title={tKey('shell.catalogSavedTooltip', $locale)}>
+        {tKey('shell.catalogSavedLocally', $locale)}
       </span>
     {:else if inScenes}<button
         type="button"
         class="button primary topbar-new-idea"
         onclick={() => document.getElementById('scene-search')?.focus()}
-        ><Icon name="search" size={15} /><span>Find a scene</span></button
+        ><Icon name="search" size={15} /><span>{tKey('shell.findScene', $locale)}</span></button
       >{:else if inTranscript}<button
         type="button"
         class="button primary topbar-new-idea"
         onclick={() => document.getElementById('transcript-search')?.focus()}
-        ><Icon name="search" size={15} /><span>Find in Transcript</span></button
+        ><Icon name="search" size={15} /><span>{tKey('shell.findInTranscript', $locale)}</span
+        ></button
       >{:else}<a
         class="button primary topbar-new-idea"
         href={inSeriesStudio ? newEpisodeHref : newIdeaHref}
-        aria-label={inSeriesStudio ? 'Create new episode' : 'Create new idea'}
-        ><Icon name="plus" size={15} /><span>{inSeriesStudio ? 'New Episode' : 'New Idea'}</span></a
+        aria-label={inSeriesStudio
+          ? tKey('shell.createNewEpisode', $locale)
+          : tKey('shell.createNewIdea', $locale)}
+        ><Icon name="plus" size={15} /><span
+          >{inSeriesStudio
+            ? tKey('shell.newEpisode', $locale)
+            : tKey('shell.newIdea', $locale)}</span
+        ></a
       >{/if}
     <span class="topbar-divider"></span>
     <button
       type="button"
+      class="theme-toggle locale-toggle"
+      data-locale-toggle
+      aria-label={$locale === 'ar'
+        ? tKey('shell.switchToEnglish', 'ar')
+        : tKey('shell.switchToArabic', 'en')}
+      title={$locale === 'ar' ? 'English (EN)' : 'العربية (AR)'}
+      onclick={() => setLocale($locale === 'ar' ? 'en' : 'ar')}
+    >
+      <Languages size={15} aria-hidden="true" />
+      <span class="locale-tag" dir="ltr">{$locale === 'ar' ? 'EN' : 'AR'}</span>
+    </button>
+    <button
+      type="button"
       class="theme-toggle"
-      aria-label="Light theme"
+      aria-label={tKey('shell.lightTheme', $locale)}
       aria-pressed={theme === 'light'}
-      title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+      title={theme === 'dark'
+        ? tKey('shell.switchToLight', $locale)
+        : tKey('shell.switchToDark', $locale)}
       onclick={ontoggletheme}
     >
       {#if theme === 'dark'}<Sun size={17} aria-hidden="true" />{:else}<Moon
@@ -405,17 +449,17 @@
       <button
         type="button"
         class="icon-button notification-button"
-        aria-label="Notifications"
+        aria-label={tKey('shell.notifications', $locale)}
         aria-expanded={showNotifications}
         onclick={() => (showNotifications = !showNotifications)}
         ><Icon name="bell" size={18} /><span></span></button
       >{#if showNotifications}<div class="notification-popover">
-          <strong>You’re all caught up</strong>
-          <p>No new project notifications.</p>
-          <small>Local preview workspace</small>
+          <strong>{tKey('shell.allCaughtUp', $locale)}</strong>
+          <p>{tKey('shell.noNotifications', $locale)}</p>
+          <small>{tKey('shell.localPreview', $locale)}</small>
         </div>{/if}
     </div>
-    <span class="avatar avatar-user" title="Dr. Musab — workspace owner">MM</span>
+    <span class="avatar avatar-user" title={tKey('shell.ownerTitle', $locale)}>MM</span>
   </div>
 </header>
 
@@ -541,5 +585,18 @@
     .topbar-new-idea span {
       display: none;
     }
+  }
+  .locale-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    padding-inline: 7px;
+  }
+  .locale-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1;
   }
 </style>

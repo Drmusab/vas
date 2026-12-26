@@ -264,7 +264,7 @@
               <strong class="text-[#34d399]">
                 Responsibilities ({store.selectedCapabilityMission.responsibilities.length})
               </strong>
-              <ul class="list-disc space-y-1 pl-4 text-slate-200">
+              <ul class="list-disc space-y-1 ps-4 text-slate-200">
                 {#each store.selectedCapabilityMission.responsibilities as resp (resp)}
                   <li>{resp}</li>
                 {/each}
@@ -275,7 +275,7 @@
               <strong class="text-rose-300">
                 Explicit Non-Goals ({store.selectedCapabilityMission.nonGoals.length})
               </strong>
-              <ul class="list-disc space-y-1 pl-4 text-slate-200">
+              <ul class="list-disc space-y-1 ps-4 text-slate-200">
                 {#each store.selectedCapabilityMission.nonGoals as ng (ng)}
                   <li>{ng}</li>
                 {/each}
@@ -394,7 +394,7 @@
                     <span class="font-mono font-semibold text-slate-100">{f.name}</span>
                     <span class="text-[11px] text-[#60a5fa]"> ({f.dataType})</span>
                     <span
-                      class="ml-1 text-[10px] {f.required ? 'text-amber-300' : 'text-slate-400'}"
+                      class="ms-1 text-[10px] {f.required ? 'text-amber-300' : 'text-slate-400'}"
                     >
                       {f.required ? 'required' : 'optional'}
                     </span>
@@ -430,7 +430,7 @@
                     <span class="font-mono font-semibold text-slate-100">{f.name}</span>
                     <span class="text-[11px] text-[#34d399]"> ({f.dataType})</span>
                     <span
-                      class="ml-1 text-[10px] {f.required ? 'text-amber-300' : 'text-slate-400'}"
+                      class="ms-1 text-[10px] {f.required ? 'text-amber-300' : 'text-slate-400'}"
                     >
                       {f.required ? 'required' : 'optional'}
                     </span>
@@ -624,7 +624,7 @@
                   <span class="text-slate-400">{items.length}</span>
                 </button>
                 {#if isOpen}
-                  <div class="mt-1 space-y-0.5 pl-3">
+                  <div class="mt-1 space-y-0.5 ps-3">
                     {#each items as item (item.id)}
                       <button
                         type="button"
@@ -636,7 +636,7 @@
                       >
                         <span class="truncate font-mono">{item.fileName}</span>
                         <span
-                          class="ml-1 text-[10px] {item.category === 'unsupported-binary'
+                          class="ms-1 text-[10px] {item.category === 'unsupported-binary'
                             ? 'text-rose-300 font-bold'
                             : item.requiredByContract
                               ? 'text-[#2dd4bf]'

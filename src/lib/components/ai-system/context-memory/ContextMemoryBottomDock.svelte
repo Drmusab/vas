@@ -134,7 +134,7 @@
               }}
             >
               <span class="font-mono font-bold">{rev.id}</span>
-              <span class="ml-1 text-[10px] text-slate-400">{rev.sub}</span>
+              <span class="ms-1 text-[10px] text-slate-400">{rev.sub}</span>
             </button>
             {#if idx < 3}
               <span class="text-slate-500">→</span>

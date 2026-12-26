@@ -268,7 +268,7 @@
     line-height: 1.8;
   }
   .questions {
-    padding-left: 18px;
+    padding-inline-start: 18px;
     font-size: 11px;
     line-height: 1.8;
   }
@@ -299,8 +299,8 @@
   }
   blockquote {
     margin: 12px 0;
-    padding-left: 11px;
-    border-left: 2px solid #42665f;
+    padding-inline-start: 11px;
+    border-inline-start: 2px solid #42665f;
   }
   blockquote cite {
     display: block;

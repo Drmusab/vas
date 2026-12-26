@@ -23,6 +23,11 @@ import {
   morphShared,
   claimShared,
   installAnticipation,
+  isRtlDocument,
+  springPresets,
+  createSpring,
+  createFpsMeter,
+  magnetic,
 } from '../src/lib/shared/motion.ts';
 
 test('intent recipes and transition helpers follow one semantic grammar', () => {
@@ -169,4 +174,165 @@ test('shared-morph fallback updates once and canceled or SSR actions require no 
   assert.equal(count, 1);
   claimShared(null)();
   installAnticipation({} as HTMLElement)();
+});
+
+test('UIF-01 Slice 3: consolidated physical spring presets, bounded solver, reduced-motion safety, and RTL fly signs', () => {
+  assert.deepEqual(Object.keys(springPresets), ['SPRING', 'SPRING_POP', 'TIGHT', 'ALIVE']);
+  assert.equal(springPresets.SPRING.stiffness, 100);
+  assert.equal(springPresets.SPRING.damping, 20);
+  assert.equal(springPresets.SPRING_POP.stiffness, 380);
+  assert.equal(springPresets.TIGHT.stiffness, 300);
+  assert.equal(springPresets.ALIVE.damping, 10);
+
+  // SSR / no-RAF fallback snaps safely and ignores non-finite values
+  const s = createSpring(0, springPresets.SPRING);
+  const seen: number[] = [];
+  const unsub = s.subscribe((v) => seen.push(v));
+  s.set(10);
+  assert.equal(s.current, 10);
+  assert.equal(s.active, false);
+  s.set(Number.NaN);
+  assert.equal(s.current, 10);
+  s.snap(4);
+  assert.equal(s.current, 4);
+  unsub();
+  s.destroy();
+  s.destroy(); // idempotent cleanup
+
+  // Simulated RAF convergence + mid-flight reduced-motion snap & zero-subscriber idle stop
+  const oldRaf = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame');
+  const oldCancel = Object.getOwnPropertyDescriptor(globalThis, 'cancelAnimationFrame');
+  const oldDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const oldWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldMO = Object.getOwnPropertyDescriptor(globalThis, 'MutationObserver');
+
+  let nextId = 1;
+  const frames = new Map<number, FrameRequestCallback>();
+  let osReduced = false;
+  let dir = 'ltr';
+  const mqListeners = new Set<() => void>();
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    value: (cb: FrameRequestCallback) => {
+      const id = nextId++;
+      frames.set(id, cb);
+      return id;
+    },
+  });
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+    configurable: true,
+    value: (id: number) => {
+      frames.delete(id);
+    },
+  });
+  Object.defineProperty(globalThis, 'MutationObserver', {
+    configurable: true,
+    value: class {
+      observe() {}
+      disconnect() {}
+    },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      visibilityState: 'visible',
+      documentElement: {
+        get dir() {
+          return dir;
+        },
+        matches: () => false,
+        parentElement: null,
+      },
+      body: { matches: () => false, parentElement: null },
+      addEventListener() {},
+      removeEventListener() {},
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      matchMedia: () => ({
+        get matches() {
+          return osReduced;
+        },
+        addEventListener: (_: string, fn: () => void) => mqListeners.add(fn),
+        removeEventListener: (_: string, fn: () => void) => mqListeners.delete(fn),
+      }),
+    },
+  });
+
+  try {
+    // RTL logical fly direction sign
+    dir = 'ltr';
+    assert.equal(isRtlDocument(), false);
+    assert.equal(enterFly('x', 'small').x, -motionPx.small);
+    assert.equal(exitFly('x', 'micro').x, motionPx.micro);
+    dir = 'rtl';
+    assert.equal(isRtlDocument(), true);
+    assert.equal(enterFly('x', 'small').x, motionPx.small);
+    assert.equal(exitFly('x', 'micro').x, -motionPx.micro);
+    assert.equal(enterFly('y', 'small').y, motionPx.small);
+
+    // Zero idle RAF when unsubscribed
+    const sp = createSpring(0, springPresets.TIGHT);
+    sp.set(100);
+    assert.equal(frames.size, 0);
+    assert.equal(sp.current, 100);
+
+    // Active animation snaps immediately when reduced motion toggles mid-flight
+    sp.snap(0);
+    const values: number[] = [];
+    const u = sp.subscribe((v) => values.push(v));
+    sp.set(50);
+    assert.equal(sp.active, true);
+    assert.ok(frames.size > 0);
+    // Step one frame
+    const [firstId, firstCb] = [...frames.entries()][0];
+    frames.delete(firstId);
+    firstCb(performance.now() + 16);
+    assert.ok(sp.current > 0 && sp.current < 50);
+    // Toggle reduced-motion ON mid-flight -> snaps immediately & cancels RAF
+    osReduced = true;
+    for (const fn of [...mqListeners]) fn();
+    assert.equal(sp.current, 50);
+    assert.equal(sp.active, false);
+    assert.equal(frames.size, 0);
+    u();
+    sp.destroy();
+
+    // Opt-in FPS diagnostic cleans up cleanly
+    const stopFps = createFpsMeter(() => {}, 500);
+    stopFps();
+    stopFps();
+    assert.equal(frames.size, 0);
+  } finally {
+    if (oldRaf) Object.defineProperty(globalThis, 'requestAnimationFrame', oldRaf);
+    else Reflect.deleteProperty(globalThis, 'requestAnimationFrame');
+    if (oldCancel) Object.defineProperty(globalThis, 'cancelAnimationFrame', oldCancel);
+    else Reflect.deleteProperty(globalThis, 'cancelAnimationFrame');
+    if (oldDoc) Object.defineProperty(globalThis, 'document', oldDoc);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (oldWin) Object.defineProperty(globalThis, 'window', oldWin);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldMO) Object.defineProperty(globalThis, 'MutationObserver', oldMO);
+    else Reflect.deleteProperty(globalThis, 'MutationObserver');
+  }
+
+  // SSR safety for magnetic action
+  assert.deepEqual(magnetic({} as HTMLElement), {});
+});
+
+test('UIF-01 Slice 3: CSS animation budget eliminates transition:all, width progress transitions, and box-shadow keyframes', () => {
+  const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  assert.ok(!/transition\s*:\s*all\b/.test(css));
+  assert.ok(!/\.cl-track\s*>\s*i\s*\{[^}]*transition\s*:\s*width/.test(css));
+  assert.ok(!/\.hn-progress\s*>\s*i\s*\{[^}]*transition\s*:\s*width/.test(css));
+  assert.ok(css.includes('transform-origin: left center;'));
+  assert.ok(css.includes('transform-origin: right center;'));
+  for (const kf of css.matchAll(/@keyframes\s+([\w-]+)\s*\{([\s\S]*?\})\s*\}/g)) {
+    assert.ok(
+      !/\bbox-shadow\b/.test(kf[2]),
+      `Unexpected box-shadow animation inside @keyframes ${kf[1]}`,
+    );
+  }
 });

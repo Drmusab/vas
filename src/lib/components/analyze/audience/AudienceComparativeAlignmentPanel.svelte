@@ -245,10 +245,10 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left text-[10px]">
+          <table class="w-full border-collapse text-start text-[10px]">
             <thead>
               <tr class="border-b border-slate-800 text-[9px] text-slate-400 uppercase">
-                <th class="py-1.5 pr-2">Topic \ Format</th>
+                <th class="py-1.5 pe-2">Topic \ Format</th>
                 {#each store.affinityFormats as fmt (fmt.id)}
                   <th class="px-1.5 py-1.5 text-center">{fmt.label}</th>
                 {/each}
@@ -257,7 +257,7 @@
             <tbody class="divide-y divide-slate-800/70">
               {#each store.activeAffinityMatrix as row (row.topicId)}
                 <tr>
-                  <th class="py-1.5 pr-2 font-semibold text-slate-100">{row.topicLabel}</th>
+                  <th class="py-1.5 pe-2 font-semibold text-slate-100">{row.topicLabel}</th>
                   {#each row.cells as cell (cell.formatId)}
                     {@const isSel =
                       store.selectedAffinityTopicId === row.topicId &&
@@ -402,26 +402,26 @@
       </div>
 
       <div class="overflow-x-auto">
-        <table class="w-full border-collapse text-left text-[10px]">
+        <table class="w-full border-collapse text-start text-[10px]">
           <thead>
             <tr class="border-b border-slate-800 text-[9px] text-slate-400 uppercase">
-              <th class="py-1.5 pr-2">Fit Dimension</th>
-              <th class="py-1.5 pr-2">Strategy Target (Intended)</th>
-              <th class="py-1.5 pr-2">Observed Audience Evidence</th>
-              <th class="py-1.5 pr-2">Qualitative Status</th>
+              <th class="py-1.5 pe-2">Fit Dimension</th>
+              <th class="py-1.5 pe-2">Strategy Target (Intended)</th>
+              <th class="py-1.5 pe-2">Observed Audience Evidence</th>
+              <th class="py-1.5 pe-2">Qualitative Status</th>
               <th class="py-1.5">Strategy Revision</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-800/70">
             {#each store.activeAlignmentEvaluations as algn (algn.id)}
               <tr data-alignment-id={algn.id} data-alignment-status={algn.effectiveStatus}>
-                <td class="py-1.5 pr-2 font-semibold text-slate-100">{algn.dimension}</td>
-                <td class="py-1.5 pr-2 text-slate-300">{algn.intendedSummary}</td>
-                <td class="py-1.5 pr-2 text-slate-200">
+                <td class="py-1.5 pe-2 font-semibold text-slate-100">{algn.dimension}</td>
+                <td class="py-1.5 pe-2 text-slate-300">{algn.intendedSummary}</td>
+                <td class="py-1.5 pe-2 text-slate-200">
                   <div>{algn.observedSignalSummary}</div>
                   <div class="text-[9px] text-slate-400">Alt: {algn.alternativeInterpretation}</div>
                 </td>
-                <td class="py-1.5 pr-2">
+                <td class="py-1.5 pe-2">
                   <span
                     class="an-badge {algn.effectiveStatus === 'aligned'
                       ? 'pos'
@@ -467,7 +467,7 @@
         </div>
 
         <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-          <div class="an-card-elevated space-y-1.5 border-l-2 border-teal-400 text-[10px]">
+          <div class="an-card-elevated space-y-1.5 border-s-2 border-teal-400 text-[10px]">
             <div class="flex items-center justify-between">
               <strong class="text-teal-300">Side A: {item.contradiction.sideALabel}</strong>
               <span class="font-mono text-[9px] text-slate-300">
@@ -481,7 +481,7 @@
             {/each}
           </div>
 
-          <div class="an-card-elevated space-y-1.5 border-l-2 border-purple-400 text-[10px]">
+          <div class="an-card-elevated space-y-1.5 border-s-2 border-purple-400 text-[10px]">
             <div class="flex items-center justify-between">
               <strong class="text-purple-300">Side B: {item.contradiction.sideBLabel}</strong>
               <span class="font-mono text-[9px] text-slate-300">
@@ -615,7 +615,7 @@
               <div class="flex flex-wrap items-center justify-between gap-1">
                 <button
                   type="button"
-                  class="text-left font-bold text-slate-100 hover:text-teal-300"
+                  class="text-start font-bold text-slate-100 hover:text-teal-300"
                   onclick={() => store.selectAudienceFinding(fnd.id)}
                 >
                   {fnd.title}

@@ -90,7 +90,7 @@
 }
 .strat :where(input[type='checkbox']) {
   accent-color: var(--teal);
-  margin-right: 6px;
+  margin-inline-end: 6px;
   vertical-align: middle;
 }
 .strat summary {
@@ -179,7 +179,7 @@
   margin: 7px 0;
 }
 .st-push {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .st-pill {
   display: inline-flex;
@@ -196,7 +196,7 @@
   padding: 5px 10px;
   background: #102730;
   margin: 6px 0;
-  border-left: 3px solid currentColor;
+  border-inline-start: 3px solid currentColor;
   color: var(--teal);
 }
 .st-layout {
@@ -246,7 +246,7 @@
   height: 19px;
 }
 .st-panel-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .strat .st-panel-actions button {
   background: #142939;
@@ -350,8 +350,8 @@
   gap: 10px;
 }
 .st-guards > div {
-  border-left: 2px solid #287574;
-  padding-left: 8px;
+  border-inline-start: 2px solid #287574;
+  padding-inline-start: 8px;
 }
 .st-map svg {
   width: 100%;
@@ -377,7 +377,7 @@
 }
 .st-wide {
   width: 100%;
-  text-align: left;
+  text-align: start;
   justify-content: space-between;
 }
 .strat .st-foot {
@@ -475,7 +475,7 @@
   display: grid;
   grid-template-columns: 1fr 1.1fr 1.6fr minmax(90px, 12%);
   align-items: center;
-  text-align: left;
+  text-align: start;
   gap: 9px;
   padding: 8px;
   width: 100%;
@@ -486,7 +486,7 @@
   grid-template-columns: 2fr 1fr 0.8fr;
 }
 .strat .st-metric > :last-child {
-  text-align: right;
+  text-align: end;
 }
 .st-calc {
   display: flex;
@@ -536,7 +536,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .st-mast .st-push {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .st-mast > svg:first-child {
     left: auto;

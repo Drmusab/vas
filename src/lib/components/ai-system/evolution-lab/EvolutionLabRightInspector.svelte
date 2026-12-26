@@ -148,7 +148,7 @@
             {pkg.eligibility}
           </span>
         </div>
-        <ul class="list-disc pl-4 text-[10px] text-slate-400">
+        <ul class="list-disc ps-4 text-[10px] text-slate-400">
           {#each pkg.limitations as lim (lim)}
             <li>{lim}</li>
           {/each}

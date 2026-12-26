@@ -78,7 +78,7 @@
   cursor: pointer;
 }
 .ops33 select {
-  padding-right: 6px;
+  padding-inline-end: 6px;
   color-scheme: dark;
 }
 .ops33 option {
@@ -132,7 +132,7 @@
 .ops33 button.op-link {
   padding: 2px 0;
   color: var(--aqua);
-  text-align: left;
+  text-align: start;
   border: 0;
   background: transparent;
 }
@@ -140,7 +140,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  text-align: left;
+  text-align: start;
   width: 100%;
   padding: 8px 10px;
 }
@@ -202,7 +202,7 @@
   gap: 7px;
 }
 .ops33 .right {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .ops33 .op-search {
   display: flex;
@@ -216,7 +216,7 @@
 }
 .ops33 .op-search input {
   width: 100%;
-  padding-left: 33px;
+  padding-inline-start: 33px;
 }
 .ops33 .op-tabs {
   display: flex;
@@ -242,7 +242,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: 1fr auto;
-  text-align: left;
+  text-align: start;
   gap: 1px 7px;
   height: 100%;
   background: linear-gradient(
@@ -327,7 +327,7 @@
   border-bottom: 1px solid light-dark(var(--border), #213949);
 }
 .ops33 .op-pair b {
-  text-align: right;
+  text-align: end;
   max-width: 73%;
 }
 .ops33 .op-scroll {
@@ -339,7 +339,7 @@
 .ops33 table {
   width: 100%;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   border-spacing: 0;
   border-collapse: separate;
 }
@@ -416,8 +416,8 @@
   box-shadow: 0 0 14px #ed636427;
 }
 .ops33 .op-event {
-  padding-left: 9px;
-  border-left: 2px solid var(--chn-dist);
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--chn-dist);
 }
 .ops33 time {
   color: var(--text-primary);
@@ -576,7 +576,7 @@
     gap: 10px;
   }
   .ops33 .op-summary button b {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .ops33 .op-tabs {
     flex-wrap: wrap;

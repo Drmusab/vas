@@ -196,7 +196,7 @@
         {store.selectedAgentRevision.modelPolicyRef.entityId}@{store.selectedAgentRevision
           .modelPolicyRef.revisionId}
         <span
-          class="ais-badge ml-1 !text-[10px] {store.selectedAgentModelCompatibility.eligible
+          class="ais-badge ms-1 !text-[10px] {store.selectedAgentModelCompatibility.eligible
             ? 'ais-badge-verified'
             : 'ais-badge-blocked'}"
         >

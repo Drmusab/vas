@@ -456,7 +456,7 @@
     margin-top: 5px;
   }
   .council-heading > .icon-button {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .council-symbol {
     width: 33px;
@@ -552,7 +552,7 @@
     border-radius: 7px;
     background: #10232c;
     padding: 10px 8px;
-    text-align: left;
+    text-align: start;
   }
   .agent-roster > button.selected {
     background: #17372f;
@@ -698,7 +698,7 @@
     max-height: 180px;
     overflow: auto;
     padding: 9px;
-    border-left: 2px solid #416e5c;
+    border-inline-start: 2px solid #416e5c;
     color: #bacdc8;
     background: #11292c;
   }
@@ -714,7 +714,7 @@
     border: 1px solid var(--border);
     border-radius: 6px;
     background: #122930;
-    text-align: left;
+    text-align: start;
     margin: 9px 0;
   }
   .record-link span {

@@ -98,7 +98,7 @@
               {@const inst = store.data.installations.find((i) => i.providerId === prov.id)}
               <button
                 type="button"
-                class="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition {store.selectedProviderId ===
+                class="flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-start transition {store.selectedProviderId ===
                 prov.id
                   ? 'border-teal-400 bg-teal-950/25'
                   : 'border-slate-800 bg-slate-900/55 hover:border-slate-600'}"
@@ -199,7 +199,7 @@
                 <div class="flex items-start justify-between gap-2">
                   <button
                     type="button"
-                    class="min-w-0 flex-1 text-left"
+                    class="min-w-0 flex-1 text-start"
                     onclick={() => {
                       store.selectedProposalId = prop.id;
                       store.rightTab = 'proposal-inspector';

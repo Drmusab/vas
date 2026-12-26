@@ -599,7 +599,7 @@
         <li>
           <button
             type="button"
-            class="w-full rounded border px-1.5 py-1 text-left text-[10px] font-medium {store
+            class="w-full rounded border px-1.5 py-1 text-start text-[10px] font-medium {store
               .v28WizardDraft.step === item.step
               ? 'border-teal-400 bg-teal-950/50 text-teal-200'
               : store.v28WizardDraft.step > item.step

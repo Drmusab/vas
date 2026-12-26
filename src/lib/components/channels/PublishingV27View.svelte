@@ -159,7 +159,7 @@
         <div class="chn-card flex flex-wrap items-center justify-between gap-2 text-xs">
           <div>
             <strong class="text-slate-200">Canonical Calendar Reference:</strong>
-            <span class="ml-1 text-slate-300">
+            <span class="ms-1 text-slate-300">
               {store.selectedRelease.calendarEventRef ?? 'Unlinked'} ({store.selectedRelease
                 .releaseWindowLabel})
             </span>
@@ -346,7 +346,7 @@
           <div>
             Fingerprint: <code>{store.selectedManualPassport.releaseFingerprint}</code>
           </div>
-          <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+          <ul class="list-disc space-y-0.5 ps-4 text-[11px] text-slate-300">
             {#each store.selectedManualPassport.instructions as step (step)}
               <li>{step}</li>
             {/each}

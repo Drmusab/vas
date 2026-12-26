@@ -329,7 +329,7 @@
             <div class="text-[10px] text-slate-400">
               Required Context Slots:
               {#each rcp.requiredContextSlots as slot (slot)}
-                <span class="cw-pill ml-1">{slot}</span>
+                <span class="cw-pill ms-1">{slot}</span>
               {/each}
             </div>
             <div class="text-[10px] text-slate-400">

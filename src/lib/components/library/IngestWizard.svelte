@@ -216,7 +216,7 @@
       {#if plan.errors.length > 0}
         <div class="lib-subbox danger" aria-label="Ingest validation errors">
           <strong class="text-[11px] text-[#f8a7b0]">Validation Errors (Ingest Blocked)</strong>
-          <ul class="m-0 list-disc pl-4 text-[10.5px] text-[#f8c1c7]">
+          <ul class="m-0 list-disc ps-4 text-[10.5px] text-[#f8c1c7]">
             {#each plan.errors as err (err)}
               <li>{err}</li>
             {/each}
@@ -227,7 +227,7 @@
       {#if plan.warnings.length > 0}
         <div class="lib-subbox warn">
           <strong class="text-[11px] text-[#f4d482]">Ingest Disclosures &amp; Warnings</strong>
-          <ul class="m-0 list-disc pl-4 text-[10px] text-[#e7d4a1]">
+          <ul class="m-0 list-disc ps-4 text-[10px] text-[#e7d4a1]">
             {#each plan.warnings as warn (warn)}
               <li>{warn}</li>
             {/each}

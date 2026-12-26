@@ -94,7 +94,7 @@
           {#each store.workspaceScenes as sc (sc.id)}
             <button
               type="button"
-              class="st-card-elevated text-left transition {store.selectedSceneId === sc.id
+              class="st-card-elevated text-start transition {store.selectedSceneId === sc.id
                 ? 'ring-1 ring-teal-400'
                 : ''}"
               onclick={() => store.selectScene(sc.id)}

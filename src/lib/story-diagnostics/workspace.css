@@ -60,7 +60,7 @@
   justify-content: center;
   gap: 6px;
   line-height: 1.35;
-  text-align: left;
+  text-align: start;
   transition:
     background 0.12s,
     border-color 0.12s;
@@ -110,7 +110,7 @@
   background: #0c2933;
 }
 .sd-boundary {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   gap: 9px;
   align-items: center;
@@ -130,7 +130,7 @@
   margin-bottom: 14px;
 }
 .sd-project > div {
-  margin-right: auto;
+  margin-inline-end: auto;
 }
 .sd-project strong {
   font-size: 14px;
@@ -165,7 +165,7 @@
 }
 .sd-search input {
   width: 100%;
-  padding-left: 29px !important;
+  padding-inline-start: 29px !important;
 }
 .sd-search > svg {
   position: absolute;
@@ -201,7 +201,7 @@
   font-size: 11px;
 }
 .sd-filters > span {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: #94b0bf;
   font-size: 10px;
 }
@@ -240,7 +240,7 @@
 }
 .sd-panel > header > small,
 .sd-panel > summary > small {
-  margin-left: auto;
+  margin-inline-start: auto;
   white-space: nowrap;
 }
 .sd-panel-title {
@@ -259,7 +259,7 @@
   padding: 10px;
 }
 .sd-panel-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sd-row {
   display: flex;
@@ -273,7 +273,7 @@
 }
 .sd-row a {
   color: #8be7de;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sd-row label {
   display: flex;
@@ -517,7 +517,7 @@
   cursor: pointer;
 }
 .sd-workspace ul {
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .sd-analysis {
   display: grid;
@@ -693,7 +693,7 @@
   border-collapse: collapse;
   width: 100%;
   font-size: 10px;
-  text-align: left;
+  text-align: start;
 }
 .sd-workspace th {
   padding: 5px;
@@ -762,7 +762,7 @@
 }
 .sd-council button {
   display: block;
-  text-align: left;
+  text-align: start;
   padding: 10px 7px;
   font-size: 11px;
 }
@@ -777,7 +777,7 @@
 }
 .sd-feedback {
   color: #a6ebd1;
-  border-left: 2px solid #6fd5b4;
+  border-inline-start: 2px solid #6fd5b4;
   padding: 7px 10px;
   background: #153132;
 }

@@ -462,7 +462,7 @@
     font-size: 12px;
   }
   .burn-counts strong {
-    float: right;
+    float: inline-end;
     color: var(--teal);
   }
   .burn-form label {

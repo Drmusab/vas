@@ -142,7 +142,7 @@
   <span class="eyebrow"
     >{kind === 'research' ? 'RESEARCH BRIEF' : 'SERIES PROPOSAL'} · LOCAL PREVIEW</span
   >
-  <h2 id="brief-title">{idea.title}</h2>
+  <h2 id="brief-title" dir="auto"><bdi>{idea.title}</bdi></h2>
   <p class="handoff-disclosure">
     {kind === 'research'
       ? 'Review the premise and open questions before sending this brief to the matching local Research workspace.'
@@ -153,8 +153,10 @@
     <div class="handoff-status">
       <Icon name="warning" size={15} />
       <span>
-        This idea is still a workspace-level concept in {workspaceName || idea.workspaceId} with no project
-        ID yet. Promote it into a Draft project first so Research Lab receives an exact
+        This idea is still a workspace-level concept in <bdi
+          >{workspaceName || idea.workspaceId}</bdi
+        >
+        with no project ID yet. Promote it into a Draft project first so Research Lab receives an exact
         <code>(workspaceId, projectId)</code> reference.
       </span>
     </div>
@@ -199,8 +201,9 @@
     </div>
     <div class="inspector-section">
       <h4>Existing references</h4>
-      {#each linkedSources as source}<p>
-          {source.title} · {source.publisher} <span class="tag">Unverified</span>
+      {#each linkedSources as source}<p dir="auto">
+          <bdi>{source.title}</bdi> · <bdi>{source.publisher}</bdi>
+          <span class="tag">Unverified</span>
         </p>{:else}<p>No existing references.</p>{/each}
     </div>
     <div class="inspector-section">
@@ -334,7 +337,7 @@
   }
   .handoff-dialog ol,
   .handoff-dialog ul {
-    padding-left: 20px;
+    padding-inline-start: 20px;
     margin: 8px 0;
   }
   .payload-preview {

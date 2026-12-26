@@ -136,7 +136,7 @@
               <span>Review &amp; Lock Protocol</span>
             </button>
           {:else}
-            <div class="text-right text-[8.5px] text-emerald-300">
+            <div class="text-end text-[8.5px] text-emerald-300">
               <div>Locked by {prot.lockedBy ?? 'Reviewer'}</div>
               <code>{prot.localProtocolFingerprint ?? 'local-fp'}</code>
             </div>
@@ -327,18 +327,18 @@
               Variable comparison matrix inherits locked protocol specification ({prot.assignmentSummary}).
             </p>
           {:else}
-            <table class="w-full border-collapse text-left text-[9px]">
+            <table class="w-full border-collapse text-start text-[9px]">
               <thead>
                 <tr class="border-b border-slate-800 text-[8px] text-slate-400 uppercase">
-                  <th class="py-1 pr-2">Variable</th>
-                  <th class="py-1 pr-2">Expected</th>
+                  <th class="py-1 pe-2">Variable</th>
+                  <th class="py-1 pe-2">Expected</th>
                   <th class="py-1">Observed Integrity</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70">
                 {#each row.variables as vc (vc.id)}
                   <tr>
-                    <td class="py-1.5 pr-2">
+                    <td class="py-1.5 pe-2">
                       <strong class="text-slate-100">{vc.variableLabel}</strong>
                       <div class="font-mono text-[8px] text-slate-400">
                         {Object.values(vc.variantValues)
@@ -348,7 +348,7 @@
                           .join(' vs ')}
                       </div>
                     </td>
-                    <td class="py-1.5 pr-2">
+                    <td class="py-1.5 pe-2">
                       <span class="an-badge comp">{vc.expectedState}</span>
                     </td>
                     <td class="py-1.5">

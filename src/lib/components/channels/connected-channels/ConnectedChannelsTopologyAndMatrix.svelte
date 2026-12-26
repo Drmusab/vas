@@ -459,7 +459,7 @@
             <tr class:selected-row={store.v28SelectedRow?.destination.id === row.destination.id}>
               <td class="whitespace-nowrap">
                 <strong class="text-slate-100">{row.destination.v28Code}</strong>
-                <span class="ml-1 text-slate-300">{row.destination.displayName}</span>
+                <span class="ms-1 text-slate-300">{row.destination.displayName}</span>
               </td>
               {#each ALL_CHANNEL_OPERATIONS as op (op)}
                 {@const perm = row.permissionsByOp.get(op)!}

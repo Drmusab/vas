@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import {
   navigation,
   flattenNavigation,
@@ -12,6 +14,27 @@ import {
   commandPaletteLinks,
   searchCommandDestinations,
   resolveCanonicalPathname,
+  LOCALE_KEY,
+  DEFAULT_LOCALE,
+  isSupportedLocale,
+  directionForLocale,
+  resolveLocale,
+  applyDocumentLocale,
+  initLocale,
+  setLocale,
+  currentLocale,
+  labelFor,
+  tKey,
+  statusLabel,
+  getMissingTranslationKeys,
+  resetMissingTranslationKeys,
+  formatNumber,
+  formatDate,
+  formatPluralCount,
+  getCollator,
+  compareLocalized,
+  normalizeSearchText,
+  localizedCommandDestination,
 } from '../src/lib/data/navigation.ts';
 import {
   seriesPages,
@@ -620,4 +643,243 @@ test('Workspace context isolation separates Series Studio data across workspaces
     'invalid',
   );
   assert.equal(parseScriptSeriesContext(new URLSearchParams('')).status, 'none');
+});
+
+test('UIF-01 Slice 1: locale resolution, storage fallback, and root lang/dir synchronization', () => {
+  assert.equal(DEFAULT_LOCALE, 'en');
+  assert.equal(LOCALE_KEY, 'vas-locale-v1');
+  assert.equal(isSupportedLocale('en'), true);
+  assert.equal(isSupportedLocale('ar'), true);
+  assert.equal(isSupportedLocale('fr'), false);
+  assert.equal(directionForLocale('en'), 'ltr');
+  assert.equal(directionForLocale('ar'), 'rtl');
+
+  // Saved preference takes precedence over browser language
+  assert.equal(resolveLocale({ saved: 'ar', browserLanguages: ['en-US'] }), 'ar');
+  assert.equal(resolveLocale({ saved: 'en', browserLanguages: ['ar-IQ'] }), 'en');
+
+  // Malformed saved preference falls back independently to OS/browser language, then default English
+  assert.equal(resolveLocale({ saved: 'fr-FR', browserLanguages: ['ar-IQ', 'en-US'] }), 'ar');
+  assert.equal(resolveLocale({ saved: '', browserLanguages: ['en-GB'] }), 'en');
+  assert.equal(resolveLocale({ saved: '{bad}', browserLanguages: ['de-DE', 'ar'] }), 'ar');
+  assert.equal(resolveLocale({ saved: null, browserLanguages: ['ja-JP'] }), 'en');
+  assert.equal(resolveLocale({ saved: undefined, browserLanguages: [] }), 'en');
+
+  // applyDocumentLocale always sets lang and dir together
+  const fakeDoc = { documentElement: { lang: '', dir: '' } };
+  applyDocumentLocale('ar', fakeDoc as unknown as Document);
+  assert.deepEqual(fakeDoc.documentElement, { lang: 'ar', dir: 'rtl' });
+  applyDocumentLocale('en', fakeDoc as unknown as Document);
+  assert.deepEqual(fakeDoc.documentElement, { lang: 'en', dir: 'ltr' });
+
+  // Unavailable/throwing localStorage falls back cleanly to browser language without throwing
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const docEl = { lang: 'en', dir: 'ltr' };
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { documentElement: docEl },
+  });
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { languages: ['ar-IQ', 'en-US'], language: 'ar-IQ' },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem() {
+          throw new Error('Storage blocked');
+        },
+        setItem() {
+          throw new Error('Storage blocked');
+        },
+      },
+    },
+  });
+  try {
+    assert.equal(initLocale(), 'ar');
+    assert.equal(currentLocale(), 'ar');
+    assert.deepEqual(docEl, { lang: 'ar', dir: 'rtl' });
+    assert.equal(setLocale('en'), 'en');
+    assert.deepEqual(docEl, { lang: 'en', dir: 'ltr' });
+  } finally {
+    if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (oldNavigator) Object.defineProperty(globalThis, 'navigator', oldNavigator);
+    else Reflect.deleteProperty(globalThis, 'navigator');
+  }
+});
+
+test('UIF-01 Slice 1: semantic MSA navigation coverage, status labels, formatting, collation, and bilingual search', () => {
+  // Every canonical group & route has an Arabic label distinct from raw empty/broken fallback
+  const allItems = flattenNavigation(navigation);
+  const uncovered = allItems.filter((item) => {
+    const ar = labelFor(item, 'ar');
+    return !ar || !/[\u0600-\u06FF]/.test(ar);
+  });
+  assert.deepEqual(
+    uncovered.map((i) => i.href ?? i.id ?? i.label),
+    [],
+  );
+
+  // User workspace names on /home?workspace=<id> remain verbatim in Arabic UI
+  assert.equal(
+    labelFor({ label: 'Medical Media — Baghdad', href: '/home?workspace=medical-media' }, 'ar'),
+    'Medical Media — Baghdad',
+  );
+
+  // Localized breadcrumbs & missing-key fallback evidence
+  const arCrumbs = breadcrumbsForLocation('/pre-production/ideas', 'board', '', 'ar');
+  assert.deepEqual(
+    arCrumbs.map((c) => c.label),
+    ['مساحة العمل', 'مختبر الأفكار', 'اللوحة'],
+  );
+  resetMissingTranslationKeys();
+  assert.equal(tKey('nonexistent.test.key', 'ar'), 'nonexistent.test.key');
+  assert.ok(getMissingTranslationKeys().includes('nonexistent.test.key'));
+  resetMissingTranslationKeys();
+
+  // Status translation is display-only
+  assert.equal(statusLabel('Draft', 'ar'), 'مسودة');
+  assert.equal(statusLabel('Active', 'ar'), 'نشط');
+  assert.equal(statusLabel('Draft', 'en'), 'Draft');
+
+  // Cached Intl formatters & explicit timezone preservation
+  assert.equal(formatNumber(1234, 'en'), '1,234');
+  assert.ok(/1.?234/.test(formatNumber(1234, 'ar')));
+  assert.ok(/[٠-٩]/.test(formatNumber(42, 'ar', { numberingSystem: 'arab' })));
+  const fixedUtc = new Date('2026-06-15T23:30:00Z');
+  const baghdadDate = formatDate(fixedUtc, 'ar', {
+    dateStyle: 'short',
+    timeZone: 'Asia/Baghdad',
+  });
+  const utcDate = formatDate(fixedUtc, 'ar', {
+    dateStyle: 'short',
+    timeZone: 'UTC',
+  });
+  assert.notEqual(baghdadDate, utcDate);
+
+  // Intl.PluralRules Arabic & English counts
+  assert.equal(
+    formatPluralCount(
+      2,
+      { one: 'مشروع واحد', two: 'مشروعان', few: '{count} مشاريع', other: '{count} مشروع' },
+      'ar',
+    ),
+    'مشروعان',
+  );
+  assert.equal(
+    formatPluralCount(3, { one: '{count} item', other: '{count} items' }, 'en'),
+    '3 items',
+  );
+
+  // Cached collator & natural numeric ordering
+  assert.equal(getCollator('ar'), getCollator('ar'));
+  assert.equal(getCollator('en'), getCollator('en'));
+  const labels = ['حلقة 10', 'حلقة 2', 'حلقة 1'];
+  assert.deepEqual(
+    [...labels].sort((a, b) => compareLocalized(a, b, 'ar')),
+    ['حلقة 1', 'حلقة 2', 'حلقة 10'],
+  );
+
+  // Bilingual normalized command search (diacritics, hamza, exact route, mixed-script)
+  assert.equal(
+    normalizeSearchText('مُخْتَبَرُ الْأَفْكَارِ', { foldArabicLetters: true }),
+    'مختبر الافكار',
+  );
+  assert.ok(
+    searchCommandDestinations('مُخْتَبَرُ الْأَفْكَارِ').some((d) =>
+      d.href.startsWith('/pre-production/ideas'),
+    ),
+  );
+  assert.ok(searchCommandDestinations('التقويم').some((d) => d.href === '/calendar'));
+  assert.equal(searchCommandDestinations('/calendar')[0]?.href, '/calendar');
+  assert.equal(
+    localizedCommandDestination({ label: 'Calendar', href: '/calendar' }, 'ar').label,
+    'التقويم',
+  );
+});
+
+test('UIF-01 Slice 2: logical layout guard, offline typography, semantic quotes, no Arabic justification, and safe bidi markup', () => {
+  const repoRoot = new URL('../', import.meta.url);
+  const appHtml = readFileSync(new URL('src/app.html', repoRoot), 'utf8');
+  const appCss = readFileSync(new URL('src/app.css', repoRoot), 'utf8');
+
+  // Offline & local-first: zero remote font CDN links
+  assert.ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(appHtml));
+  assert.ok(!/fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(appCss));
+
+  // Scoped :lang(ar)/:lang(en) typography & targeted <q> quotes without blockquote pseudo-quotes
+  assert.ok(appCss.includes(':lang(ar)'));
+  assert.ok(appCss.includes("quotes: '«' '»' '‹' '›'"));
+  assert.ok(appCss.includes("quotes: '“' '”' '‘' '’'"));
+  assert.ok(!/blockquote::before|blockquote::after/.test(appCss));
+  assert.ok(!/transform-origin\s*:\s*inline-start/.test(appCss));
+
+  // Scan src/ for unjustified UI-relative physical CSS, text-align: justify, and invalid <bdi> inside <option>
+  const geometryAllowlist = new Set([
+    'src/lib/components/workspaces/CalendarWorkbench.svelte',
+    'src/lib/components/workspaces/CalendarDeliveryTimeline.svelte',
+    'src/lib/components/pre-production/series/ArcTimeline.svelte',
+    'src/lib/components/pre-production/creative-workflows/GraphCanvas.svelte',
+    'src/lib/components/studio/StudioPreview.svelte',
+    'src/lib/runway/workspace.css',
+    'src/lib/components/analyze/retention/SemanticRetentionCanvas.svelte',
+  ]);
+  const physCssRe =
+    /\b(?:margin|padding|border|scroll-margin|scroll-padding)-(?:left|right)\b|border-(?:top|bottom)-(?:left|right)-radius|\btext-align\s*:\s*(?:left|right)\b|\bfloat\s*:\s*(?:left|right)\b/;
+  const srcRoot = new URL('src/', repoRoot).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const rootPath = repoRoot.pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const walk = (dir: string, out: string[] = []): string[] => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, out);
+      else if (/\.(css|svelte)$/.test(entry.name)) out.push(full);
+    }
+    return out;
+  };
+  const unjustifiedCss: string[] = [];
+  const justifyViolations: string[] = [];
+  const invalidOptionBdi: string[] = [];
+  for (const file of walk(srcRoot)) {
+    const rel = relative(rootPath, file).replace(/\\/g, '/');
+    const content = readFileSync(file, 'utf8');
+    const cssPart = rel.endsWith('.svelte')
+      ? [...content.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+      : content;
+    if (!geometryAllowlist.has(rel) && physCssRe.test(cssPart)) {
+      unjustifiedCss.push(rel);
+    }
+    if (/\btext-align\s*:\s*justify\b/.test(cssPart)) {
+      justifyViolations.push(rel);
+    }
+    if (
+      rel.endsWith('.svelte') &&
+      /<option\b[^>]*>(?:(?!<\/option\s*>)[\s\S])*?<bdi\b/i.test(content)
+    ) {
+      invalidOptionBdi.push(rel);
+    }
+  }
+  assert.deepEqual(unjustifiedCss, []);
+  assert.deepEqual(justifyViolations, []);
+  assert.deepEqual(invalidOptionBdi, []);
+
+  // Shared-element anchors remain intact alongside <bdi>
+  const ideaCard = readFileSync(
+    new URL('src/lib/components/pre-production/ideas/IdeaCard.svelte', repoRoot),
+    'utf8',
+  );
+  const ideaInspector = readFileSync(
+    new URL('src/lib/components/pre-production/ideas/IdeaInspector.svelte', repoRoot),
+    'utf8',
+  );
+  assert.ok(ideaCard.includes('data-shared-title') && ideaCard.includes('<bdi>{idea.title}</bdi>'));
+  assert.ok(
+    ideaInspector.includes('data-shared-title') &&
+      ideaInspector.includes('<bdi>{idea.title}</bdi>'),
+  );
 });

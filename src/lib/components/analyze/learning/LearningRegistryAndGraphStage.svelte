@@ -253,7 +253,7 @@
             <button
               type="button"
               data-learning-row={row.identity.id}
-              class="an-card-elevated w-full space-y-1.5 text-left {isSelected
+              class="an-card-elevated w-full space-y-1.5 text-start {isSelected
                 ? 'ring-1 ring-teal-400'
                 : ''}"
               onclick={() => store.selectLearningV19Record(row.identity.id)}
@@ -331,7 +331,7 @@
       >
         {#if selectedRow.identity.lifecycle === 'retracted' && selectedRow.identity.retractionInfo}
           <div class="rounded border border-rose-500/60 bg-rose-950/35 p-2 text-rose-200">
-            <ShieldOff size={12} class="mr-1 inline" />
+            <ShieldOff size={12} class="me-1 inline" />
             <strong>Retracted Record (Ordinary Retrieval Disabled):</strong>
             {selectedRow.identity.retractionInfo.reason}
           </div>
@@ -342,7 +342,7 @@
             class="rounded border border-amber-500/60 bg-amber-950/35 p-2 text-amber-100"
             data-quarantined-banner="true"
           >
-            <AlertTriangle size={12} class="mr-1 inline text-amber-400" />
+            <AlertTriangle size={12} class="me-1 inline text-amber-400" />
             <strong>Quarantined Knowledge ({selectedRow.identity.quarantineInfo.trigger}):</strong>
             {selectedRow.identity.quarantineInfo.reason}
           </div>
@@ -353,7 +353,7 @@
             class="rounded border border-amber-500/50 bg-amber-950/30 p-2 text-amber-200"
             data-drift-detected="true"
           >
-            <AlertTriangle size={12} class="mr-1 inline" />
+            <AlertTriangle size={12} class="me-1 inline" />
             <strong>Learning Drift &amp; Revalidation Trigger Alert:</strong>
             <ul class="mt-1 space-y-0.5">
               {#each selectedRow.driftTriggers as trig (trig.explanation)}
@@ -377,7 +377,7 @@
             </strong>
             {#if selectedRow.applicabilityInSim.outcome === 'applicable'}
               <span class="an-badge pos">
-                <CheckCircle2 size={10} class="mr-0.5 inline" />
+                <CheckCircle2 size={10} class="me-0.5 inline" />
                 Applicable
               </span>
             {:else if selectedRow.applicabilityInSim.outcome === 'conditionally-applicable'}
@@ -511,22 +511,22 @@
       </div>
     {:else if store.showKnowledgeGraphTable}
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-[9.5px]" aria-label="Knowledge relationships table">
+        <table class="w-full text-start text-[9.5px]" aria-label="Knowledge relationships table">
           <thead class="border-b border-slate-700 text-slate-400">
             <tr>
-              <th class="py-1.5 pr-2">From Node</th>
-              <th class="py-1.5 pr-2">Relation</th>
-              <th class="py-1.5 pr-2">To Node</th>
+              <th class="py-1.5 pe-2">From Node</th>
+              <th class="py-1.5 pe-2">Relation</th>
+              <th class="py-1.5 pe-2">To Node</th>
               <th class="py-1.5">Rationale &amp; Owning Module</th>
             </tr>
           </thead>
           <tbody>
             {#each store.authorizedV19GraphRelations as rel (rel.id)}
               <tr class="border-b border-slate-800/70">
-                <td class="py-1.5 pr-2 font-mono text-slate-200">
+                <td class="py-1.5 pe-2 font-mono text-slate-200">
                   [{rel.from.kind}] {rel.from.label}
                 </td>
-                <td class="py-1.5 pr-2">
+                <td class="py-1.5 pe-2">
                   <span
                     class="an-badge {rel.kind === 'contradicts' || rel.kind === 'excludes'
                       ? 'crit'
@@ -535,7 +535,7 @@
                     {rel.kind}
                   </span>
                 </td>
-                <td class="py-1.5 pr-2 font-mono text-slate-200">
+                <td class="py-1.5 pe-2 font-mono text-slate-200">
                   [{rel.to.kind}] {rel.to.label}
                 </td>
                 <td class="py-1.5 text-slate-300">
@@ -543,7 +543,7 @@
                   {#if rel.from.owningModuleHref}
                     <a
                       href={rel.from.owningModuleHref}
-                      class="ml-1 inline-flex items-center gap-0.5 text-sky-300 hover:underline"
+                      class="ms-1 inline-flex items-center gap-0.5 text-sky-300 hover:underline"
                     >
                       <span>Open</span>
                       <ExternalLink size={9} />

@@ -154,13 +154,25 @@ function timing(intent: MotionIntent, element?: Element | null) {
   const value = recipes[intent];
   return { duration: dur(value.duration, element), easing: value.easing };
 }
+export function isRtlDocument(element?: Element | null): boolean {
+  if (typeof document === 'undefined') return false;
+  const scopedDir = element?.closest?.('[dir]')?.getAttribute('dir');
+  if (scopedDir === 'rtl' || scopedDir === 'ltr') return scopedDir === 'rtl';
+  return document.documentElement.dir === 'rtl';
+}
+
 export function enterFly(
   axis: 'x' | 'y' = 'y',
   distance: Distance = 'small',
   element?: Element,
 ): FlyParams {
   const px = motionPx[distance];
-  return { ...timing(Intent.ENTER, element), x: axis === 'x' ? -px : 0, y: axis === 'y' ? px : 0 };
+  const sign = isRtlDocument(element) ? -1 : 1;
+  return {
+    ...timing(Intent.ENTER, element),
+    x: axis === 'x' ? -px * sign : 0,
+    y: axis === 'y' ? px : 0,
+  };
 }
 export function enterScale(from = 0.96, element?: Element): ScaleParams {
   return { start: from, ...timing(Intent.ENTER, element) };
@@ -177,7 +189,12 @@ export function exitFly(
   element?: Element,
 ): FlyParams {
   const px = motionPx[distance];
-  return { ...timing(Intent.EXIT, element), x: axis === 'x' ? px : 0, y: axis === 'y' ? -px : 0 };
+  const sign = isRtlDocument(element) ? -1 : 1;
+  return {
+    ...timing(Intent.EXIT, element),
+    x: axis === 'x' ? px * sign : 0,
+    y: axis === 'y' ? -px : 0,
+  };
 }
 export function exitFade(element?: Element): FadeParams {
   return timing(Intent.EXIT, element);
@@ -251,14 +268,17 @@ export async function morphShared(
   const previousMarker = root.getAttribute('data-shared-morph');
   const previousDuration = root.style.getPropertyValue('--vt-shared-duration');
   const names = new Map<HTMLElement, string>();
+  const activeNames = new Set<string>();
   function assign(element: HTMLElement | null, value: string) {
-    if (!element) return;
+    if (!element || activeNames.has(value)) return;
     if (!names.has(element)) names.set(element, element.style.viewTransitionName);
     element.style.viewTransitionName = value;
+    activeNames.add(value);
   }
   function restoreNames() {
     for (const [element, previous] of names) element.style.viewTransitionName = previous;
     names.clear();
+    activeNames.clear();
   }
   function mark(element: HTMLElement | null) {
     if (!element?.isConnected) return;
@@ -5057,6 +5077,417 @@ export function installMotionHints(
         p.removeAttribute('class');
       });
       return new XMLSerializer().serializeToString(clone);
+    },
+  };
+}
+
+/* ================= Opt-in Interaction Physics & Performance Diagnostics =================
+ * Distinct from semantic CSS/Svelte motion grammar recipes (which keep spring easing
+ * reserved for CELEBRATE). This single consolidated physical solver is opt-in for
+ * direct gesture/sensor interactions, respects reduced-motion mid-flight, bounds
+ * sub-stepping and convergence timeout, and runs zero RAF when idle or unsubscribed. */
+
+export interface SpringPreset {
+  mass: number;
+  stiffness: number;
+  damping: number;
+  precision?: number;
+  maxVelocity?: number;
+}
+
+export const springPresets = {
+  SPRING: { mass: 1, stiffness: 100, damping: 20 },
+  SPRING_POP: { mass: 1, stiffness: 380, damping: 22 },
+  TIGHT: { mass: 1, stiffness: 300, damping: 30 },
+  ALIVE: { mass: 1, stiffness: 100, damping: 10 },
+} as const satisfies Record<string, SpringPreset>;
+
+export interface SpringOptions {
+  element?: Element | null;
+  maxDurationMs?: number;
+}
+
+export interface PhysicalSpring {
+  subscribe(run: (value: number) => void): () => void;
+  set(next: number): void;
+  snap(next: number): void;
+  kick(velocityDelta: number): void;
+  readonly current: number;
+  readonly active: boolean;
+  destroy(): void;
+}
+
+function sanitizePositive(n: number, fallback: number): number {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+export function createSpring(
+  initial: number,
+  preset: SpringPreset = springPresets.SPRING,
+  opts: SpringOptions = {},
+): PhysicalSpring {
+  const safeInit = typeof initial === 'number' && Number.isFinite(initial) ? initial : 0;
+  const mass = sanitizePositive(preset.mass, 1);
+  const stiffness = sanitizePositive(preset.stiffness, 100);
+  const damping =
+    typeof preset.damping === 'number' && Number.isFinite(preset.damping) && preset.damping >= 0
+      ? preset.damping
+      : 20;
+  const eps = sanitizePositive(preset.precision ?? 0.01, 0.01);
+  const maxVel = sanitizePositive(preset.maxVelocity ?? 10_000, 10_000);
+  const maxDurationMs = sanitizePositive(opts.maxDurationMs ?? 5000, 5000);
+  const maxSubstep = 1 / 120;
+
+  let value = safeInit;
+  let target = safeInit;
+  let velocity = 0;
+  let raf = 0;
+  let last = 0;
+  let startedAt = 0;
+  let destroyed = false;
+  let stopMotionWatch: (() => void) | null = null;
+  let listeningVis = false;
+  const subs = new Set<(v: number) => void>();
+
+  const emit = () => {
+    for (const run of subs) run(value);
+  };
+
+  const stopLoop = () => {
+    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    raf = 0;
+    if (stopMotionWatch) {
+      stopMotionWatch();
+      stopMotionWatch = null;
+    }
+    if (listeningVis && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+      listeningVis = false;
+    }
+  };
+
+  const settleNow = () => {
+    stopLoop();
+    value = target;
+    velocity = 0;
+    emit();
+  };
+
+  const onVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden' && raf) {
+      settleNow();
+    }
+  };
+
+  const isSettled = () => Math.abs(velocity) < eps && Math.abs(value - target) < eps;
+
+  const frame = (now: number) => {
+    raf = 0;
+    if (destroyed) return;
+    if (subs.size === 0) {
+      stopLoop();
+      return;
+    }
+    if (prefersReducedMotion(opts.element) || now - startedAt >= maxDurationMs) {
+      settleNow();
+      return;
+    }
+    const totalDt = Math.min(Math.max((now - last) / 1000, 0), 1 / 30);
+    last = now;
+    let remaining = totalDt;
+    while (remaining > 1e-6) {
+      const dt = Math.min(remaining, maxSubstep);
+      remaining -= dt;
+      const accel = (-stiffness * (value - target) - damping * velocity) / mass;
+      velocity = Math.max(-maxVel, Math.min(maxVel, velocity + accel * dt));
+      value += velocity * dt;
+    }
+    if (isSettled()) {
+      settleNow();
+      return;
+    }
+    emit();
+    raf = requestAnimationFrame(frame);
+  };
+
+  const start = () => {
+    if (destroyed || raf || subs.size === 0) return;
+    if (prefersReducedMotion(opts.element) || typeof requestAnimationFrame !== 'function') {
+      settleNow();
+      return;
+    }
+    if (!stopMotionWatch && typeof document !== 'undefined') {
+      stopMotionWatch = watchMotionPreference((reduced) => {
+        if (reduced && raf) settleNow();
+      }, opts.element);
+    }
+    if (!listeningVis && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+      listeningVis = true;
+    }
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    last = now;
+    startedAt = now;
+    raf = requestAnimationFrame(frame);
+  };
+
+  return {
+    subscribe(run: (v: number) => void) {
+      if (destroyed) return () => {};
+      subs.add(run);
+      run(value);
+      if (!isSettled()) start();
+      return () => {
+        subs.delete(run);
+        if (subs.size === 0 && raf) stopLoop();
+      };
+    },
+    set(next: number) {
+      if (destroyed || typeof next !== 'number' || !Number.isFinite(next)) return;
+      target = next;
+      if (prefersReducedMotion(opts.element) || subs.size === 0) {
+        value = next;
+        velocity = 0;
+        if (raf) stopLoop();
+        if (subs.size > 0) emit();
+        return;
+      }
+      start();
+    },
+    snap(next: number) {
+      if (destroyed || typeof next !== 'number' || !Number.isFinite(next)) return;
+      target = next;
+      settleNow();
+    },
+    kick(velocityDelta: number) {
+      if (destroyed || typeof velocityDelta !== 'number' || !Number.isFinite(velocityDelta)) return;
+      if (prefersReducedMotion(opts.element) || subs.size === 0) return;
+      velocity = Math.max(-maxVel, Math.min(maxVel, velocity + velocityDelta));
+      start();
+    },
+    get current() {
+      return value;
+    },
+    get active() {
+      return raf !== 0;
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      stopLoop();
+      subs.clear();
+    },
+  };
+}
+
+export interface FpsSample {
+  fps: number;
+  medianFrameMs: number;
+  p95FrameMs: number;
+  longFrames: number;
+}
+
+/* Visibility-aware opt-in FPS diagnostic sampler. Never auto-started globally. */
+export function createFpsMeter(
+  onSample: (sample: FpsSample) => void,
+  windowMs = 500,
+): () => void {
+  if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') {
+    return () => {};
+  }
+  const safeWindow = sanitizePositive(windowMs, 500);
+  let raf = 0;
+  let running = true;
+  let windowStart = performance.now();
+  let prevFrame = windowStart;
+  let deltas: number[] = [];
+
+  const resetWindow = (now: number) => {
+    windowStart = now;
+    prevFrame = now;
+    deltas = [];
+  };
+
+  const loop = (now: number) => {
+    raf = 0;
+    if (!running || document.visibilityState === 'hidden') return;
+    const dt = now - prevFrame;
+    prevFrame = now;
+    if (dt > 0 && dt < 1000) deltas.push(dt);
+    const elapsed = now - windowStart;
+    if (elapsed >= safeWindow && deltas.length > 0) {
+      const sorted = [...deltas].sort((a, b) => a - b);
+      const mid = sorted[Math.floor(sorted.length / 2)] ?? 16.7;
+      const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] ?? mid;
+      const longFrames = sorted.filter((d) => d > 25).length;
+      const fps = Math.round((deltas.length * 1000) / elapsed);
+      onSample({
+        fps,
+        medianFrameMs: Number(mid.toFixed(2)),
+        p95FrameMs: Number(p95.toFixed(2)),
+        longFrames,
+      });
+      resetWindow(now);
+    }
+    raf = requestAnimationFrame(loop);
+  };
+
+  const onVisibility = () => {
+    if (!running) return;
+    if (document.visibilityState === 'hidden') {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    } else {
+      resetWindow(performance.now());
+      if (!raf) raf = requestAnimationFrame(loop);
+    }
+  };
+
+  document.addEventListener('visibilitychange', onVisibility);
+  if (document.visibilityState !== 'hidden') raf = requestAnimationFrame(loop);
+
+  return () => {
+    if (!running) return;
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+}
+
+export interface MagneticOptions {
+  preset?: SpringPreset;
+  strength?: number;
+  maxPull?: number;
+}
+
+/* Shared opt-in fine-pointer microinteraction. Moves only the inner visual layer via
+ * CSS custom properties (--mag-x, --mag-y) without overwriting transforms or shifting
+ * hit targets, with one coalesced write per frame and clean reset on blur/cancel/hide. */
+export function magnetic(node: HTMLElement, opts: MagneticOptions = {}) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return {};
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const preset = opts.preset ?? springPresets.ALIVE;
+  const strength = Math.max(0.05, Math.min(0.4, opts.strength ?? 0.2));
+  const maxPull = Math.max(2, Math.min(8, opts.maxPull ?? 5));
+  const sx = createSpring(0, preset, { element: node });
+  const sy = createSpring(0, preset, { element: node });
+
+  const prevMagX = node.style.getPropertyValue('--mag-x');
+  const prevMagY = node.style.getPropertyValue('--mag-y');
+  const prevWillChange = node.style.willChange;
+  let dirty = false;
+  let flushRaf = 0;
+  let cachedRect: DOMRect | null = null;
+  let active = false;
+
+  const clampPull = (v: number) => Math.max(-maxPull, Math.min(maxPull, v));
+
+  const flush = () => {
+    flushRaf = 0;
+    if (!dirty) return;
+    dirty = false;
+    const x = sx.current;
+    const y = sy.current;
+    if (Math.abs(x) < 0.02 && Math.abs(y) < 0.02 && !sx.active && !sy.active) {
+      node.style.removeProperty('--mag-x');
+      node.style.removeProperty('--mag-y');
+      if (active) {
+        node.style.willChange = prevWillChange;
+        active = false;
+      }
+      return;
+    }
+    node.style.setProperty('--mag-x', `${x.toFixed(2)}px`);
+    node.style.setProperty('--mag-y', `${y.toFixed(2)}px`);
+  };
+
+  const scheduleFlush = () => {
+    dirty = true;
+    if (!flushRaf && typeof requestAnimationFrame === 'function') {
+      flushRaf = requestAnimationFrame(flush);
+    }
+  };
+
+  const ux = sx.subscribe(scheduleFlush);
+  const uy = sy.subscribe(scheduleFlush);
+
+  const reset = () => {
+    cachedRect = null;
+    sx.set(0);
+    sy.set(0);
+  };
+
+  const onEnter = () => {
+    if (!fine.matches || prefersReducedMotion(node)) return;
+    cachedRect = node.getBoundingClientRect();
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (!fine.matches || prefersReducedMotion(node)) {
+      reset();
+      return;
+    }
+    const r = cachedRect ?? node.getBoundingClientRect();
+    cachedRect = r;
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    if (!active) {
+      node.style.willChange = 'transform';
+      active = true;
+    }
+    sx.set(clampPull((e.clientX - cx) * strength));
+    sy.set(clampPull((e.clientY - cy) * strength));
+  };
+
+  const invalidateRect = () => {
+    cachedRect = null;
+  };
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') reset();
+  };
+
+  const stopMotion = watchMotionPreference((reduced) => {
+    if (reduced) {
+      sx.snap(0);
+      sy.snap(0);
+      reset();
+    }
+  }, node);
+
+  node.addEventListener('pointerenter', onEnter, { passive: true });
+  node.addEventListener('pointermove', onMove, { passive: true });
+  node.addEventListener('pointerleave', reset);
+  node.addEventListener('pointerup', reset);
+  node.addEventListener('pointercancel', reset);
+  node.addEventListener('blur', reset);
+  window.addEventListener('scroll', invalidateRect, { capture: true, passive: true });
+  window.addEventListener('resize', invalidateRect);
+  document.addEventListener('visibilitychange', onVis);
+
+  return {
+    destroy() {
+      node.removeEventListener('pointerenter', onEnter);
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', reset);
+      node.removeEventListener('pointerup', reset);
+      node.removeEventListener('pointercancel', reset);
+      node.removeEventListener('blur', reset);
+      window.removeEventListener('scroll', invalidateRect, true);
+      window.removeEventListener('resize', invalidateRect);
+      document.removeEventListener('visibilitychange', onVis);
+      stopMotion();
+      if (flushRaf) cancelAnimationFrame(flushRaf);
+      ux();
+      uy();
+      sx.destroy();
+      sy.destroy();
+      if (prevMagX) node.style.setProperty('--mag-x', prevMagX);
+      else node.style.removeProperty('--mag-x');
+      if (prevMagY) node.style.setProperty('--mag-y', prevMagY);
+      else node.style.removeProperty('--mag-y');
+      node.style.willChange = prevWillChange;
     },
   };
 }

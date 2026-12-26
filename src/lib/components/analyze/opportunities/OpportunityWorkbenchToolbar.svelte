@@ -156,7 +156,7 @@
       </button>
     {/each}
 
-    <span class="ml-auto text-[9.5px] text-slate-400">
+    <span class="ms-auto text-[9.5px] text-slate-400">
       Rankable:
       <strong class="text-teal-300">{store.v16RankingSummary.rankedEligible.length}</strong> ·
       Blocked/Incomplete:

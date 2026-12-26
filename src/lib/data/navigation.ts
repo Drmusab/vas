@@ -1,3 +1,4 @@
+import { writable, get } from 'svelte/store';
 import { aiSystemPages, aiSystemPageForPath } from '../ai-system/navigation.ts';
 import { analyzePages, analyzePageForPath } from '../analyze/navigation.ts';
 import { channelsPages, channelsPageForPath } from '../channels/navigation.ts';
@@ -12,6 +13,593 @@ export type NavScope = 'global' | 'workspace' | 'project';
 
 export const navScopes: readonly NavScope[] = ['global', 'workspace', 'project'] as const;
 
+/* ================= Single Locale Authority & Translation Contract ================= */
+export type Locale = 'en' | 'ar';
+export type Direction = 'ltr' | 'rtl';
+
+export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'ar'] as const;
+export const DEFAULT_LOCALE: Locale = 'en';
+export const LOCALE_KEY = 'vas-locale-v1';
+export const LOCALE_DIRECTION: Readonly<Record<Locale, Direction>> = {
+  en: 'ltr',
+  ar: 'rtl',
+};
+
+const isBrowser = (): boolean => typeof window !== 'undefined' && typeof document !== 'undefined';
+
+export function isSupportedLocale(value: unknown): value is Locale {
+  return value === 'en' || value === 'ar';
+}
+
+export function directionForLocale(l: Locale): Direction {
+  return LOCALE_DIRECTION[l];
+}
+
+export function resolveLocale(options?: {
+  saved?: unknown;
+  browserLanguages?: readonly string[] | string | null;
+  fallback?: Locale;
+}): Locale {
+  const fallback = isSupportedLocale(options?.fallback) ? options.fallback : DEFAULT_LOCALE;
+  if (isSupportedLocale(options?.saved)) return options.saved;
+  const raw = options?.browserLanguages;
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' && raw ? [raw] : [];
+  for (const entry of list) {
+    if (typeof entry !== 'string') continue;
+    const tag = entry.trim().toLowerCase();
+    if (tag === 'ar' || tag.startsWith('ar-')) return 'ar';
+    if (tag === 'en' || tag.startsWith('en-')) return 'en';
+  }
+  return fallback;
+}
+
+export const locale = writable<Locale>(DEFAULT_LOCALE);
+
+export function currentLocale(): Locale {
+  return get(locale);
+}
+
+export function applyDocumentLocale(
+  l: Locale,
+  doc: Pick<Document, 'documentElement'> | null = isBrowser() ? document : null,
+): void {
+  if (!doc?.documentElement) return;
+  doc.documentElement.lang = l;
+  doc.documentElement.dir = directionForLocale(l);
+}
+
+export function initLocale(): Locale {
+  if (!isBrowser()) return DEFAULT_LOCALE;
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem(LOCALE_KEY);
+  } catch {
+    /* Storage unavailable or blocked; fall back independently to browser language. */
+  }
+  const browserLanguages =
+    Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : navigator.language
+        ? [navigator.language]
+        : [];
+  const resolved = resolveLocale({ saved, browserLanguages, fallback: DEFAULT_LOCALE });
+  locale.set(resolved);
+  applyDocumentLocale(resolved);
+  return resolved;
+}
+
+export function setLocale(next: Locale): Locale {
+  const valid: Locale = isSupportedLocale(next) ? next : DEFAULT_LOCALE;
+  locale.set(valid);
+  if (isBrowser()) {
+    applyDocumentLocale(valid);
+    try {
+      window.localStorage.setItem(LOCALE_KEY, valid);
+    } catch {
+      /* Storage optional; in-memory preference remains active for session. */
+    }
+  }
+  return valid;
+}
+
+export function watchLocaleStorage(): () => void {
+  if (!isBrowser()) return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== LOCALE_KEY) return;
+    const resolved = resolveLocale({
+      saved: event.newValue,
+      browserLanguages:
+        Array.isArray(navigator.languages) && navigator.languages.length
+          ? navigator.languages
+          : navigator.language,
+    });
+    locale.set(resolved);
+    applyDocumentLocale(resolved);
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}
+
+/* Canonical MSA route and group labels keyed by stable route path or group ID (never English text). */
+export const arNavLabels: Readonly<Record<string, string>> = {
+  // Canonical navigation group IDs
+  workspaces: 'مساحات العمل',
+  ideas: 'مختبر الأفكار',
+  series: 'استوديو السلاسل',
+  pre: 'ما قبل الإنتاج',
+  research: 'مختبر البحث',
+  story: 'ذكاء السرد',
+  production: 'خطة الإنتاج',
+  'creative-workflows': 'سير العمل الإبداعي',
+  media: 'الوسائط',
+  'media-intelligence': 'ذكاء الوسائط',
+  studio: 'مركز الاستوديو',
+  analyze: 'التحليلات',
+  'ai-system': 'نظام الذكاء الاصطناعي',
+  channels: 'القنوات',
+  strategy: 'الاستراتيجية',
+
+  // Canonical route paths & view-qualified paths (all 67 canonical destinations + scope routes)
+  '/home': 'الرئيسية',
+  '/home?view=news': 'الأخبار',
+  '/home?view=archive': 'الأرشيف',
+  '/home?new=workspace': 'مساحة عمل جديدة',
+  '/home?view=projects': 'المشاريع',
+  '/home?view=agenda': 'التقويم',
+  '/calendar': 'التقويم',
+  '/settings': 'الإعدادات',
+
+  // Ideas Lab
+  '/pre-production/ideas': 'مختبر الأفكار',
+  '/pre-production/ideas?view=board': 'اللوحة',
+  '/pre-production/ideas?view=timeline': 'الجدول الزمني',
+  '/pre-production/ideas?view=clusters': 'العناقيد',
+  '/pre-production/ideas?view=mutation': 'لوحة التحوير',
+  '/pre-production/ideas?view=vault': 'خزنة الأفكار',
+
+  // Series Studio
+  '/series-studio/builder': 'باني السلسلة',
+  '/series-studio/bible': 'دليل السلسلة',
+  '/series-studio/episodes': 'مخطط الحلقات',
+  '/series-studio/arc-timeline': 'الخط الزمني للأقواس',
+
+  // Research Lab
+  '/pre-production/research': 'نظرة عامة على البحث',
+  '/pre-production/research/discovery': 'البحث الاستكشافي',
+  '/pre-production/research/sources-evidence': 'المصادر والأدلة',
+  '/pre-production/research/skills': 'مهارات البحث',
+  '/pre-production/research/runs': 'جولات البحث',
+  '/pre-production/research/synthesis': 'التركيب البحثي',
+  '/pre-production/research/vaults': 'خزائن البحث',
+
+  // Transcript & Story Intelligence
+  '/pre-production/transcript': 'التفريغ النصي',
+  '/pre-production/story/narrative-structure': 'البنية السردية',
+  '/pre-production/story/key-moments': 'اللحظات المفصلية',
+  '/pre-production/story/scenes-topics': 'المشاهد والموضوعات',
+  '/pre-production/story/teaching-flow': 'المسار التعليمي',
+  '/pre-production/story/story-diagnostics': 'تشخيص السرد',
+  '/pre-production/story/compare-versions': 'مقارنة النسخ',
+
+  // Script, Storyboard, Shot List & Production Plan
+  '/pre-production/script': 'السيناريو',
+  '/pre-production/storyboard': 'لوحة المشاهد',
+  '/pre-production/shot-list': 'قائمة اللقطات',
+  '/pre-production/production-plan/blueprint': 'المخطط الإنتاجي',
+  '/pre-production/production-plan/runway': 'مدرج الإنتاج',
+  '/pre-production/production-plan/readiness': 'الجاهزية',
+
+  // Creative Workflows
+  '/pre-production/creative-workflows/library': 'مكتبة سير العمل',
+  '/pre-production/creative-workflows/editor': 'محرر الرسم البياني',
+  '/pre-production/creative-workflows/history': 'سجل التنفيذ',
+
+  // Media
+  '/library': 'مكتبة الوسائط',
+  '/media-intelligence/semantic-search': 'البحث الدلالي',
+  '/media-intelligence/smart-collections': 'المجموعات الذكية',
+  '/templates': 'القوالب',
+
+  // Studio Hub
+  '/studio/execution-hub': 'تنفيذ المشاهد',
+  '/studio/creative-applications': 'التطبيقات الإبداعية',
+  '/studio/review-compare': 'المراجعة والمقارنة',
+  '/studio/operations': 'العمليات',
+
+  // Analytics
+  '/analyze/overview': 'نظرة عامة',
+  '/analyze/content-retention': 'المحتوى والاحتفاظ',
+  '/analyze/audience': 'الجمهور',
+  '/analyze/opportunities': 'الفرص',
+  '/analyze/experiments': 'التجارب',
+  '/analyze/learning': 'التعلّم',
+
+  // AI System
+  '/ai-system/command-center': 'مركز القيادة',
+  '/ai-system/agents': 'الوكلاء',
+  '/ai-system/skills-tools': 'المهارات والأدوات',
+  '/ai-system/models': 'النماذج',
+  '/ai-system/providers': 'المزوّدون',
+  '/ai-system/context-memory': 'السياق والذاكرة',
+  '/ai-system/governance': 'الحوكمة',
+  '/ai-system/runs-observability': 'التشغيل والمراقبة',
+  '/ai-system/evolution-lab': 'مختبر التطوير',
+
+  // Channels
+  '/channels/overview': 'نظرة عامة',
+  '/channels/connected-channels': 'القنوات المتصلة',
+  '/channels/distribution': 'التوزيع',
+  '/channels/publishing': 'النشر',
+  '/channels/audience': 'الجمهور',
+  '/channels/competitors': 'المنافسون',
+  '/channels/operations': 'العمليات',
+
+  // Strategy
+  '/strategy/doctrine-positioning': 'المذهب والتموضع',
+  '/strategy/growth-monetization': 'النمو والربحية',
+};
+
+const arSearchLabels: Readonly<Record<string, string>> = {
+  '/pre-production/ideas?view=board': 'لوحة الأفكار',
+  '/pre-production/ideas?view=timeline': 'الجدول الزمني للأفكار',
+  '/pre-production/ideas?view=clusters': 'عناقيد الأفكار',
+  '/pre-production/ideas?view=mutation': 'لوحة تحوير الأفكار',
+  '/pre-production/ideas?view=vault': 'خزنة الأفكار',
+};
+
+/* Semantic UI message catalog keyed by stable IDs (not English prose). */
+export const UI_MESSAGES = {
+  'shell.home': { en: 'Home', ar: 'الرئيسية' },
+  'shell.workspace': { en: 'Workspace', ar: 'مساحة العمل' },
+  'shell.workspaces': { en: 'Workspaces', ar: 'مساحات العمل' },
+  'shell.allWorkspaces': { en: 'All Workspaces', ar: 'كل مساحات العمل' },
+  'shell.allWorkspacesHome': { en: 'All Workspaces (Home)', ar: 'كل مساحات العمل (الرئيسية)' },
+  'shell.backTo': { en: 'Back to', ar: 'العودة إلى' },
+  'shell.backToProject': { en: 'Back to project', ar: 'العودة إلى المشروع' },
+  'shell.projectOverview': { en: 'Project Overview', ar: 'نظرة عامة على المشروع' },
+  'shell.overview': { en: 'Overview', ar: 'نظرة عامة' },
+  'shell.projects': { en: 'Projects', ar: 'المشاريع' },
+  'shell.news': { en: 'News', ar: 'الأخبار' },
+  'shell.calendar': { en: 'Calendar', ar: 'التقويم' },
+  'shell.archive': { en: 'Archive', ar: 'الأرشيف' },
+  'shell.newWorkspace': { en: 'New workspace', ar: 'مساحة عمل جديدة' },
+  'shell.module': { en: 'Module', ar: 'وحدة' },
+  'shell.unavailable': { en: 'Unavailable', ar: 'غير متاح' },
+  'shell.script': { en: 'Script', ar: 'السيناريو' },
+  'shell.scriptReadOnly': { en: 'Script (Read-only)', ar: 'السيناريو (للقراءة فقط)' },
+  'shell.openEpisode': { en: 'Open episode', ar: 'فتح الحلقة' },
+  'shell.mainNav': { en: 'Main navigation', ar: 'التنقل الرئيسي' },
+  'shell.openNav': { en: 'Open navigation', ar: 'فتح التنقل' },
+  'shell.closeNav': { en: 'Close navigation', ar: 'إغلاق التنقل' },
+  'shell.breadcrumb': { en: 'Breadcrumb', ar: 'مسار التنقل' },
+  'shell.switchWorkspace': {
+    en: 'Switch workspace or context',
+    ar: 'تبديل مساحة العمل أو السياق',
+  },
+  'shell.workspaceSwitcher': { en: 'Workspace switcher', ar: 'مبدّل مساحات العمل' },
+  'shell.navScope': { en: 'Navigation scope', ar: 'نطاق التنقل' },
+  'shell.scope.global': { en: 'Global', ar: 'عام' },
+  'shell.scope.workspace': { en: 'Workspace', ar: 'مساحة العمل' },
+  'shell.scope.project': { en: 'Project', ar: 'المشروع' },
+  'shell.scopeHeading.global': { en: 'GLOBAL', ar: 'عام' },
+  'shell.scopeHeading.workspace': { en: 'WORKSPACE', ar: 'مساحة العمل' },
+  'shell.scopeHeading.project': { en: 'PROJECT', ar: 'المشروع' },
+  'shell.localWorkspace': { en: 'Local workspace', ar: 'مساحة محلية' },
+  'shell.expandSidebar': { en: 'Expand sidebar', ar: 'توسيع الشريط الجانبي' },
+  'shell.collapseSidebar': { en: 'Collapse sidebar', ar: 'طي الشريط الجانبي' },
+  'shell.searchPagesAria': { en: 'Search workspace pages', ar: 'البحث في صفحات مساحة العمل' },
+  'shell.searchPlaceholder': {
+    en: 'Search pages, Studio, Analyze...',
+    ar: 'ابحث في الصفحات، الاستوديو، التحليلات…',
+  },
+  'shell.jumpTo': { en: 'JUMP TO', ar: 'انتقال إلى' },
+  'shell.jumpToRegion': { en: 'Jump to destination', ar: 'الانتقال إلى وجهة' },
+  'shell.noMatchingPages': { en: 'No matching pages', ar: 'لا توجد صفحات مطابقة' },
+  'shell.catalogSavedLocally': { en: 'Catalog saved locally', ar: 'الفهرس محفوظ محليًا' },
+  'shell.catalogSavedTooltip': {
+    en: 'The workspace catalog is saved in this browser. Module drafts, calendar bookings, and other working data may stay in the current session.',
+    ar: 'فهرس مساحات العمل محفوظ في هذا المتصفح، بينما تبقى المسودات وحجوزات التقويم وبيانات العمل الأخرى في الجلسة الحالية.',
+  },
+  'shell.findScene': { en: 'Find a scene', ar: 'ابحث عن مشهد' },
+  'shell.findInTranscript': { en: 'Find in Transcript', ar: 'ابحث في التفريغ النصي' },
+  'shell.newEpisode': { en: 'New Episode', ar: 'حلقة جديدة' },
+  'shell.newIdea': { en: 'New Idea', ar: 'فكرة جديدة' },
+  'shell.createNewEpisode': { en: 'Create new episode', ar: 'إنشاء حلقة جديدة' },
+  'shell.createNewIdea': { en: 'Create new idea', ar: 'إنشاء فكرة جديدة' },
+  'shell.lightTheme': { en: 'Light theme', ar: 'السمة الفاتحة' },
+  'shell.switchToLight': { en: 'Switch to light theme', ar: 'التبديل إلى السمة الفاتحة' },
+  'shell.switchToDark': { en: 'Switch to dark theme', ar: 'التبديل إلى السمة الداكنة' },
+  'shell.switchToArabic': { en: 'Switch UI language to Arabic', ar: 'التبديل إلى اللغة العربية' },
+  'shell.switchToEnglish': {
+    en: 'Switch UI language to English',
+    ar: 'التبديل إلى اللغة الإنجليزية',
+  },
+  'shell.notifications': { en: 'Notifications', ar: 'الإشعارات' },
+  'shell.allCaughtUp': { en: 'You’re all caught up', ar: 'لا توجد إشعارات جديدة' },
+  'shell.noNotifications': {
+    en: 'No new project notifications.',
+    ar: 'لا توجد إشعارات جديدة في المشروع.',
+  },
+  'shell.localPreview': { en: 'Local preview workspace', ar: 'مساحة معاينة محلية' },
+  'shell.ownerTitle': { en: 'Dr. Musab — workspace owner', ar: 'د. مصعب — مالك مساحة العمل' },
+  'shell.personalWorkspace': { en: 'Personal workspace', ar: 'مساحة عمل شخصية' },
+  'shell.localCatalog': { en: 'local catalog', ar: 'فهرس محلي' },
+  'shell.review': { en: 'Review', ar: 'المراجعة' },
+  'shell.publishing': { en: 'Publishing', ar: 'النشر' },
+  'shell.performance': { en: 'Performance', ar: 'الأداء' },
+  'shell.settings': { en: 'Settings', ar: 'الإعدادات' },
+  'shell.approve': { en: 'Approve', ar: 'اعتماد' },
+  'shell.publish': { en: 'Publish', ar: 'نشر' },
+  'shell.dashboard': { en: 'Dashboard', ar: 'لوحة العمل' },
+  'shell.context.story': { en: 'Story Intelligence', ar: 'ذكاء السرد' },
+  'shell.context.transcript': { en: 'Transcript context', ar: 'سياق التفريغ النصي' },
+  'shell.context.series': { en: 'Series Studio', ar: 'استوديو السلاسل' },
+  'shell.context.research': { en: 'Research context', ar: 'سياق البحث' },
+  'shell.context.library': { en: 'Media · Library', ar: 'الوسائط · المكتبة' },
+  'shell.context.mediaIntelligence': { en: 'Media Intelligence', ar: 'ذكاء الوسائط' },
+  'shell.context.creativeWorkflows': { en: 'Creative Workflows', ar: 'سير العمل الإبداعي' },
+  'shell.context.studio': { en: 'Studio Hub · Execution', ar: 'مركز الاستوديو · التنفيذ' },
+  'shell.context.analyze': { en: 'Analytics · Intelligence', ar: 'التحليلات · الذكاء' },
+  'shell.context.aiSystem': {
+    en: 'AI System · Control Plane',
+    ar: 'نظام الذكاء الاصطناعي · لوحة التحكم',
+  },
+  'shell.context.channels': { en: 'Channels · Distribution OS', ar: 'القنوات · نظام التوزيع' },
+  'shell.context.strategy': { en: 'Strategy · Decisions', ar: 'الاستراتيجية · القرارات' },
+  'shell.palette.aria': { en: 'Workspace accent palette', ar: 'لوحة ألوان مساحة العمل' },
+  'shell.palette.hue': { en: 'Hue', ar: 'درجة اللون' },
+  'shell.palette.chroma': { en: 'Chroma', ar: 'التشبّع' },
+  'shell.palette.reset': { en: 'Reset workspace palette', ar: 'إعادة ضبط ألوان المساحة' },
+  'common.loading': { en: 'Loading…', ar: 'جارٍ التحميل…' },
+  'common.empty': { en: 'Nothing here yet', ar: 'لا يوجد محتوى بعد' },
+  'common.error': { en: 'Something went wrong', ar: 'حدث خطأ غير متوقع' },
+  'common.cancel': { en: 'Cancel', ar: 'إلغاء' },
+  'common.close': { en: 'Close', ar: 'إغلاق' },
+  'common.save': { en: 'Save', ar: 'حفظ' },
+} as const satisfies Record<string, { en: string; ar: string }>;
+
+export type UiMessageKey = keyof typeof UI_MESSAGES;
+
+const missingKeys = new Set<string>();
+
+export function getMissingTranslationKeys(): readonly string[] {
+  return [...missingKeys];
+}
+
+export function resetMissingTranslationKeys(): void {
+  missingKeys.clear();
+}
+
+export function tKey(
+  key: UiMessageKey | string,
+  l: Locale,
+  params?: Record<string, string | number>,
+): string {
+  const entry = (UI_MESSAGES as Record<string, { en: string; ar: string }>)[key];
+  let template: string;
+  if (!entry) {
+    missingKeys.add(key);
+    template = key;
+  } else {
+    template = entry[l] || entry.en;
+  }
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (_m, name: string) =>
+    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : `{${name}}`,
+  );
+}
+
+/* Display-only status label mapping; canonical status enum values remain untouched in data. */
+const STATUS_AR_LABELS: Readonly<Record<string, string>> = {
+  draft: 'مسودة',
+  active: 'نشط',
+  paused: 'متوقف مؤقتًا',
+  completed: 'مكتمل',
+  cancelled: 'ملغى',
+  canceled: 'ملغى',
+  archived: 'مؤرشف',
+  disposable: 'مؤقت',
+  approved: 'معتمد',
+  pending: 'قيد الانتظار',
+  blocked: 'محجوب',
+  ready: 'جاهز',
+  'in progress': 'قيد التنفيذ',
+  review: 'قيد المراجعة',
+  published: 'منشور',
+  scheduled: 'مجدول',
+  healthy: 'سليم',
+  warning: 'تحذير',
+  critical: 'حرج',
+  unknown: 'غير معروف',
+};
+
+export function statusLabel(status: string, l: Locale): string {
+  if (l !== 'ar') return status;
+  return STATUS_AR_LABELS[status.trim().toLowerCase()] ?? status;
+}
+
+/* Legacy microcopy fallback helper for English keys when a semantic key is not used. */
+const arUiFallback: Readonly<Record<string, string>> = {
+  Dashboard: 'لوحة العمل',
+  Draft: 'مسودة',
+  'New Idea': 'فكرة جديدة',
+  'New Episode': 'حلقة جديدة',
+  Notifications: 'الإشعارات',
+  'You’re all caught up': 'لا توجد إشعارات جديدة',
+  'No new project notifications.': 'لا توجد إشعارات جديدة في المشروع.',
+  'Local preview workspace': 'مساحة معاينة محلية',
+  'Main navigation': 'التنقل الرئيسي',
+  Breadcrumb: 'مسار التنقل',
+  Review: 'المراجعة',
+  Approve: 'اعتماد',
+  Publish: 'نشر',
+  Publishing: 'النشر',
+  Performance: 'الأداء',
+  Settings: 'الإعدادات',
+  Overview: 'نظرة عامة',
+  Projects: 'المشاريع',
+  'Project Overview': 'نظرة عامة على المشروع',
+  News: 'الأخبار',
+  Archive: 'الأرشيف',
+  'New workspace': 'مساحة عمل جديدة',
+  Workspace: 'مساحة العمل',
+  Home: 'الرئيسية',
+  Calendar: 'التقويم',
+};
+
+export const t = (s: string, l: Locale): string => (l === 'ar' ? (arUiFallback[s] ?? s) : s);
+
+function canonicalHrefKey(href: string): string {
+  const [pathPart, queryPart = ''] = href.split('#')[0].split('?');
+  const canonicalPath = resolveCanonicalPathname(pathPart);
+  if (!queryPart) return canonicalPath;
+  const params = new URLSearchParams(queryPart);
+  const kept = new URLSearchParams();
+  for (const key of ['view', 'new']) {
+    const val = params.get(key);
+    if (val) kept.set(key, val);
+  }
+  const qs = kept.toString();
+  return qs ? `${canonicalPath}?${qs}` : canonicalPath;
+}
+
+export function labelFor(
+  item: { id?: string; label: string; href?: string; searchLabel?: string },
+  l: Locale,
+  options?: { preferSearchLabel?: boolean },
+): string {
+  const baseLabel = options?.preferSearchLabel ? (item.searchLabel ?? item.label) : item.label;
+  if (l !== 'ar') return baseLabel;
+
+  if (item.href) {
+    const rawKey = item.href.split('#')[0];
+    const normKey = canonicalHrefKey(item.href);
+    // Preserve dynamic user workspace names on `/home?workspace=<id>` (without `view`/`new`).
+    if (normKey === '/home' && rawKey.includes('workspace=')) {
+      if (item.label === 'Overview' || item.label === 'Project Overview') {
+        return arUiFallback[item.label] ?? item.label;
+      }
+      return item.label;
+    }
+    if (options?.preferSearchLabel && arSearchLabels[normKey]) return arSearchLabels[normKey];
+    if (normKey === '/home?view=archive') {
+      const m = item.label.match(/\((\d+)\)$/);
+      return m ? `الأرشيف (${formatNumber(Number(m[1]), 'ar')})` : arNavLabels[normKey];
+    }
+    if (arNavLabels[normKey]) return arNavLabels[normKey];
+    const barePath = normKey.split('?')[0];
+    if (arNavLabels[barePath]) return arNavLabels[barePath];
+  }
+  if (item.id && arNavLabels[item.id]) return arNavLabels[item.id];
+  return arUiFallback[baseLabel] ?? baseLabel;
+}
+
+/* Cached Intl formatters & collators — never instantiate inside hot loops or comparators.
+ * Digit policy: Arabic UI uses 'ar-IQ-u-nu-latn' by default so operational metrics, badges,
+ * and counters stay visually consistent with Latin timecodes/IDs while using Iraqi Arabic
+ * month/weekday names and punctuation. Callers may explicitly opt into 'arab' digits. */
+const numberFormatters = new Map<string, Intl.NumberFormat>();
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const pluralRulesCache = new Map<Locale, Intl.PluralRules>();
+const collatorCache = new Map<Locale, Intl.Collator>();
+
+export function formatNumber(
+  n: number,
+  l: Locale,
+  options?: { numberingSystem?: 'latn' | 'arab'; maximumFractionDigits?: number },
+): string {
+  const numSys = options?.numberingSystem ?? 'latn';
+  const localeTag = l === 'ar' ? `ar-IQ-u-nu-${numSys}` : 'en-US';
+  const maxFrac = options?.maximumFractionDigits ?? '';
+  const key = `${localeTag}|${maxFrac}`;
+  let fmt = numberFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(
+      localeTag,
+      options?.maximumFractionDigits !== undefined
+        ? { maximumFractionDigits: options.maximumFractionDigits }
+        : undefined,
+    );
+    numberFormatters.set(key, fmt);
+  }
+  return fmt.format(n);
+}
+
+export function formatDate(
+  d: Date | string | number,
+  l: Locale,
+  options?: Intl.DateTimeFormatOptions,
+): string {
+  const date = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(date.getTime())) return '';
+  const localeTag = l === 'ar' ? 'ar-IQ-u-nu-latn' : 'en-US';
+  const effective: Intl.DateTimeFormatOptions = options ?? { dateStyle: 'medium' };
+  const key = `${localeTag}|${JSON.stringify(effective)}`;
+  let fmt = dateFormatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(localeTag, effective);
+    dateFormatters.set(key, fmt);
+  }
+  return fmt.format(date);
+}
+
+export interface PluralForms {
+  zero?: string;
+  one: string;
+  two?: string;
+  few?: string;
+  many?: string;
+  other: string;
+}
+
+export function formatPluralCount(n: number, forms: PluralForms, l: Locale): string {
+  let pr = pluralRulesCache.get(l);
+  if (!pr) {
+    pr = new Intl.PluralRules(l === 'ar' ? 'ar' : 'en');
+    pluralRulesCache.set(l, pr);
+  }
+  const category = pr.select(n);
+  const template = forms[category] ?? forms.other;
+  return template.replace(/\{count\}/g, formatNumber(n, l));
+}
+
+export function getCollator(l: Locale): Intl.Collator {
+  let collator = collatorCache.get(l);
+  if (!collator) {
+    collator = new Intl.Collator(l === 'ar' ? 'ar' : 'en', {
+      usage: 'sort',
+      sensitivity: 'base',
+      numeric: true,
+    });
+    collatorCache.set(l, collator);
+  }
+  return collator;
+}
+
+export function compareLocalized(a: string, b: string, l: Locale): number {
+  return getCollator(l).compare(a, b);
+}
+
+/* Search normalization — strictly separate from collation and never mutates source data. */
+const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
+
+export function normalizeSearchText(
+  input: string,
+  options?: { foldArabicLetters?: boolean },
+): string {
+  let out = input.normalize('NFC').trim().toLowerCase().replace(ARABIC_DIACRITICS_RE, '');
+  if (options?.foldArabicLetters) {
+    out = out
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه');
+  }
+  return out.replace(/\s+/g, ' ');
+}
+
+export const fmtNumber = formatNumber;
+export const fmtDate = formatDate;
+export const makeCollator = getCollator;
 export interface NavItem {
   id?: string;
   label: string;
@@ -675,13 +1263,14 @@ export function breadcrumbsForLocation(
   pathname: string,
   view = 'board',
   search = '',
+  l: Locale = 'en',
 ): BreadcrumbSegment[] {
   const trail = findNavTrail(pathname, view, navigation, search);
   if (trail.length) {
     return [
-      { label: 'Workspace', current: false },
+      { label: tKey('shell.workspace', l), current: false },
       ...trail.map((item, index) => ({
-        label: item.label,
+        label: labelFor(item, l),
         href: item.href,
         current: index === trail.length - 1,
       })),
@@ -694,9 +1283,9 @@ export function breadcrumbsForLocation(
       .at(-1)
       ?.split('-')
       .map((part) => part[0].toUpperCase() + part.slice(1))
-      .join(' ') || 'Workspace';
+      .join(' ') || tKey('shell.workspace', l);
   return [
-    { label: 'Workspace', current: false },
+    { label: tKey('shell.workspace', l), current: false },
     { label: fallback, current: true },
   ];
 }
@@ -727,16 +1316,74 @@ export const commandPaletteLinks: CommandDestination[] = (function collect(
   return out;
 })(navigation);
 
+export function localizedCommandDestination(
+  link: CommandDestination,
+  l: Locale,
+): { label: string; group?: string; href: string } {
+  if (l !== 'ar') return { label: link.label, group: link.group, href: link.href };
+  const arLabel = labelFor({ label: link.label, searchLabel: link.label, href: link.href }, 'ar', {
+    preferSearchLabel: true,
+  });
+  const arGroup = link.group
+    ? link.group
+        .split(' → ')
+        .map((seg) => {
+          const match = flattenNavigation(navigation).find(
+            (n) => n.kind === 'group' && n.label === seg,
+          );
+          return match ? labelFor(match, 'ar') : t(seg, 'ar');
+        })
+        .join(' ← ')
+    : undefined;
+  return { label: arLabel, group: arGroup, href: link.href };
+}
+
 export function searchCommandDestinations(
   query: string,
   destinations: readonly CommandDestination[] = commandPaletteLinks,
+  _l: Locale = 'en',
 ): CommandDestination[] {
-  const term = query.trim().toLowerCase();
-  if (!term) return [...destinations];
-  return destinations.filter((link) => {
-    const haystack = [link.label, link.group ?? '', ...(link.aliases ?? [])]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(term);
+  const rawTrimmed = query.trim();
+  if (!rawTrimmed) return [...destinations];
+  const exactTerm = rawTrimmed.toLowerCase();
+  const normTerm = normalizeSearchText(rawTrimmed, { foldArabicLetters: true });
+  const isRouteLike = exactTerm.startsWith('/');
+
+  const ranked: { link: CommandDestination; rank: number; idx: number }[] = [];
+  destinations.forEach((link, idx) => {
+    const hrefLower = link.href.toLowerCase();
+    if (isRouteLike) {
+      if (hrefLower === exactTerm) ranked.push({ link, rank: 0, idx });
+      else if (hrefLower.startsWith(exactTerm)) ranked.push({ link, rank: 1, idx });
+      else if (hrefLower.includes(exactTerm)) ranked.push({ link, rank: 2, idx });
+      return;
+    }
+
+    const arLoc = localizedCommandDestination(link, 'ar');
+    const enLabel = normalizeSearchText(link.label);
+    const arLabel = normalizeSearchText(arLoc.label, { foldArabicLetters: true });
+    const enGroup = normalizeSearchText(link.group ?? '');
+    const arGroup = normalizeSearchText(arLoc.group ?? '', { foldArabicLetters: true });
+    const aliases = (link.aliases ?? []).map((a) =>
+      normalizeSearchText(a, { foldArabicLetters: true }),
+    );
+
+    if (enLabel === normTerm || arLabel === normTerm || hrefLower === exactTerm) {
+      ranked.push({ link, rank: 0, idx });
+    } else if (
+      enLabel.startsWith(normTerm) ||
+      arLabel.startsWith(normTerm) ||
+      aliases.some((a) => a === normTerm)
+    ) {
+      ranked.push({ link, rank: 1, idx });
+    } else {
+      const haystack = [enLabel, arLabel, enGroup, arGroup, ...aliases].join(' ');
+      if (haystack.includes(normTerm)) {
+        ranked.push({ link, rank: 2, idx });
+      }
+    }
   });
+
+  ranked.sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+  return ranked.map((r) => r.link);
 }

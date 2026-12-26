@@ -28,7 +28,7 @@
           Category:
           <select
             aria-label="Filter provider category"
-            class="ais-select ml-1"
+            class="ais-select ms-1"
             value={store.providerCategoryFilter}
             onchange={(e) =>
               (store.providerCategoryFilter = (e.currentTarget as HTMLSelectElement).value)}
@@ -157,7 +157,7 @@
           </div>
           <div class="ais-panel-elevated">
             <div class="font-semibold text-amber-300">Known Limitations</div>
-            <ul class="mt-1 list-disc pl-4 text-slate-300">
+            <ul class="mt-1 list-disc ps-4 text-slate-300">
               {#each p.knownLimitations as lim (lim)}
                 <li>{lim}</li>
               {/each}
@@ -184,7 +184,7 @@
           <span class="ais-badge ais-badge-muted">{proto} (Inert Boundary)</span>
         {/each}
       </div>
-      <ul class="mt-2.5 list-disc space-y-1 pl-4 text-xs text-slate-400">
+      <ul class="mt-2.5 list-disc space-y-1 ps-4 text-xs text-slate-400">
         {#each FUTURE_AI_RUNTIME_GATE.excludedCapabilities as item (item)}
           <li>{item}</li>
         {/each}

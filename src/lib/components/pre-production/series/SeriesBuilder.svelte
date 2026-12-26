@@ -888,7 +888,7 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: 14px;
-    border-left: 3px solid #6cdec9;
+    border-inline-start: 3px solid #6cdec9;
     background: #12272c;
     margin-bottom: 16px;
   }
@@ -944,7 +944,7 @@
   }
   .reorder-warnings {
     margin: 10px 0 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     font-size: 11px;
     color: #e2bd73;
   }
@@ -979,7 +979,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    text-align: left;
+    text-align: start;
     padding: 12px;
     gap: 7px;
     width: 100%;
@@ -1200,13 +1200,13 @@
     accent-color: #6cdec9;
   }
   .health-row strong {
-    text-align: right;
+    text-align: end;
   }
   .thread-link {
     display: flex;
     align-items: center;
     gap: 12px;
-    text-align: left;
+    text-align: start;
     border: 1px solid var(--border);
     border-radius: 7px;
     padding: 10px 12px;

@@ -1322,7 +1322,7 @@
   .episode-selector > button {
     display: grid;
     gap: 8px;
-    text-align: left;
+    text-align: start;
     padding: 13px;
     background: #0e222b;
     color: #bfd4dc;
@@ -1385,7 +1385,7 @@
   }
   .other-blockers-list {
     margin: 6px 0 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     font-size: 11px;
   }
   .decision-ready-strip {
@@ -1491,7 +1491,7 @@
   fieldset small {
     display: block;
     width: 100%;
-    padding-left: 19px;
+    padding-inline-start: 19px;
     color: var(--muted);
     font-size: 9px;
     overflow-wrap: anywhere;
@@ -1527,7 +1527,7 @@
   }
   .episode-editorial-fields ul {
     list-style: disc;
-    padding-left: 17px;
+    padding-inline-start: 17px;
   }
   .episode-beats,
   .workflow-section,
@@ -1678,7 +1678,7 @@
   .board-episode {
     display: block;
     width: 100%;
-    text-align: left;
+    text-align: start;
     background: none;
     padding: 12px;
     color: #bdd2d9;
@@ -1736,7 +1736,7 @@
   .evidence-coverage-table .record-open {
     font-size: 12px;
     line-height: 1.7;
-    text-align: left;
+    text-align: start;
   }
   .dependency-layout {
     align-items: start;
@@ -1754,7 +1754,7 @@
   .dependency-record .record-open {
     font-size: 11px;
     line-height: 1.7;
-    text-align: left;
+    text-align: start;
   }
   .dependency-direction {
     display: flex;
@@ -1800,7 +1800,7 @@
     display: block;
     background: none;
     color: #8ac2b7;
-    text-align: left;
+    text-align: start;
     font-size: 11px;
     line-height: 1.7;
     margin-bottom: 11px;

@@ -92,7 +92,7 @@
         </div>
 
         {#if pkg.eligibility === 'blocked'}
-          <ul class="mt-1 list-disc pl-5 text-[11px]">
+          <ul class="mt-1 list-disc ps-5 text-[11px]">
             {#each pkg.gateAssessments.filter((g) => g.mandatory && g.outcome === 'block') as bg (bg.id)}
               <li><strong>{bg.label}:</strong> {bg.explanation}</li>
             {/each}

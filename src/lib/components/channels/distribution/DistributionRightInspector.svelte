@@ -66,29 +66,29 @@
 
       <div class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px]">
         <span class="text-slate-400">Assignment</span>
-        <span class="text-right text-slate-200">{binding.assignmentState}</span>
+        <span class="text-end text-slate-200">{binding.assignmentState}</span>
         <span class="text-slate-400">Preparation</span>
-        <span class="text-right text-slate-200">{res?.preparation ?? 'unknown'}</span>
+        <span class="text-end text-slate-200">{res?.preparation ?? 'unknown'}</span>
         <span class="text-slate-400">Review State</span>
-        <span class="text-right text-slate-200">{binding.reviewState}</span>
+        <span class="text-end text-slate-200">{binding.reviewState}</span>
         <span class="text-slate-400">Route Eligibility</span>
-        <span class="text-right text-slate-200">{res?.eligibility ?? 'unknown'}</span>
+        <span class="text-end text-slate-200">{res?.eligibility ?? 'unknown'}</span>
         <span class="text-slate-400">Delivery Pref</span>
-        <span class="text-right text-slate-200">{binding.intendedDeliveryMode}</span>
+        <span class="text-end text-slate-200">{binding.intendedDeliveryMode}</span>
         <span class="text-slate-400">Source Pin</span>
-        <span class="text-right font-mono text-[10px] text-slate-200">
+        <span class="text-end font-mono text-[10px] text-slate-200">
           {binding.sourceRevisionRefs.join(', ')}
         </span>
         <span class="text-slate-400">Destination / Format</span>
-        <span class="text-right font-mono text-[10px] text-teal-300">
+        <span class="text-end font-mono text-[10px] text-teal-300">
           {binding.destinationChannelRef} · {binding.platformFormatRef}
         </span>
         <span class="text-slate-400">Locale / Occurrence</span>
-        <span class="text-right font-mono text-[10px] text-slate-300">
+        <span class="text-end font-mono text-[10px] text-slate-300">
           {binding.locale} · {binding.occurrenceRef}
         </span>
         <span class="text-slate-400">Objectives</span>
-        <span class="text-right font-mono text-[10px] text-slate-300">
+        <span class="text-end font-mono text-[10px] text-slate-300">
           {binding.objectiveRefs.join(', ')}
         </span>
       </div>

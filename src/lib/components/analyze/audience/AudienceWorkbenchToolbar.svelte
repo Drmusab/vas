@@ -227,7 +227,7 @@
 
     {#if store.silentAudienceCoverage.silentAudiencePct !== null}
       <span
-        class="ml-auto inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-950/35 px-2 py-0.5 text-[9.5px] text-amber-200"
+        class="ms-auto inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-950/35 px-2 py-0.5 text-[9.5px] text-amber-200"
         title={store.silentAudienceCoverage.summary}
       >
         <AlertTriangle size={11} class="text-amber-400" />

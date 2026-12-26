@@ -250,7 +250,7 @@
                 type="button"
                 style="width: {widthPct}%"
                 title="{blk.title}: {blk.estimatedTokens.toLocaleString()} est. tokens ({blk.priority})"
-                class="flex items-center justify-center truncate border-r px-1 font-mono text-[10px] font-semibold text-white {segmentColors[
+                class="flex items-center justify-center truncate border-e px-1 font-mono text-[10px] font-semibold text-white {segmentColors[
                   idx % segmentColors.length
                 ]}"
                 onclick={() => (store.ctmSelectedBlockId = blk.id)}
@@ -346,7 +346,7 @@
                 <td class="font-medium text-slate-100">
                   {row.displayTitle}
                   {#if row.disclosure === 'redacted'}
-                    <span class="ml-1 ais-badge ais-badge-blocked">redacted</span>
+                    <span class="ms-1 ais-badge ais-badge-blocked">redacted</span>
                   {/if}
                 </td>
                 <td class="text-slate-300">{row.ownerLabel}</td>

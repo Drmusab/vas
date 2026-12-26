@@ -118,7 +118,7 @@
     padding: 13px 0;
     border-top: 1px solid light-dark(var(--border-soft), #20343f);
     color: var(--text-muted);
-    text-align: left;
+    text-align: start;
   }
   .vp-agenda-row:hover strong {
     color: light-dark(oklch(0.45 0.1 180.9), #75dbc9);

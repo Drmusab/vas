@@ -47,8 +47,10 @@
     </div>
     <div class="idea-card-body">
       <span class="idea-category">{idea.cluster}</span>
-      <h3 data-shared-title>{idea.title}</h3>
-      {#if idea.status === 'selected'}<p class="idea-description">{idea.description}</p>{/if}
+      <h3 data-shared-title dir="auto"><bdi>{idea.title}</bdi></h3>
+      {#if idea.status === 'selected'}<p class="idea-description" dir="auto">
+          {idea.description}
+        </p>{/if}
       <div class="idea-tags">
         {#if idea.parentIdeaId}<span class="tag">Derived idea</span
           >{/if}{#each idea.tags.slice(0, 2) as tag}<span

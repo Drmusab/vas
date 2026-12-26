@@ -54,7 +54,7 @@
               <span class="mi-pill"><code>{rec.skillId}</code></span>
             </div>
             <p class="text-[11px] text-[#b4ccd6]">{rec.explanation}</p>
-            <ul class="m-0 list-disc pl-4 text-[10px] text-[#83a1b0]">
+            <ul class="m-0 list-disc ps-4 text-[10px] text-[#83a1b0]">
               {#each rec.assumptions as item (item)}
                 <li>{item}</li>
               {/each}
@@ -86,7 +86,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <strong class="text-[11.5px] text-[#e0eef2]">{adapter.name}</strong>
-                <span class="ml-1.5 text-[10px] text-[#7e9dab]"><code>{adapter.skillId}</code></span
+                <span class="ms-1.5 text-[10px] text-[#7e9dab]"><code>{adapter.skillId}</code></span
                 >
               </div>
               <div class="flex flex-wrap gap-1.5">

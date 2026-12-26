@@ -225,12 +225,12 @@
     flex-wrap: wrap;
   }
   .vault-source-actions .save-button {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .vault-source-actions .text-button {
     font-size: 10px;
     white-space: normal;
-    text-align: left;
+    text-align: start;
   }
   .vault-link-action:disabled {
     opacity: 0.65;

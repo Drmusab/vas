@@ -7,10 +7,16 @@
   import {
     defaultExpandedGroups,
     detectRouteScope,
+    formatNumber,
+    formatPluralCount,
     isNavBranchActive,
     isNavItemActive,
+    labelFor,
+    locale,
     navigationForScope,
     navScopes,
+    statusLabel,
+    tKey,
     type NavItem,
     type NavScope,
   } from '$lib/data/navigation';
@@ -115,7 +121,7 @@
     if (resolvedProject) return resolvedProject.title;
     if (resolvedWorkspace) return resolvedWorkspace.name;
     if (page.url.pathname === '/home' || page.url.pathname === '/calendar') {
-      return 'All Workspaces';
+      return tKey('shell.allWorkspaces', $locale);
     }
     return (
       $workspaceLabel ||
@@ -127,40 +133,57 @@
 
   let contextSubheading = $derived.by(() => {
     if (resolvedProject && resolvedWorkspace) {
-      return `${resolvedWorkspace.name} · ${resolvedProject.status}`;
+      return `${resolvedWorkspace.name} · ${statusLabel(resolvedProject.status, $locale)}`;
     }
     if (resolvedWorkspace) {
       return resolvedWorkspace.niche;
     }
     if (page.url.pathname === '/home' || page.url.pathname === '/calendar') {
-      return `${activeWorkspaces.length} active · local catalog`;
+      const countText = formatPluralCount(
+        activeWorkspaces.length,
+        $locale === 'ar'
+          ? {
+              zero: 'لا توجد مساحات نشطة',
+              one: 'مساحة واحدة نشطة',
+              two: 'مساحتان نشطتان',
+              few: '{count} مساحات نشطة',
+              many: '{count} مساحة نشطة',
+              other: '{count} مساحة نشطة',
+            }
+          : {
+              one: '{count} active',
+              other: '{count} active',
+            },
+        $locale,
+      );
+      return `${countText} · ${tKey('shell.localCatalog', $locale)}`;
     }
-    if (storyContext) return 'Story Intelligence';
-    if (transcriptContext) return 'Transcript context';
-    if (seriesContext) return 'Series Studio';
-    if (researchContext) return 'Research context';
-    if (libraryContext) return 'Media · Library';
-    if (mediaIntelligenceContext) return 'Media Intelligence';
-    if (creativeWorkflowsContext) return 'Creative Workflows';
-    if (studioContext) return 'Studio Hub · Execution';
-    if (analyzeContext) return 'Analytics · Intelligence';
-    if (aiSystemContext) return 'AI System · Control Plane';
-    if (channelsContext) return 'Channels · Distribution OS';
-    if (page.url.pathname.startsWith('/strategy/')) return 'Strategy · Decisions';
-    return 'Personal workspace';
+    if (storyContext) return tKey('shell.context.story', $locale);
+    if (transcriptContext) return tKey('shell.context.transcript', $locale);
+    if (seriesContext) return tKey('shell.context.series', $locale);
+    if (researchContext) return tKey('shell.context.research', $locale);
+    if (libraryContext) return tKey('shell.context.library', $locale);
+    if (mediaIntelligenceContext) return tKey('shell.context.mediaIntelligence', $locale);
+    if (creativeWorkflowsContext) return tKey('shell.context.creativeWorkflows', $locale);
+    if (studioContext) return tKey('shell.context.studio', $locale);
+    if (analyzeContext) return tKey('shell.context.analyze', $locale);
+    if (aiSystemContext) return tKey('shell.context.aiSystem', $locale);
+    if (channelsContext) return tKey('shell.context.channels', $locale);
+    if (page.url.pathname.startsWith('/strategy/')) return tKey('shell.context.strategy', $locale);
+    return tKey('shell.personalWorkspace', $locale);
   });
 
-  const scopeLabels: Record<NavScope, string> = {
-    global: 'Global',
-    workspace: 'Workspace',
-    project: 'Project',
-  };
+  let scopeLabels = $derived<Record<NavScope, string>>({
+    global: tKey('shell.scope.global', $locale),
+    workspace: tKey('shell.scope.workspace', $locale),
+    project: tKey('shell.scope.project', $locale),
+  });
 
-  const scopeSectionLabels: Record<NavScope, string> = {
-    global: 'GLOBAL',
-    workspace: 'WORKSPACE',
-    project: 'PROJECT',
-  };
+  let scopeSectionLabels = $derived<Record<NavScope, string>>({
+    global: tKey('shell.scopeHeading.global', $locale),
+    workspace: tKey('shell.scopeHeading.workspace', $locale),
+    project: tKey('shell.scopeHeading.project', $locale),
+  });
 
   onMount(() => {
     try {
@@ -244,14 +267,15 @@
 />
 {#if mobileOpen}<button
     class="sidebar-backdrop"
-    aria-label="Close navigation"
+    aria-label={tKey('shell.closeNav', $locale)}
     onclick={() => (mobileOpen = false)}
   ></button>{/if}
 <aside class:collapsed class:mobile-open={mobileOpen} class="sidebar" data-nav-scope={activeScope}>
   <a class="brand" href="/home" aria-label="VAS Home">
     <span class="brand-mark"><Icon name="bot" size={25} /></span>
     {#if !collapsed}<span
-        ><strong>VAS<span class="brand-period">.</span></strong><small>VIDEO AGENT STUDIO</small
+        ><strong dir="ltr">VAS<span class="brand-period">.</span></strong><small dir="ltr"
+          >VIDEO AGENT STUDIO</small
         ></span
       >{/if}
   </a>
@@ -261,7 +285,7 @@
       type="button"
       class="sidebar-workspace sidebar-switcher-trigger"
       aria-expanded={switcherOpen}
-      aria-label="Switch workspace or context"
+      aria-label={tKey('shell.switchWorkspace', $locale)}
       onclick={() => {
         if (collapsed) collapsed = false;
         switcherOpen = !switcherOpen;
@@ -270,17 +294,25 @@
       {#if !collapsed}
         <span class="workspace-symbol"><Icon name="brain" size={19} /></span>
         <span class="workspace-context-label">
-          <strong dir="auto">{contextHeading}</strong>
-          <small dir="auto">{contextSubheading}</small>
+          <strong dir="auto"><bdi>{contextHeading}</bdi></strong>
+          <small dir="auto"><bdi>{contextSubheading}</bdi></small>
         </span>
-        <Icon name={switcherOpen ? 'down' : 'right'} size={14} />
+        <Icon
+          name={switcherOpen ? 'down' : 'right'}
+          size={14}
+          class={switcherOpen ? '' : 'rtl-flip-icon'}
+        />
       {:else}
         <Icon name="brain" size={22} />
       {/if}
     </button>
 
     {#if switcherOpen && !collapsed}
-      <div class="sidebar-switcher-menu" role="region" aria-label="Workspace switcher">
+      <div
+        class="sidebar-switcher-menu"
+        role="region"
+        aria-label={tKey('shell.workspaceSwitcher', $locale)}
+      >
         <a
           class="switcher-row"
           href={portalHref()}
@@ -290,7 +322,7 @@
           }}
         >
           <Icon name="home" size={14} />
-          <span>All Workspaces (Home)</span>
+          <span>{tKey('shell.allWorkspacesHome', $locale)}</span>
         </a>
         {#if resolvedWorkspace && resolvedProject}
           <a
@@ -301,8 +333,8 @@
               mobileOpen = false;
             }}
           >
-            <Icon name="left" size={14} />
-            <span dir="auto">Back to {resolvedWorkspace.name}</span>
+            <Icon name="left" size={14} class="rtl-flip-icon" />
+            <span>{tKey('shell.backTo', $locale)} <bdi>{resolvedWorkspace.name}</bdi></span>
           </a>
         {/if}
         <div class="switcher-divider"></div>
@@ -317,7 +349,7 @@
             }}
           >
             <Icon name="folder" size={14} />
-            <span dir="auto">{ws.name}</span>
+            <span dir="auto"><bdi>{ws.name}</bdi></span>
           </a>
         {/each}
         <div class="switcher-divider"></div>
@@ -330,7 +362,7 @@
           }}
         >
           <Icon name="plus" size={14} />
-          <span>New workspace</span>
+          <span>{tKey('shell.newWorkspace', $locale)}</span>
         </a>
         <a
           class="switcher-row"
@@ -341,14 +373,18 @@
           }}
         >
           <Icon name="bookmark" size={14} />
-          <span>Archive{archivedCount > 0 ? ` (${archivedCount})` : ''}</span>
+          <span
+            >{tKey('shell.archive', $locale)}{archivedCount > 0
+              ? ` (${formatNumber(archivedCount, $locale)})`
+              : ''}</span
+          >
         </a>
       </div>
     {/if}
   </div>
 
   {#if !collapsed}
-    <div class="scope-switcher" role="group" aria-label="Navigation scope">
+    <div class="scope-switcher" role="group" aria-label={tKey('shell.navScope', $locale)}>
       {#each navScopes as scope (scope)}
         <button
           type="button"
@@ -366,9 +402,10 @@
   {/if}
 
   <div class="nav-section-label">{collapsed ? '•••' : scopeSectionLabels[activeScope]}</div>
-  <nav aria-label="Main navigation" class="nav-scroll">
+  <nav aria-label={tKey('shell.mainNav', $locale)} class="nav-scroll">
     {#snippet branch(items: NavItem[], depth = 0)}
       {#each items as item (item.id ?? item.href ?? item.label)}
+        {@const itemText = labelFor(item, $locale)}
         {#if item.children && item.id}
           <button
             type="button"
@@ -376,14 +413,18 @@
             class:parent-active={descendantActive(item)}
             class:root={depth === 0}
             class:branch-open={expanded[item.id]}
-            title={collapsed ? item.label : undefined}
+            title={collapsed ? itemText : undefined}
             aria-expanded={Boolean(expanded[item.id]) && !collapsed}
             aria-controls={`navigation-${item.id}`}
             onclick={() => toggle(item.id!)}
           >
             <Icon name={item.icon} size={depth === 0 ? 18 : 15} /><span dir="auto"
-              >{item.label}</span
-            ><Icon name={expanded[item.id] ? 'down' : 'right'} size={13} class="nav-chevron" />
+              ><bdi>{itemText}</bdi></span
+            ><Icon
+              name={expanded[item.id] ? 'down' : 'right'}
+              size={13}
+              class={expanded[item.id] ? 'nav-chevron' : 'nav-chevron rtl-flip-icon'}
+            />
           </button>
           {#if expanded[item.id] && !collapsed}<div class="nav-branch" id={`navigation-${item.id}`}>
               {@render branch(item.children, depth + 1)}
@@ -395,11 +436,11 @@
             class:root={depth === 0}
             href={item.href}
             aria-current={active(item) ? 'page' : undefined}
-            title={collapsed ? item.label : undefined}
+            title={collapsed ? itemText : undefined}
             onclick={() => (mobileOpen = false)}
           >
             <Icon name={item.icon} size={depth === 0 ? 18 : 14} /><span dir="auto"
-              >{item.label}</span
+              ><bdi>{itemText}</bdi></span
             >{#if active(item)}<span class="active-dot"></span>{/if}
           </a>
         {/if}
@@ -409,18 +450,26 @@
   </nav>
   <div class="sidebar-bottom">
     {#if !collapsed}<div class="workspace-status">
-        <span class="status-dot"></span><span>Local workspace</span><span class="version">v0.4</span
+        <span class="status-dot"></span><span>{tKey('shell.localWorkspace', $locale)}</span><span
+          class="version"
+          dir="ltr">v0.4</span
         >
       </div>{/if}
     <button
       type="button"
       class="collapse-button"
       onclick={() => (collapsed = !collapsed)}
-      aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-      title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-      ><Icon name={collapsed ? 'expand' : 'collapse'} size={17} />{#if !collapsed}<span
-          >Collapse sidebar</span
-        >{/if}</button
+      aria-label={collapsed
+        ? tKey('shell.expandSidebar', $locale)
+        : tKey('shell.collapseSidebar', $locale)}
+      title={collapsed
+        ? tKey('shell.expandSidebar', $locale)
+        : tKey('shell.collapseSidebar', $locale)}
+      ><Icon
+        name={collapsed ? 'expand' : 'collapse'}
+        size={17}
+        class="rtl-flip-icon"
+      />{#if !collapsed}<span>{tKey('shell.collapseSidebar', $locale)}</span>{/if}</button
     >
   </div>
 </aside>
@@ -431,7 +480,7 @@
   }
   .sidebar-switcher-trigger {
     width: calc(100% - 26px);
-    text-align: left;
+    text-align: start;
     margin-bottom: 12px;
   }
   .sidebar-switcher-trigger:hover {
@@ -444,8 +493,7 @@
   }
   .sidebar-switcher-menu {
     position: absolute;
-    left: 13px;
-    right: 13px;
+    inset-inline: 13px;
     top: calc(100% - 6px);
     z-index: 60;
     background: light-dark(var(--bg-elevated), #12242e);

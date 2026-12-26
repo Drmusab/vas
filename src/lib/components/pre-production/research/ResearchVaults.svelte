@@ -627,7 +627,7 @@
     display: flex;
     gap: 7px;
     align-items: center;
-    text-align: left;
+    text-align: start;
     background: transparent;
     color: var(--muted);
     padding: 8px 7px;
@@ -641,7 +641,7 @@
     border-color: #335f57;
   }
   .vault-explorer small {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .vault-explorer h4 {
     font-size: 8px;
@@ -691,7 +691,7 @@
   }
   .vault-record > button {
     width: 100%;
-    text-align: left;
+    text-align: start;
     background: none;
     padding: 14px;
     display: flex;

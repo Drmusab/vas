@@ -501,14 +501,14 @@
   .run-list > button {
     display: block;
     width: 100%;
-    text-align: left;
+    text-align: start;
     background: transparent;
     padding: 14px;
     border-bottom: 1px solid var(--border);
   }
   .run-list > button.selected {
     background: #183932;
-    border-left: 2px solid var(--teal);
+    border-inline-start: 2px solid var(--teal);
   }
   .run-list strong {
     font-size: 12px;
@@ -670,7 +670,7 @@
     padding: 18px 20px;
   }
   .run-detail-grid > section + section {
-    border-left: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
   }
   h4 {
     font-size: 11px;
@@ -701,7 +701,7 @@
     border: 1px solid var(--border);
     border-radius: 7px;
     padding: 10px;
-    text-align: left;
+    text-align: start;
     width: 100%;
     margin-bottom: 7px;
   }
@@ -722,7 +722,7 @@
     border-top: 1px solid var(--border);
   }
   .run-section ul {
-    padding-left: 18px;
+    padding-inline-start: 18px;
     margin: 0;
   }
   .run-section li {
@@ -933,7 +933,7 @@
       grid-template-columns: 1fr;
     }
     .run-detail-grid > section + section {
-      border-left: 0;
+      border-inline-start: 0;
       border-top: 1px solid var(--border);
     }
   }

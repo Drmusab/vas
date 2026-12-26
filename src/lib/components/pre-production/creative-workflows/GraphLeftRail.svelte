@@ -142,7 +142,7 @@
             {#each store.compatibleSuggestions.slice(0, 6) as sug (`${sug.definition.id}-${sug.targetPort.id}`)}
               <button
                 type="button"
-                class="w-full rounded border border-slate-700 bg-slate-900/90 p-1.5 text-left hover:border-teal-400"
+                class="w-full rounded border border-slate-700 bg-slate-900/90 p-1.5 text-start hover:border-teal-400"
                 onclick={() => store.addNodeFromDefinition(sug.definition.id, 520, 260)}
               >
                 <div class="flex items-center justify-between">
@@ -180,7 +180,7 @@
               <div class="flex items-start justify-between gap-1">
                 <div>
                   <span class="cw-pill">{def.category}</span>
-                  <span class="cw-pill ml-1" class:err={def.verificationStatus === 'unavailable'}>
+                  <span class="cw-pill ms-1" class:err={def.verificationStatus === 'unavailable'}>
                     {def.runtime} · {def.verificationStatus}
                   </span>
                   <strong class="mt-1 block text-[10.5px] text-slate-100">{def.label}</strong>
@@ -226,7 +226,7 @@
           {#each store.workspaceWorkflows as wf (wf.id)}
             <button
               type="button"
-              class="w-full rounded border px-2 py-1.5 text-left text-[10px] {wf.id ===
+              class="w-full rounded border px-2 py-1.5 text-start text-[10px] {wf.id ===
               store.activeWorkflow?.id
                 ? 'border-teal-400 bg-teal-950/40 text-teal-200'
                 : 'border-slate-800 bg-slate-900/60 text-slate-300'}"
@@ -245,7 +245,7 @@
           {#each store.subgraphs as sg (sg.id)}
             <button
               type="button"
-              class="w-full rounded border border-slate-800 bg-slate-900/60 p-2 text-left text-[10px] hover:border-teal-400"
+              class="w-full rounded border border-slate-800 bg-slate-900/60 p-2 text-start text-[10px] hover:border-teal-400"
               onclick={() => {
                 store.selectedSubgraphId = sg.id;
                 store.inspectorMode = 'subgraph-inspector';
@@ -308,7 +308,7 @@
             <div class="flex items-center justify-between gap-1">
               <button
                 type="button"
-                class="text-left font-semibold text-slate-100 underline-offset-2 hover:underline"
+                class="text-start font-semibold text-slate-100 underline-offset-2 hover:underline"
                 onclick={() => {
                   store.selectedNodeIds = [node.id];
                   store.inspectorMode = 'node-properties';

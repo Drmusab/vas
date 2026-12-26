@@ -365,7 +365,7 @@
             </div>
             {#if pbRow.compiledPreview.status === 'restricted-dependencies'}
               <p class="text-rose-200">
-                <AlertTriangle size={11} class="mr-1 inline text-rose-400" />
+                <AlertTriangle size={11} class="me-1 inline text-rose-400" />
                 Compilation blocked until retracted/quarantined dependencies ({pbRow.compiledPreview.unresolvedDependencies
                   .map((d) => d.pinnedRef.entityId)
                   .join(', ')}) are resolved via a new Playbook revision.

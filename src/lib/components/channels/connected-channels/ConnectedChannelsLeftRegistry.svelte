@@ -120,7 +120,7 @@
   </div>
 
   <!-- Destination List -->
-  <div class="flex max-h-[580px] flex-col gap-1.5 overflow-y-auto pr-0.5">
+  <div class="flex max-h-[580px] flex-col gap-1.5 overflow-y-auto pe-0.5">
     {#each store.v28FilteredRows as row (row.destination.id)}
       <button
         type="button"

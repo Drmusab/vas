@@ -49,7 +49,7 @@
   border-radius: 8px;
   padding: 10px 12px;
   min-width: 0;
-  text-align: left;
+  text-align: start;
   width: 100%;
   transition:
     border-color 0.15s ease,
@@ -214,7 +214,7 @@
 }
 
 .chn-table th {
-  text-align: left;
+  text-align: start;
   padding: 7px 9px;
   font-size: 10px;
   text-transform: uppercase;

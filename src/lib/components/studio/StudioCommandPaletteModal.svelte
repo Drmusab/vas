@@ -145,7 +145,7 @@
     <div class="mt-3">
       <label class="relative block">
         <span class="sr-only">Filter Studio commands</span>
-        <Search size={14} class=" absolute top-2.5 left-3 text-slate-400" />
+        <Search size={14} class=" absolute top-2.5 start- text-slate-400" />
         <input
           type="search"
           class="st-input with-icon w-full"
@@ -158,7 +158,7 @@
         {#each filtered as action (action.id)}
           <button
             type="button"
-            class="flex w-full items-center justify-between rounded-md border border-transparent px-3 py-2 text-left text-xs text-slate-200 hover:border-teal-400/50 hover:bg-slate-800/80"
+            class="flex w-full items-center justify-between rounded-md border border-transparent px-3 py-2 text-start text-xs text-slate-200 hover:border-teal-400/50 hover:bg-slate-800/80"
             onclick={() => {
               store.commandPaletteOpen = false;
               action.run();

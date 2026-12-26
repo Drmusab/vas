@@ -161,7 +161,7 @@
               <div class="relative">
                 <Search
                   size={11}
-                  class="pointer-events-none absolute top-2 left-2 text-slate-400"
+                  class="pointer-events-none absolute top-2 start- text-slate-400"
                 />
                 <input
                   type="search"
@@ -194,7 +194,7 @@
           </div>
 
           <div class="overflow-x-auto rounded border border-slate-800 bg-slate-950/65">
-            <table class="w-full text-left text-[9.5px]">
+            <table class="w-full text-start text-[9.5px]">
               <thead class="border-b border-slate-800 text-slate-400">
                 <tr>
                   <th class="px-2 py-1.5">Event</th>
@@ -273,7 +273,7 @@
                 >
                   <div class="min-w-0">
                     <span class="an-badge comp">{tr.layerKind}</span>
-                    <strong class="ml-1 text-slate-100">{tr.label}</strong>
+                    <strong class="ms-1 text-slate-100">{tr.label}</strong>
                     <p class="truncate text-[8.5px] text-slate-400">{tr.detail}</p>
                   </div>
                   <a href={tr.ownerHref} class="shrink-0 font-mono text-sky-300 hover:underline">
@@ -731,7 +731,8 @@
           {#each store.publicationSnapshots as s (s.id)}
             <button
               type="button"
-              class="w-full rounded border p-2 text-left {store.activeRetentionSnapshot?.id === s.id
+              class="w-full rounded border p-2 text-start {store.activeRetentionSnapshot?.id ===
+              s.id
                 ? 'border-teal-400 bg-teal-950/25'
                 : 'border-slate-800 bg-slate-950/70'}"
               onclick={() => (store.selectedSnapshotId = s.id)}

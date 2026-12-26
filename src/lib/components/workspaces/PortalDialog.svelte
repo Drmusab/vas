@@ -1659,7 +1659,7 @@
   }
   .vp-dialog-preview ul {
     margin: 0;
-    padding-left: 18px;
+    padding-inline-start: 18px;
     display: grid;
     gap: 5px;
     line-height: 1.5;

@@ -6,8 +6,8 @@
   margin: 4px 0;
 }
 .go-active .st-settings:not([open]) {
-  float: right;
-  margin-left: 8px;
+  float: inline-end;
+  margin-inline-start: 8px;
   padding: 1px 7px;
 }
 .go-active .st-tabs {
@@ -109,7 +109,7 @@
 }
 .go-table td,
 .go-table th {
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid #223c4b;
   padding: 3px;
 }
@@ -132,7 +132,7 @@
   background: transparent;
   border: 0;
   color: #ebf5fb;
-  text-align: left;
+  text-align: start;
   padding: 0;
   justify-content: flex-start;
   font-weight: 600;
@@ -150,7 +150,7 @@
 .go-bar {
   display: grid;
   grid-template-columns: 1fr 36px;
-  text-align: right;
+  text-align: end;
   align-items: center;
   gap: 3px;
 }
@@ -170,7 +170,7 @@
   width: 100%;
   display: grid;
   justify-content: stretch;
-  text-align: left;
+  text-align: start;
   gap: 3px;
   padding: 7px;
   background: #0c202d;
@@ -208,7 +208,7 @@
   margin-top: 4px;
 }
 .go-section button + button {
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }
 .go-section p {
   color: #d5e4ea;
@@ -242,7 +242,7 @@
 }
 .go-matrix th:first-child {
   width: 30%;
-  text-align: left;
+  text-align: start;
 }
 .go-matrix button {
   width: 100%;
@@ -287,7 +287,7 @@
   content: '';
   display: inline-block;
   vertical-align: middle;
-  margin-right: 4px;
+  margin-inline-end: 4px;
   background: #15b8aa;
   border-radius: 3px;
   width: 13px;
@@ -325,7 +325,7 @@
 }
 .strat dialog.go-drawer {
   max-width: 420px;
-  margin-right: 15px;
+  margin-inline-end: 15px;
   max-height: 94vh;
 }
 .go-active :focus-visible {

@@ -115,7 +115,7 @@
           {/each}
         </div>
 
-        <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+        <ul class="list-disc space-y-0.5 ps-4 text-[11px] text-slate-300">
           {#each store.agt014SliceLog as entry (entry)}
             <li>{entry}</li>
           {/each}
@@ -166,7 +166,7 @@
           <div class="ais-panel-elevated flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="font-mono font-semibold text-amber-300">{prop.id}</span>
-              <span class="ml-1 text-slate-200">
+              <span class="ms-1 text-slate-200">
                 {prop.agentId} ({prop.draftRevisionId}): {prop.existingPolicyRef.entityId}@{prop
                   .existingPolicyRef.revisionId} → {prop.proposedPolicyRef.entityId}@{prop
                   .proposedPolicyRef.revisionId}

@@ -138,7 +138,7 @@
 }
 
 .st-input.with-icon {
-  padding-left: 28px;
+  padding-inline-start: 28px;
 }
 
 .st-notice {
@@ -195,11 +195,11 @@
 }
 
 .st-left-rail {
-  border-right: 1px solid var(--st-border-subtle);
+  border-inline-end: 1px solid var(--st-border-subtle);
 }
 
 .st-right-rail {
-  border-left: 1px solid var(--st-border-subtle);
+  border-inline-start: 1px solid var(--st-border-subtle);
 }
 
 .st-rail-tabs {

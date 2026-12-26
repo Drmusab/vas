@@ -337,7 +337,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <span class="font-mono font-semibold text-sky-300">{mp.proposal.id}</span>
-                <span class="ml-1 text-slate-200">
+                <span class="ms-1 text-slate-200">
                   Consumer: {mp.consumerBinding?.consumerModule ?? mp.proposal.consumerBindingId} ·
                   {mp.proposal.previousAgentRevisionRef.revisionId} →
                   {mp.proposal.proposedAgentRevisionRef.revisionId}
@@ -399,7 +399,7 @@
 
       <p class="text-slate-300">{store.selectedReplacementAssessment.summary}</p>
 
-      <div class="max-h-48 space-y-1 overflow-y-auto pr-1">
+      <div class="max-h-48 space-y-1 overflow-y-auto pe-1">
         {#each store.selectedReplacementAssessment.candidates.slice(0, 6) as cand (cand.candidateAgentId)}
           <div class="ais-panel-elevated">
             <div class="flex flex-wrap items-center justify-between gap-1">
@@ -475,7 +475,7 @@
         </div>
       </div>
 
-      <ul class="list-disc space-y-0.5 pl-4 text-[11px] text-slate-300">
+      <ul class="list-disc space-y-0.5 ps-4 text-[11px] text-slate-300">
         {#each store.selectedRetirementPlan.remediationSteps as step (step)}
           <li>{step}</li>
         {/each}

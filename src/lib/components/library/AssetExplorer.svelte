@@ -272,7 +272,7 @@
         {#each store.storageStats as st (st.location.id)}
           <button
             type="button"
-            class="lib-subbox w-full cursor-pointer text-left {store.activeStorageId ===
+            class="lib-subbox w-full cursor-pointer text-start {store.activeStorageId ===
             st.location.id
               ? 'teal'
               : st.location.connectivity === 'offline'

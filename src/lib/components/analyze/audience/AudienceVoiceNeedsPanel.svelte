@@ -136,12 +136,12 @@
           </select>
 
           <label class="relative inline-flex items-center">
-            <Search size={11} class="pointer-events-none absolute left-2 text-slate-400" />
+            <Search size={11} class="pointer-events-none absolute start- text-slate-400" />
             <input
               type="search"
               placeholder="Search redacted excerpts..."
               aria-label="Search redacted audience feedback excerpts"
-              class="rounded border border-slate-700/80 bg-slate-900/80 py-1 pr-2 pl-6 text-[10px] text-slate-100"
+              class="rounded border border-slate-700/80 bg-slate-900/80 py-1 pe-2 ps-6 text-[10px] text-slate-100"
               value={store.voiceSearchQuery}
               oninput={(e) => {
                 store.voiceSearchQuery = e.currentTarget.value;
@@ -177,7 +177,7 @@
               </div>
               <button
                 type="button"
-                class="text-left font-bold text-slate-100 hover:text-purple-300"
+                class="text-start font-bold text-slate-100 hover:text-purple-300"
                 onclick={() => {
                   store.selectedVoiceThemeId = entry.theme.id;
                   if (compactPreview) {
@@ -230,7 +230,7 @@
             <!-- Original Text Preserved with dir="auto" for RTL Arabic / Dialectal / Code-Switched Integrity -->
             <blockquote
               dir="auto"
-              class="rounded border-l-2 border-purple-400/70 bg-slate-950/75 px-2.5 py-1.5 text-[10.5px] text-slate-100"
+              class="rounded border-s-2 border-purple-400/70 bg-slate-950/75 px-2.5 py-1.5 text-[10.5px] text-slate-100"
             >
               {item.feedback.redactedExcerpt}
             </blockquote>
@@ -375,7 +375,7 @@
                 <span class="font-mono text-teal-300">{rq.recurrenceCount} occurrences</span>
               </div>
               <strong class="block text-slate-100">
-                <HelpCircle size={11} class="mr-1 inline text-sky-400" />
+                <HelpCircle size={11} class="me-1 inline text-sky-400" />
                 {rq.questionText}
               </strong>
               <p class="text-[9px] text-slate-400">
@@ -427,14 +427,14 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full border-collapse text-left text-[10px]">
+          <table class="w-full border-collapse text-start text-[10px]">
             <thead>
               <tr class="border-b border-slate-800 text-[9px] text-slate-400 uppercase">
-                <th class="py-1.5 pr-2">Expressed Audience Need</th>
-                <th class="py-1.5 pr-2">JTBD</th>
-                <th class="py-1.5 pr-2">Sample Share</th>
-                <th class="py-1.5 pr-2">Pubs</th>
-                <th class="py-1.5 pr-2">Evidence</th>
+                <th class="py-1.5 pe-2">Expressed Audience Need</th>
+                <th class="py-1.5 pe-2">JTBD</th>
+                <th class="py-1.5 pe-2">Sample Share</th>
+                <th class="py-1.5 pe-2">Pubs</th>
+                <th class="py-1.5 pe-2">Evidence</th>
                 <th class="py-1.5">Cohort Link</th>
               </tr>
             </thead>
@@ -445,23 +445,23 @@
                   class="cursor-pointer hover:bg-slate-900/60 {isSelected ? 'bg-teal-950/25' : ''}"
                   onclick={() => (store.selectedAudienceNeedId = item.need.id)}
                 >
-                  <td class="py-1.5 pr-2 font-semibold text-slate-100">{item.need.title}</td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2 font-semibold text-slate-100">{item.need.title}</td>
+                  <td class="py-1.5 pe-2">
                     <div class="flex flex-wrap gap-1">
                       {#each item.need.jobs as job (job)}
                         <span class="an-badge comp">{job}</span>
                       {/each}
                     </div>
                   </td>
-                  <td class="py-1.5 pr-2 font-mono text-teal-300">
+                  <td class="py-1.5 pe-2 font-mono text-teal-300">
                     {item.summary.prevalenceResult.status === 'ok'
                       ? `${item.summary.prevalenceResult.value.prevalenceAmongSampledCommentsPct}% (${item.need.matchingFeedbackCount}/${item.need.eligibleSampleDenominator})`
                       : '—'}
                   </td>
-                  <td class="py-1.5 pr-2 font-mono text-slate-200">
+                  <td class="py-1.5 pe-2 font-mono text-slate-200">
                     {item.need.publicationsRepresentedCount}
                   </td>
-                  <td class="py-1.5 pr-2">
+                  <td class="py-1.5 pe-2">
                     <span
                       class="an-badge {item.need.evidenceStatus === 'supported'
                         ? 'pos'
@@ -505,7 +505,7 @@
               {#each entry.summary.dimensions as dim (dim.label)}
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-slate-400">{dim.label}:</span>
-                  <strong class="text-right text-slate-200">{dim.value}</strong>
+                  <strong class="text-end text-slate-200">{dim.value}</strong>
                 </div>
               {/each}
             </div>
