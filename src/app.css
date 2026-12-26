@@ -2569,3 +2569,103 @@ input:disabled, select:disabled, textarea:disabled,
   .icon-button:focus-visible::after, a:focus-visible::after,
   .idea-card:focus-visible::after { animation: none; opacity: 1; transform: none; }
 }
+/* ═══════════════ Accessibility Layer (WCAG) ═══════════════ */
+
+/* Skip link — يظهر عند التركيز فقط */
+.vp-skip-link {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-start: -56px;
+  z-index: 200;
+  background: var(--accent, #6ad9c4);
+  color: var(--accent-contrast, #072221);
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 630;
+  transition: inset-block-start 0.15s ease;
+}
+.vp-skip-link:focus {
+  inset-block-start: 8px;
+}
+
+/* تركيز واضحforall العناصر التفاعلية */
+.vp :is(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid var(--accent, #6ad9c4);
+  outline-offset: 2px;
+}
+
+/* High Contrast — تجاوز حتمي مستقل عن وضع العرض التكيفي */
+:root[data-contrast='high'] {
+  --text-primary: #ffffff;
+  --text-muted: #e8eef2;
+  --border: #ffffff;
+}
+:root[data-contrast='high'] .vp {
+  background: #000000;
+}
+:root[data-contrast='high'] .vp :is(.vp-panel, .vp-space, .vp-tool-item, .vp-row, .vp-banner) {
+  border-color: #ffffff;
+  background: #000000;
+}
+:root[data-contrast='high'] .vp :is(.vp-primary, .vp-secondary, .vp-filter-pill) {
+  border: 2px solid #ffffff;
+}
+
+/* Text Scaling — وحدات نسبية فوق أساس .vp، والتخطيط مرن أصلًا */
+:root[data-text-scale='large'] .vp {
+  font-size: 16px;
+}
+:root[data-text-scale='xlarge'] .vp {
+  font-size: 19px;
+}
+:root[data-text-scale] .vp .vp-sub {
+  font-size: 0.95em;
+}
+:root[data-text-scale] .vp :is(.vp-row small, .vp-note, .vp-tool-item small, .vp-cardfoot, .vp-empty) {
+  font-size: 0.85em;
+}
+:root[data-text-scale] .vp-main h1 {
+  font-size: 1.8em;
+}
+:root[data-text-scale] .vp-main h2 {
+  font-size: 1.2em;
+}
+
+/* Color-blind Safe — رمز نصي beside اللون لكل حالة */
+.vp .health-chip::before {
+  font-weight: 700;
+  margin-inline-end: 5px;
+}
+.vp .health-chip[data-health='healthy']::before {
+  content: '✓';
+}
+.vp .health-chip[data-health='warning']::before {
+  content: '!';
+}
+.vp .health-chip[data-health='critical']::before {
+  content: '✕';
+}
+.vp .health-chip[data-health='unknown']::before {
+  content: '?';
+}
+
+/* Reduced Motion — شبكة أمان فوق نظام الحركة الموجود */
+@media (prefers-reduced-motion: reduce) {
+  .vp *,
+  .vp *::before,
+  .vp *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* RTL عميق — قلب أسهم التنقل + عزل الأرقام والتواريخ بالاتجاه LTR */
+:root[dir='rtl'] .vp :is(.vp-cardfoot svg, .vp-link svg, .vp-row > svg) {
+  transform: scaleX(-1);
+}
+.vp :is(time, .vp-date-tile, .vp-chip code, [data-numeric]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

@@ -17,6 +17,8 @@ import {
   sameScope,
   seedCatalog,
   ttlDaysRemaining,
+  validateWorkspaceGoals,
+  validateWorkspacePersona,
   workspaceTones,
   workspaceTransitions,
   type CatalogState,
@@ -81,6 +83,20 @@ function isStoredCatalog(state: CatalogState | null): state is CatalogState {
         ttlDaysRemaining(workspace, workspace.lastActivityAt ?? workspace.createdAt ?? '') === null)
     )
       return false;
+    if (workspace.persona !== undefined) {
+      try {
+        validateWorkspacePersona(workspace.persona);
+      } catch {
+        return false;
+      }
+    }
+    if (workspace.goals !== undefined) {
+      try {
+        validateWorkspaceGoals(workspace.goals);
+      } catch {
+        return false;
+      }
+    }
     ids.add(workspace.workspaceId);
   }
   const projects = new Set<string>();

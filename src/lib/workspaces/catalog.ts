@@ -113,7 +113,127 @@ export interface EpisodeOption {
   episodeTitle: string;
   order: number;
 }
+// ── Workspace Identity: Persona + Goals/OKRs ─────────────────────────
+export const workspaceVoiceTones = ['formal', 'neutral', 'casual', 'technical'] as const;
+export type WorkspaceVoiceTone = (typeof workspaceVoiceTones)[number];
+export const MAX_PERSONA_TEXT = 280;
+export const MAX_PERSONA_CONSTRAINTS = 20;
+export const MAX_PERSONA_CONSTRAINT_LEN = 180;
+export const MAX_WORKSPACE_GOALS = 20;
+export const MAX_GOAL_TITLE_LEN = 140;
+export const MAX_GOAL_TARGET = 10_000;
+export const MAX_DNA_JSON_BYTES = 256 * 1024;
+export const MAX_DNA_PROJECTS = 100;
+export const MAX_DNA_MILESTONES_PER_PROJECT = 50;
 
+export interface WorkspacePersona {
+  goal: string;
+  audience: string;
+  voiceTone: WorkspaceVoiceTone;
+  constraints: string[];
+}
+export const workspaceGoalMetrics = [
+  'completedProjects',
+  'activeProjects',
+  'totalProjects',
+  'publicationTargets',
+] as const;
+export type WorkspaceGoalMetric = (typeof workspaceGoalMetrics)[number];
+export interface WorkspaceGoal {
+  id: string;
+  title: string;
+  metric: WorkspaceGoalMetric;
+  target: number;
+}
+
+export function validateWorkspacePersona(persona: unknown): WorkspacePersona {
+  if (!persona || typeof persona !== 'object' || Array.isArray(persona)) {
+    throw new Error('Workspace persona must be an object.');
+  }
+  const p = persona as Record<string, unknown>;
+  if (typeof p.goal !== 'string' || typeof p.audience !== 'string') {
+    throw new Error('Persona goal and audience must be text.');
+  }
+  const goal = p.goal.trim();
+  const audience = p.audience.trim();
+  if (goal.length > MAX_PERSONA_TEXT) {
+    throw new Error(`Persona goal must be at most ${MAX_PERSONA_TEXT} characters.`);
+  }
+  if (audience.length > MAX_PERSONA_TEXT) {
+    throw new Error(`Persona audience must be at most ${MAX_PERSONA_TEXT} characters.`);
+  }
+  if (!workspaceVoiceTones.includes(p.voiceTone as WorkspaceVoiceTone)) {
+    throw new Error('Invalid persona voice tone.');
+  }
+  if (!Array.isArray(p.constraints) || p.constraints.some((c) => typeof c !== 'string')) {
+    throw new Error('Persona constraints must be a list of text lines.');
+  }
+  const constraints = (p.constraints as string[]).map((c) => c.trim()).filter(Boolean);
+  if (constraints.length > MAX_PERSONA_CONSTRAINTS) {
+    throw new Error(`Persona supports at most ${MAX_PERSONA_CONSTRAINTS} constraints.`);
+  }
+  for (const line of constraints) {
+    if (line.length > MAX_PERSONA_CONSTRAINT_LEN) {
+      throw new Error(
+        `Each persona constraint must be at most ${MAX_PERSONA_CONSTRAINT_LEN} characters.`,
+      );
+    }
+  }
+  return {
+    goal,
+    audience,
+    voiceTone: p.voiceTone as WorkspaceVoiceTone,
+    constraints,
+  };
+}
+
+export function validateWorkspaceGoals(goals: unknown): WorkspaceGoal[] {
+  if (!Array.isArray(goals)) {
+    throw new Error('Goals must be a list.');
+  }
+  if (goals.length > MAX_WORKSPACE_GOALS) {
+    throw new Error(`Workspaces support at most ${MAX_WORKSPACE_GOALS} goals.`);
+  }
+  const ids = new Set<string>();
+  const normalized: WorkspaceGoal[] = [];
+  for (const raw of goals) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('Each goal must be an object.');
+    }
+    const g = raw as Record<string, unknown>;
+    if (typeof g.id !== 'string' || !g.id.trim() || g.id.trim().length > 80) {
+      throw new Error('Each goal needs a valid id.');
+    }
+    const id = g.id.trim();
+    if (ids.has(id)) throw new Error('Each goal needs a unique id.');
+    ids.add(id);
+    if (typeof g.title !== 'string' || !g.title.trim()) {
+      throw new Error('Each goal needs a title.');
+    }
+    const title = g.title.trim();
+    if (title.length > MAX_GOAL_TITLE_LEN) {
+      throw new Error(`Goal title must be at most ${MAX_GOAL_TITLE_LEN} characters.`);
+    }
+    if (!workspaceGoalMetrics.includes(g.metric as WorkspaceGoalMetric)) {
+      throw new Error(`Invalid goal metric: ${String(g.metric)}`);
+    }
+    if (
+      typeof g.target !== 'number' ||
+      !Number.isSafeInteger(g.target) ||
+      g.target < 1 ||
+      g.target > MAX_GOAL_TARGET
+    ) {
+      throw new Error(`Goal target must be a whole number between 1 and ${MAX_GOAL_TARGET}.`);
+    }
+    normalized.push({
+      id,
+      title,
+      metric: g.metric as WorkspaceGoalMetric,
+      target: g.target,
+    });
+  }
+  return normalized;
+}
 export interface Workspace extends WorkspaceRef {
   name: string;
   niche: string;
@@ -130,6 +250,8 @@ export interface Workspace extends WorkspaceRef {
   slo?: Partial<WorkspaceSloPolicy>;
   contractId?: string;
   contextPolicy?: WorkspaceContextPolicy;
+  persona?: WorkspacePersona;
+  goals?: WorkspaceGoal[];
 }
 
 export type ContextLifetime = 'burn-after-use' | 'ttl' | 'persistent';
@@ -293,6 +415,21 @@ export type Command =
       now: string;
     }
   | { type: 'sweepWorkspaceTtl'; now: string }
+  | {
+      type: 'setWorkspaceIdentity';
+      workspaceId: string;
+      expected: number;
+      persona: WorkspacePersona;
+      goals: WorkspaceGoal[];
+    }
+  | {
+      type: 'importWorkspaceDna';
+      dna: WorkspaceDnaV1;
+      name: string;
+      status: WorkspaceStatus;
+      ttlDays?: number;
+      now: string;
+    }
   | {
       type: 'createProject';
       workspaceId: string;
@@ -691,6 +828,21 @@ export function applyCommand(
         }),
       };
     }
+    case 'setWorkspaceIdentity': {
+      const workspace = requireWorkspace(state, command.workspaceId);
+      checkRevision(workspace.revision, command.expected, 'workspace');
+      requireWritableContract(state, workspace.workspaceId);
+      const persona = validateWorkspacePersona(command.persona);
+      const goals = validateWorkspaceGoals(command.goals);
+      return {
+        state: updateWorkspace(state, {
+          ...workspace,
+          persona,
+          goals,
+          revision: workspace.revision + 1,
+        }),
+      };
+    }
     case 'setWorkspaceSlo': {
       const workspace = requireWorkspace(state, command.workspaceId);
       checkRevision(workspace.revision, command.expected, 'workspace');
@@ -819,7 +971,10 @@ export function applyCommand(
       while (state.workspaces.some((ws) => ws.name.trim().toLowerCase() === name.toLowerCase())) {
         name = `${baseName} ${n++}`;
       }
-      const workspaceId = `fork-${nextId}`;
+      const workspaceId = `${slugify(name, 'fork')}-${nextId}`;
+      if (state.workspaces.some((ws) => ws.workspaceId === workspaceId)) {
+        throw new Error(`Workspace ID "${workspaceId}" is already in use.`);
+      }
       const forked: Workspace = {
         workspaceId,
         name,
@@ -827,14 +982,23 @@ export function applyCommand(
         tone: source.tone,
         archived: false,
         revision: 1,
-        status: 'disposable', // Sandbox: تجربة مؤقتة بمهلة افتراضية
+        status: 'disposable', // Sandbox copy with default inactivity TTL
         ttlDays: DEFAULT_DISPOSABLE_TTL_DAYS,
         createdAt: now,
         lastActivityAt: now,
         ...(source.templateId ? { templateId: source.templateId } : {}),
         ...(source.slo ? { slo: { ...source.slo } } : {}),
         ...(source.contextPolicy ? { contextPolicy: { ...source.contextPolicy } } : {}),
-        // لا contractId: الـFork لا يرث عقد الإنتاج (معلن في التأكيد)
+        ...(source.persona
+          ? {
+              persona: {
+                ...source.persona,
+                constraints: [...source.persona.constraints],
+              },
+            }
+          : {}),
+        ...(source.goals ? { goals: source.goals.map((g) => ({ ...g })) } : {}),
+        // Contracts, credentials, live bindings, authorizations, receipts and episode reservations are intentionally omitted
       };
       const projects: Project[] = [];
       for (const p of state.projects) {
@@ -842,16 +1006,16 @@ export function applyCommand(
         nextId += 1;
         projects.push({
           workspaceId,
-          projectId: `proj-fork-${nextId}`,
+          projectId: `proj-${slugify(p.title, 'project')}-${nextId}`,
           title: p.title,
           brief: p.brief,
-          status: p.status,
+          // New sandbox plans ALWAYS start as Draft — never inheriting Completed/Active execution history
+          status: 'Draft',
           archived: false,
           revision: 1,
-          origin: null, // تجريد رابط الحلقة: لا حجز مزدوج
-          // تجريد sourceSignalId/sourceIdeaId: لا تعارض ترقية مكررة
+          origin: null,
           milestones: p.milestones.map((m, i) => ({
-            id: `ms-fork-${nextId}-${i + 1}`,
+            id: `ms-${nextId}-${i + 1}`,
             kind: m.kind,
             date: m.date,
             note: m.note,
@@ -866,6 +1030,128 @@ export function applyCommand(
           projects: [...projects, ...state.projects],
         },
         createdWorkspace: { workspaceId },
+      };
+    }
+
+    case 'importWorkspaceDna': {
+      // Atomic all-or-nothing DNA import: validates full plan before creating any workspace or project
+      const preview = previewWorkspaceDnaImport(state, command.dna, {
+        name: command.name,
+        status: command.status,
+        ttlDays: command.ttlDays,
+      });
+      if (!preview.valid) {
+        throw new Error(preview.errors[0] ?? 'Workspace DNA import validation failed.');
+      }
+      const now = requireWorkspaceTime(command.now);
+      const dna = command.dna;
+      const name = command.name.trim();
+      const status = command.status;
+      const ttlDays =
+        status === 'disposable'
+          ? checkTtlDays(command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS)
+          : undefined;
+      const slo = dna.workspace.slo
+        ? validateWorkspaceSlo({ ...defaultWorkspaceSlo, ...dna.workspace.slo })
+        : undefined;
+      if (dna.workspace.contextPolicy) {
+        validateWorkspaceContextPolicy(dna.workspace.contextPolicy);
+      }
+      const persona = dna.workspace.persona
+        ? validateWorkspacePersona(dna.workspace.persona)
+        : undefined;
+      const goals = dna.workspace.goals ? validateWorkspaceGoals(dna.workspace.goals) : undefined;
+
+      let nextId = state.nextId + 1;
+      const workspaceId = `${slugify(name, 'workspace')}-${nextId}`;
+      if (state.workspaces.some((ws) => ws.workspaceId === workspaceId)) {
+        throw new Error(`Workspace ID "${workspaceId}" is already in use.`);
+      }
+      const workspace: Workspace = {
+        workspaceId,
+        name,
+        niche: dna.workspace.niche,
+        tone: dna.workspace.tone,
+        archived: false,
+        revision: 1,
+        status,
+        createdAt: now,
+        lastActivityAt: now,
+        ...(ttlDays !== undefined ? { ttlDays } : {}),
+        ...(dna.workspace.templateId ? { templateId: dna.workspace.templateId } : {}),
+        ...(slo ? { slo } : {}),
+        ...(dna.workspace.contextPolicy
+          ? {
+              contextPolicy: {
+                ...dna.workspace.contextPolicy,
+                persistentJustification:
+                  dna.workspace.contextPolicy.persistentJustification?.trim() || null,
+              },
+            }
+          : {}),
+        ...(persona ? { persona } : {}),
+        ...(goals ? { goals } : {}),
+      };
+
+      const importedProjects: Project[] = [];
+      for (const p of dna.projects) {
+        nextId += 1;
+        const projectId = `proj-${slugify(p.title, 'project')}-${nextId}`;
+        importedProjects.push({
+          workspaceId,
+          projectId,
+          title: p.title,
+          brief: p.brief,
+          // Imported DNA project plans ALWAYS start cleanly as Draft (never inheriting historical Completed/Active status)
+          status: 'Draft',
+          archived: false,
+          revision: 1,
+          origin: null,
+          milestones: p.milestones.map((m, i) => ({
+            id: `ms-${nextId}-${i + 1}`,
+            kind: m.kind,
+            date: m.date,
+            note: m.note,
+          })),
+        });
+      }
+
+      const allProjects = [...importedProjects, ...state.projects];
+      let nextState: CatalogState = {
+        ...state,
+        nextId,
+        workspaces: [...state.workspaces, workspace],
+        projects: allProjects,
+      };
+      if (dna.contract) {
+        // Fresh unsigned draft contract bound strictly to the new workspaceId (never imports signatures or old IDs)
+        const contract = buildContract(nextState, workspaceId, dna.contract, now, 0, null);
+        assertProjectCapacity(contract, allProjects);
+        nextState = appendAudit(
+          updateWorkspace(
+            {
+              ...nextState,
+              nextId: nextState.nextId + 1,
+              contracts: [...contractsOf(nextState), contract],
+            },
+            { ...workspace, contractId: contract.contractId },
+          ),
+          {
+            at: now,
+            workspaceId,
+            contractId: contract.contractId,
+            action: 'created',
+            actor: contract.owner.name,
+            detail: `Imported unsigned contract draft (${contract.isolation}) · ${contract.fingerprint}`,
+          },
+        );
+      }
+      return {
+        state: nextState,
+        createdWorkspace: { workspaceId },
+        ...(importedProjects[0]
+          ? { createdProject: { workspaceId, projectId: importedProjects[0].projectId } }
+          : {}),
       };
     }
 
@@ -2057,7 +2343,7 @@ export function evaluateWorkspaceHealth(input: WorkspaceHealthInput): WorkspaceH
           : 'healthy';
   return { workspaceId: input.workspaceId, state, healthyCount, knownCount, dimensions, alerts };
 }
-// ── Workspace DNA v1: لقطة قابلة للنقل (إعدادات + مشاريع + عقد + SLO + سياسة) ──
+// ── Workspace DNA v1: Versioned portable profile (template, NOT a full backup) ──
 export interface WorkspaceDnaV1 {
   schemaVersion: 1;
   kind: 'vas-workspace-dna';
@@ -2071,6 +2357,8 @@ export interface WorkspaceDnaV1 {
     templateId?: string;
     slo?: Partial<WorkspaceSloPolicy>;
     contextPolicy?: WorkspaceContextPolicy;
+    persona?: WorkspacePersona;
+    goals?: WorkspaceGoal[];
   };
   contract: ContractDraft | null;
   projects: {
@@ -2079,6 +2367,148 @@ export interface WorkspaceDnaV1 {
     status: ProjectStatus;
     milestones: { kind: MilestoneKind; date: string; note: string }[];
   }[];
+}
+
+export interface ForkWorkspacePreview {
+  readonly sourceWorkspaceId: string;
+  readonly sourceName: string;
+  readonly sourceRevision: number;
+  readonly suggestedName: string;
+  readonly targetStatus: 'disposable';
+  readonly defaultTtlDays: number;
+  readonly projectCount: number;
+  readonly resetToDraftCount: number;
+  readonly willCopy: readonly string[];
+  readonly willOmit: readonly string[];
+}
+
+export function previewForkWorkspace(
+  state: CatalogState,
+  workspaceId: string,
+  customName?: string,
+): ForkWorkspacePreview {
+  const source = requireWorkspace(state, workspaceId);
+  const baseName = (customName?.trim() || `${source.name} (fork)`).slice(0, 80);
+  let suggestedName = baseName;
+  let n = 2;
+  while (
+    state.workspaces.some((ws) => ws.name.trim().toLowerCase() === suggestedName.toLowerCase())
+  ) {
+    suggestedName = `${baseName} ${n++}`;
+  }
+  const activeProjects = state.projects.filter(
+    (p) => p.workspaceId === source.workspaceId && !p.archived,
+  );
+  const resetToDraftCount = activeProjects.filter((p) => p.status !== 'Draft').length;
+  const willCopy: string[] = [
+    `Workspace profile (${source.niche}, ${source.tone}) as disposable sandbox (${DEFAULT_DISPOSABLE_TTL_DAYS}d TTL)`,
+    `${activeProjects.length} non-archived project plan(s) with fresh IDs and date-only milestones (all reset to Draft)`,
+  ];
+  if (source.slo) willCopy.push('Workspace SLO thresholds');
+  if (source.contextPolicy) willCopy.push('Workspace context lifetime policy');
+  if (source.persona || source.goals?.length) {
+    willCopy.push(`Workspace persona and ${source.goals?.length ?? 0} goal definition(s)`);
+  }
+  const willOmit: string[] = [
+    'Signed workspace contracts, signatures, and contract audit history',
+    'Completed/Active execution statuses, Calendar windows, and Publishing receipts/authorizations',
+    'Connected channel bindings, credentials, AI grants/runs, and private cross-scope memory',
+    'Series episode reservations, News signal promotions, and archived projects',
+  ];
+  return {
+    sourceWorkspaceId: source.workspaceId,
+    sourceName: source.name,
+    sourceRevision: source.revision,
+    suggestedName,
+    targetStatus: 'disposable',
+    defaultTtlDays: DEFAULT_DISPOSABLE_TTL_DAYS,
+    projectCount: activeProjects.length,
+    resetToDraftCount,
+    willCopy,
+    willOmit,
+  };
+}
+
+export interface WorkspaceDnaImportPreview {
+  readonly valid: boolean;
+  readonly errors: readonly string[];
+  readonly destinationName: string;
+  readonly destinationStatus: WorkspaceStatus;
+  readonly projectCount: number;
+  readonly milestoneCount: number;
+  readonly hasContractDraft: boolean;
+  readonly hasPersona: boolean;
+  readonly goalCount: number;
+  readonly omittedNote: readonly string[];
+}
+
+export function previewWorkspaceDnaImport(
+  state: CatalogState,
+  dna: WorkspaceDnaV1,
+  options: { name: string; status: WorkspaceStatus; ttlDays?: number },
+): WorkspaceDnaImportPreview {
+  const errors: string[] = [];
+  const name = options.name.trim();
+  if (!name) errors.push('Enter a destination workspace name.');
+  else if (name.length > 80)
+    errors.push('Destination workspace name must be at most 80 characters.');
+  else if (state.workspaces.some((ws) => ws.name.trim().toLowerCase() === name.toLowerCase())) {
+    errors.push(`A workspace named "${name}" already exists (check Archive if hidden).`);
+  }
+  if (!Object.hasOwn(workspaceTransitions, options.status)) {
+    errors.push('Destination workspace status is invalid.');
+  }
+  if (options.status === 'disposable') {
+    const ttl = options.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS;
+    if (!validTtlDays(ttl)) {
+      errors.push(`TTL must be a whole number of days between 1 and ${WORKSPACE_TTL_MAX_DAYS}.`);
+    }
+  }
+  if (dna.projects.length > MAX_DNA_PROJECTS) {
+    errors.push(`DNA cannot import more than ${MAX_DNA_PROJECTS} projects.`);
+  }
+  if (dna.contract) {
+    try {
+      validateContractDraft(dna.contract);
+      const maxP = dna.contract.resources?.maxProjects;
+      if (typeof maxP === 'number' && dna.projects.length > maxP) {
+        errors.push(
+          `Imported project count (${dna.projects.length}) exceeds the DNA contract maximum (${maxP}).`,
+        );
+      }
+    } catch (e) {
+      errors.push(`contract: ${e instanceof Error ? e.message : 'invalid'}`);
+    }
+  }
+  const milestoneCount = dna.projects.reduce((sum, p) => sum + p.milestones.length, 0);
+  return {
+    valid: errors.length === 0,
+    errors,
+    destinationName: name || dna.workspace.name,
+    destinationStatus: options.status,
+    projectCount: dna.projects.length,
+    milestoneCount,
+    hasContractDraft: Boolean(dna.contract),
+    hasPersona: Boolean(dna.workspace.persona),
+    goalCount: dna.workspace.goals?.length ?? 0,
+    omittedNote: [
+      'All imported projects start cleanly as Draft with newly allocated canonical IDs.',
+      'Contract (if included) is created as a fresh unsigned draft bound to the new workspace.',
+      'No signatures, credentials, channel bindings, Calendar bookings, Publishing receipts, AI grants, or episode reservations are imported.',
+    ],
+  };
+}
+
+function hasDangerousKeys(value: unknown, depth = 0): boolean {
+  if (depth > 16 || !value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.some((item) => hasDangerousKeys(item, depth + 1));
+  }
+  for (const key of Object.keys(value as Record<string, unknown>)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
+    if (hasDangerousKeys((value as Record<string, unknown>)[key], depth + 1)) return true;
+  }
+  return false;
 }
 
 export function exportWorkspaceDna(state: CatalogState, workspaceId: string): WorkspaceDnaV1 {
@@ -2096,8 +2526,12 @@ export function exportWorkspaceDna(state: CatalogState, workspaceId: string): Wo
       status: ws.status ?? 'active',
       ttlDays: ws.ttlDays ?? null,
       ...(ws.templateId ? { templateId: ws.templateId } : {}),
-      ...(ws.slo ? { slo: ws.slo } : {}),
-      ...(ws.contextPolicy ? { contextPolicy: ws.contextPolicy } : {}),
+      ...(ws.slo ? { slo: { ...ws.slo } } : {}),
+      ...(ws.contextPolicy ? { contextPolicy: { ...ws.contextPolicy } } : {}),
+      ...(ws.persona
+        ? { persona: { ...ws.persona, constraints: [...ws.persona.constraints] } }
+        : {}),
+      ...(ws.goals ? { goals: ws.goals.map((g) => ({ ...g })) } : {}),
     },
     contract: contract
       ? {
@@ -2127,6 +2561,15 @@ export function exportWorkspaceDna(state: CatalogState, workspaceId: string): Wo
 export function parseWorkspaceDna(
   text: string,
 ): { ok: true; dna: WorkspaceDnaV1 } | { ok: false; errors: string[] } {
+  if (typeof text !== 'string' || !text.trim()) {
+    return { ok: false, errors: ['Paste or upload a Workspace DNA JSON document.'] };
+  }
+  if (text.length > MAX_DNA_JSON_BYTES) {
+    return {
+      ok: false,
+      errors: [`DNA payload exceeds the maximum allowed size (${MAX_DNA_JSON_BYTES / 1024} KB).`],
+    };
+  }
   const errors: string[] = [];
   let raw: unknown;
   try {
@@ -2134,48 +2577,249 @@ export function parseWorkspaceDna(
   } catch {
     return { ok: false, errors: ['Invalid JSON.'] };
   }
-  if (!raw || typeof raw !== 'object') return { ok: false, errors: ['DNA must be a JSON object.'] };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, errors: ['DNA must be a JSON object.'] };
+  }
+  if (hasDangerousKeys(raw)) {
+    return { ok: false, errors: ['DNA contains forbidden prototype/constructor keys.'] };
+  }
   const d = raw as Record<string, unknown>;
   if (d.schemaVersion !== 1) errors.push('schemaVersion must be 1.');
   if (d.kind !== 'vas-workspace-dna') errors.push('kind must be "vas-workspace-dna".');
+  const exportedAt =
+    typeof d.exportedAt === 'string' && Number.isFinite(parseStrictUtcMs(d.exportedAt))
+      ? d.exportedAt
+      : new Date().toISOString();
+
   const w = d.workspace as Record<string, unknown> | undefined;
-  if (!w || typeof w !== 'object') errors.push('workspace section is required.');
-  else {
-    if (typeof w.name !== 'string' || !w.name.trim()) errors.push('workspace.name is required.');
-    if (typeof w.niche !== 'string' || !w.niche.trim()) errors.push('workspace.niche is required.');
+  let normalizedWorkspace: WorkspaceDnaV1['workspace'] | null = null;
+  if (!w || typeof w !== 'object' || Array.isArray(w)) {
+    errors.push('workspace section is required.');
+  } else {
+    const wName = typeof w.name === 'string' ? w.name.trim() : '';
+    const wNiche = typeof w.niche === 'string' ? w.niche.trim() : '';
+    if (!wName || wName.length > 80) errors.push('workspace.name is required (max 80 chars).');
+    if (!wNiche || wNiche.length > 160) errors.push('workspace.niche is required (max 160 chars).');
     if (!workspaceTones.includes(w.tone as WorkspaceTone))
       errors.push('workspace.tone is invalid.');
-    if (!Object.hasOwn(workspaceTransitions, w.status as string))
+    if (!Object.hasOwn(workspaceTransitions, w.status as string)) {
       errors.push('workspace.status is invalid.');
-  }
-  if (!Array.isArray(d.projects)) errors.push('projects must be an array.');
-  else
-    for (const [i, p] of (d.projects as Record<string, unknown>[]).entries()) {
-      if (typeof p?.title !== 'string' || !p.title.trim())
-        errors.push(`projects[${i}].title is required.`);
-      if (typeof p?.brief !== 'string') errors.push(`projects[${i}].brief must be a string.`);
-      if (!projectStatuses.includes(p?.status as ProjectStatus))
-        errors.push(`projects[${i}].status is invalid.`);
-      if (!Array.isArray(p?.milestones)) errors.push(`projects[${i}].milestones must be an array.`);
-      else
-        for (const [j, m] of (p.milestones as Record<string, unknown>[]).entries()) {
-          if (!milestoneKinds.includes(m?.kind as MilestoneKind))
-            errors.push(`projects[${i}].milestones[${j}].kind is invalid.`);
-          if (typeof m?.date !== 'string' || !isCalendarDay(m.date))
-            errors.push(`projects[${i}].milestones[${j}].date must be YYYY-MM-DD.`);
-          if (typeof m?.note !== 'string')
-            errors.push(`projects[${i}].milestones[${j}].note must be a string.`);
+    }
+    let ttlDays: number | null = null;
+    if (w.ttlDays !== null && w.ttlDays !== undefined) {
+      if (typeof w.ttlDays !== 'number' || !validTtlDays(w.ttlDays)) {
+        errors.push(`workspace.ttlDays must be null or an integer 1–${WORKSPACE_TTL_MAX_DAYS}.`);
+      } else {
+        ttlDays = w.ttlDays;
+      }
+    }
+    let slo: WorkspaceSloPolicy | undefined;
+    if (w.slo !== undefined && w.slo !== null) {
+      if (typeof w.slo !== 'object' || Array.isArray(w.slo)) {
+        errors.push('workspace.slo must be an object.');
+      } else {
+        try {
+          slo = validateWorkspaceSlo({
+            ...defaultWorkspaceSlo,
+            ...(w.slo as Partial<WorkspaceSloPolicy>),
+          });
+        } catch (e) {
+          errors.push(`workspace.slo: ${e instanceof Error ? e.message : 'invalid'}`);
         }
+      }
     }
-  if (d.contract !== null && d.contract !== undefined) {
-    try {
-      validateContractDraft(d.contract as ContractDraft);
-    } catch (e) {
-      errors.push(`contract: ${e instanceof Error ? e.message : 'invalid'}`);
+    let contextPolicy: WorkspaceContextPolicy | undefined;
+    if (w.contextPolicy !== undefined && w.contextPolicy !== null) {
+      try {
+        validateWorkspaceContextPolicy(w.contextPolicy as WorkspaceContextPolicy);
+        const cp = w.contextPolicy as WorkspaceContextPolicy;
+        contextPolicy = {
+          defaultLifetime: cp.defaultLifetime,
+          ttlMinutes: cp.ttlMinutes,
+          reviewCadenceDays: cp.reviewCadenceDays,
+          persistentJustification: cp.persistentJustification?.trim() || null,
+        };
+      } catch (e) {
+        errors.push(`workspace.contextPolicy: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    let persona: WorkspacePersona | undefined;
+    if (w.persona !== undefined && w.persona !== null) {
+      try {
+        persona = validateWorkspacePersona(w.persona);
+      } catch (e) {
+        errors.push(`workspace.persona: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    let goals: WorkspaceGoal[] | undefined;
+    if (w.goals !== undefined && w.goals !== null) {
+      try {
+        goals = validateWorkspaceGoals(w.goals);
+      } catch (e) {
+        errors.push(`workspace.goals: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    const templateId =
+      typeof w.templateId === 'string' && w.templateId.trim() && w.templateId.trim().length <= 64
+        ? w.templateId.trim()
+        : undefined;
+    if (errors.length === 0) {
+      normalizedWorkspace = {
+        name: wName,
+        niche: wNiche,
+        tone: w.tone as WorkspaceTone,
+        status: w.status as WorkspaceStatus,
+        ttlDays,
+        ...(templateId ? { templateId } : {}),
+        ...(slo ? { slo } : {}),
+        ...(contextPolicy ? { contextPolicy } : {}),
+        ...(persona ? { persona } : {}),
+        ...(goals ? { goals } : {}),
+      };
     }
   }
-  if (errors.length) return { ok: false, errors };
-  return { ok: true, dna: raw as WorkspaceDnaV1 };
+
+  const normalizedProjects: WorkspaceDnaV1['projects'] = [];
+  if (!Array.isArray(d.projects)) {
+    errors.push('projects must be an array.');
+  } else if (d.projects.length > MAX_DNA_PROJECTS) {
+    errors.push(`projects exceeds maximum allowed count (${MAX_DNA_PROJECTS}).`);
+  } else {
+    for (const [i, rawProj] of d.projects.entries()) {
+      if (!rawProj || typeof rawProj !== 'object' || Array.isArray(rawProj)) {
+        errors.push(`projects[${i}] must be an object.`);
+        continue;
+      }
+      const p = rawProj as Record<string, unknown>;
+      const title = typeof p.title === 'string' ? p.title.trim() : '';
+      const brief = typeof p.brief === 'string' ? p.brief.trim() : '';
+      if (!title || title.length > 140) {
+        errors.push(`projects[${i}].title is required (max 140 chars).`);
+      }
+      if (typeof p.brief !== 'string' || brief.length > 1200) {
+        errors.push(`projects[${i}].brief must be a string (max 1200 chars).`);
+      }
+      if (!projectStatuses.includes(p.status as ProjectStatus)) {
+        errors.push(`projects[${i}].status is invalid.`);
+      }
+      const normalizedMilestones: { kind: MilestoneKind; date: string; note: string }[] = [];
+      if (!Array.isArray(p.milestones)) {
+        errors.push(`projects[${i}].milestones must be an array.`);
+      } else if (p.milestones.length > MAX_DNA_MILESTONES_PER_PROJECT) {
+        errors.push(
+          `projects[${i}].milestones exceeds maximum allowed count (${MAX_DNA_MILESTONES_PER_PROJECT}).`,
+        );
+      } else {
+        for (const [j, rawMs] of p.milestones.entries()) {
+          if (!rawMs || typeof rawMs !== 'object' || Array.isArray(rawMs)) {
+            errors.push(`projects[${i}].milestones[${j}] must be an object.`);
+            continue;
+          }
+          const m = rawMs as Record<string, unknown>;
+          if (!milestoneKinds.includes(m.kind as MilestoneKind)) {
+            errors.push(`projects[${i}].milestones[${j}].kind is invalid.`);
+          }
+          if (typeof m.date !== 'string' || !isCalendarDay(m.date)) {
+            errors.push(`projects[${i}].milestones[${j}].date must be YYYY-MM-DD.`);
+          }
+          if (typeof m.note !== 'string' || m.note.trim().length > 240) {
+            errors.push(`projects[${i}].milestones[${j}].note must be a string (max 240 chars).`);
+          }
+          normalizedMilestones.push({
+            kind: m.kind as MilestoneKind,
+            date: String(m.date),
+            note: typeof m.note === 'string' ? m.note.trim() : '',
+          });
+        }
+      }
+      normalizedProjects.push({
+        title,
+        brief,
+        status: p.status as ProjectStatus,
+        milestones: normalizedMilestones,
+      });
+    }
+  }
+
+  let normalizedContract: ContractDraft | null = null;
+  if (d.contract !== null && d.contract !== undefined) {
+    if (typeof d.contract !== 'object' || Array.isArray(d.contract)) {
+      errors.push('contract must be an object or null.');
+    } else {
+      const c = d.contract as Record<string, unknown>;
+      if (
+        'signature' in c ||
+        'fingerprint' in c ||
+        'contractId' in c ||
+        'status' in c ||
+        'supersedes' in c
+      ) {
+        errors.push(
+          'contract draft must not contain signed/immutable fields (signature, fingerprint, contractId, status, supersedes).',
+        );
+      } else {
+        try {
+          const draft = c as unknown as ContractDraft;
+          validateContractDraft(draft);
+          normalizedContract = {
+            owner: {
+              name: draft.owner.name.trim(),
+              role: draft.owner.role.trim(),
+              contact: draft.owner.contact.trim(),
+            },
+            isolation: draft.isolation,
+            effectiveFrom: draft.effectiveFrom,
+            ...(draft.resources
+              ? {
+                  resources: {
+                    ...(draft.resources.maxProjects !== undefined
+                      ? { maxProjects: draft.resources.maxProjects }
+                      : {}),
+                    ...(draft.resources.maxActiveProjects !== undefined
+                      ? { maxActiveProjects: draft.resources.maxActiveProjects }
+                      : {}),
+                    ...(draft.resources.storageQuotaMb !== undefined
+                      ? { storageQuotaMb: draft.resources.storageQuotaMb }
+                      : {}),
+                    ...(draft.resources.allowedChannels !== undefined
+                      ? {
+                          allowedChannels: draft.resources.allowedChannels
+                            .map((x) => x.trim())
+                            .filter(Boolean),
+                        }
+                      : {}),
+                    ...(draft.resources.allowedAgentFamilies !== undefined
+                      ? {
+                          allowedAgentFamilies: draft.resources.allowedAgentFamilies
+                            .map((x) => x.trim())
+                            .filter(Boolean),
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+            ...(draft.retention ? { retention: { ...draft.retention } } : {}),
+            ...(draft.sla ? { sla: { ...draft.sla } } : {}),
+          };
+        } catch (e) {
+          errors.push(`contract: ${e instanceof Error ? e.message : 'invalid'}`);
+        }
+      }
+    }
+  }
+
+  if (errors.length || !normalizedWorkspace) return { ok: false, errors };
+  return {
+    ok: true,
+    dna: {
+      schemaVersion: 1,
+      kind: 'vas-workspace-dna',
+      exportedAt,
+      workspace: normalizedWorkspace,
+      contract: normalizedContract,
+      projects: normalizedProjects,
+    },
+  };
 }
 export const sampleStories: readonly NewsStory[] = [
   {

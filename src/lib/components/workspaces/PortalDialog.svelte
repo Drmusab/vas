@@ -9,11 +9,15 @@
     episodeProject,
     milestoneKinds,
     parseWorkspaceDna,
+    previewWorkspaceDnaImport,
     workspaceTones,
+    workspaceVoiceTones,
+    workspaceGoalMetrics,
     type CatalogState,
     type ContractDraft,
     type ContractIsolation,
     type EpisodeOption,
+    type ForkWorkspacePreview,
     type MilestoneKind,
     type NewsStory,
     type Project,
@@ -21,6 +25,9 @@
     type WorkspaceDnaV1,
     type WorkspaceTone,
     type WorkspaceStatus,
+    type WorkspacePersona,
+    type WorkspaceGoal,
+    type WorkspaceVoiceTone,
   } from '$lib/workspaces/catalog';
   import {
     inspectBundleImport,
@@ -46,7 +53,23 @@
     | { kind: 'research-handoff'; workspace: Workspace; project: Project }
     | { kind: 'export-bundle'; workspace: Workspace; project: Project; bundle: ProjectBundleV1 }
     | { kind: 'import-bundle'; workspace: Workspace }
+    | { kind: 'workspace-identity'; workspace: Workspace }
     | { kind: 'import-dna' }
+    | {
+        kind: 'choose-workspace-action';
+        action: 'start-project' | 'import-assets';
+        workspaces: readonly Workspace[];
+      }
+    | {
+        kind: 'quick-idea-capture';
+        workspaces: readonly Workspace[];
+        initialWorkspaceId?: string;
+      }
+    | {
+        kind: 'fork-workspace';
+        workspace: Workspace;
+        preview: ForkWorkspacePreview;
+      }
     | {
         kind: 'confirm';
         title: string;
@@ -69,7 +92,11 @@
     onpromoteinbox,
     onresearchhandoff,
     onimportdna,
+    onsaveidentity,
     onimportbundle,
+    onchooseworkspace,
+    onquickcaptureidea,
+    onforkworkspace,
   }: {
     dialog: DialogState;
     catalog: CatalogState;
@@ -127,12 +154,25 @@
       kind: WorkspaceStatus;
       ttlDays?: number;
     }) => void;
+    onsaveidentity?: (payload: {
+      workspace: Workspace;
+      persona: WorkspacePersona;
+      goals: WorkspaceGoal[];
+    }) => void;
     onimportbundle?: (payload: {
       workspaceId: string;
       bundle: ProjectBundleV1;
       resolution: BundleConflictResolution;
       newTitle?: string;
     }) => void;
+    onchooseworkspace?: (action: 'start-project' | 'import-assets', workspaceId: string) => void;
+    onquickcaptureidea?: (payload: {
+      workspaceId: string;
+      title: string;
+      hook: string;
+      summary: string;
+    }) => void;
+    onforkworkspace?: (payload: { workspace: Workspace; name: string }) => void;
   } = $props();
 
   const initial = untrack(() => dialog);
@@ -221,6 +261,64 @@
     dnaText = await file.text();
     validateDnaInput();
   }
+  let personaGoal = $state(
+    initial.kind === 'workspace-identity' ? (initial.workspace.persona?.goal ?? '') : '',
+  );
+  let personaAudience = $state(
+    initial.kind === 'workspace-identity' ? (initial.workspace.persona?.audience ?? '') : '',
+  );
+  let personaVoice = $state<WorkspaceVoiceTone>(
+    initial.kind === 'workspace-identity'
+      ? (initial.workspace.persona?.voiceTone ?? 'neutral')
+      : 'neutral',
+  );
+  let personaConstraints = $state(
+    initial.kind === 'workspace-identity'
+      ? (initial.workspace.persona?.constraints ?? []).join('\n')
+      : '',
+  );
+  let identityGoals = $state<WorkspaceGoal[]>(
+    initial.kind === 'workspace-identity'
+      ? (initial.workspace.goals ?? []).map((g) => ({ ...g }))
+      : [],
+  );
+
+  function addIdentityGoal() {
+    identityGoals = [
+      ...identityGoals,
+      {
+        id: `goal-${identityGoals.length + 1}-${Date.now()}`,
+        title: '',
+        metric: 'completedProjects',
+        target: 1,
+      },
+    ];
+  }
+  function removeIdentityGoal(id: string) {
+    identityGoals = identityGoals.filter((g) => g.id !== id);
+  }
+
+  let chosenWorkspaceId = $state(
+    initial.kind === 'choose-workspace-action'
+      ? (initial.workspaces[0]?.workspaceId ?? '')
+      : initial.kind === 'quick-idea-capture'
+        ? (initial.initialWorkspaceId ?? initial.workspaces[0]?.workspaceId ?? '')
+        : '',
+  );
+  let quickIdeaTitle = $state('');
+  let quickIdeaHook = $state('');
+  let quickIdeaSummary = $state('');
+  let forkName = $state(initial.kind === 'fork-workspace' ? initial.preview.suggestedName : '');
+
+  let dnaImportPreview = $derived(
+    parsedDna
+      ? previewWorkspaceDnaImport(catalog, parsedDna, {
+          name: dnaName,
+          status: dnaKind,
+          ttlDays: dnaKind === 'disposable' ? dnaTtl : undefined,
+        })
+      : null,
+  );
 
   let bundleCopyNote = $state('');
   let bundleText = $state('');
@@ -515,15 +613,52 @@
           validateDnaInput();
           return;
         }
-        if (!dnaName.trim()) throw new Error('Enter a name for the imported workspace.');
-        if (dnaKind === 'disposable' && dnaTtl === undefined)
-          throw new Error('Enter the inactivity period in days.');
+        if (dnaImportPreview && !dnaImportPreview.valid) {
+          throw new Error(dnaImportPreview.errors[0] ?? 'Workspace DNA import plan is invalid.');
+        }
         onimportdna?.({
           dna: parsedDna,
           name: dnaName,
           kind: dnaKind,
           ttlDays: dnaKind === 'disposable' ? dnaTtl : undefined,
         });
+        return;
+      }
+      if (dialog.kind === 'workspace-identity') {
+        onsaveidentity?.({
+          workspace: dialog.workspace,
+          persona: {
+            goal: personaGoal,
+            audience: personaAudience,
+            voiceTone: personaVoice,
+            constraints: personaConstraints
+              .split('\n')
+              .map((c) => c.trim())
+              .filter(Boolean),
+          },
+          goals: identityGoals,
+        });
+        return;
+      }
+      if (dialog.kind === 'choose-workspace-action') {
+        if (!chosenWorkspaceId) throw new Error('Select a target workspace first.');
+        onchooseworkspace?.(dialog.action, chosenWorkspaceId);
+        return;
+      }
+      if (dialog.kind === 'quick-idea-capture') {
+        if (!chosenWorkspaceId) throw new Error('Select a target workspace for this idea.');
+        if (!quickIdeaTitle.trim()) throw new Error('Enter a title for the raw idea.');
+        onquickcaptureidea?.({
+          workspaceId: chosenWorkspaceId,
+          title: quickIdeaTitle.trim(),
+          hook: quickIdeaHook.trim(),
+          summary: quickIdeaSummary.trim(),
+        });
+        return;
+      }
+      if (dialog.kind === 'fork-workspace') {
+        if (!forkName.trim()) throw new Error('Enter a name for the sandbox fork.');
+        onforkworkspace?.({ workspace: dialog.workspace, name: forkName.trim() });
         return;
       }
       if (dialog.kind === 'import-bundle') {
@@ -582,6 +717,16 @@
           Export project bundle (v1)
         {:else if dialog.kind === 'import-dna'}
           Import Workspace DNA as a new workspace
+        {:else if dialog.kind === 'workspace-identity'}
+          Workspace identity · {dialog.workspace.name}
+        {:else if dialog.kind === 'choose-workspace-action'}
+          {dialog.action === 'start-project'
+            ? 'Choose workspace for new project'
+            : 'Choose workspace for Media Library import'}
+        {:else if dialog.kind === 'quick-idea-capture'}
+          Capture raw idea into Ideas Lab
+        {:else if dialog.kind === 'fork-workspace'}
+          Fork "{dialog.workspace.name}" into Sandbox
         {:else if dialog.kind === 'import-bundle'}
           Import project bundle into {dialog.workspace.name}
         {:else}
@@ -1023,22 +1168,35 @@
           Validate &amp; preview DNA
         </button>
       </div>
-      {#if parsedDna}
+      {#if parsedDna && dnaImportPreview}
         <div class="vp-dialog-preview" data-dna-preview="ready">
           <div class="vp-dialog-preview-head">
             <strong dir="auto">{parsedDna.workspace.name}</strong>
-            <span
-              ><code>schemaVersion: {parsedDna.schemaVersion}</code> · {parsedDna.projects.length} project(s)</span
-            >
+            <span>
+              <code>schemaVersion: {parsedDna.schemaVersion}</code> · {dnaImportPreview.projectCount}
+              project(s) · {dnaImportPreview.milestoneCount} date(s)
+            </span>
           </div>
           <small class="vp-dialog-hint">
-            Niche: {parsedDna.workspace.niche} · Contract: {parsedDna.contract
-              ? 'included (rebuilt unsigned)'
-              : 'none'} · SLO: {parsedDna.workspace.slo ? 'included' : 'default'} · Context policy: {parsedDna
-              .workspace.contextPolicy
-              ? 'included'
-              : 'default'}
+            Niche: {parsedDna.workspace.niche} · Contract: {dnaImportPreview.hasContractDraft
+              ? 'fresh unsigned draft'
+              : 'none'} · Persona: {dnaImportPreview.hasPersona ? 'included' : 'none'} · Goals: {dnaImportPreview.goalCount}
           </small>
+          <ul class="vp-dialog-hint" style="margin: 4px 0; padding-inline-start: 18px;">
+            {#each dnaImportPreview.omittedNote as note (note)}
+              <li>{note}</li>
+            {/each}
+          </ul>
+          {#if !dnaImportPreview.valid}
+            <div class="vp-dialog-conflicts" role="alert">
+              <strong>Import blocked until resolved:</strong>
+              <ul>
+                {#each dnaImportPreview.errors as msg (msg)}
+                  <li>{msg}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
           <label>
             New workspace name
             <input aria-label="Imported workspace name" dir="auto" bind:value={dnaName} />
@@ -1065,6 +1223,155 @@
           {/if}
         </div>
       {/if}
+    {:else if dialog.kind === 'workspace-identity'}
+      <p>
+        Define this workspace's persona (goal, audience, voice, constraints) and catalog-backed
+        goals. Progress is computed from real catalog activity — no fabricated metrics.
+      </p>
+      <label>
+        Persona goal
+        <input
+          aria-label="Persona goal"
+          dir="auto"
+          placeholder="e.g. Teach clinical imaging safely"
+          bind:value={personaGoal}
+        />
+      </label>
+      <label>
+        Target audience
+        <input
+          aria-label="Persona audience"
+          dir="auto"
+          placeholder="e.g. First-year radiology residents"
+          bind:value={personaAudience}
+        />
+      </label>
+      <label>
+        Voice tone
+        <select aria-label="Persona voice tone" bind:value={personaVoice}>
+          {#each workspaceVoiceTones as tone (tone)}
+            <option value={tone}>{tone}</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Constraints (one per line)
+        <textarea
+          aria-label="Persona constraints"
+          dir="auto"
+          rows="3"
+          placeholder={'No patient identifiers\nCite peer-reviewed sources\nAvoid speculative claims'}
+          bind:value={personaConstraints}></textarea>
+      </label>
+
+      <fieldset class="vp-template-picker">
+        <legend>Goals &amp; OKRs</legend>
+        {#each identityGoals as goal (goal.id)}
+          <div class="vp-dialog-inline" style="flex-wrap: wrap; gap: 6px;">
+            <input
+              aria-label="Goal title"
+              dir="auto"
+              placeholder="Goal title"
+              bind:value={goal.title}
+            />
+            <select aria-label="Goal metric" bind:value={goal.metric}>
+              {#each workspaceGoalMetrics as metric (metric)}
+                <option value={metric}>{metric}</option>
+              {/each}
+            </select>
+            <input aria-label="Goal target" type="number" min="1" bind:value={goal.target} />
+            <button
+              type="button"
+              class="vp-dialog-cancel"
+              onclick={() => removeIdentityGoal(goal.id)}
+            >
+              Remove
+            </button>
+          </div>
+        {/each}
+        <button type="button" class="vp-dialog-cancel" onclick={addIdentityGoal}>Add goal</button>
+        <small class="vp-dialog-hint">
+          Metrics count real catalog data: completed/active/total projects, or scheduled publication
+          targets (never actual publishes).
+        </small>
+      </fieldset>
+    {:else if dialog.kind === 'choose-workspace-action'}
+      <p>
+        {dialog.action === 'start-project'
+          ? 'Confirm the destination workspace before creating a new Draft project.'
+          : 'Confirm the destination workspace before opening its scoped Media Library.'}
+      </p>
+      <label>
+        Target workspace
+        <select aria-label="Target workspace" bind:value={chosenWorkspaceId}>
+          {#each dialog.workspaces as ws (ws.workspaceId)}
+            <option value={ws.workspaceId}>{ws.name} ({ws.workspaceId})</option>
+          {/each}
+        </select>
+      </label>
+    {:else if dialog.kind === 'quick-idea-capture'}
+      <p>
+        Capture a raw idea directly into the chosen workspace’s canonical Ideas Lab (session-scoped
+        owner — no duplicate Idea store in Home).
+      </p>
+      <label>
+        Target workspace
+        <select aria-label="Idea target workspace" bind:value={chosenWorkspaceId}>
+          {#each dialog.workspaces as ws (ws.workspaceId)}
+            <option value={ws.workspaceId}>{ws.name} ({ws.workspaceId})</option>
+          {/each}
+        </select>
+      </label>
+      <label>
+        Idea title
+        <input
+          aria-label="Idea title"
+          dir="auto"
+          placeholder="e.g. Why ancient canals shaped Baghdad neighborhoods"
+          bind:value={quickIdeaTitle}
+        />
+      </label>
+      <label>
+        Opening hook (optional)
+        <input
+          aria-label="Idea hook"
+          dir="auto"
+          placeholder="First 10-second premise…"
+          bind:value={quickIdeaHook}
+        />
+      </label>
+      <label>
+        Notes / summary (optional)
+        <textarea aria-label="Idea summary" dir="auto" rows="2" bind:value={quickIdeaSummary}
+        ></textarea>
+      </label>
+    {:else if dialog.kind === 'fork-workspace'}
+      <p>
+        Review the exact Sandbox Fork preview before creating a disposable copy of
+        <strong dir="auto">{dialog.preview.sourceName}</strong> (r{dialog.preview.sourceRevision}).
+        The source workspace remains untouched.
+      </p>
+      <label>
+        Sandbox workspace name
+        <input aria-label="Fork workspace name" dir="auto" bind:value={forkName} />
+      </label>
+      <div class="vp-dialog-preview" data-fork-preview="ready">
+        <div class="vp-dialog-preview-head">
+          <strong>Will copy ({dialog.preview.projectCount} project plan(s))</strong>
+          <span>Disposable · {dialog.preview.defaultTtlDays}d TTL</span>
+        </div>
+        <ul class="vp-dialog-hint" style="margin: 4px 0; padding-inline-start: 18px;">
+          {#each dialog.preview.willCopy as line (line)}
+            <li>{line}</li>
+          {/each}
+        </ul>
+        <strong>Explicitly omitted (never cloned):</strong>
+        <ul class="vp-dialog-hint" style="margin: 4px 0; padding-inline-start: 18px;">
+          {#each dialog.preview.willOmit as line (line)}
+            <li>{line}</li>
+          {/each}
+        </ul>
+      </div>
     {:else if dialog.kind === 'import-bundle'}
       <p>
         Import a validated local JSON project bundle (<code>schemaVersion: 1</code>) into
@@ -1175,6 +1482,14 @@
           Download JSON bundle
         {:else if dialog.kind === 'import-dna'}
           {parsedDna ? 'Create workspace from DNA' : 'Validate & preview'}
+        {:else if dialog.kind === 'workspace-identity'}
+          Save identity
+        {:else if dialog.kind === 'choose-workspace-action'}
+          {dialog.action === 'start-project' ? 'Continue to New Project' : 'Open Media Library'}
+        {:else if dialog.kind === 'quick-idea-capture'}
+          Capture idea
+        {:else if dialog.kind === 'fork-workspace'}
+          Create Sandbox Fork
         {:else if dialog.kind === 'import-bundle'}
           {parsedBundle && importPreview ? 'Apply import' : 'Validate & preview'}
         {:else}

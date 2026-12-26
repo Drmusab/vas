@@ -1,0 +1,79 @@
+{
+  "checkedAt": "2026-12-26T02:10:48.840Z",
+  "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
+  "checks": [
+    {
+      "name": "Global Home renders Workspaces command center in Focus mode with Daily Briefing and Quick Actions",
+      "passed": true
+    },
+    {
+      "name": "Start project Quick Action opens explicit target workspace chooser when multiple workspaces exist",
+      "passed": true
+    },
+    {
+      "name": "Explicit workspace choice opens New Project dialog scoped strictly to History",
+      "passed": true
+    },
+    {
+      "name": "Quick Idea Capture writes to canonical Ideas Lab and increments session count",
+      "passed": true
+    },
+    {
+      "name": "Review mode displays unified Decision Queue and Activity Mirror with honest first-visit Since You Were Away",
+      "passed": true
+    },
+    {
+      "name": "Launch mode displays CAL-01 scheduling windows, Readiness coverage, and workspace templates",
+      "passed": true
+    },
+    {
+      "name": "Admin mode displays unified System Health, Health Doctor, Contracts, and Deterministic What-if Preview",
+      "passed": true
+    },
+    {
+      "name": "Home mode switching remains responsive ([16.1,32.5,33.5,32.5,34.3]ms, 1503 DOM nodes)",
+      "passed": true
+    },
+    {
+      "name": "Workspace identity persona saves through revision-guarded catalog command",
+      "passed": true
+    },
+    {
+      "name": "Fork Sandbox opens read-only preview listing copied Draft reset and omitted contracts/receipts",
+      "passed": true
+    },
+    {
+      "name": "Forked sandbox opens isolated disposable workspace with all copied projects reset to Draft",
+      "passed": true
+    },
+    {
+      "name": "Home has zero horizontal overflow at 1920x1080",
+      "passed": true
+    },
+    {
+      "name": "Home has zero horizontal overflow at 1440x900",
+      "passed": true
+    },
+    {
+      "name": "Home has zero horizontal overflow at 960x640",
+      "passed": true
+    },
+    {
+      "name": "Home has zero horizontal overflow at 748x900",
+      "passed": true
+    },
+    {
+      "name": "Home has zero horizontal overflow at 480x844",
+      "passed": true
+    },
+    {
+      "name": "No off-origin frontend requests or API calls",
+      "passed": true
+    },
+    {
+      "name": "No uncaught browser runtime errors",
+      "passed": true
+    }
+  ],
+  "uncaughtErrors": []
+}

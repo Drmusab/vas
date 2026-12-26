@@ -125,14 +125,18 @@
   // Agenda virtualization for dense datasets (> 60 items)
   const AGENDA_VIRTUAL_THRESHOLD = 60;
   const AGENDA_ROW_PX = 64;
+  let agendaListEl = $state<HTMLDivElement | null>(null);
   let agendaScrollTop = $state(0);
   const agendaViewportPx = 520;
 
   // Selection & Inspector
   let selectedEventId = $state<string | null>(null);
   let inspectorRef = $state<CalendarEventInspector | null>(null);
+  let timelineRef = $state<CalendarDeliveryTimeline | null>(null);
   let lastInspectorTrigger: HTMLElement | null = null;
+  let lastInspectorEventId: string | null = null;
   let monthGridEl = $state<HTMLElement | null>(null);
+  let workbenchEl = $state<HTMLElement | null>(null);
 
   // Dialogs & pending previews
   let bookingOpen = $state(false);
@@ -297,12 +301,21 @@
       : filteredEvents,
   );
   let useAgendaVirtual = $derived(agenda.length > AGENDA_VIRTUAL_THRESHOLD);
+  let agendaMaxScrollTop = $derived(
+    useAgendaVirtual ? Math.max(0, agenda.length * AGENDA_ROW_PX - agendaViewportPx) : 0,
+  );
+  let agendaClampedScrollTop = $derived(
+    useAgendaVirtual ? Math.min(agendaScrollTop, agendaMaxScrollTop) : 0,
+  );
   let agendaStartIdx = $derived(
-    useAgendaVirtual ? Math.max(0, Math.floor(agendaScrollTop / AGENDA_ROW_PX) - 4) : 0,
+    useAgendaVirtual ? Math.max(0, Math.floor(agendaClampedScrollTop / AGENDA_ROW_PX) - 4) : 0,
   );
   let agendaEndIdx = $derived(
     useAgendaVirtual
-      ? Math.min(agenda.length, Math.ceil((agendaScrollTop + agendaViewportPx) / AGENDA_ROW_PX) + 6)
+      ? Math.min(
+          agenda.length,
+          Math.ceil((agendaClampedScrollTop + agendaViewportPx) / AGENDA_ROW_PX) + 6,
+        )
       : agenda.length,
   );
   let visibleAgenda = $derived(agenda.slice(agendaStartIdx, agendaEndIdx));
@@ -310,6 +323,16 @@
   let agendaBottomSpacerPx = $derived(
     useAgendaVirtual ? Math.max(0, (agenda.length - agendaEndIdx) * AGENDA_ROW_PX) : 0,
   );
+
+  $effect(() => {
+    if (!useAgendaVirtual && agendaScrollTop !== 0) {
+      agendaScrollTop = 0;
+      if (agendaListEl) agendaListEl.scrollTop = 0;
+    } else if (useAgendaVirtual && agendaScrollTop > agendaMaxScrollTop) {
+      agendaScrollTop = agendaMaxScrollTop;
+      if (agendaListEl) agendaListEl.scrollTop = agendaMaxScrollTop;
+    }
+  });
 
   // Slice 5 O(N) Month event pre-bucketing (avoids 42 * O(N) re-filtering per render)
   let monthWeeks = $derived.by(() => {
@@ -608,6 +631,7 @@
     moveFocus = true,
   ) {
     lastInspectorTrigger = trigger ?? (document.activeElement as HTMLElement | null);
+    lastInspectorEventId = event.id;
     selectedEventId = event.id;
     if (event.displayDay) {
       focusedDay = event.displayDay;
@@ -619,17 +643,105 @@
     }
   }
 
-  function closeInspector() {
-    selectedEventId = null;
-    const returnTo = lastInspectorTrigger;
-    lastInspectorTrigger = null;
-    queueMicrotask(() => {
-      if (returnTo && returnTo.isConnected) {
-        returnTo.focus();
-      } else {
-        monthGridEl?.querySelector<HTMLElement>(`.calendar-day[data-day="${focusedDay}"]`)?.focus();
+  async function focusAgendaIndex(targetIdx: number, preferInspect = false): Promise<boolean> {
+    if (!agendaListEl || agenda.length === 0) return false;
+    const clamped = Math.max(0, Math.min(agenda.length - 1, targetIdx));
+    if (useAgendaVirtual) {
+      const targetTop = Math.max(
+        0,
+        Math.min(agendaMaxScrollTop, clamped * AGENDA_ROW_PX - Math.floor(agendaViewportPx / 3)),
+      );
+      if (clamped < agendaStartIdx + 2 || clamped >= agendaEndIdx - 2) {
+        agendaScrollTop = targetTop;
+        agendaListEl.scrollTop = targetTop;
       }
-    });
+    }
+    await tick();
+    const itemEl = agendaListEl.querySelector<HTMLElement>(`[data-agenda-pos="${clamped + 1}"]`);
+    const focusTarget = preferInspect
+      ? (itemEl?.querySelector<HTMLElement>('.agenda-inspect-btn, .vp-agenda-row') ?? itemEl)
+      : (itemEl?.querySelector<HTMLElement>('.vp-agenda-row, .agenda-inspect-btn') ?? itemEl);
+    if (focusTarget) {
+      focusTarget.focus();
+      return true;
+    }
+    agendaListEl.focus({ preventScroll: true });
+    return true;
+  }
+
+  function handleAgendaScroll(e: Event) {
+    if (!useAgendaVirtual) return;
+    const container = e.currentTarget as HTMLDivElement;
+    const activeBefore = document.activeElement as HTMLElement | null;
+    const hadFocusInside = Boolean(activeBefore && container.contains(activeBefore));
+    agendaScrollTop = container.scrollTop;
+    if (hadFocusInside) {
+      queueMicrotask(() => {
+        if (
+          activeBefore &&
+          !activeBefore.isConnected &&
+          (document.activeElement === document.body || !document.activeElement)
+        ) {
+          container.focus({ preventScroll: true });
+        }
+      });
+    }
+  }
+
+  $effect(() => {
+    const el = agendaListEl;
+    if (!el) return;
+    el.addEventListener('keydown', handleAgendaKeydown);
+    return () => el.removeEventListener('keydown', handleAgendaKeydown);
+  });
+
+  function handleAgendaKeydown(e: KeyboardEvent) {
+    if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) return;
+    const targetEl = e.target as HTMLElement | null;
+    const rowEl = targetEl?.closest<HTMLElement>('[data-agenda-pos]');
+    const currentIdx = rowEl ? Number(rowEl.dataset.agendaPos) - 1 : agendaStartIdx;
+    const pageStep = Math.max(1, Math.floor(agendaViewportPx / AGENDA_ROW_PX));
+    let nextIdx = currentIdx;
+    if (e.key === 'ArrowDown') nextIdx = currentIdx + 1;
+    else if (e.key === 'ArrowUp') nextIdx = currentIdx - 1;
+    else if (e.key === 'PageDown') nextIdx = currentIdx + pageStep;
+    else if (e.key === 'PageUp') nextIdx = currentIdx - pageStep;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = agenda.length - 1;
+    e.preventDefault();
+    void focusAgendaIndex(nextIdx, Boolean(targetEl?.classList.contains('agenda-inspect-btn')));
+  }
+
+  async function closeInspector() {
+    const closingId = lastInspectorEventId ?? selectedEventId;
+    const returnTo = lastInspectorTrigger;
+    selectedEventId = null;
+    lastInspectorTrigger = null;
+    lastInspectorEventId = null;
+    await tick();
+    if (returnTo && returnTo.isConnected) {
+      returnTo.focus();
+      return;
+    }
+    if (viewMode === 'timeline' && timelineRef) {
+      if (await timelineRef.focusEvent(closingId)) return;
+    }
+    if (closingId && agendaListEl) {
+      const agendaIdx = agenda.findIndex((item) => item.id === closingId);
+      if (agendaIdx >= 0 && (await focusAgendaIndex(agendaIdx, true))) return;
+    }
+    const dayCell = monthGridEl?.querySelector<HTMLElement>(
+      `.calendar-day[data-day="${focusedDay}"]`,
+    );
+    if (dayCell) {
+      dayCell.focus();
+      return;
+    }
+    if (agendaListEl) {
+      agendaListEl.focus({ preventScroll: true });
+      return;
+    }
+    workbenchEl?.querySelector<HTMLElement>('.view-switcher button.active')?.focus();
   }
 
   function eventKind(event: CalendarEventProjection): string {
@@ -1266,7 +1378,7 @@
 {#if notice}<p class="calendar-notice" role="status">{notice}</p>{/if}
 {#if actionError}<p class="calendar-error" role="alert">{actionError}</p>{/if}
 
-<div class="calendar-layout" class:has-inspector={Boolean(selectedEvent)}>
+<div bind:this={workbenchEl} class="calendar-layout" class:has-inspector={Boolean(selectedEvent)}>
   <div class="calendar-primary">
     <section
       class="vp-panel calendar-panel"
@@ -1756,6 +1868,7 @@
             </div>
           {:else if viewMode === 'timeline'}
             <CalendarDeliveryTimeline
+              bind:this={timelineRef}
               model={timelineModel}
               groupBy={timelineGroupBy}
               rangeDays={timelineRangeDays}
@@ -1815,18 +1928,21 @@
 
       {#if agenda.length}
         <div
+          bind:this={agendaListEl}
           class="vp-agenda-list"
+          role="list"
+          aria-label="Scheduled calendar items"
+          tabindex="-1"
           style={useAgendaVirtual
             ? `max-height: ${agendaViewportPx}px; overflow-y: auto;`
             : undefined}
-          onscroll={(e) => {
-            if (useAgendaVirtual) agendaScrollTop = e.currentTarget.scrollTop;
-          }}
+          onscroll={handleAgendaScroll}
         >
           {#if agendaTopSpacerPx > 0}
             <div style={`height: ${agendaTopSpacerPx}px;`} aria-hidden="true"></div>
           {/if}
-          {#each visibleAgenda as event (event.id)}
+          {#each visibleAgenda as event, agendaOffset (event.id)}
+            {@const agendaPos = agendaStartIdx + agendaOffset + 1}
             {@const editable =
               !!workspace &&
               event.kind === 'calendar-window' &&
@@ -1865,14 +1981,27 @@
             {/snippet}
 
             {#if isRunwayEvent(event)}
-              <a
-                class="vp-agenda-row"
-                data-agenda-source="runway"
-                data-readonly="true"
-                href={rowHref(event)}>{@render rowContent()}</a
+              <div
+                role="listitem"
+                aria-setsize={agenda.length}
+                aria-posinset={agendaPos}
+                data-agenda-pos={agendaPos}
               >
+                <a
+                  class="vp-agenda-row"
+                  data-agenda-source="runway"
+                  data-readonly="true"
+                  href={rowHref(event)}>{@render rowContent()}</a
+                >
+              </div>
             {:else if editable}
-              <div class="agenda-row-wrap">
+              <div
+                class="agenda-row-wrap"
+                role="listitem"
+                aria-setsize={agenda.length}
+                aria-posinset={agendaPos}
+                data-agenda-pos={agendaPos}
+              >
                 <button
                   class="vp-agenda-row"
                   data-agenda-source="booking"
@@ -1890,7 +2019,13 @@
                 </button>
               </div>
             {:else}
-              <div class="agenda-row-wrap">
+              <div
+                class="agenda-row-wrap"
+                role="listitem"
+                aria-setsize={agenda.length}
+                aria-posinset={agendaPos}
+                data-agenda-pos={agendaPos}
+              >
                 <a
                   class="vp-agenda-row"
                   data-agenda-source={event.kind === 'project-milestone'

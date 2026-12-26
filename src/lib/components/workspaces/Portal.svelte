@@ -35,11 +35,13 @@
   import { appendScopeQuery } from '$lib/data/navigation';
   import { aiSystemWorkspace } from '$lib/ai-system/workspace.svelte';
   import type { AgentRun } from '$lib/ai-system/domain';
-  import { parseStrictUtcMs } from '$lib/calendar/time';
+  import { calendarRepository } from '$lib/calendar/repository.svelte';
+  import { parseStrictUtcMs, resolveDeviceTimezone } from '$lib/calendar/time';
   import { deriveChannelOperationalStatus } from '$lib/channels/engine';
   import { channelsWorkspace } from '$lib/channels/workspace.svelte';
   import { showWorkspace } from '$lib/integration/lifetime.svelte';
   import { ideasSpaces } from '$lib/integration/ideas-spaces.svelte';
+  import { productionSpaces } from '$lib/integration/production-spaces.svelte';
   import { researchSpaces } from '$lib/integration/research-spaces.svelte';
   import { loadWorkspaceEpisodes, seriesSpaces } from '$lib/integration/series-spaces.svelte';
   import { productionSession } from '$lib/integration/session';
@@ -58,13 +60,13 @@
     createLatestLoader,
     DEFAULT_DISPOSABLE_TTL_DAYS,
     defaultWorkspaceSlo,
-    effectiveWorkspaceState,
     episodeLinkHealth,
     evaluateWorkspaceHealth,
     expiredWorkspaces,
     findProject,
     findWorkspace,
     formatCalendarDay,
+    previewForkWorkspace,
     projectStatuses,
     sampleStories,
     resolveWorkspaceSlo,
@@ -90,9 +92,27 @@
     type WorkspaceTone,
     exportWorkspaceDna,
     type WorkspaceDnaV1,
+    type WorkspacePersona,
+    type WorkspaceGoal,
+    type WorkspaceGoalMetric,
   } from '$lib/workspaces/catalog';
   import type { BundleConflictResolution, ProjectBundleV1 } from '$lib/workspaces/bundle';
   import type { WorkspaceInboxItem } from '$lib/workspaces/inbox';
+  import {
+    DEFAULT_HOME_PREFS,
+    loadHomePresentationPrefs,
+    saveHomePresentationPrefs,
+    type HomeA11yPrefs,
+    type HomeMode,
+  } from '$lib/workspaces/home-preferences';
+  import {
+    buildHomeCommandCenterModel,
+    type HomeAttentionItem,
+    type HomeFollowUpNote,
+    type HomeNextBestAction,
+    type HomeReadinessSample,
+    type HomeSnoozeEntry,
+  } from '$lib/workspaces/home-command-center';
   import {
     episodeHref,
     portalHref,
@@ -101,9 +121,9 @@
   } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
   import { getVisualMemory, resumeHref } from '$lib/workspaces/visual-memory';
-  import { workspaceTemplates } from '$lib/workspaces/templates';
   import AgendaList from './AgendaList.svelte';
   import CalendarWorkbench from './CalendarWorkbench.svelte';
+  import HomeCommandCenter from './HomeCommandCenter.svelte';
   import PortalDialog, { type DialogState } from './PortalDialog.svelte';
   import ProjectScript from './ProjectScript.svelte';
   import WorkspaceBadge from './WorkspaceBadge.svelte';
@@ -113,6 +133,8 @@
 
   const session = productionSession();
   const registry = workspaceRegistry(session);
+  const calRepo = calendarRepository(session);
+  const prodSpaces = productionSpaces(session);
   const visualMemory = getVisualMemory();
   const ideas = ideasSpaces(session);
   const research = researchSpaces(session);
@@ -121,6 +143,7 @@
   const channels = channelsWorkspace(session);
 
   let hydrated = $state(false);
+  let displayZone = $state('UTC');
   let search = $state('');
   let dialog = $state<DialogState | null>(null);
   let toast = $state('');
@@ -129,188 +152,242 @@
   let contractVerification = $state<{ id: string; result: ContractVerification } | null>(null);
   let contractAmending = $state<{ id: string; revision: number } | null>(null);
   let expandedStoryId = $state('');
-  let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
   let projectStatusFilter = $state<'All' | ProjectStatus>('All');
-  // ── Personal Command Center (Home) ─────────────────────────────────
-  type HomeMode = 'focus' | 'review' | 'launch' | 'admin';
-  const HOME_MODE_KEY = 'vas.home-mode.v1';
-  const homeModes: { id: HomeMode; label: string }[] = [
-    { id: 'focus', label: 'Focus' },
-    { id: 'review', label: 'Review' },
-    { id: 'launch', label: 'Launch' },
-    { id: 'admin', label: 'Admin' },
-  ];
-  let homeMode = $state<HomeMode>('focus');
 
-  // استعادة الاختيار المحفوظ (جلسة المتصفح) ثم حفظه عند كل تغيير
+  // ── Non-authoritative Home presentation preferences (validated) ──
+  let homeMode = $state<HomeMode>(DEFAULT_HOME_PREFS.homeMode);
+  let a11y = $state<HomeA11yPrefs>({ ...DEFAULT_HOME_PREFS.a11y });
+  let previousVisitIso = $state<string | null>(null);
+  let currentVisitIso = $state<string | null>(null);
+
+  // ── Session-only queue visibility metadata (NEVER persisted as authoritative state) ──
+  let snoozes = $state<Record<string, HomeSnoozeEntry>>({});
+  let followUpNotes = $state<Record<string, HomeFollowUpNote>>({});
+
+  let nowIso = $derived(registry.lifecycleNow || calRepo.nowIso());
+
   $effect(() => {
     if (!hydrated) return;
-    try {
-      const saved = localStorage.getItem(HOME_MODE_KEY);
-      if (saved === 'focus' || saved === 'review' || saved === 'launch' || saved === 'admin')
-        homeMode = saved;
-    } catch {
-      /* تفضيل اختياري */
-    }
-  });
-  $effect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(HOME_MODE_KEY, homeMode);
-    } catch {
-      /* تفضيل اختياري */
-    }
+    const root = document.documentElement;
+    root.dataset.contrast = a11y.contrast ? 'high' : 'normal';
+    root.dataset.textScale = a11y.textScale;
+    root.dir = a11y.rtl ? 'rtl' : 'ltr';
+    root.lang = a11y.rtl ? 'ar' : 'en';
+    saveHomePresentationPrefs(typeof localStorage !== 'undefined' ? localStorage : null, {
+      homeMode,
+      a11y,
+      lastVisitIso: currentVisitIso,
+    });
   });
 
-  // Daily Briefing: جملة واحدة من أعداد حقيقية
-  let dailyBriefing = $derived.by(() => {
-    const today = registry.lifecycleNow ? registry.lifecycleNow.slice(0, 10) : '';
-    const changed = new Set(recentProjects.map((i) => i.workspace.workspaceId)).size;
-    const pending = ai.approvalRequests.filter((r) => r.status === 'pending').length;
-    const attention = channels.dataset.connections.filter((c) => c.status !== 'connected').length;
-    const overdue = today
-      ? calendarAgenda(registry.data).filter((e) => e.milestone.date < today).length
-      : 0;
-    const parts: string[] = [];
-    if (changed) parts.push(`${changed} workspace(s) with recent activity`);
-    if (pending) parts.push(`${pending} approval(s) awaiting you`);
-    if (attention) parts.push(`${attention} connection(s) not connected (local simulation)`);
-    if (overdue) parts.push(`${overdue} overdue target(s)`);
-    return parts.length
-      ? parts.join(' · ')
-      : 'All quiet — no pending approvals, overdue targets, or connection issues.';
+  // ── Scoped Home Command Center Read Model (computed only when on Global Home) ──
+  let homeCalendarSnapshot = $derived.by(() => {
+    if (location.kind !== 'home') return null;
+    return calRepo.querySession(session, {
+      scope: { mode: 'global' },
+      displayZone,
+      includeLegacyFixtures: false,
+      includeUnscheduled: true,
+    });
   });
 
-  // Review Mode: ثلاث قوائم حقيقية
-  let pendingApprovals = $derived(ai.approvalRequests.filter((r) => r.status === 'pending'));
-  let savedSignals = $derived.by(() =>
-    activeWorkspaces.flatMap((ws) =>
-      registry
-        .inboxFor(ws.workspaceId)
-        .filter((i) => i.status === 'saved')
-        .map((item) => ({ item, ws })),
-    ),
-  );
-  let overdueAgenda = $derived.by(() => {
-    const today = registry.lifecycleNow ? registry.lifecycleNow.slice(0, 10) : '';
-    if (!today) return [];
-    return calendarAgenda(registry.data)
-      .filter((e) => e.milestone.date < today)
-      .sort((a, b) => a.milestone.date.localeCompare(b.milestone.date));
+  let homeCalendarConflicts = $derived.by(() => {
+    if (location.kind !== 'home') return [];
+    return calRepo.evaluateScopeConflicts(session, { mode: 'global' });
   });
 
-  // Admin Mode: صحة + عقود + اتصالات + تخزين (محاكاة محلية)
-  let adminStats = $derived.by(() => {
-    const contracts = { active: 0, suspended: 0, unsigned: 0, none: 0 };
-    for (const ws of activeWorkspaces) {
-      const c = activeContract(registry.data, ws.workspaceId);
-      if (!c) {
-        contracts.none += 1;
-        continue;
-      }
-      if (c.status === 'suspended') contracts.suspended += 1;
-      else if (c.status === 'active') {
-        contracts.active += 1;
-        if (!c.signature) contracts.unsigned += 1;
-      }
+  let homeReadinessSamples = $derived.by<HomeReadinessSample[]>(() => {
+    if (location.kind !== 'home') return [];
+    const samples: HomeReadinessSample[] = [];
+    for (const proj of registry.data.projects) {
+      if (proj.archived) continue;
+      const r = prodSpaces.peekReadiness(proj);
+      if (!r) continue;
+      const snap = r.snapshot;
+      const blockers = snap.live.rows.filter((row) => row.blocks).length;
+      const status = snap.status;
+      const gateState: HomeReadinessSample['gateState'] =
+        status === 'GO' || status === 'CONDITIONAL GO'
+          ? 'GO'
+          : status === 'NO-GO' || status === 'Rejected'
+            ? 'NO-GO'
+            : status === 'STALE' || status === 'Expired'
+              ? 'STALE'
+              : status === 'Awaiting authorization' || status === 'Awaiting approval'
+                ? 'AWAITING_AUTH'
+                : status === 'Not evaluated'
+                  ? 'EMPTY'
+                  : 'HOLD';
+      samples.push({
+        workspaceId: proj.workspaceId,
+        projectId: proj.projectId,
+        projectTitle: proj.title,
+        gateState,
+        blockerCount: blockers,
+        summary: `${status}${blockers > 0 ? ` · ${blockers} blocking rule(s)` : ''}`,
+      });
     }
-    const connections = channels.dataset.connections;
-    const health = [...healthReports.values()];
-    return {
-      contracts,
-      connected: connections.filter((c) => c.status === 'connected').length,
-      totalConnections: connections.length,
-      unknownConnections: connections.filter((c) => c.status === 'unknown').length,
-      expired: registry.lifecycleNow
-        ? expiredWorkspaces(registry.data, registry.lifecycleNow).length
-        : 0,
-      storage: registry.persistenceIssue
-        ? 'issue'
-        : registry.hasUnsavedChanges()
-          ? 'unsaved'
-          : 'saved',
-      healthy: health.filter((r) => r.state === 'healthy').length,
-      warning: health.filter((r) => r.state === 'warning').length,
-      critical: health.filter((r) => r.state === 'critical').length,
+    return samples;
+  });
+
+  let homeModel = $derived.by(() => {
+    if (location.kind !== 'home' || !homeCalendarSnapshot) return null;
+    const opWorkspaceById = new Map(ai.operationSnapshots.map((o) => [o.id, o.workspaceId]));
+    const accountWorkspaces = new Map(
+      channels.dataset.accounts.map((a) => [a.id, a.workspaceAccessRefs]),
+    );
+    return buildHomeCommandCenterModel({
+      catalog: registry.data,
+      inbox: registry.inbox,
+      recentProjects,
+      healthReports,
+      calendarSnapshot: homeCalendarSnapshot,
+      calendarConflicts: homeCalendarConflicts,
+      calendarAuditLog: calRepo.auditLog,
+      approvals: ai.approvalRequests.map((r) => ({
+        id: r.id,
+        operationSnapshotId: r.operationSnapshotId,
+        workspaceId: opWorkspaceById.get(r.operationSnapshotId) ?? null,
+        status: r.status,
+        requestedAt: r.requestedAt ?? null,
+      })),
+      approvalReceipts: ai.approvalReceipts.map((rcpt) => {
+        const req = ai.approvalRequests.find((r) => r.id === rcpt.requestId);
+        return {
+          requestId: rcpt.requestId,
+          workspaceId: req ? (opWorkspaceById.get(req.operationSnapshotId) ?? null) : null,
+          reviewedAt: rcpt.reviewedAt ?? null,
+          decision: rcpt.decision,
+        };
+      }),
+      runs: ai.runs.map((run) => ({
+        id: run.id,
+        workspaceId: run.workspaceId,
+        status: run.status,
+        startedAt: run.startedAt ?? null,
+        completedAt: run.completedAt ?? null,
+      })),
+      connections: channels.dataset.connections.map((conn) => ({
+        id: conn.id,
+        workspaceIds: accountWorkspaces.get(conn.accountRef) ?? [],
+        status: conn.status,
+      })),
+      incidents: channels.dataset.incidents.map((inc) => ({
+        id: inc.id,
+        workspaceId: inc.workspaceId,
+        summary: `${inc.title} · ${inc.businessImpact}`,
+        severity: inc.severity === 'critical' ? 'critical' : 'warning',
+        openedAtIso: null,
+      })),
+      readinessSamples: homeReadinessSamples,
+      pendingAutoArchive,
+      acknowledgedKeys: registry.acknowledgedAlerts,
+      snoozes,
+      persistenceIssue: registry.persistenceIssue,
+      hasUnsavedChanges: registry.hasUnsavedChanges(),
+      nowIso,
+      displayZone,
+      previousVisitIso,
+    });
+  });
+
+  function snoozeItemTomorrow(item: HomeAttentionItem) {
+    const untilIso = new Date(parseStrictUtcMs(nowIso) + WORKSPACE_DAY_MS).toISOString();
+    snoozes = {
+      ...snoozes,
+      [item.id]: {
+        itemId: item.id,
+        workspaceId: item.workspaceId,
+        untilIso,
+        createdAtIso: nowIso,
+        reason: 'Snoozed 24h in this session',
+      },
     };
-  });
+    showToast(`Snoozed "${item.title}" for 24h (session-only; owner blockers stay enforced).`);
+  }
 
-  // Next Best Action: خطوة واحدة فقط لكل مساحة عمل، بأولوية صارمة
-  type NextAction = {
-    workspace: Workspace;
-    label: string;
-    kind: 'overdue' | 'signal' | 'draft' | 'create' | 'open';
-    projectRef?: { workspaceId: string; projectId: string };
-    signal?: WorkspaceInboxItem;
-  };
-  let nextBestActions = $derived.by(() => {
-    const today = registry.lifecycleNow ? registry.lifecycleNow.slice(0, 10) : '';
-    const agenda = calendarAgenda(registry.data);
-    const out: NextAction[] = [];
-    for (const ws of activeWorkspaces) {
-      const overdue = today
-        ? agenda.find((e) => e.workspaceId === ws.workspaceId && e.milestone.date < today)
-        : undefined;
-      if (overdue) {
-        out.push({
-          workspace: ws,
-          kind: 'overdue',
-          label: `Review overdue "${overdue.milestone.kind}" target (${overdue.projectTitle})`,
-          projectRef: { workspaceId: overdue.workspaceId, projectId: overdue.projectId },
-        });
-        continue;
-      }
-      const signal = registry.inboxFor(ws.workspaceId).find((i) => i.status === 'saved');
-      if (signal) {
-        out.push({
-          workspace: ws,
-          kind: 'signal',
-          label: `Promote signal "${signal.title}" to a project`,
-          signal,
-        });
-        continue;
-      }
-      const projects = registry.data.projects.filter(
-        (p) => p.workspaceId === ws.workspaceId && !p.archived,
-      );
-      const draft = projects.find((p) => p.status === 'Draft');
-      if (draft) {
-        out.push({
-          workspace: ws,
-          kind: 'draft',
-          label: `Continue draft "${draft.title}"`,
-          projectRef: { workspaceId: draft.workspaceId, projectId: draft.projectId },
-        });
-        continue;
-      }
-      if (projects.length === 0) {
-        out.push({
-          workspace: ws,
-          kind: 'create',
-          label: 'Create the first project in this workspace',
-        });
-        continue;
-      }
-      out.push({ workspace: ws, kind: 'open', label: 'Resume where you left off' });
-    }
-    return out;
-  });
+  function snoozeItemOnRevision(item: HomeAttentionItem) {
+    // Strictly uses canonical item.workspaceId + item.sourceRevision / ws.revision — NEVER name lookup or activeWorkspaces[0]
+    const ws = findWorkspace(registry.data, item.workspaceId);
+    if (!ws) return;
+    const rev = item.sourceRevision ?? ws.revision;
+    snoozes = {
+      ...snoozes,
+      [item.id]: {
+        itemId: item.id,
+        workspaceId: ws.workspaceId,
+        revisionAtSnooze: rev,
+        createdAtIso: nowIso,
+        reason: `Snoozed until r${rev} changes`,
+      },
+    };
+    showToast(`Snoozed "${item.title}" until r${rev} changes (session-only).`);
+  }
 
-  function runNextAction(action: NextAction) {
-    switch (action.kind) {
-      case 'overdue':
-      case 'draft':
-        if (action.projectRef) void navigate(portalHref(action.projectRef));
-        break;
-      case 'signal':
-        if (action.signal) openPromoteInboxDialog(action.workspace, action.signal);
-        break;
-      case 'create':
-        openNewProjectDialog(action.workspace);
-        break;
-      default:
-        void navigate(resumeHref($visualMemory, registry.data, action.workspace.workspaceId));
+  function unsnoozeItem(itemId: string) {
+    const next = { ...snoozes };
+    delete next[itemId];
+    snoozes = next;
+  }
+
+  function batchAcknowledgeItems(selected: readonly HomeAttentionItem[]) {
+    const eligible = selected.filter((i) => !i.isHardBlocker);
+    for (const item of eligible) registry.ackAlert(item.id);
+    showToast(`Acknowledged ${eligible.length} non-blocking item(s) locally.`);
+  }
+
+  function batchSnoozeItemsTomorrow(selected: readonly HomeAttentionItem[]) {
+    const eligible = selected.filter((i) => !i.isHardBlocker);
+    const untilIso = new Date(parseStrictUtcMs(nowIso) + WORKSPACE_DAY_MS).toISOString();
+    const updates: Record<string, HomeSnoozeEntry> = {};
+    for (const item of eligible) {
+      updates[item.id] = {
+        itemId: item.id,
+        workspaceId: item.workspaceId,
+        untilIso,
+        createdAtIso: nowIso,
+        reason: 'Batch snoozed 24h in this session',
+      };
     }
+    snoozes = { ...snoozes, ...updates };
+    showToast(`Snoozed ${eligible.length} non-blocking item(s) for 24h (session-only).`);
+  }
+
+  function saveFollowUpNote(item: HomeAttentionItem, label: string, note: string) {
+    followUpNotes = {
+      ...followUpNotes,
+      [item.id]: {
+        itemId: item.id,
+        workspaceId: item.workspaceId,
+        label,
+        note,
+        createdAtIso: nowIso,
+      },
+    };
+    showToast('Saved local follow-up note (session-only; no authority transferred).');
+  }
+
+  function promoteSignalFromHome(workspaceId: string, signalId: string) {
+    const ws = findWorkspace(registry.data, workspaceId);
+    const item = registry.inboxFor(workspaceId).find((i) => i.signalId === signalId);
+    if (!ws || !item) return;
+    openPromoteInboxDialog(ws, item);
+  }
+
+  function runNextAction(action: HomeNextBestAction) {
+    if (action.kind === 'signal' && action.signal) {
+      openPromoteInboxDialog(action.workspace, action.signal);
+      return;
+    }
+    if (action.kind === 'create') {
+      openNewProjectDialog(action.workspace);
+      return;
+    }
+    if (action.kind === 'open') {
+      void navigate(resumeHref($visualMemory, registry.data, action.workspace.workspaceId));
+      return;
+    }
+    void navigate(action.href);
   }
 
   const episodeLoader = createLatestLoader<string, EpisodeOption[] | null>();
@@ -341,6 +418,9 @@
 
   let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
   let archivedWorkspaces = $derived(registry.data.workspaces.filter((ws) => ws.archived));
+  let ideaGardenCount = $derived(
+    activeWorkspaces.reduce((n, ws) => n + ideas.peekCount(ws.workspaceId), 0),
+  );
   const healthLabels: Record<HealthDimensionId, string> = {
     overdue: 'Milestone targets',
     connections: 'Connections',
@@ -561,123 +641,6 @@
         ),
     ),
   );
-  // ── System Health Overview (Home) ───────────────────────────────────
-  let systemHealth = $derived.by(() => {
-    // 1) صحة مساحات العمل: تقارير حقيقية من evaluateWorkspaceHealth
-    const reports = [...healthReports.values()];
-    const workspaces = {
-      healthy: reports.filter((r) => r.state === 'healthy').length,
-      warning: reports.filter((r) => r.state === 'warning').length,
-      critical: reports.filter((r) => r.state === 'critical').length,
-      unknown:
-        activeWorkspaces.length -
-        reports.length +
-        reports.filter((r) => r.state === 'unknown').length,
-    };
-
-    // 2) الاتصالات والحوادث (سجل محلي محاكى — سنصرّح بذلك في الواجهة)
-    const connections = channels.dataset.connections;
-    const connected = connections.filter((c) => c.status === 'connected').length;
-    const unknownConnections = connections.filter((c) => c.status === 'unknown').length;
-    const incidents = channels.dataset.incidents.length;
-
-    // 3) الموافقات البشرية المعلّقة والتشغيلات الفاشلة
-    const pendingApprovals = ai.approvalRequests.filter((r) => r.status === 'pending').length;
-    const failedRuns = ai.runs.filter((r) => r.status === 'failed').length;
-
-    // 4) مساحات العمل القابلة للانتهاء خلال 3 أيام
-    const expiringSoon = activeWorkspaces.filter((ws) => {
-      const days = ttlDaysRemaining(ws, registry.lifecycleNow);
-      return days !== null && days <= 3;
-    }).length;
-
-    // 5) إشارات أمنية من العقود: معلّقة (تمنع التحرير) أو غير موقّعة
-    let unsignedContracts = 0;
-    let suspendedContracts = 0;
-    for (const ws of activeWorkspaces) {
-      const contract = activeContract(registry.data, ws.workspaceId);
-      if (!contract) continue;
-      if (contract.status === 'suspended') suspendedContracts += 1;
-      else if (contract.status === 'active' && !contract.signature) unsignedContracts += 1;
-    }
-
-    // 6) حالة حفظ البيانات محليًا (لا مزامنة سحابية في هذا المشروع)
-    const storageState = registry.persistenceIssue
-      ? 'critical'
-      : registry.hasUnsavedChanges()
-        ? 'warning'
-        : 'healthy';
-
-    // 7) تنبيهات موحّدة: تنبيهات الصحة الحقيقية + تنبيهات النظام، مع احترام الإقرار
-    const extraAlerts: { key: string; severity: 'warning' | 'critical'; message: string }[] = [];
-    if (registry.persistenceIssue)
-      extraAlerts.push({
-        key: 'system:storage',
-        severity: 'critical',
-        message: registry.persistenceIssue,
-      });
-    if (suspendedContracts > 0)
-      extraAlerts.push({
-        key: 'system:suspended-contracts',
-        severity: 'critical',
-        message: `${suspendedContracts} workspace contract(s) suspended — editing is blocked.`,
-      });
-    if (incidents > 0)
-      extraAlerts.push({
-        key: 'system:incidents',
-        severity: 'warning',
-        message: `${incidents} channel incident(s) open (local simulation).`,
-      });
-    if (failedRuns > 0)
-      extraAlerts.push({
-        key: 'system:failed-runs',
-        severity: 'warning',
-        message: `${failedRuns} failed agent run(s) recorded.`,
-      });
-    if (unsignedContracts > 0)
-      extraAlerts.push({
-        key: 'system:unsigned-contracts',
-        severity: 'warning',
-        message: `${unsignedContracts} active contract(s) unsigned — integrity not self-signed yet.`,
-      });
-    if (expiringSoon > 0)
-      extraAlerts.push({
-        key: 'system:expiring',
-        severity: 'warning',
-        message: `${expiringSoon} disposable workspace(s) expire within 3 days.`,
-      });
-
-    const alerts = [...extraAlerts, ...reports.flatMap((r) => r.alerts)]
-      .filter((a) => !registry.isAlertAcked(a.key))
-      .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1))
-      .slice(0, 6);
-
-    // 8) الحالة الكلية: الحرج يسبق التحذير، وغياب الأدلة = unknown وليس healthy
-    const overall =
-      workspaces.critical > 0 || storageState === 'critical'
-        ? 'critical'
-        : workspaces.warning > 0 ||
-            incidents > 0 ||
-            expiringSoon > 0 ||
-            suspendedContracts > 0 ||
-            storageState === 'warning'
-          ? 'warning'
-          : reports.length === 0
-            ? 'unknown'
-            : 'healthy';
-
-    return {
-      overall,
-      workspaces,
-      connected,
-      totalConnections: connections.length,
-      unknownConnections,
-      pendingApprovals,
-      failedRuns,
-      storageState,
-      alerts,
-    };
-  });
   let previewDays = $state<number | undefined>(7);
   let previewNames = $state<string[] | null>(null);
 
@@ -794,6 +757,14 @@
   showWorkspace(session.workspaceLabel, () => activeWorkspace?.name ?? 'Home');
 
   onMount(() => {
+    displayZone = resolveDeviceTimezone();
+    const prefs = loadHomePresentationPrefs(
+      typeof localStorage !== 'undefined' ? localStorage : null,
+    );
+    homeMode = prefs.homeMode;
+    a11y = prefs.a11y;
+    previousVisitIso = prefs.lastVisitIso;
+    currentVisitIso = new Date().toISOString();
     hydrated = true;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (!registry.hasUnsavedChanges()) return;
@@ -812,7 +783,6 @@
     dialog = null;
     actionError = '';
     expandedStoryId = '';
-    homeWorkspaceFilter = 'active';
     projectStatusFilter = 'All';
   });
 
@@ -1241,37 +1211,96 @@
     dialog = { kind: 'new-project', workspace };
   }
 
-  // ── Quick Actions helpers (Home) ─────────────────────────────────────
-
-  /** يختار مساحة العمل المستهدفة: الأحدث استخدامًا، وإلا الأولى النشطة. */
-  function quickTargetWorkspace(): Workspace | undefined {
-    for (const ref of registry.recent) {
-      const ws = findWorkspace(registry.data, ref.workspaceId);
-      if (ws && !ws.archived) return ws;
-    }
-    return activeWorkspaces[0];
-  }
-
-  /** إجراء سريع: بدء مشروع داخل مساحة عمل قائمة، أو إنشاء مساحة أولًا. */
+  // ── Quick Actions helpers (Home — ALWAYS explicit workspace target) ──
   function quickStartProject() {
-    const ws = quickTargetWorkspace();
-    if (!ws) {
-      showToast('Create a workspace first — every project lives inside one.');
+    const writable = activeWorkspaces.filter((ws) =>
+      contractAllowsEdits(registry.data, ws.workspaceId),
+    );
+    if (writable.length === 0) {
+      showToast('Create an editable workspace first — every project lives inside one.');
       dialog = { kind: 'new-workspace' };
       return;
     }
-    openNewProjectDialog(ws);
+    if (writable.length === 1) {
+      openNewProjectDialog(writable[0]);
+      return;
+    }
+    dialog = { kind: 'choose-workspace-action', action: 'start-project', workspaces: writable };
   }
 
-  /** إجراء سريع: استيراد أصول عبر Media Library ضمن نطاق مساحة العمل. */
   function quickImportAssets() {
-    const ws = quickTargetWorkspace();
-    if (!ws) {
+    if (activeWorkspaces.length === 0) {
       showToast('Create a workspace first — assets are stored per workspace.');
       dialog = { kind: 'new-workspace' };
       return;
     }
+    if (activeWorkspaces.length === 1) {
+      void navigate(appendScopeQuery('/library', activeWorkspaces[0]));
+      return;
+    }
+    dialog = {
+      kind: 'choose-workspace-action',
+      action: 'import-assets',
+      workspaces: activeWorkspaces,
+    };
+  }
+
+  function quickCaptureIdea() {
+    if (activeWorkspaces.length === 0) {
+      showToast('Create a workspace first — ideas belong to a scoped workspace.');
+      dialog = { kind: 'new-workspace' };
+      return;
+    }
+    dialog = {
+      kind: 'quick-idea-capture',
+      workspaces: activeWorkspaces,
+      initialWorkspaceId: activeWorkspace?.workspaceId ?? activeWorkspaces[0].workspaceId,
+    };
+  }
+
+  function handleChooseWorkspaceAction(
+    action: 'start-project' | 'import-assets',
+    workspaceId: string,
+  ) {
+    const ws = findWorkspace(registry.data, workspaceId);
+    if (!ws || ws.archived) {
+      actionError = 'Selected workspace is no longer available.';
+      dialog = null;
+      return;
+    }
+    if (action === 'start-project') {
+      if (!contractAllowsEdits(registry.data, ws.workspaceId)) {
+        actionError = `Workspace "${ws.name}" contract is read-only.`;
+        dialog = null;
+        return;
+      }
+      openNewProjectDialog(ws);
+      return;
+    }
+    dialog = null;
     void navigate(appendScopeQuery('/library', ws));
+  }
+
+  function handleQuickCaptureIdea(payload: {
+    workspaceId: string;
+    title: string;
+    hook: string;
+    summary: string;
+  }) {
+    actionError = '';
+    const ws = findWorkspace(registry.data, payload.workspaceId);
+    if (!ws || ws.archived) {
+      throw new Error('Selected workspace is archived or missing.');
+    }
+    const store = ideas.forWorkspace(ws.workspaceId);
+    store.createIdea({
+      title: payload.title,
+      ...(payload.hook ? { hook: payload.hook } : {}),
+      ...(payload.summary ? { summary: payload.summary } : {}),
+    });
+    registry.markChanged();
+    dialog = null;
+    showToast(`Captured raw idea "${payload.title}" in ${ws.name} Ideas Lab.`);
   }
 
   function openNewsDraftDialog(story: NewsStory) {
@@ -1357,33 +1386,33 @@
     });
     dialog = { kind: 'export-bundle', workspace, project, bundle };
   }
-  // ── Workspace DNA: Fork / Snapshot / Restore-as-new ───────────────
+  // ── Workspace DNA: Read-only Fork Preview + Atomic DNA Import ───────
   function requestForkWorkspace(ws: Workspace) {
     actionError = '';
-    dialog = {
-      kind: 'confirm',
-      title: `Fork "${ws.name}"?`,
-      body: 'Creates a disposable Sandbox copy with all non-archived projects and dates. Episode links, signal/idea bindings, and the workspace contract are NOT copied — the original stays untouched.',
-      cta: 'Fork workspace',
-      onconfirm: () => {
-        try {
-          const result = registry.dispatch({
-            type: 'forkWorkspace',
-            workspaceId: ws.workspaceId,
-            expected: ws.revision,
-            now: new Date().toISOString(),
-          });
-          dialog = null;
-          if (result.createdWorkspace) {
-            showToast(`Forked "${ws.name}" into a sandbox.`);
-            void navigate(portalHref(result.createdWorkspace));
-          }
-        } catch (e) {
-          dialog = null;
-          actionError = e instanceof Error ? e.message : 'Fork failed.';
-        }
-      },
-    };
+    try {
+      const preview = previewForkWorkspace(registry.data, ws.workspaceId);
+      dialog = { kind: 'fork-workspace', workspace: ws, preview };
+    } catch (e) {
+      actionError = e instanceof Error ? e.message : 'Unable to prepare fork preview.';
+    }
+  }
+
+  function handleForkWorkspace(payload: { workspace: Workspace; name: string }) {
+    actionError = '';
+    const result = registry.dispatch({
+      type: 'forkWorkspace',
+      workspaceId: payload.workspace.workspaceId,
+      expected: payload.workspace.revision,
+      name: payload.name,
+      now: new Date().toISOString(),
+    });
+    dialog = null;
+    if (result.createdWorkspace) {
+      showToast(
+        `Forked "${payload.workspace.name}" into disposable sandbox "${payload.name}" (all projects reset to Draft).`,
+      );
+      void navigate(portalHref(result.createdWorkspace));
+    }
   }
 
   function handleExportDna(ws: Workspace) {
@@ -1398,7 +1427,9 @@
       link.download = `${ws.workspaceId}-dna-v1.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Exported Workspace DNA for "${ws.name}" (${dna.projects.length} projects).`);
+      showToast(
+        `Exported Workspace DNA profile for "${ws.name}" (${dna.projects.length} projects).`,
+      );
     } catch (e) {
       actionError = e instanceof Error ? e.message : 'Export failed.';
     }
@@ -1411,64 +1442,59 @@
     ttlDays?: number;
   }) {
     actionError = '';
+    // Single atomic owner command: all-or-nothing validation & creation (zero partial workspaces)
+    const result = registry.dispatch({
+      type: 'importWorkspaceDna',
+      dna: payload.dna,
+      name: payload.name,
+      status: payload.kind,
+      ttlDays: payload.kind === 'disposable' ? payload.ttlDays : undefined,
+      now: new Date().toISOString(),
+    });
+    dialog = null;
+    if (result.createdWorkspace) {
+      showToast(
+        `Imported Workspace DNA atomically as "${payload.name}" (${payload.dna.projects.length} Draft project(s)).`,
+      );
+      void navigate(portalHref(result.createdWorkspace));
+    }
+  }
+  // ── Workspace Identity: تقدم الأهداف من نشاط الكتالوج الحقيقي ──────
+  function goalProgress(ws: Workspace, metric: WorkspaceGoalMetric): number {
+    const projects = registry.data.projects.filter(
+      (p) => p.workspaceId === ws.workspaceId && !p.archived,
+    );
+    switch (metric) {
+      case 'completedProjects':
+        return projects.filter((p) => p.status === 'Completed').length;
+      case 'activeProjects':
+        return projects.filter((p) => p.status === 'Active').length;
+      case 'totalProjects':
+        return projects.length;
+      case 'publicationTargets':
+        return projects.flatMap((p) => p.milestones).filter((m) => m.kind === 'Publication target')
+          .length;
+    }
+  }
+
+  function handleSaveIdentity(payload: {
+    workspace: Workspace;
+    persona: WorkspacePersona;
+    goals: WorkspaceGoal[];
+  }) {
+    actionError = '';
     try {
-      const now = new Date().toISOString();
-      const created = registry.dispatch({
-        type: 'createWorkspace',
-        name: payload.name,
-        niche: payload.dna.workspace.niche,
-        tone: payload.dna.workspace.tone,
-        status: payload.kind,
-        ttlDays: payload.kind === 'disposable' ? payload.ttlDays : undefined,
-        now,
-        today: now.slice(0, 10),
-        ...(payload.dna.contract ? { contract: payload.dna.contract } : {}),
+      registry.dispatch({
+        type: 'setWorkspaceIdentity',
+        workspaceId: payload.workspace.workspaceId,
+        expected: payload.workspace.revision,
+        persona: payload.persona,
+        goals: payload.goals,
       });
-      const ref = created.createdWorkspace;
-      if (!ref) throw new Error('Workspace was not created.');
-      const wsId = ref.workspaceId;
-      const rev = () => findWorkspace(registry.data, wsId)!.revision;
-      if (payload.dna.workspace.slo)
-        registry.dispatch({
-          type: 'setWorkspaceSlo',
-          workspaceId: wsId,
-          expected: rev(),
-          slo: payload.dna.workspace.slo,
-        });
-      if (payload.dna.workspace.contextPolicy)
-        registry.dispatch({
-          type: 'setWorkspaceContextPolicy',
-          workspaceId: wsId,
-          expected: rev(),
-          policy: payload.dna.workspace.contextPolicy,
-        });
-      for (const p of payload.dna.projects) {
-        const pr = registry.dispatch({
-          type: 'createProject',
-          workspaceId: wsId,
-          title: p.title,
-          brief: p.brief,
-        });
-        const pRef = pr.createdProject;
-        if (!pRef) continue;
-        for (const m of p.milestones) {
-          const expected = findProject(registry.data, pRef)!.revision;
-          registry.dispatch({
-            type: 'addMilestone',
-            ref: pRef,
-            expected,
-            kind: m.kind,
-            date: m.date,
-            note: m.note,
-          });
-        }
-      }
       dialog = null;
-      showToast(`Imported DNA as "${payload.name}" (${payload.dna.projects.length} projects).`);
-      void navigate(portalHref({ workspaceId: wsId }));
+      showToast('Workspace identity (persona + goals) saved.');
     } catch (e) {
-      dialog = null;
-      actionError = e instanceof Error ? e.message : 'DNA import failed.';
+      actionError = e instanceof Error ? e.message : 'Unable to save workspace identity.';
     }
   }
   function openImportBundleDialog(workspace: Workspace) {
@@ -1555,6 +1581,7 @@
   data-hydrated={hydrated}
   data-portal-view={location.kind}
 >
+  <a class="vp-skip-link" href="#main-content">Skip to main content</a>
   {#if location.kind === 'script'}
     <div class="vp-script-host">
       <ProjectScript workspace={location.workspace} project={location.project} />
@@ -1587,546 +1614,38 @@
         </div>
       {/if}
 
-      {#if location.kind === 'home'}
-        <header class="vp-title-bar">
-          <div>
-            <h1>Workspaces</h1>
-            <p class="vp-sub">
-              Choose a long-lived editorial workspace, resume a project, or review active dates.
-              Workspaces, project details, and milestone dates are saved in this browser.
-            </p>
-          </div>
-          <div class="vp-actions">
-            <div class="vp-filter-bar" role="group" aria-label="Filter workspaces by archive state">
-              <button
-                type="button"
-                class="vp-filter-pill"
-                class:active={homeWorkspaceFilter === 'active'}
-                aria-pressed={homeWorkspaceFilter === 'active'}
-                onclick={() => (homeWorkspaceFilter = 'active')}
-              >
-                Active ({activeWorkspaces.length})
-              </button>
-              <button
-                type="button"
-                class="vp-filter-pill"
-                class:active={homeWorkspaceFilter === 'archived'}
-                aria-pressed={homeWorkspaceFilter === 'archived'}
-                onclick={() => (homeWorkspaceFilter = 'archived')}
-              >
-                Archived ({archivedWorkspaces.length})
-              </button>
-            </div>
-            <button
-              type="button"
-              class="vp-primary"
-              onclick={() => (dialog = { kind: 'new-workspace' })}
-            >
-              <Plus size={15} />
-              <span>New workspace</span>
-            </button>
-          </div>
-        </header>
-        <div class="vp-filter-bar" role="group" aria-label="Home mode">
-          {#each homeModes as mode (mode.id)}
-            <button
-              type="button"
-              class="vp-filter-pill"
-              class:active={homeMode === mode.id}
-              aria-pressed={homeMode === mode.id}
-              onclick={() => (homeMode = mode.id)}
-            >
-              {mode.label}
-            </button>
-          {/each}
-        </div>
-
-        <div class="vp-banner" role="status">
-          <span dir="auto"><strong>Daily briefing:</strong> {dailyBriefing}</span>
-        </div>
-
-        <!-- ── Quick Actions strip (Home) ─────────────────────────────── -->
-        <section class="vp-actions vp-actions-strip" aria-label="Quick actions">
-          <span class="vp-chip">Quick actions</span>
-          <button
-            type="button"
-            class="vp-primary"
-            onclick={() => (dialog = { kind: 'new-workspace' })}
-          >
-            <Plus size={15} />
-            <span>New workspace</span>
-          </button>
-          <button type="button" class="vp-secondary" onclick={quickStartProject}>
-            <Film size={14} />
-            <span>Start project</span>
-          </button>
-          <button type="button" class="vp-secondary" onclick={quickImportAssets}>
-            <Upload size={14} />
-            <span>Import assets</span>
-          </button>
-        </section>
-
-        <section class="vp-panel vp-panel-body" aria-label="System health overview">
-          <div class="vp-head">
-            <h2>System health</h2>
-            <span class="vp-chip health-chip" data-health={systemHealth.overall}>
-              {systemHealth.overall}
-            </span>
-          </div>
-
-          <dl class="health-overview-grid">
-            <div class="health-overview-tile">
-              <dt>Connections</dt>
-              <dd>{systemHealth.connected}/{systemHealth.totalConnections} connected</dd>
-              <small>
-                {#if systemHealth.unknownConnections}
-                  {systemHealth.unknownConnections} unknown ·
-                {/if}
-                local registry (simulated)
-              </small>
-            </div>
-            <div class="health-overview-tile">
-              <dt>Workspaces</dt>
-              <dd>
-                {systemHealth.workspaces.healthy} healthy · {systemHealth.workspaces.warning} warning
-                · {systemHealth.workspaces.critical} critical
-              </dd>
-              <small>{systemHealth.workspaces.unknown} unknown — evidence-based checks</small>
-            </div>
-            <div class="health-overview-tile">
-              <dt>Approvals &amp; runs</dt>
-              <dd>{systemHealth.pendingApprovals} pending approvals</dd>
-              <small>{systemHealth.failedRuns} failed agent runs</small>
-            </div>
-            <div class="health-overview-tile">
-              <dt>Data storage</dt>
-              <dd>
-                {#if systemHealth.storageState === 'healthy'}
-                  Saved in this browser
-                {:else if systemHealth.storageState === 'warning'}
-                  Unsaved changes
-                {:else}
-                  Storage issue
-                {/if}
-              </dd>
-              <small>No cloud sync · session modules reset on reload</small>
-            </div>
-          </dl>
-
-          {#if systemHealth.alerts.length}
-            <ul class="health-overview-alerts">
-              {#each systemHealth.alerts as alert (alert.key)}
-                <li>
-                  <span class="vp-chip health-chip" data-health={alert.severity}
-                    >{alert.severity}</span
-                  >
-                  <span class="vp-grow" dir="auto">{alert.message}</span>
-                  <button
-                    type="button"
-                    class="vp-icon-btn"
-                    aria-label="Acknowledge alert"
-                    onclick={() => registry.ackAlert(alert.key)}
-                  >
-                    <X size={14} />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else}
-            <p class="vp-empty">No active alerts. All checks are local to this browser.</p>
-          {/if}
-
-          <p class="vp-note">
-            Frontend-only overview: connections, runs and approvals are local simulations. "Unknown"
-            means insufficient evidence and is never counted as healthy.
-          </p>
-        </section>
-
-        {#if homeMode === 'focus'}
-          {#if nextBestActions.length}
-            <section
-              class="vp-panel vp-panel-body"
-              aria-label="Next best action per workspace"
-              style="margin-bottom: 22px;"
-            >
-              <div class="vp-head">
-                <h2>Next best action</h2>
-                <span class="vp-chip">One step per workspace</span>
-              </div>
-              {#each nextBestActions as action (action.workspace.workspaceId)}
-                <div class="vp-row">
-                  <WorkspaceBadge tone={action.workspace.tone} />
-                  <span class="vp-grow">
-                    <strong dir="auto">{action.workspace.name}</strong>
-                    <small dir="auto">{action.label}</small>
-                  </span>
-                  <button type="button" class="vp-secondary" onclick={() => runNextAction(action)}>
-                    <span>Do it</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              {/each}
-            </section>
-          {/if}
-
-          {#if homeWorkspaceFilter === 'archived'}
-            <section
-              class="vp-panel vp-panel-body"
-              aria-label="Archived workspaces filter"
-              style="margin-bottom: 22px;"
-            >
-              <div class="vp-head">
-                <h2>Archived workspaces ({archivedWorkspaces.length})</h2>
-                <a class="vp-link" href={portalHref(undefined, 'archive')}>
-                  <span>Open full Archive</span>
-                  <ArrowRight size={14} />
-                </a>
-              </div>
-              {#if archivedWorkspaces.length}
-                {#each archivedWorkspaces as ws (ws.workspaceId)}
-                  <div class="vp-row">
-                    <WorkspaceBadge tone={ws.tone} />
-                    <span class="vp-grow">
-                      <strong dir="auto">{ws.name}</strong>
-                      <small dir="auto">{ws.niche}</small>
-                    </span>
-                    <span class="vp-chip">Archived</span>
-                    <button type="button" class="vp-secondary" onclick={() => restoreWorkspace(ws)}>
-                      <ArchiveRestore size={14} />
-                      <span>Restore workspace</span>
-                    </button>
-                  </div>
-                {/each}
-              {:else}
-                <p class="vp-empty">
-                  No archived workspaces. Archive a workspace to review it here.
-                </p>
-              {/if}
-            </section>
-          {:else if activeWorkspaces.length}
-            <section class="vp-cards" aria-label="Active workspaces">
-              {#each activeWorkspaces as ws (ws.workspaceId)}
-                {@const count = nonArchivedCount(ws.workspaceId)}
-                {@const days = ttlDaysRemaining(ws, registry.lifecycleNow)}
-                {@const health = healthReports.get(ws.workspaceId)}
-                <a
-                  class="vp-space"
-                  data-tone={ws.tone}
-                  href={resumeHref($visualMemory, registry.data, ws.workspaceId)}
-                >
-                  <WorkspaceBadge tone={ws.tone} large />
-                  <h2 dir="auto">{ws.name}</h2>
-                  <p class="vp-niche" dir="auto">{ws.niche}</p>
-                  <div class="vp-cardfoot">
-                    <span class="vp-cardfoot-meta">
-                      <span>{count} {count === 1 ? 'project' : 'projects'}</span>
-                      <span class="vp-chip">{effectiveWorkspaceState(ws)}</span>
-                      <span class="vp-chip health-chip" data-health={health?.state ?? 'unknown'}>
-                        {health?.state ?? 'unknown'}
-                      </span>
-                      {#if health?.knownCount}
-                        <span>{health.healthyCount}/{health.knownCount} known checks healthy</span>
-                      {:else}
-                        <span>Insufficient health evidence</span>
-                      {/if}
-                      {#if days !== null}<span
-                          >{days} {days === 1 ? 'day' : 'days'} until idle expiry</span
-                        >{/if}
-                    </span>
-                    <ArrowRight size={15} />
-                  </div>
-                </a>
-              {/each}
-            </section>
-          {:else}
-            <section class="vp-panel vp-panel-body">
-              <p class="vp-empty">
-                No active workspaces yet. Start from a ready template, or restore one from
-                <a class="vp-link" href={portalHref(undefined, 'archive')}>Archive</a>.
-              </p>
-              <div class="vp-tools-list" style="margin-top: 12px;">
-                {#each workspaceTemplates.slice(0, 3) as t (t.templateId)}
-                  <div class="vp-tool-item">
-                    <div>
-                      <strong dir="auto">{t.nameAr}</strong>
-                      <small dir="auto"
-                        >{t.descriptionAr} · {t.projects.length} starter project(s)</small
-                      >
-                    </div>
-                    <button
-                      type="button"
-                      class="vp-secondary"
-                      onclick={() => (dialog = { kind: 'new-workspace' })}
-                    >
-                      <Plus size={14} /><span>Use template</span>
-                    </button>
-                  </div>
-                {/each}
-              </div>
-            </section>
-          {/if}
-
-          <div class="vp-grid">
-            <section class="vp-panel" aria-label="Continue working">
-              <div class="vp-head">
-                <h2>Continue working</h2>
-                <span class="vp-chip">{recentProjects.length} recent</span>
-              </div>
-              {#if recentProjects.length}
-                {#each recentProjects as item (`${item.workspace.workspaceId}:${item.project.projectId}`)}
-                  <a class="vp-row" href={portalHref(item.project)}>
-                    <WorkspaceBadge tone={item.workspace.tone} />
-                    <span class="vp-grow">
-                      <strong dir="auto">{item.project.title}</strong>
-                      <small dir="auto">
-                        {item.workspace.name} · {item.project.milestones.length}
-                        {item.project.milestones.length === 1 ? 'date' : 'dates'}
-                      </small>
-                    </span>
-                    <span class={`vp-badge ${statusClass(item.project.status)}`}>
-                      {item.project.status}
-                    </span>
-                    <ChevronRight size={15} />
-                  </a>
-                {/each}
-              {:else}
-                <p class="vp-empty">
-                  Open or create a project inside any workspace to return to it quickly here.
-                </p>
-              {/if}
-            </section>
-
-            <section class="vp-panel" aria-label="Upcoming dates">
-              <div class="vp-head">
-                <h2>Upcoming dates</h2>
-                <a class="vp-link" href={portalHref(undefined, 'agenda')}>
-                  <span>Open calendar</span>
-                  <ArrowRight size={14} />
-                </a>
-              </div>
-              <AgendaList entries={calendarAgenda(registry.data).slice(0, 6)} showWorkspace />
-            </section>
-          </div>
-        {:else if homeMode === 'review'}
-          <div class="vp-stack">
-            <section class="vp-panel vp-panel-body" aria-label="Pending approvals">
-              <div class="vp-head">
-                <h2>Approvals awaiting you</h2>
-                <span class="vp-chip">{pendingApprovals.length}</span>
-              </div>
-              {#if pendingApprovals.length}
-                {#each pendingApprovals as request (request.id)}
-                  <div class="vp-row">
-                    <span class="vp-grow">
-                      <strong>{request.id}</strong>
-                      <small>Operation {request.operationSnapshotId} · {request.requestedAt}</small>
-                    </span>
-                    <a class="vp-secondary" href="/ai-system/governance">
-                      <span>Review</span><ArrowRight size={14} />
-                    </a>
-                  </div>
-                {/each}
-              {:else}
-                <p class="vp-empty">No pending approvals.</p>
-              {/if}
-            </section>
-
-            <section class="vp-panel vp-panel-body" aria-label="Saved inbox signals">
-              <div class="vp-head">
-                <h2>Inbox signals to promote</h2>
-                <span class="vp-chip">{savedSignals.length}</span>
-              </div>
-              {#if savedSignals.length}
-                {#each savedSignals as entry (`${entry.ws.workspaceId}:${entry.item.signalId}`)}
-                  <div class="vp-row">
-                    <WorkspaceBadge tone={entry.ws.tone} />
-                    <span class="vp-grow">
-                      <strong dir="auto">{entry.item.title}</strong>
-                      <small dir="auto"
-                        >{entry.ws.name} · {entry.item.signalId} · r{entry.item.revision}</small
-                      >
-                    </span>
-                    <button
-                      type="button"
-                      class="vp-secondary"
-                      onclick={() => openPromoteInboxDialog(entry.ws, entry.item)}
-                    >
-                      <Plus size={14} /><span>Promote…</span>
-                    </button>
-                  </div>
-                {/each}
-              {:else}
-                <p class="vp-empty">No saved signals waiting for promotion.</p>
-              {/if}
-            </section>
-
-            <section class="vp-panel vp-panel-body" aria-label="Overdue targets">
-              <div class="vp-head">
-                <h2>Overdue targets</h2>
-                <span class="vp-chip">{overdueAgenda.length}</span>
-              </div>
-              {#if overdueAgenda.length}
-                {#each overdueAgenda as entry (`${entry.workspaceId}:${entry.projectId}:${entry.milestone.id}`)}
-                  <div class="vp-row">
-                    <span class="vp-grow">
-                      <strong dir="auto">{entry.projectTitle}</strong>
-                      <small dir="auto"
-                        >{entry.workspaceName} · {entry.milestone.kind} · {entry.milestone
-                          .date}</small
-                      >
-                    </span>
-                    <a
-                      class="vp-secondary"
-                      href={portalHref({
-                        workspaceId: entry.workspaceId,
-                        projectId: entry.projectId,
-                      })}
-                    >
-                      <span>Open project</span><ArrowRight size={14} />
-                    </a>
-                  </div>
-                {/each}
-              {:else}
-                <p class="vp-empty">Nothing overdue.</p>
-              {/if}
-            </section>
-          </div>
-        {:else if homeMode === 'launch'}
-          <section
-            class="vp-panel vp-panel-body"
-            aria-label="Start something new"
-            style="margin-bottom: 22px;"
-          >
-            <div class="vp-head">
-              <h2>Start something new</h2>
-              <button
-                type="button"
-                class="vp-primary"
-                onclick={() => (dialog = { kind: 'new-workspace' })}
-              >
-                <Plus size={15} /><span>New workspace</span>
-              </button>
-            </div>
-            <p class="vp-note">
-              Pick a template below, then select it inside the New workspace dialog. Templates
-              create starter projects and computed dates automatically.
-            </p>
-          </section>
-          <section class="vp-cards" aria-label="Workspace templates">
-            {#each workspaceTemplates as t (t.templateId)}
-              <button
-                type="button"
-                class="vp-space"
-                onclick={() => (dialog = { kind: 'new-workspace' })}
-              >
-                <h2 dir="auto">{t.nameAr}</h2>
-                <p class="vp-niche" dir="auto">{t.descriptionAr}</p>
-                <div class="vp-cardfoot">
-                  <span class="vp-cardfoot-meta">
-                    <span>{t.projects.length} starter project(s)</span>
-                  </span>
-                  <ArrowRight size={15} />
-                </div>
-              </button>
-            {/each}
-          </section>
-        {:else}
-          <div class="vp-grid">
-            <section class="vp-panel vp-panel-body" aria-label="System health and security">
-              <div class="vp-head">
-                <h2>System &amp; security</h2>
-                <span class="vp-chip">Local simulation</span>
-              </div>
-              {#if registry.persistenceIssue}
-                <div class="vp-banner error" role="alert">
-                  <span>{registry.persistenceIssue}</span>
-                </div>
-              {/if}
-              <div class="vp-row">
-                <span class="vp-grow"
-                  ><strong>Data storage</strong>
-                  <small
-                    >{adminStats.storage === 'saved'
-                      ? 'Saved in this browser · no cloud sync'
-                      : adminStats.storage === 'unsaved'
-                        ? 'Unsaved changes in this tab'
-                        : 'Persistence issue — see alert'}</small
-                  >
-                </span>
-                <span
-                  class="vp-chip health-chip"
-                  data-health={adminStats.storage === 'saved'
-                    ? 'healthy'
-                    : adminStats.storage === 'unsaved'
-                      ? 'warning'
-                      : 'critical'}>{adminStats.storage}</span
-                >
-              </div>
-              <div class="vp-row">
-                <span class="vp-grow"
-                  ><strong>Connections</strong>
-                  <small
-                    >{adminStats.connected}/{adminStats.totalConnections} connected · {adminStats.unknownConnections}
-                    unknown (simulated)</small
-                  >
-                </span>
-              </div>
-              <div class="vp-row">
-                <span class="vp-grow"
-                  ><strong>Workspace health</strong>
-                  <small
-                    >{adminStats.healthy} healthy · {adminStats.warning} warning · {adminStats.critical}
-                    critical</small
-                  >
-                </span>
-              </div>
-              <div class="vp-row">
-                <span class="vp-grow"
-                  ><strong>Contracts</strong>
-                  <small
-                    >{adminStats.contracts.active} active · {adminStats.contracts.suspended} suspended
-                    · {adminStats.contracts.unsigned} unsigned · {adminStats.contracts.none} without contract</small
-                  >
-                </span>
-              </div>
-              <div class="vp-row">
-                <span class="vp-grow"
-                  ><strong>Lifecycle</strong>
-                  <small
-                    >{adminStats.expired} expired disposable · {pendingAutoArchive.length}
-                    auto-archived pending undo</small
-                  >
-                </span>
-              </div>
-            </section>
-
-            <section class="vp-panel vp-panel-body" aria-label="Permissions and usage">
-              <div class="vp-head">
-                <h2>Permissions &amp; usage</h2>
-                <a class="vp-link" href={portalHref(undefined, 'archive')}
-                  ><span>Open Archive</span><ArrowRight size={14} /></a
-                >
-              </div>
-              {#each activeWorkspaces as ws (ws.workspaceId)}
-                {@const contract = activeContract(registry.data, ws.workspaceId)}
-                <div class="vp-row">
-                  <WorkspaceBadge tone={ws.tone} />
-                  <span class="vp-grow">
-                    <strong dir="auto">{ws.name}</strong>
-                    <small dir="auto">
-                      {contract
-                        ? `Contract ${contract.status} · ${contract.signature ? 'signed' : 'unsigned'} · isolation ${contract.isolation}`
-                        : 'No contract — default open access'}
-                    </small>
-                  </span>
-                  <a class="vp-secondary" href={portalHref(ws)}
-                    ><span>Open</span><ArrowRight size={14} /></a
-                  >
-                </div>
-              {/each}
-            </section>
-          </div>
-        {/if}
+      {#if location.kind === 'home' && homeModel}
+        <HomeCommandCenter
+          model={homeModel}
+          catalog={registry.data}
+          {archivedWorkspaces}
+          {recentProjects}
+          {healthReports}
+          {homeMode}
+          {a11y}
+          acknowledgedKeys={registry.acknowledgedAlerts}
+          {snoozes}
+          {followUpNotes}
+          {ideaGardenCount}
+          pendingAutoArchiveCount={pendingAutoArchive.length}
+          resolveWorkspaceHref={(id) => resumeHref($visualMemory, registry.data, id)}
+          onmodechange={(next) => (homeMode = next)}
+          ona11ychange={(next) => (a11y = next)}
+          onnewworkspace={() => (dialog = { kind: 'new-workspace' })}
+          onquickstartproject={quickStartProject}
+          onquickimportassets={quickImportAssets}
+          onquickcaptureidea={quickCaptureIdea}
+          onrestoreworkspace={restoreWorkspace}
+          onrunnextaction={runNextAction}
+          onacknowledge={(key) => registry.ackAlert(key)}
+          onsnoozetomorrow={snoozeItemTomorrow}
+          onsnoozeonrevision={snoozeItemOnRevision}
+          onunsnooze={unsnoozeItem}
+          onbatchacknowledge={batchAcknowledgeItems}
+          onbatchsnoozetomorrow={batchSnoozeItemsTomorrow}
+          onsavenote={saveFollowUpNote}
+          onpromotesignal={promoteSignalFromHome}
+        />
       {:else if location.kind === 'projects'}
         <header class="vp-title-bar">
           <div>
@@ -2931,6 +2450,54 @@
                   </div>
                   <span class="vp-chip">Project-scoped</span>
                 </div>
+                <div class="vp-tool-item vp-tool-item-stack">
+                  <div>
+                    <strong>Workspace Identity · Persona &amp; OKRs</strong>
+                    <small dir="auto">
+                      {ws.persona?.goal || 'No persona goal set yet.'} · {ws.goals?.length ?? 0} goal(s)
+                    </small>
+                    {#if ws.persona}
+                      <small dir="auto">
+                        Audience: {ws.persona.audience || '—'} · Voice: {ws.persona.voiceTone} ·
+                        {ws.persona.constraints.length} constraint(s)
+                      </small>
+                    {/if}
+                    {#if ws.goals?.length}
+                      <div class="vp-stack" style="margin-top: 8px; gap: 6px;">
+                        {#each ws.goals as goal (goal.id)}
+                          {@const current = goalProgress(ws, goal.metric)}
+                          {@const pct = Math.min(
+                            100,
+                            Math.round((current / Math.max(1, goal.target)) * 100),
+                          )}
+                          <div class="vp-row" style="padding: 6px 0;">
+                            <span class="vp-grow">
+                              <strong dir="auto">{goal.title}</strong>
+                              <small>{current}/{goal.target} · {goal.metric} · {pct}%</small>
+                            </span>
+                            <span
+                              class="vp-chip {current >= goal.target ? 'health-chip' : ''}"
+                              data-health={current >= goal.target ? 'healthy' : 'unknown'}
+                            >
+                              {current >= goal.target ? 'met' : 'in progress'}
+                            </span>
+                          </div>
+                        {/each}
+                      </div>
+                    {/if}
+                    <small>publicationTargets counts scheduled targets, not actual publishes.</small
+                    >
+                  </div>
+                  <div class="vp-actions">
+                    <button
+                      type="button"
+                      class="vp-secondary"
+                      onclick={() => (dialog = { kind: 'workspace-identity', workspace: ws })}
+                    >
+                      <Pencil size={14} /><span>Edit identity</span>
+                    </button>
+                  </div>
+                </div>
                 <div class="vp-tool-item">
                   <div>
                     <strong>Media Library</strong>
@@ -3710,7 +3277,11 @@
       onpromoteinbox={handlePromoteInbox}
       onresearchhandoff={handleResearchHandoff}
       onimportdna={handleImportDna}
+      onsaveidentity={handleSaveIdentity}
       onimportbundle={handleImportBundle}
+      onchooseworkspace={handleChooseWorkspaceAction}
+      onquickcaptureidea={handleQuickCaptureIdea}
+      onforkworkspace={handleForkWorkspace}
     />
   {/key}
 {/if}
@@ -3777,57 +3348,6 @@
     color: var(--text-primary);
     border-color: light-dark(var(--border), #425b69);
     background: light-dark(var(--bg-overlay), #1b2c36);
-  }
-  .health-overview-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
-    margin: 4px 0 12px;
-  }
-  .health-overview-tile {
-    display: grid;
-    gap: 4px;
-    padding: 12px 14px;
-    border: 1px solid var(--vp-hair);
-    border-radius: 10px;
-  }
-  .health-overview-tile dt {
-    color: var(--vp-sub);
-    font-size: 12px;
-  }
-  .health-overview-tile dd {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .health-overview-tile small {
-    color: var(--vp-sub);
-    font-size: 11.5px;
-  }
-  .health-overview-alerts {
-    list-style: none;
-    margin: 0 0 8px;
-    padding: 0;
-    display: grid;
-    gap: 8px;
-  }
-  .health-overview-alerts li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 11px;
-    border: 1px solid var(--vp-hair);
-    border-radius: 8px;
-  }
-  @media (max-width: 960px) {
-    .health-overview-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 540px) {
-    .health-overview-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   .health-table-scroll {
     margin: 12px 0;

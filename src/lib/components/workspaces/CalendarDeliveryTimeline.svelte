@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
     AlertTriangle,
     ArrowUpRight,
@@ -46,16 +47,24 @@
   // Virtualization window for large timeline datasets (> 40 lanes) without losing keyboard/selection access
   const VIRTUAL_THRESHOLD = 40;
   const ROW_HEIGHT_PX = 86;
+  let scrollEl = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
   let viewportHeight = $state(540);
 
   let useVirtual = $derived(model.lanes.length > VIRTUAL_THRESHOLD);
+  let maxScrollTop = $derived(
+    useVirtual ? Math.max(0, model.lanes.length * ROW_HEIGHT_PX - viewportHeight) : 0,
+  );
+  let clampedScrollTop = $derived(useVirtual ? Math.min(scrollTop, maxScrollTop) : 0);
   let visibleStartIdx = $derived(
-    useVirtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - 4) : 0,
+    useVirtual ? Math.max(0, Math.floor(clampedScrollTop / ROW_HEIGHT_PX) - 4) : 0,
   );
   let visibleEndIdx = $derived(
     useVirtual
-      ? Math.min(model.lanes.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT_PX) + 6)
+      ? Math.min(
+          model.lanes.length,
+          Math.ceil((clampedScrollTop + viewportHeight) / ROW_HEIGHT_PX) + 6,
+        )
       : model.lanes.length,
   );
   let visibleLanes = $derived(model.lanes.slice(visibleStartIdx, visibleEndIdx));
@@ -63,6 +72,101 @@
   let bottomSpacerPx = $derived(
     useVirtual ? Math.max(0, (model.lanes.length - visibleEndIdx) * ROW_HEIGHT_PX) : 0,
   );
+
+  $effect(() => {
+    if (!useVirtual && scrollTop !== 0) {
+      scrollTop = 0;
+      if (scrollEl) scrollEl.scrollTop = 0;
+    } else if (useVirtual && scrollTop > maxScrollTop) {
+      scrollTop = maxScrollTop;
+      if (scrollEl) scrollEl.scrollTop = maxScrollTop;
+    }
+  });
+
+  async function focusLaneIndex(targetIdx: number, preferMarker = false) {
+    if (model.lanes.length === 0) {
+      scrollEl?.focus({ preventScroll: true });
+      return;
+    }
+    const clamped = Math.max(0, Math.min(model.lanes.length - 1, targetIdx));
+    if (useVirtual && scrollEl) {
+      const targetTop = Math.max(
+        0,
+        Math.min(maxScrollTop, clamped * ROW_HEIGHT_PX - Math.floor(viewportHeight / 3)),
+      );
+      if (clamped < visibleStartIdx + 2 || clamped >= visibleEndIdx - 2) {
+        scrollTop = targetTop;
+        scrollEl.scrollTop = targetTop;
+      }
+    }
+    await tick();
+    const row = scrollEl?.querySelector<HTMLElement>(
+      `.tl-lane-row[aria-rowindex="${clamped + 1}"]`,
+    );
+    const target = preferMarker
+      ? (row?.querySelector<HTMLElement>('.tl-marker, .tl-lane-toggle') ?? row)
+      : (row?.querySelector<HTMLElement>('.tl-lane-toggle, .tl-marker') ?? row);
+    if (target) target.focus();
+    else scrollEl?.focus({ preventScroll: true });
+  }
+
+  export async function focusEvent(eventId: string | null): Promise<boolean> {
+    if (!scrollEl) return false;
+    if (eventId) {
+      const laneIdx = model.lanes.findIndex((lane) =>
+        lane.items.some((item) => item.event.id === eventId),
+      );
+      if (laneIdx >= 0) {
+        await focusLaneIndex(laneIdx, true);
+        const btn = scrollEl.querySelector<HTMLElement>(
+          `.tl-marker[data-event-id="${CSS.escape(eventId)}"]`,
+        );
+        if (btn) {
+          btn.focus();
+          return true;
+        }
+        return document.activeElement !== document.body;
+      }
+    }
+    scrollEl.focus({ preventScroll: true });
+    return true;
+  }
+
+  function handleScroll(e: Event) {
+    if (!useVirtual) return;
+    const container = e.currentTarget as HTMLDivElement;
+    const activeBefore = document.activeElement as HTMLElement | null;
+    const hadFocusInside = Boolean(activeBefore && container.contains(activeBefore));
+    scrollTop = container.scrollTop;
+    if (hadFocusInside) {
+      queueMicrotask(() => {
+        if (
+          activeBefore &&
+          !activeBefore.isConnected &&
+          (document.activeElement === document.body || !document.activeElement)
+        ) {
+          container.focus({ preventScroll: true });
+        }
+      });
+    }
+  }
+
+  function handleGridKeydown(e: KeyboardEvent) {
+    if (!['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) return;
+    const targetEl = e.target as HTMLElement | null;
+    const rowEl = targetEl?.closest<HTMLElement>('.tl-lane-row[aria-rowindex]');
+    const currentIdx = rowEl ? Number(rowEl.getAttribute('aria-rowindex')) - 1 : visibleStartIdx;
+    const pageStep = Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT_PX));
+    let nextIdx = currentIdx;
+    if (e.key === 'ArrowDown') nextIdx = currentIdx + 1;
+    else if (e.key === 'ArrowUp') nextIdx = currentIdx - 1;
+    else if (e.key === 'PageDown') nextIdx = currentIdx + pageStep;
+    else if (e.key === 'PageUp') nextIdx = currentIdx - pageStep;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = model.lanes.length - 1;
+    e.preventDefault();
+    void focusLaneIndex(nextIdx, Boolean(targetEl?.classList.contains('tl-marker')));
+  }
 
   let focusEventId = $derived(hoveredEventId ?? selectedEventId);
   let relevantEdges = $derived(
@@ -153,12 +257,13 @@
     </p>
   {:else}
     <div
+      bind:this={scrollEl}
       class="tl-scroll"
       class:is-virtual={useVirtual}
       style={useVirtual ? `max-height: ${viewportHeight}px; overflow-y: auto;` : undefined}
-      onscroll={(e) => {
-        if (useVirtual) scrollTop = e.currentTarget.scrollTop;
-      }}
+      onscroll={handleScroll}
+      onkeydown={handleGridKeydown}
+      tabindex="-1"
       role="grid"
       aria-label="Delivery Timeline lanes"
       aria-rowcount={model.lanes.length}
@@ -245,6 +350,7 @@
                     <button
                       type="button"
                       class="tl-marker"
+                      data-event-id={item.event.id}
                       class:booking={item.event.kind === 'calendar-window' &&
                         Boolean(item.event.bookingKind)}
                       class:pub-window={item.event.kind === 'calendar-window' &&

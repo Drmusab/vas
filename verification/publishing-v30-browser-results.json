@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-25T23:45:26.823Z",
+  "checkedAt": "2026-12-26T02:16:01.479Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
