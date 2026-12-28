@@ -10,18 +10,7 @@ await browserSuite(
     debugPort: 9389,
     height: 900,
   },
-  async ({
-    navigate,
-    check,
-    evaluate,
-    click,
-    cssClick,
-    input,
-    select,
-    command,
-    screenshot,
-    delay,
-  }) => {
+  async ({ navigate, check, evaluate, click, cssClick, input, command, screenshot, delay }) => {
     await navigate();
 
     // 1. Focus mode: clean Home Command Center with prominent Workspaces & compact Daily Briefing
@@ -32,45 +21,111 @@ await browserSuite(
         document.querySelector('h1')?.textContent?.trim() === 'Workspaces'
         && document.querySelectorAll('.vp-space').length >= 3
         && Boolean(document.querySelector('.home-briefing'))
-        && document.querySelectorAll('.home-quick-actions button').length >= 4
-        && !document.querySelector('h1')?.closest('header')?.querySelector('[aria-label="Accessibility preferences"]')
+        && document.querySelectorAll('.home-quick-actions button').length === 1
+        && document.querySelector('.home-quick-actions button')?.textContent?.includes('Import assets')
+        && !document.querySelector('.home-idea-footer, .home-a11y-strip, .settings-accessibility')
       `),
     );
     await screenshot('home-focus-1440');
 
-    // 2. Explicit target workspace confirmation for Quick Actions (never silently picking first workspace)
-    await cssClick('.home-quick-actions button:nth-child(1)');
-    await check(
-      'Start project Quick Action opens explicit target workspace chooser when multiple workspaces exist',
-      () =>
-        evaluate(`
-        document.querySelector('dialog[open] h2')?.textContent?.includes('Choose workspace for new project')
+    // 2. Import still requires an explicit target. Project creation belongs to its workspace.
+    await cssClick('.home-quick-actions button');
+    await check('Import assets opens an explicit workspace chooser', () =>
+      evaluate(`
+        document.querySelector('dialog[open] h2')?.textContent?.includes('Choose workspace for Media Library import')
         && document.querySelectorAll('dialog[open] select option').length >= 3
       `),
     );
-    await select('Target workspace', 'history-atlas');
-    await click('Continue to New Project');
-    await check(
-      'Explicit workspace choice opens New Project dialog scoped strictly to History',
-      () =>
-        evaluate(
-          `document.querySelector('dialog[open] h2')?.textContent?.includes('New project in History')`,
-        ),
+    await cssClick('dialog[open] .vp-dialog-close');
+    await navigate('/home?workspace=history-atlas');
+    await click('New project');
+    await check('Workspace-owned New Project opens the History dialog', () =>
+      evaluate(
+        `document.querySelector('dialog[open] h2')?.textContent?.includes('New project in History')`,
+      ),
     );
     await cssClick('dialog[open] .vp-dialog-close');
 
-    // 3. Quick Idea Capture routes through canonical Ideas Lab owner (no duplicate store)
-    await cssClick('.home-quick-actions button:nth-child(3)');
-    await select('Idea target workspace', 'history-atlas');
-    await input('Idea title', 'Baghdad canal mapping visual essay');
-    await click('Capture idea');
-    await check(
-      'Quick Idea Capture writes to canonical Ideas Lab and increments session count',
-      () =>
-        evaluate(
-          `document.querySelector('.home-idea-footer')?.textContent?.includes('1 workspace idea(s)')`,
-        ),
+    // 3. Idea creation stays in the scoped Ideas Lab.
+    await cssClick('.vp-tool-item a[href*="/pre-production/ideas"]');
+    for (let i = 0; i < 30 && !(await evaluate("!!document.querySelector('.ideas-page')")); i++)
+      await delay(100);
+    await cssClick('a[aria-label="Create new idea"]');
+    await check('Ideas Lab exposes its canonical idea creation dialog in History', () =>
+      evaluate(
+        `location.search.includes('workspace=history-atlas') && !!document.querySelector('dialog.idea-dialog[open]')`,
+      ),
     );
+    await input('Idea title', 'Baghdad canal mapping visual essay');
+    await click('Create idea');
+    await check('Idea creation appears on the scoped Ideas board', () =>
+      evaluate(
+        `document.querySelector('.ideas-page')?.textContent.includes('Baghdad canal mapping visual essay')`,
+      ),
+    );
+
+    // Display & A11y now lives under Settings. Persist changes across Home navigation.
+    await navigate('/home');
+    await cssClick('a[href="/settings"]');
+    for (
+      let i = 0;
+      i < 30 && !(await evaluate("!!document.querySelector('.settings-accessibility')"));
+      i++
+    )
+      await delay(100);
+    await check('Settings contains display studios and the relocated accessibility controls', () =>
+      evaluate(`location.pathname === '/settings'
+        && !!document.querySelector('.settings-accessibility')
+        && !!document.querySelector('.settings-studio-controls')`),
+    );
+    await evaluate(`(() => {
+      const section = document.querySelector('.settings-accessibility');
+      section.querySelector('input[type="checkbox"]').click();
+      const [scale, calendar] = section.querySelectorAll('select');
+      scale.value = 'large';
+      scale.dispatchEvent(new Event('change', { bubbles: true }));
+      calendar.value = 'hijri';
+      calendar.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await delay(180);
+    await check('Accessibility settings update contrast, text size and date preview', () =>
+      evaluate(`document.documentElement.dataset.contrast === 'high'
+        && document.documentElement.dataset.textScale === 'large'
+        && document.querySelector('.settings-date-preview')?.textContent.includes('هـ')
+        && JSON.parse(localStorage.getItem('vas.home-prefs.v1')).a11y.calendar === 'hijri'`),
+    );
+    await navigate('/home');
+    await check('Home keeps display preferences without rendering their controls', () =>
+      evaluate(`document.documentElement.dataset.contrast === 'high'
+        && document.documentElement.dataset.textScale === 'large'
+        && !document.querySelector('.settings-accessibility, .home-a11y-strip')`),
+    );
+    await cssClick('a[href="/settings"]');
+    for (
+      let i = 0;
+      i < 30 && !(await evaluate("!!document.querySelector('.settings-accessibility')"));
+      i++
+    )
+      await delay(100);
+    await check('Settings restores the saved accessibility values', () =>
+      evaluate(`(() => {
+        const section = document.querySelector('.settings-accessibility');
+        const [scale, calendar] = section.querySelectorAll('select');
+        return section.querySelector('input[type="checkbox"]').checked
+          && scale.value === 'large' && calendar.value === 'hijri';
+      })()`),
+    );
+    await evaluate(`(() => {
+      const section = document.querySelector('.settings-accessibility');
+      section.querySelector('input[type="checkbox"]').click();
+      const [scale, calendar] = section.querySelectorAll('select');
+      scale.value = 'normal';
+      scale.dispatchEvent(new Event('change', { bubbles: true }));
+      calendar.value = 'gregorian';
+      calendar.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await delay(180);
+    await navigate('/home');
 
     // 4. Review mode: Unified Decision Queue, Signal/Noise, session-only Snooze & Activity Mirror
     await evaluate(
@@ -78,12 +133,12 @@ await browserSuite(
     );
     await delay(120);
     await check(
-      'Review mode displays unified Decision Queue and Activity Mirror with honest first-visit Since You Were Away',
+      'Review mode displays unified Decision Queue and Activity Mirror with the recorded previous visit',
       () =>
         evaluate(`
         Boolean(document.querySelector('[aria-label="Unified Decision Queue"]'))
         && Boolean(document.querySelector('[aria-label="Activity Mirror and Weekly Digest"]'))
-        && document.querySelector('[aria-label="Activity Mirror and Weekly Digest"]')?.textContent?.includes('Since you were away')
+        && document.querySelector('[aria-label="Activity Mirror and Weekly Digest"]')?.textContent?.includes('Since your last visit')
       `),
     );
     await screenshot('home-review-1440');

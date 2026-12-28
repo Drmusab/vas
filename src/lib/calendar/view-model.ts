@@ -261,6 +261,25 @@ export function stepAnchorDay(anchorDay: string, mode: CalendarViewMode, delta: 
   return target.toISOString().slice(0, 10);
 }
 
+const monthYearFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getMonthYearFormatter(zone: string): Intl.DateTimeFormat {
+  let fmt = monthYearFormatters.get(zone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      year: 'numeric',
+      timeZone: zone,
+    });
+    if (monthYearFormatters.size >= 32) {
+      const oldest = monthYearFormatters.keys().next().value;
+      if (oldest !== undefined) monthYearFormatters.delete(oldest);
+    }
+    monthYearFormatters.set(zone, fmt);
+  }
+  return fmt;
+}
+
 export function formatRangeHeading(
   anchorDay: string,
   mode: CalendarViewMode,
@@ -269,11 +288,9 @@ export function formatRangeHeading(
   const parsed = parseCalendarDay(anchorDay);
   if (!parsed) return anchorDay;
   if (mode === 'month' || mode === 'agenda') {
-    return new Intl.DateTimeFormat('en-US', {
-      month: 'long',
-      year: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(Date.UTC(parsed.year, parsed.month - 1, 1)));
+    return getMonthYearFormatter('UTC').format(
+      new Date(Date.UTC(parsed.year, parsed.month - 1, 1)),
+    );
   }
   if (mode === 'week') {
     const days = buildWeekDays(anchorDay);

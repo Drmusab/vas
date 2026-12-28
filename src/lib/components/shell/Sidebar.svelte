@@ -3,6 +3,7 @@
   import { browser } from '$app/environment';
   import { onMount, tick } from 'svelte';
   import { productionSession } from '$lib/integration/session';
+  import { glass } from '$lib/shared/motion';
   import Icon from '$lib/components/Icon.svelte';
   import {
     defaultExpandedGroups,
@@ -270,7 +271,13 @@
     aria-label={tKey('shell.closeNav', $locale)}
     onclick={() => (mobileOpen = false)}
   ></button>{/if}
-<aside class:collapsed class:mobile-open={mobileOpen} class="sidebar" data-nav-scope={activeScope}>
+<aside
+  use:glass
+  class:collapsed
+  class:mobile-open={mobileOpen}
+  class="sidebar glass-acrylic"
+  data-nav-scope={activeScope}
+>
   <a class="brand" href="/home" aria-label="VAS Home">
     <span class="brand-mark"><Icon name="bot" size={25} /></span>
     {#if !collapsed}<span

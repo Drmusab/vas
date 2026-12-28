@@ -3,6 +3,7 @@
   import { browser } from '$app/environment';
   import { onMount, type Snippet } from 'svelte';
   import { Sun, Moon, Languages } from 'lucide-svelte';
+  import { glass } from '$lib/shared/motion';
   import Icon from '$lib/components/Icon.svelte';
   import {
     breadcrumbsForLocation,
@@ -306,7 +307,7 @@
     }
   }}
 />
-<header class="topbar">
+<header use:glass class="topbar glass-liquid">
   <div class="topbar-left">
     {#if portalLocation?.kind !== 'script'}
       <button

@@ -22,6 +22,7 @@ import type { ScopedRunwaySchedule } from '../workspaces/runway-calendar.ts';
 import {
   calendarEventId,
   detachAndFreeze,
+  freezeDetached,
   type CalendarActualEvidence,
   type CalendarChannelProjection,
   type CalendarEventProjection,
@@ -120,9 +121,22 @@ function buildScopeDescriptor(
   workspaceId: string,
   projectId: string | null,
   channelsDataset?: ChannelsFixtureDataset,
+  preindexed?: {
+    readonly workspaceById: ReadonlyMap<string, Workspace>;
+    readonly projectByKey: ReadonlyMap<string, Project>;
+  },
 ): CalendarScopeDescriptor {
-  const wsInfo = resolveCatalogWorkspace(catalog, workspaceId, channelsDataset);
-  const proj = projectId ? findProject(catalog, { workspaceId, projectId }) : undefined;
+  const ws = preindexed
+    ? preindexed.workspaceById.get(workspaceId)
+    : findWorkspace(catalog, workspaceId);
+  const wsInfo = ws
+    ? { workspace: ws, name: ws.name, archived: ws.archived }
+    : resolveCatalogWorkspace(catalog, workspaceId, channelsDataset);
+  const proj = projectId
+    ? preindexed
+      ? preindexed.projectByKey.get(`${workspaceId}:${projectId}`)
+      : findProject(catalog, { workspaceId, projectId })
+    : undefined;
   return {
     workspaceId,
     workspaceName: wsInfo.name,
@@ -1337,10 +1351,23 @@ export function projectCalendarWindows(
   scope: CalendarScopeQuery,
   displayZone: string,
   includeLegacyFixtures = false,
+  options?: {
+    readonly workspaceById: ReadonlyMap<string, Workspace>;
+    readonly projectByKey: ReadonlyMap<string, Project>;
+    readonly linkedReleasesByWindowKey: ReadonlyMap<string, readonly string[]>;
+    readonly range?: CalendarReadQuery['range'];
+    readonly rangeBounds: ZonedRangeBounds | null;
+    readonly includeUnscheduled: boolean;
+    readonly skippedStats: { totalCount: number; unscheduledCount: number };
+    readonly getWindowIssues: (win: CalendarSchedulingWindow) => readonly CalendarProjectionIssue[];
+  },
 ): readonly CalendarWindowProjection[] {
   const out: CalendarWindowProjection[] = [];
   const seen = new Set<string>();
   const zone = isValidIanaTimezone(displayZone) ? displayZone : 'UTC';
+  const hasRangeFilter = Boolean(options?.range);
+  const rangeBounds = options?.rangeBounds ?? null;
+  const includeUnscheduled = options?.includeUnscheduled ?? true;
 
   for (const win of windows) {
     if (
@@ -1348,26 +1375,79 @@ export function projectCalendarWindows(
     ) {
       continue;
     }
-    const ws = findWorkspace(catalog, win.workspaceId);
+    const ws = options
+      ? options.workspaceById.get(win.workspaceId)
+      : findWorkspace(catalog, win.workspaceId);
     if (ws?.archived) continue;
     const proj = win.projectId
-      ? findProject(catalog, { workspaceId: win.workspaceId, projectId: win.projectId })
+      ? options
+        ? options.projectByKey.get(`${win.workspaceId}:${win.projectId}`)
+        : findProject(catalog, { workspaceId: win.workspaceId, projectId: win.projectId })
       : undefined;
     if (win.bookingKind && win.projectId && !proj) continue;
-    if (proj && !isProjectActiveInCatalog(catalog, proj)) continue;
+    if (
+      proj &&
+      (proj.archived ||
+        !ws ||
+        ws.archived ||
+        proj.status === 'Completed' ||
+        proj.status === 'Cancelled')
+    ) {
+      continue;
+    }
 
     const id = calendarEventId('calendar-window', win.workspaceId, win.projectId, win.id);
     if (seen.has(id)) continue;
     seen.add(id);
 
-    const linkedReleases = (channelsDataset?.releasePackages ?? [])
-      .filter(
-        (r) =>
-          r.workspaceId === win.workspaceId &&
-          r.calendarEventRef === win.id &&
-          r.status !== 'superseded',
-      )
-      .map((r) => r.revisionId);
+    // Range-first pruning: skip expensive projection/formatter work for out-of-range windows
+    // while keeping exact coverage counts identical.
+    if (hasRangeFilter) {
+      const startUtcIso =
+        win.schedule.kind === 'fixed-instant'
+          ? win.schedule.utcIso
+          : win.schedule.kind === 'wall-clock-intent'
+            ? win.schedule.selectedUtcIso
+            : null;
+      const isUnscheduled = win.schedule.kind === 'unscheduled';
+      if (isUnscheduled || !startUtcIso) {
+        if (!includeUnscheduled) {
+          options!.skippedStats.totalCount += 1;
+          if (isUnscheduled) options!.skippedStats.unscheduledCount += 1;
+          continue;
+        }
+      } else if (!rangeBounds) {
+        options!.skippedStats.totalCount += 1;
+        continue;
+      } else {
+        const startMs = Date.parse(startUtcIso);
+        const endIso = win.permittedWindow?.endUtcIso ?? null;
+        const endMs = endIso ? Date.parse(endIso) : startMs;
+        if (Number.isFinite(startMs)) {
+          const safeEndMs = Number.isFinite(endMs) && endMs >= startMs ? endMs : startMs;
+          if (
+            !intervalsIntersect(startMs, safeEndMs, rangeBounds.startUtcMs, rangeBounds.endUtcMs)
+          ) {
+            options!.skippedStats.totalCount += 1;
+            continue;
+          }
+        } else if (!includeUnscheduled) {
+          options!.skippedStats.totalCount += 1;
+          continue;
+        }
+      }
+    }
+
+    const linkedReleases = options
+      ? [...(options.linkedReleasesByWindowKey.get(`${win.workspaceId}:${win.id}`) ?? [])]
+      : (channelsDataset?.releasePackages ?? [])
+          .filter(
+            (r) =>
+              r.workspaceId === win.workspaceId &&
+              r.calendarEventRef === win.id &&
+              r.status !== 'superseded',
+          )
+          .map((r) => r.revisionId);
 
     const channel = win.channelRef ? channelsById.get(win.channelRef) : undefined;
     let displayDay: string | null = null;
@@ -1377,7 +1457,9 @@ export function projectCalendarWindows(
       displayDay = calendarDayInZone(win.schedule.selectedUtcIso, zone);
     }
 
-    const issues = [...(windowIssues.get(`${win.workspaceId}:${win.id}`) ?? [])];
+    const issues = options
+      ? [...options.getWindowIssues(win)]
+      : [...(windowIssues.get(`${win.workspaceId}:${win.id}`) ?? [])];
     if (win.channelRef && (!channel || channel.timezoneStatus === 'unknown')) {
       issues.push({
         code: 'UNKNOWN_CHANNEL_TIMEZONE',
@@ -1402,7 +1484,13 @@ export function projectCalendarWindows(
         ? { resourceRefs: [...win.resourceRefs] }
         : {}),
       linkedReleaseRevisionRefs: linkedReleases,
-      scope: buildScopeDescriptor(catalog, win.workspaceId, win.projectId, channelsDataset),
+      scope: buildScopeDescriptor(
+        catalog,
+        win.workspaceId,
+        win.projectId,
+        channelsDataset,
+        options,
+      ),
       channelRef: win.channelRef,
       channelLabel: channel?.displayName ?? win.channelRef,
       channelTimezone: channel?.configuredTimezone ?? null,
@@ -1512,6 +1600,10 @@ export function buildCalendarReadSnapshot(
   query: CalendarReadQuery,
 ): CalendarReadSnapshot {
   const clockIso = sources.clock.nowIso();
+  const clockMs = parseStrictUtcMs(clockIso);
+  const fastClock: TemporalClock = Number.isFinite(clockMs)
+    ? { nowIso: () => clockIso, nowMs: () => clockMs }
+    : sources.clock;
   const displayZone =
     query.displayZone && isValidIanaTimezone(query.displayZone) ? query.displayZone.trim() : 'UTC';
   const includeRunway = query.includeRunway ?? true;
@@ -1524,6 +1616,43 @@ export function buildCalendarReadSnapshot(
   if (includeRunway) sourcesEvaluated.push('Runway');
   if (includeChannels && sources.channelsDataset) {
     sourcesEvaluated.push('Distribution', 'Publishing');
+  }
+
+  // Pre-index lookup maps once per snapshot build (eliminates O(W * R) and O(N * P) scans).
+  const workspaceById = new Map<string, Workspace>();
+  for (const w of sources.catalog.workspaces) workspaceById.set(w.workspaceId, w);
+  const projectByKey = new Map<string, Project>();
+  for (const p of sources.catalog.projects) projectByKey.set(`${p.workspaceId}:${p.projectId}`, p);
+  const linkedReleasesByWindowKey = new Map<string, string[]>();
+  if (sources.channelsDataset) {
+    for (const r of sources.channelsDataset.releasePackages) {
+      if (r.status === 'superseded' || !r.calendarEventRef) continue;
+      const key = `${r.workspaceId}:${r.calendarEventRef}`;
+      const list = linkedReleasesByWindowKey.get(key);
+      if (list) list.push(r.revisionId);
+      else linkedReleasesByWindowKey.set(key, [r.revisionId]);
+    }
+  }
+
+  // Compute rangeBounds once before standalone window projection to enable range-first pruning.
+  let rangeBounds: ZonedRangeBounds | null = null;
+  if (query.range) {
+    if (query.range.kind === 'day-span') {
+      rangeBounds = zonedDaySpanBounds(query.range.startDay, query.range.endDay, displayZone);
+    } else {
+      const s = parseStrictUtcMs(query.range.startUtcIso);
+      const e = parseStrictUtcMs(query.range.endUtcIso);
+      if (Number.isFinite(s) && Number.isFinite(e) && e > s) {
+        rangeBounds = {
+          startUtcMs: s,
+          endUtcMs: e,
+          startUtcIso: new Date(s).toISOString(),
+          endUtcIso: new Date(e).toISOString(),
+          zone: displayZone,
+          durationMinutes: Math.round((e - s) / 60_000),
+        };
+      }
+    }
   }
 
   // Merge canonical windows + read-only legacy fixtures (canonical wins on identical (ws, id), never mutating legacy).
@@ -1544,15 +1673,12 @@ export function buildCalendarReadSnapshot(
     }
   }
 
-  for (const w of sources.canonicalWindows) {
-    if (!isWorkspaceAllowed(sources.catalog, query.scope, w.workspaceId, includeLegacyFixtures)) {
-      continue;
-    }
+  const computeCanonicalWindowIssues = (
+    w: CalendarSchedulingWindow,
+  ): readonly CalendarProjectionIssue[] => {
     const key = `${w.workspaceId}:${w.id}`;
-    windowLookup.set(key, w);
-    if (w.sourceRequestRef && w.status !== 'cancelled') {
-      windowLookup.set(`${w.workspaceId}:${w.sourceRequestRef}`, w);
-    }
+    const existing = windowIssues.get(key);
+    if (existing) return existing;
     const iss: CalendarProjectionIssue[] = [];
     if (w.schedule.kind === 'wall-clock-intent') {
       if (w.schedule.resolution.kind === 'ambiguous' && !w.schedule.selectedUtcIso) {
@@ -1579,7 +1705,7 @@ export function buildCalendarReadSnapshot(
       }
     }
     if (w.permittedWindow) {
-      const ev = evaluateSchedulingWindow(w.permittedWindow, clockIso);
+      const ev = evaluateSchedulingWindow(w.permittedWindow, fastClock);
       if (ev.state === 'expired') {
         iss.push({
           code: 'WINDOW_EXPIRED',
@@ -1592,6 +1718,29 @@ export function buildCalendarReadSnapshot(
     windowIssues.set(key, iss);
     if (w.sourceRequestRef && w.status !== 'cancelled') {
       windowIssues.set(`${w.workspaceId}:${w.sourceRequestRef}`, iss);
+    }
+    return iss;
+  };
+
+  for (const w of sources.canonicalWindows) {
+    const ws = workspaceById.get(w.workspaceId);
+    const allowed =
+      scopeMatchesWorkspace(query.scope, w.workspaceId) &&
+      (ws ? !ws.archived : includeLegacyFixtures);
+    if (!allowed) continue;
+    const key = `${w.workspaceId}:${w.id}`;
+    windowLookup.set(key, w);
+    if (w.sourceRequestRef && w.status !== 'cancelled') {
+      windowLookup.set(`${w.workspaceId}:${w.sourceRequestRef}`, w);
+    }
+    // Precompute eagerly only for windows linked to Distribution/Publishing or when un-ranged;
+    // standalone out-of-range windows defer evaluation until actually projected.
+    if (
+      !query.range ||
+      (w.sourceRequestRef !== null && w.status !== 'cancelled') ||
+      linkedReleasesByWindowKey.has(key)
+    ) {
+      computeCanonicalWindowIssues(w);
     }
   }
 
@@ -1610,6 +1759,7 @@ export function buildCalendarReadSnapshot(
       )
     : [];
   const channelsById = new Map(channels.map((c) => [c.channelId, c]));
+  const skippedStats = { totalCount: 0, unscheduledCount: 0 };
 
   const allInScopeEvents: CalendarEventProjection[] = [
     ...projectWorkspaceMilestones(sources.catalog, query.scope),
@@ -1657,6 +1807,16 @@ export function buildCalendarReadSnapshot(
           query.scope,
           displayZone,
           includeLegacyFixtures,
+          {
+            workspaceById,
+            projectByKey,
+            linkedReleasesByWindowKey,
+            range: query.range,
+            rangeBounds,
+            includeUnscheduled,
+            skippedStats,
+            getWindowIssues: computeCanonicalWindowIssues,
+          },
         )
       : []),
   ];
@@ -1668,31 +1828,15 @@ export function buildCalendarReadSnapshot(
   }
   const dedupedInScope = [...dedupedMap.values()];
 
-  let rangeBounds: ZonedRangeBounds | null = null;
-  if (query.range) {
-    if (query.range.kind === 'day-span') {
-      rangeBounds = zonedDaySpanBounds(query.range.startDay, query.range.endDay, displayZone);
-    } else {
-      const s = parseStrictUtcMs(query.range.startUtcIso);
-      const e = parseStrictUtcMs(query.range.endUtcIso);
-      if (Number.isFinite(s) && Number.isFinite(e) && e > s) {
-        rangeBounds = {
-          startUtcMs: s,
-          endUtcMs: e,
-          startUtcIso: new Date(s).toISOString(),
-          endUtcIso: new Date(e).toISOString(),
-          zone: displayZone,
-          durationMinutes: Math.round((e - s) / 60_000),
-        };
-      }
-    }
-  }
-
-  const visibleEvents = dedupedInScope
+  const visibleWithKeys = dedupedInScope
     .filter((ev) => eventIntersectsRange(ev, query.range, rangeBounds, includeUnscheduled))
-    .sort((a, b) => eventSortKey(a).localeCompare(eventSortKey(b)));
+    .map((ev) => ({ ev, key: eventSortKey(ev) }));
+  visibleWithKeys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const visibleEvents = visibleWithKeys.map((item) => item.ev);
 
-  const unscheduledCount = dedupedInScope.filter((e) => e.schedule.kind === 'unscheduled').length;
+  const unscheduledCount =
+    dedupedInScope.filter((e) => e.schedule.kind === 'unscheduled').length +
+    skippedStats.unscheduledCount;
   const missingSourceCount = dedupedInScope.filter((e) =>
     e.issues.some(
       (i) =>
@@ -1703,7 +1847,7 @@ export function buildCalendarReadSnapshot(
   ).length;
   const staleSourceCount = dedupedInScope.filter((e) => e.staleOrMissingSource).length;
 
-  return detachAndFreeze<CalendarReadSnapshot>({
+  return freezeDetached<CalendarReadSnapshot>({
     scope: query.scope,
     events: visibleEvents,
     channels,
@@ -1714,7 +1858,7 @@ export function buildCalendarReadSnapshot(
       rangeBoundsUtc: rangeBounds
         ? { startUtcIso: rangeBounds.startUtcIso, endUtcIso: rangeBounds.endUtcIso }
         : null,
-      totalInScopeCount: dedupedInScope.length,
+      totalInScopeCount: dedupedInScope.length + skippedStats.totalCount,
       visibleInRangeCount: visibleEvents.length,
       unscheduledCount,
       missingSourceCount,

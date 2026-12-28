@@ -192,6 +192,9 @@ export interface ZonedDisplayConversion {
 
 // Bounded formatter cache (pure, immutable Intl instances keyed by IANA zone).
 const partsFormatters = new Map<string, Intl.DateTimeFormat>();
+const fastFormatZones = new Map<string, boolean>();
+const FAST_ISO_PARTS_RE = /^(\d{4})-(\d{2})-(\d{2}),?\s+(\d{2}):(\d{2}):(\d{2})$/;
+const STRICT_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;
 const MAX_FORMATTER_CACHE = 64;
 
 function pad2(n: number): string {
@@ -219,7 +222,10 @@ function getPartsFormatter(zone: string): Intl.DateTimeFormat {
     });
     if (partsFormatters.size >= MAX_FORMATTER_CACHE) {
       const oldest = partsFormatters.keys().next().value;
-      if (oldest !== undefined) partsFormatters.delete(oldest);
+      if (oldest !== undefined) {
+        partsFormatters.delete(oldest);
+        fastFormatZones.delete(oldest);
+      }
     }
     partsFormatters.set(zone, fmt);
   }
@@ -278,11 +284,37 @@ export function resolveDeviceTimezone(): string {
 export function parseStrictUtcMs(value: string | null | undefined): number {
   if (!value || typeof value !== 'string') return NaN;
   const trimmed = value.trim();
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(trimmed)) return NaN;
-  const ms = Date.parse(trimmed);
+  const match = STRICT_UTC_RE.exec(trimmed);
+  if (!match) return NaN;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const millis = match[7] ? Number(match[7]) : 0;
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
+    return NaN;
+  }
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second, millis);
   if (!Number.isFinite(ms)) return NaN;
-  const expected = trimmed.includes('.') ? trimmed : trimmed.replace(/Z$/, '.000Z');
-  return new Date(ms).toISOString() === expected ? ms : NaN;
+  const probe = new Date(ms);
+  return probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+    ? ms
+    : NaN;
 }
 
 export function isCalendarDay(value: string | null | undefined): boolean {
@@ -424,15 +456,61 @@ export function utcToZonedParts(
     };
   }
   const fmt = getPartsFormatter(zone);
-  const p = Object.fromEntries(fmt.formatToParts(utcMs).map((part) => [part.type, part.value]));
-  const rawHour = Number(p.hour);
+  let fast = fastFormatZones.get(zone);
+  if (fast !== false) {
+    const formatted = fmt.format(utcMs);
+    const m = FAST_ISO_PARTS_RE.exec(formatted);
+    if (m) {
+      if (fast === undefined) fastFormatZones.set(zone, true);
+      const rawHour = Number(m[4]);
+      return {
+        year: Number(m[1]),
+        month: Number(m[2]),
+        day: Number(m[3]),
+        hour: rawHour === 24 ? 0 : rawHour,
+        minute: Number(m[5]),
+        second: Number(m[6]),
+      };
+    }
+    fastFormatZones.set(zone, false);
+  }
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let rawHour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const part of fmt.formatToParts(utcMs)) {
+    switch (part.type) {
+      case 'year':
+        year = Number(part.value);
+        break;
+      case 'month':
+        month = Number(part.value);
+        break;
+      case 'day':
+        day = Number(part.value);
+        break;
+      case 'hour':
+        rawHour = Number(part.value);
+        break;
+      case 'minute':
+        minute = Number(part.value);
+        break;
+      case 'second':
+        second = Number(part.value);
+        break;
+      default:
+        break;
+    }
+  }
   return {
-    year: Number(p.year),
-    month: Number(p.month),
-    day: Number(p.day),
+    year,
+    month,
+    day,
     hour: rawHour === 24 ? 0 : rawHour,
-    minute: Number(p.minute),
-    second: Number(p.second),
+    minute,
+    second,
   };
 }
 
@@ -811,10 +889,26 @@ export function validateExplicitOffsetInstant(
  * Replaces naive `timestamp.slice(0, 10)` UTC truncation.
  */
 export function calendarDayInZone(utcMsOrIso: number | string, displayZone: string): string | null {
-  if (!isValidIanaTimezone(displayZone)) return null;
+  if (!displayZone) return null;
+  const trimmed = displayZone.trim();
+  if (!trimmed) return null;
+  if (trimmed === 'UTC') {
+    if (typeof utcMsOrIso === 'string') {
+      const ms = parseStrictUtcMs(utcMsOrIso);
+      if (Number.isFinite(ms)) return utcMsOrIso.trim().slice(0, 10);
+      const fallbackMs = Date.parse(utcMsOrIso);
+      if (!Number.isFinite(fallbackMs)) return null;
+      const d = new Date(fallbackMs);
+      return formatCalendarDayIso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+    }
+    if (!Number.isFinite(utcMsOrIso)) return null;
+    const d = new Date(utcMsOrIso);
+    return formatCalendarDayIso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+  if (!partsFormatters.has(trimmed) && !isValidIanaTimezone(trimmed)) return null;
   const ms = typeof utcMsOrIso === 'number' ? utcMsOrIso : Date.parse(utcMsOrIso);
   if (!Number.isFinite(ms)) return null;
-  const p = utcToZonedParts(ms, displayZone.trim());
+  const p = utcToZonedParts(ms, trimmed);
   return formatCalendarDayIso(p.year, p.month, p.day);
 }
 

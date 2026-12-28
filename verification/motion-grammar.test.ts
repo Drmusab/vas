@@ -28,6 +28,26 @@ import {
   createSpring,
   createFpsMeter,
   magnetic,
+  resolveEffectivePolicy,
+  sanitizeMotionSettings,
+  sanitizeFlavor,
+  defaultMotionSettings,
+  springToLinear,
+  springFallbackBezier,
+  springRegime,
+  applyMotionStudio,
+  ctxFrames,
+  defaultCtx,
+  installContextualTransitions,
+  materializeIn,
+  bubbleIn,
+  bubbleOut,
+  smokeOut,
+  paperIn,
+  paperOut,
+  burnOut,
+  construct,
+  constructStagger,
 } from '../src/lib/shared/motion.ts';
 
 test('intent recipes and transition helpers follow one semantic grammar', () => {
@@ -335,4 +355,357 @@ test('UIF-01 Slice 3: CSS animation budget eliminates transition:all, width prog
       `Unexpected box-shadow animation inside @keyframes ${kf[1]}`,
     );
   }
+});
+
+test('UIF-02 Slice 1: unified effective adaptive policy precedence, independent dimensions, and flavor/settings sanitization', () => {
+  const fullCaps = {
+    backdropFilter: true,
+    backdropFilterUrl: true,
+    linearEasing: true,
+    contrastColor: true,
+    scrollState: true,
+    viewTransition: true,
+    finePointer: true,
+  };
+  const baseReq = {
+    reducedMotion: false,
+    materialQuality: 'adaptive' as const,
+    perfMode: 'auto' as const,
+    scrollFx: true,
+    focusMode: 'bounce' as const,
+    layeredBorders: true,
+    lensRequested: false,
+  };
+  const clearSignals = {
+    osReducedMotion: false,
+    osReducedTransparency: false,
+    forcedColors: false,
+    hidden: false,
+    lowPowerHint: false,
+  };
+
+  // Default: adaptive glass active, experimental lens OFF by default
+  const normal = resolveEffectivePolicy(baseReq, clearSignals, fullCaps);
+  assert.equal(normal.reducedMotion, false);
+  assert.equal(normal.reducedTransparency, false);
+  assert.equal(normal.effectiveMaterial, 'adaptive');
+  assert.equal(normal.allowBlur, true);
+  assert.equal(normal.allowLens, false);
+  assert.equal(normal.reasons.lens, 'off-by-default');
+  assert.equal(normal.allowScrollFx, true);
+  assert.equal(normal.focusMode, 'bounce');
+
+  // Independent dimensions: OS reduced transparency does NOT force reduced motion
+  const osOpaque = resolveEffectivePolicy(
+    baseReq,
+    { ...clearSignals, osReducedTransparency: true },
+    fullCaps,
+  );
+  assert.equal(osOpaque.reducedTransparency, true);
+  assert.equal(osOpaque.effectiveMaterial, 'solid');
+  assert.equal(osOpaque.allowBlur, false);
+  assert.equal(osOpaque.reducedMotion, false);
+  assert.equal(osOpaque.reasons.transparency, 'os');
+
+  // Independent dimensions: OS reduced motion does NOT force opaque surfaces
+  const osReducedMotion = resolveEffectivePolicy(
+    baseReq,
+    { ...clearSignals, osReducedMotion: true },
+    fullCaps,
+  );
+  assert.equal(osReducedMotion.reducedMotion, true);
+  assert.equal(osReducedMotion.reducedTransparency, false);
+  assert.equal(osReducedMotion.effectiveMaterial, 'adaptive');
+  assert.equal(osReducedMotion.focusMode, 'ring');
+  assert.equal(osReducedMotion.allowScrollFx, false);
+
+  // Forced colors overrides transparency, blur, pointer effects, layered borders, focus animation
+  const forced = resolveEffectivePolicy(baseReq, { ...clearSignals, forcedColors: true }, fullCaps);
+  assert.equal(forced.forcedColors, true);
+  assert.equal(forced.effectiveMaterial, 'solid');
+  assert.equal(forced.allowBlur, false);
+  assert.equal(forced.layeredBorders, false);
+  assert.equal(forced.focusMode, 'ring');
+
+  // Budget degrades runtime blur/scroll/pointer WITHOUT mutating caller request object
+  const frozenReq = Object.freeze({ ...baseReq, perfMode: 'budget' as const });
+  const budgeted = resolveEffectivePolicy(frozenReq, clearSignals, fullCaps);
+  assert.equal(budgeted.perfBudget, true);
+  assert.equal(budgeted.effectiveMaterial, 'solid');
+  assert.equal(budgeted.allowBlur, false);
+  assert.equal(budgeted.allowScrollFx, false);
+  assert.equal(frozenReq.materialQuality, 'adaptive');
+
+  // Unsupported backdrop-filter degrades cleanly to solid
+  const noBlur = resolveEffectivePolicy(baseReq, clearSignals, {
+    ...fullCaps,
+    backdropFilter: false,
+  });
+  assert.equal(noBlur.effectiveMaterial, 'solid');
+  assert.equal(noBlur.reasons.transparency, 'unsupported');
+
+  // Flavor & MotionSettings schema sanitization rejects malformed inputs safely
+  assert.equal(sanitizeFlavor('mocha'), 'mocha');
+  assert.equal(sanitizeFlavor('evil-xss'), '');
+  assert.equal(sanitizeFlavor(null), '');
+  const sanitized = sanitizeMotionSettings({
+    speed: Number.NaN,
+    durationScale: 99,
+    stiffness: -50,
+    damping: 999,
+    easing: 'bogus',
+    personality: 'unknown',
+    styleSet: 'invalid',
+    materialQuality: 'glass-everywhere',
+    focusMode: 'flash',
+    scrollFx: 'yes',
+  });
+  assert.equal(sanitized.speed, defaultMotionSettings.speed);
+  assert.equal(sanitized.durationScale, 2.0);
+  assert.equal(sanitized.stiffness, 40);
+  assert.equal(sanitized.damping, 80);
+  assert.equal(sanitized.easing, 'auto');
+  assert.equal(sanitized.personality, 'custom');
+  assert.equal(sanitized.styleSet, 'hyprforge');
+  assert.equal(sanitized.materialQuality, 'adaptive');
+  assert.equal(sanitized.focusMode, 'ring');
+  assert.equal(sanitized.scrollFx, true);
+  assert.deepEqual(sanitizeMotionSettings(null), defaultMotionSettings);
+  assert.deepEqual(sanitizeMotionSettings([]), defaultMotionSettings);
+});
+
+test('UIF-02 Slice 2: springToLinear regimes, exact endpoints, single-pass applyMotionStudio, and generation-safe contextual lifecycle', async () => {
+  // Underdamped, critical, near-critical, overdamped, and zero/extreme inputs produce valid finite 0 -> 1 linear()
+  const cases: [number, number, string][] = [
+    [380, 14, 'underdamped'],
+    [100, 20, 'critical'],
+    [100, 20.001, 'critical'],
+    [100, 45, 'overdamped'],
+    [100, 0, 'underdamped'],
+    [Number.NaN, Number.NaN, 'critical'],
+  ];
+  for (const [k, c, expectedRegime] of cases) {
+    assert.equal(springRegime(k, c, 1), expectedRegime);
+    const lin = springToLinear(k, c, 1);
+    assert.ok(
+      lin.startsWith('linear(0.0000 0.0%, '),
+      `Expected 0 start for k=${k}, c=${c}: ${lin}`,
+    );
+    assert.ok(lin.endsWith('1.0000 100.0%)'), `Expected 1 end for k=${k}, c=${c}: ${lin}`);
+    assert.ok(!lin.includes('NaN') && !lin.includes('Infinity'), `Non-finite stop in ${lin}`);
+    const bez = springFallbackBezier(k, c, 1);
+    assert.ok(bez.startsWith('cubic-bezier(') && bez.endsWith(')'));
+  }
+
+  // Single-pass applyMotionStudio does not double-multiply on repeated calls and restores owned props cleanly
+  const props = new Map<string, string>([['--unrelated', 'keep']]);
+  const fakeRoot = {
+    style: {
+      getPropertyValue: (k: string) => props.get(k) ?? '',
+      setProperty: (k: string, v: string) => {
+        props.set(k, v);
+      },
+      removeProperty: (k: string) => {
+        props.delete(k);
+      },
+    },
+    matches: () => false,
+  } as unknown as HTMLElement;
+  const oldDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const oldWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      visibilityState: 'visible',
+      documentElement: fakeRoot,
+      body: fakeRoot,
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { matchMedia: () => ({ matches: false }) },
+  });
+  try {
+    const fastSettings = { ...defaultMotionSettings, speed: 2, durationScale: 1 };
+    const restore1 = applyMotionStudio(fakeRoot, fastSettings, {
+      reducedMotion: false,
+      perfBudget: false,
+    });
+    assert.equal(props.get('--dur-normal'), '125ms');
+    // Re-applying must still derive 125ms from canonical 250ms, never 63ms
+    const restore2 = applyMotionStudio(fakeRoot, fastSettings, {
+      reducedMotion: false,
+      perfBudget: false,
+    });
+    assert.equal(props.get('--dur-normal'), '125ms');
+    restore2();
+    restore1();
+    assert.equal(props.get('--dur-normal'), undefined);
+    assert.equal(props.get('--unrelated'), 'keep');
+  } finally {
+    if (oldDoc) Object.defineProperty(globalThis, 'document', oldDoc);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (oldWin) Object.defineProperty(globalThis, 'window', oldWin);
+    else Reflect.deleteProperty(globalThis, 'window');
+  }
+
+  // Contextual frames contain ZERO interpolated filter/blur keyframes
+  for (const exit of [false, true]) {
+    const frames = ctxFrames('right', { ...defaultCtx, blur: 6 }, exit);
+    for (const f of frames) {
+      assert.equal('filter' in f, false, 'ctxFrames must not animate filter/blur');
+    }
+  }
+
+  // Generation-safe cancellation: interrupted first animation must not clear second animation's data-ctx-dir/will-change
+  const attrs = new Map<string, string>();
+  const styleStore = new Map<string, string>();
+  const animResolvers: (() => void)[] = [];
+  const fakeEl = {
+    tagName: 'DIV',
+    className: 'agent-panel',
+    id: '',
+    classList: { contains: () => false },
+    setAttribute: (k: string, v: string) => attrs.set(k, v),
+    getAttribute: (k: string) => attrs.get(k) ?? null,
+    removeAttribute: (k: string) => attrs.delete(k),
+    matches: () => false,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 100 }),
+    style: {
+      get willChange() {
+        return styleStore.get('will-change') ?? '';
+      },
+      set willChange(v: string) {
+        styleStore.set('will-change', v);
+      },
+      opacity: '',
+      transformOrigin: '',
+      removeProperty: (k: string) => styleStore.delete(k),
+    },
+    animate: () => {
+      let resolve!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolve = r;
+      });
+      animResolvers.push(resolve);
+      return { finished, cancel: () => {} };
+    },
+  } as unknown as HTMLElement;
+
+  const oldDoc2 = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const oldWin2 = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const oldMO = Object.getOwnPropertyDescriptor(globalThis, 'MutationObserver');
+  Object.defineProperty(globalThis, 'MutationObserver', {
+    configurable: true,
+    value: class {
+      observe() {}
+      disconnect() {}
+    },
+  });
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      visibilityState: 'visible',
+      documentElement: { matches: () => false, parentElement: null },
+      body: {
+        matches: () => false,
+        closest: () => null,
+        parentElement: null,
+        addEventListener() {},
+        removeEventListener() {},
+        querySelectorAll: () => [],
+      },
+    },
+  });
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      matchMedia: () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    },
+  });
+  try {
+    const ctx = installContextualTransitions(() => ({
+      ...defaultCtx,
+      guides: false,
+      trails: false,
+    }));
+    ctx.enter(fakeEl, 'left');
+    assert.equal(attrs.get('data-ctx-dir'), 'left');
+    assert.equal(styleStore.get('will-change'), 'transform, opacity');
+
+    // Interrupt with newer animation in opposite direction
+    ctx.enter(fakeEl, 'right');
+    assert.equal(attrs.get('data-ctx-dir'), 'right');
+    // Resolve OLD (first) animation -> must NOT clear newer animation's state!
+    animResolvers[0]();
+    await Promise.resolve();
+    assert.equal(attrs.get('data-ctx-dir'), 'right');
+    assert.equal(styleStore.get('will-change'), 'transform, opacity');
+
+    // Resolve NEW (second) animation -> cleans up cleanly!
+    animResolvers[1]();
+    await Promise.resolve();
+    assert.equal(attrs.has('data-ctx-dir'), false);
+    assert.equal(styleStore.has('will-change'), false);
+    ctx.stop();
+  } finally {
+    if (oldDoc2) Object.defineProperty(globalThis, 'document', oldDoc2);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (oldWin2) Object.defineProperty(globalThis, 'window', oldWin2);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (oldMO) Object.defineProperty(globalThis, 'MutationObserver', oldMO);
+    else Reflect.deleteProperty(globalThis, 'MutationObserver');
+  }
+});
+
+test('UIF-02 Slice 3 & 4: consolidated narrative transitions and CSS architectural invariants', () => {
+  const fakeNode = {} as Element;
+  for (const fn of [
+    materializeIn,
+    bubbleIn,
+    bubbleOut,
+    smokeOut,
+    paperIn,
+    paperOut,
+    burnOut,
+    construct,
+  ]) {
+    const cfg = fn(fakeNode);
+    assert.equal(typeof cfg.easing, 'function', `${fn.name} must use a function easing`);
+    assert.ok(typeof cfg.css === 'function');
+    const mid = cfg.css!(0.5, 0.5);
+    assert.ok(!/\bfilter\s*:/.test(mid), `${fn.name} must not emit filter/blur CSS`);
+    assert.ok(!/\brotateX\(90/.test(mid), `${fn.name} must not emit a 90deg fold`);
+  }
+  const delays = constructStagger(6, 220);
+  assert.equal(delays.length, 6);
+  assert.ok(delays[delays.length - 1] <= 220);
+
+  // CSS architectural invariants across Slices 1–4
+  const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
+  assert.ok(!/--bg-base:\s*var\(--bg-base\)/.test(css), 'Cyclic --bg-base declaration found');
+  assert.ok(
+    !/--text-muted:\s*var\(--text-muted\)/.test(css),
+    'Cyclic --text-muted declaration found',
+  );
+  assert.ok(!/\.idea-dialog::backdrop\s*\{[^}]*blur\(/.test(css), 'Modal backdrop must not blur');
+  assert.ok(!/\.sidebar-backdrop\s*\{[^}]*blur\(/.test(css), 'Drawer backdrop must not blur');
+  assert.ok(
+    !/\[data-ctx-dir\]\s*\{\s*will-change:\s*(?!auto\b)[a-z]/m.test(css),
+    'No permanent GPU will-change on [data-ctx-dir]',
+  );
+  assert.ok(!/data-nav3d/.test(css), 'No forbidden root 3D view-transition transforms');
+  assert.ok(!/animation-timeline:\s*view\(\)/.test(css), 'No blanket view() hiding dense cards');
+  assert.ok(
+    !/\.scroll-hint::after\s*\{[^}]*border-right/.test(css),
+    'No physical border-right in scroll-hint',
+  );
+  assert.ok(css.includes(':root:has(dialog[open]) :is(.sidebar, .topbar'));
+  assert.ok(css.includes("[data-motion-profile='silent']"));
+  assert.ok(css.includes("[data-motion-profile='calm']"));
+  assert.ok(css.includes("[data-motion-profile='expressive']"));
 });

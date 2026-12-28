@@ -455,6 +455,8 @@ export interface CalendarReadSnapshot {
   readonly coverage: CalendarReadCoverage;
 }
 
+const deeplyFrozen = new WeakSet<object>();
+
 /**
  * Produces a strictly detached, deeply frozen copy so consumers can never mutate domain state
  * through Calendar read projections.
@@ -463,13 +465,50 @@ export function detachAndFreeze<T>(value: T): Readonly<T> {
   const cloned = structuredClone(value);
   const freezeRec = (node: unknown): unknown => {
     if (node === null || typeof node !== 'object') return node;
+    if (deeplyFrozen.has(node)) return node;
     if (Object.isFrozen(node)) return node;
     for (const child of Object.values(node as Record<string, unknown>)) {
       freezeRec(child);
     }
-    return Object.freeze(node);
+    const frozen = Object.freeze(node);
+    deeplyFrozen.add(frozen);
+    return frozen;
   };
   return freezeRec(cloned) as Readonly<T>;
+}
+
+/**
+ * Detaches and deeply freezes a projection snapshot while reusing subtrees already marked
+ * deeply frozen by `detachAndFreeze` / `freezeDetached`, avoiding redundant `structuredClone` overhead.
+ */
+export function freezeDetached<T>(value: T): Readonly<T> {
+  const walk = (node: unknown): unknown => {
+    if (node === null || typeof node !== 'object') return node;
+    if (deeplyFrozen.has(node)) return node;
+    if (Array.isArray(node)) {
+      const copy = new Array(node.length);
+      for (let i = 0; i < node.length; i++) {
+        copy[i] = walk(node[i]);
+      }
+      const frozen = Object.freeze(copy);
+      deeplyFrozen.add(frozen);
+      return frozen;
+    }
+    const proto = Object.getPrototypeOf(node);
+    if (proto !== Object.prototype && proto !== null) {
+      return detachAndFreeze(node);
+    }
+    const out: Record<string, unknown> = {};
+    const keys = Object.keys(node as Record<string, unknown>);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      out[k] = walk((node as Record<string, unknown>)[k]);
+    }
+    const frozen = Object.freeze(out);
+    deeplyFrozen.add(frozen);
+    return frozen;
+  };
+  return walk(value) as Readonly<T>;
 }
 
 /**

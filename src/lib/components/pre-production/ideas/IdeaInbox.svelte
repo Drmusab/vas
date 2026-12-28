@@ -160,6 +160,7 @@
           <p>No local sources available.</p>
         {/if}
       </div>{/each}
+    <div class="scroll-hint" aria-hidden="true"></div>
   </div>
   <footer class="inbox-footer">
     <Icon name="bookmark" size={14} /><span>{savedIds.length} saved references</span><a

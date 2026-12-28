@@ -6,8 +6,32 @@
   display: block;
   min-height: calc(100dvh - 58px);
   color: var(--vp-ink);
-  background: light-dark(var(--bg-elevated), #09151c);
+  /* Mica: subtle opaque workspace tint over base surface (zero live backdrop blur) */
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in oklch, var(--ws-accent, var(--accent)) 4.5%, transparent),
+      transparent 320px
+    ),
+    light-dark(var(--bg-elevated), #09151c);
   font: 14px/1.5 var(--font-sans, Inter, 'Segoe UI', system-ui, sans-serif);
+}
+
+:root:is([data-transparency='reduced'], [data-perf='budget'], [data-contrast='high']) .vp {
+  background: light-dark(var(--bg-elevated), #09151c);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .vp {
+    background: light-dark(var(--bg-elevated), #09151c);
+  }
+}
+
+@media (forced-colors: active) {
+  .vp {
+    background: Canvas;
+    color: CanvasText;
+  }
 }
 
 .vp.vp-editor {

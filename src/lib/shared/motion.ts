@@ -1,5 +1,11 @@
 import { tick } from 'svelte';
-import type { FadeParams, FlyParams, ScaleParams, BlurParams } from 'svelte/transition';
+import type {
+  FadeParams,
+  FlyParams,
+  ScaleParams,
+  BlurParams,
+  TransitionConfig,
+} from 'svelte/transition';
 import type { FlipParams } from 'svelte/animate';
 
 export const motion = {
@@ -460,12 +466,15 @@ export function installAnticipation(root: HTMLElement, opts: AnticipateOpts = {}
   let raf = 0;
   let dirty = true;
   let disposed = false;
+  let hasActiveValues = false;
   let moTimer: ReturnType<typeof setTimeout> | undefined;
   const enabled = () =>
     !disposed &&
     document.visibilityState === 'visible' &&
     pointerPreference.matches &&
-    !prefersReducedMotion(root);
+    !prefersReducedMotion(root) &&
+    document.documentElement.dataset.perf !== 'budget' &&
+    !window.matchMedia('(forced-colors: active)').matches;
   const resize = new ResizeObserver(() => {
     dirty = true;
     kick();
@@ -513,6 +522,7 @@ export function installAnticipation(root: HTMLElement, opts: AnticipateOpts = {}
     raf = 0;
     clearTimeout(moTimer);
     pointer = null;
+    hasActiveValues = false;
     for (const target of targets.values()) restore(target);
   }
   function kick() {
@@ -526,6 +536,7 @@ export function installAnticipation(root: HTMLElement, opts: AnticipateOpts = {}
       dirty = false;
     }
     let moving = false;
+    let anyActive = false;
     for (const target of targets.values()) {
       const { element, rect } = target;
       const inViewport =
@@ -557,9 +568,11 @@ export function installAnticipation(root: HTMLElement, opts: AnticipateOpts = {}
         element.style.setProperty('--prox', value.toFixed(3));
         target.value = value;
       }
+      if (target.value > 0.001) anyActive = true;
       element.classList.toggle('is-anticipated', value > 0.03 && !unavailable);
       if (Math.abs(wanted - value) > 0.025) moving = true;
     }
+    hasActiveValues = anyActive;
     if (moving) kick();
   }
   function onMove(event: PointerEvent) {
@@ -573,7 +586,7 @@ export function installAnticipation(root: HTMLElement, opts: AnticipateOpts = {}
   }
   function invalidate() {
     dirty = true;
-    kick();
+    if (pointer !== null || hasActiveValues) kick();
   }
   function refresh() {
     if (enabled()) collect();
@@ -962,9 +975,32 @@ export function installNotifications(opts: { top?: number; right?: number } = {}
   let seq = 0;
 
   const dismissTimers = new Set<ReturnType<typeof setTimeout>>();
+  let tickTimer: ReturnType<typeof setInterval> | undefined;
+
+  function stopTicking(): void {
+    if (tickTimer !== undefined) {
+      clearInterval(tickTimer);
+      tickTimer = undefined;
+    }
+  }
+
+  function ensureTicking(): void {
+    if (
+      tickTimer !== undefined ||
+      expanded ||
+      document.visibilityState !== 'visible' ||
+      !rendered.some((r) => !r.sticky && !r.leaving)
+    ) {
+      return;
+    }
+    tickTimer = setInterval(tick, 120);
+  }
 
   function pauseAll(): void {
-    host.classList.toggle('is-paused', expanded || document.visibilityState === 'hidden');
+    const paused = expanded || document.visibilityState === 'hidden';
+    host.classList.toggle('is-paused', paused);
+    if (paused) stopTicking();
+    else ensureTicking();
   }
 
   function layout(): void {
@@ -1004,6 +1040,7 @@ export function installNotifications(opts: { top?: number; right?: number } = {}
     if (rec.leaving || !rec.el) return;
     rec.leaving = true;
     rec.el.classList.add('is-leaving');
+    if (!rendered.some((r) => !r.sticky && !r.leaving)) stopTicking();
     const timer = setTimeout(
       () => {
         dismissTimers.delete(timer);
@@ -1095,12 +1132,18 @@ export function installNotifications(opts: { top?: number; right?: number } = {}
   }
 
   function tick(): void {
-    if (expanded || document.visibilityState === 'hidden') return;
+    if (expanded || document.visibilityState === 'hidden') {
+      stopTicking();
+      return;
+    }
+    let hasLive = false;
     for (const r of [...rendered]) {
       if (r.sticky || r.leaving) continue;
+      hasLive = true;
       r.remaining -= 120;
       if (r.remaining <= 0) dismiss(r);
     }
+    if (!hasLive || !rendered.some((r) => !r.sticky && !r.leaving)) stopTicking();
   }
 
   const expand = (): void => {
@@ -1112,11 +1155,15 @@ export function installNotifications(opts: { top?: number; right?: number } = {}
     expanded = false;
     host.classList.remove('is-expanded');
     layout();
+    ensureTicking();
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && expanded && rendered.length) dismiss(rendered[rendered.length - 1]);
   };
-  const onVis = (): void => pauseAll();
+  const onVis = (): void => {
+    pauseAll();
+    if (document.visibilityState === 'visible') ensureTicking();
+  };
   const onFocusOut = (event: FocusEvent) => {
     if (!(event.relatedTarget instanceof Node) || !host.contains(event.relatedTarget)) collapse();
   };
@@ -1131,11 +1178,11 @@ export function installNotifications(opts: { top?: number; right?: number } = {}
   notifyPush = push;
   for (const o of notifyBuffer.splice(0)) push(o);
   layout();
-  const tickTimer = setInterval(tick, 120);
+  ensureTicking();
 
   return () => {
     notifyPush = null;
-    clearInterval(tickTimer);
+    stopTicking();
     for (const timer of dismissTimers) clearTimeout(timer);
     dismissTimers.clear();
     host.removeEventListener('pointerenter', expand);
@@ -1196,7 +1243,9 @@ function isOverlayOnlyMutation(records: MutationRecord[]): boolean {
     const nodes = [...record.addedNodes, ...record.removedNodes];
     return (
       nodes.length > 0 &&
-      nodes.every((node) => node instanceof Element && Boolean(node.closest(OVERLAY_MUTATION_SELECTOR)))
+      nodes.every(
+        (node) => node instanceof Element && Boolean(node.closest(OVERLAY_MUTATION_SELECTOR)),
+      )
     );
   });
 }
@@ -1236,7 +1285,10 @@ export function installLivingGradients(root: HTMLElement, opts: LivingGradOpts =
     !disposed &&
     document.visibilityState === 'visible' &&
     pointerPreference.matches &&
-    !prefersReducedMotion(root);
+    !prefersReducedMotion(root) &&
+    document.documentElement.dataset.perf !== 'budget' &&
+    document.documentElement.dataset.transparency !== 'reduced' &&
+    !window.matchMedia('(forced-colors: active)').matches;
 
   function restoreTarget(t: GradTarget): void {
     if (!t.hadClass) t.el.classList.remove('living-grad');
@@ -1387,7 +1439,16 @@ export function installLivingGradients(root: HTMLElement, opts: LivingGradOpts =
   };
   const onScroll = (): void => {
     dirty = true;
-    kick();
+    if (lastMove > 0) {
+      kick();
+      return;
+    }
+    for (const t of targets.values()) {
+      if (t.prox > 0.001) {
+        kick();
+        return;
+      }
+    }
   };
   const refresh = (): void => {
     if (disposed) return;
@@ -1508,7 +1569,10 @@ export function installAmbientLight(root: HTMLElement, opts: AmbientOpts = {}): 
     !disposed &&
     document.visibilityState === 'visible' &&
     pointerPreference.matches &&
-    !prefersReducedMotion(root);
+    !prefersReducedMotion(root) &&
+    document.documentElement.dataset.perf !== 'budget' &&
+    document.documentElement.dataset.transparency !== 'reduced' &&
+    !window.matchMedia('(forced-colors: active)').matches;
 
   function writeVars(): void {
     layer.style.setProperty('--mouse-x', `${x.toFixed(1)}px`);
@@ -1612,7 +1676,8 @@ export function installAmbientLight(root: HTMLElement, opts: AmbientOpts = {}): 
   };
   const onFocusIn = (e: FocusEvent): void => {
     if (!enabled()) return;
-    const target = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(interactive) : null;
+    const target =
+      e.target instanceof HTMLElement ? e.target.closest<HTMLElement>(interactive) : null;
     if (!target || !root.contains(target)) return;
     const rect = target.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
@@ -1799,8 +1864,19 @@ type ALSCtor = new (o?: { frequency?: number }) => ALSInstance;
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
-export function solarTimes(now: Date, lat: number, lng: number): { rise: number; set: number } | null {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180)
+export function solarTimes(
+  now: Date,
+  lat: number,
+  lng: number,
+): { rise: number; set: number } | null {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  )
     return null;
   const y = now.getFullYear();
   const jan0 = Date.UTC(y, 0, 0);
@@ -1869,7 +1945,10 @@ const DISPLAY_CSS_PROPS = [
   '--dim-veil',
 ] as const;
 
-export function installAdaptiveDisplay(get: () => DisplaySettings): {
+export function installAdaptiveDisplay(
+  get: () => DisplaySettings,
+  forceHighContrast: () => boolean = () => false,
+): {
   stop(): void;
   refresh(): void;
   readout(): DisplayReadout;
@@ -1906,6 +1985,9 @@ export function installAdaptiveDisplay(get: () => DisplaySettings): {
   let disposed = false;
   let probeTimer: ReturnType<typeof setTimeout> | undefined;
   let tickTimer: ReturnType<typeof setInterval> | undefined;
+  const written = new Map<string, string>();
+  let lastContrast = '';
+  let lastPhase = '';
 
   const veil = document.createElement('div');
   veil.className = 'night-veil';
@@ -2062,11 +2144,17 @@ export function installAdaptiveDisplay(get: () => DisplaySettings): {
     }
     k += content * 0.12;
     k -= temp * 0.05;
-    if (s.mode === 'contrast') k = Math.max(k, 0.85);
+    const highContrast = s.mode === 'contrast' || forceHighContrast();
+    if (highContrast) k = Math.max(k, 0.85);
     contrast = clamp(k, -0.35, 1);
 
     const dir = dark ? 1 : -1;
-    const set = (name: string, v: number): void => root.style.setProperty(name, v.toFixed(4));
+    const setRaw = (name: string, val: string): void => {
+      if (written.get(name) === val) return;
+      written.set(name, val);
+      root.style.setProperty(name, val);
+    };
+    const set = (name: string, v: number): void => setRaw(name, v.toFixed(4));
     set('--l-base', clamp(b.base - dir * 0.05 * contrast, 0.04, 0.99));
     set('--l-elev', clamp(b.elev - dir * 0.04 * contrast, 0.05, 1));
     set('--l-overlay', clamp(b.overlay - dir * 0.03 * contrast, 0.06, 1));
@@ -2079,22 +2167,38 @@ export function installAdaptiveDisplay(get: () => DisplaySettings): {
     set('--l-accent', clamp(b.accent + dir * 0.04 * contrast, 0.2, 0.95));
     set('--l-accent-strong', clamp(b.accentStrong + dir * 0.04 * contrast, 0.2, 0.98));
     set('--c-surface', clamp(b.cSurface * (1 - temp * 0.35), 0.004, 0.05));
-    root.style.setProperty('--temp', temp.toFixed(3));
-    root.style.setProperty('--dim-veil', (temp * clamp(s.veil, 0, 0.25)).toFixed(3));
-    root.dataset.contrast = s.mode === 'contrast' || contrast > 0.5 ? 'high' : 'normal';
-    root.dataset.phase = phase;
+    setRaw('--temp', temp.toFixed(3));
+    setRaw('--dim-veil', (temp * clamp(s.veil, 0, 0.25)).toFixed(3));
+    const nextContrast = highContrast || contrast > 0.5 ? 'high' : 'normal';
+    if (nextContrast !== lastContrast) {
+      lastContrast = nextContrast;
+      root.dataset.contrast = nextContrast;
+    }
+    if (phase !== lastPhase) {
+      lastPhase = phase;
+      root.dataset.phase = phase;
+    }
+    if (s.mode === 'auto') startLoop();
+    else stopLoop();
   }
 
   const probe = (): void => {
-    if (disposed || document.visibilityState === 'hidden') return;
+    if (disposed || document.visibilityState === 'hidden' || !get().contentAware) return;
     contentDirty = true;
     clearTimeout(probeTimer);
     probeTimer = setTimeout(() => apply(true), 260);
   };
 
   function startLoop(): void {
-    if (tickTimer !== undefined || disposed || document.visibilityState === 'hidden') return;
-    tickTimer = setInterval(() => apply(false), 1000);
+    if (
+      tickTimer !== undefined ||
+      disposed ||
+      document.visibilityState === 'hidden' ||
+      get().mode !== 'auto'
+    ) {
+      return;
+    }
+    tickTimer = setInterval(() => apply(false), 30_000);
   }
 
   function stopLoop(): void {
@@ -2206,19 +2310,24 @@ export const defaultDataPalette: DataPaletteSettings = {
   markers: true,
   grid: true,
   autoTick: true,
-  corner: 'br'
+  corner: 'br',
 };
 
 export const DATA_HUES = [250, 200, 150, 105, 75, 40, 12, 320];
 export const DATA_NAMES = [
-  'Indigo', 'Cyan', 'Green', 'Lime', 'Amber', 'Orange', 'Crimson', 'Magenta'
+  'Indigo',
+  'Cyan',
+  'Green',
+  'Lime',
+  'Amber',
+  'Orange',
+  'Crimson',
+  'Magenta',
 ];
 const CVD_HUES = [255, 215, 190, 95, 70, 45, 20, 300];
-const DARK_L = [0.70, 0.79, 0.74, 0.85, 0.80, 0.72, 0.66, 0.77];
-const LIGHT_L = [0.50, 0.58, 0.49, 0.63, 0.55, 0.47, 0.42, 0.53];
-const DASHES = [
-  '', '7 3', '2 3', '11 4 2 4', '1 4', '14 5', '4 2 1 2', '9 3 2 3'
-];
+const DARK_L = [0.7, 0.79, 0.74, 0.85, 0.8, 0.72, 0.66, 0.77];
+const LIGHT_L = [0.5, 0.58, 0.49, 0.63, 0.55, 0.47, 0.42, 0.53];
+const DASHES = ['', '7 3', '2 3', '11 4 2 4', '1 4', '14 5', '4 2 1 2', '9 3 2 3'];
 const MARKS = [
   'M0 -3.4A3.4 3.4 0 1 0 0 3.4A3.4 3.4 0 1 0 0 -3.4Z',
   'M-3 -3H3V3H-3Z',
@@ -2227,7 +2336,7 @@ const MARKS = [
   'M-3.2 -1H-1V-3.2H1V-1H3.2V1H1V3.2H-1V1H-3.2Z',
   'M0 -3.8L1.1 -1.1L3.8 0L1.1 1.1L0 3.8L-1.1 1.1L-3.8 0L-1.1 -1.1Z',
   'M-1.7 -3L1.7 -3L3.4 0L1.7 3L-1.7 3L-3.4 0Z',
-  'M0 3.6L3.3 -2.6H-3.3Z'
+  'M0 3.6L3.3 -2.6H-3.3Z',
 ];
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -2235,7 +2344,7 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 export function dataColors(
   s: DataPaletteSettings,
   theme: 'dark' | 'light',
-  wsHue: number
+  wsHue: number,
 ): string[] {
   const baseL = theme === 'light' ? LIGHT_L : DARK_L;
   const out: string[] = [];
@@ -2244,8 +2353,10 @@ export function dataColors(
     let c = s.chroma;
     let l = baseL[i];
     if (s.scheme === 'cvd') h = CVD_HUES[i];
-    else if (s.scheme === 'mono') { h = wsHue; c = s.chroma * (0.35 + (i % 4) * 0.22); }
-    else if (s.scheme === 'workspace') h = wsHue + i * 41;
+    else if (s.scheme === 'mono') {
+      h = wsHue;
+      c = s.chroma * (0.35 + (i % 4) * 0.22);
+    } else if (s.scheme === 'workspace') h = wsHue + i * 41;
     else h = DATA_HUES[i];
     h = (h + s.hueShift + 360) % 360;
     const mid = (baseL[0] + baseL[7]) / 2;
@@ -2255,11 +2366,14 @@ export function dataColors(
   return out;
 }
 
-interface GhostRec { ghost: SVGElement; timer: ReturnType<typeof setTimeout> }
+interface GhostRec {
+  ghost: SVGElement;
+  timer: ReturnType<typeof setTimeout>;
+}
 
 export function installDataPalette(
   get: () => DataPaletteSettings,
-  getWsHue: () => number = () => 200
+  getWsHue: () => number = () => 200,
 ): { stop(): void; refresh(): void; colors(): string[]; ghosts(): number } {
   if (typeof document === 'undefined' || typeof window === 'undefined')
     return { stop: () => {}, refresh: () => {}, colors: () => [], ghosts: () => 0 };
@@ -2324,7 +2438,9 @@ export function installDataPalette(
         }
       }
     });
-    queueMicrotask(() => { applying = false; });
+    queueMicrotask(() => {
+      applying = false;
+    });
   }
 
   function decorate(svg: SVGSVGElement): void {
@@ -2358,10 +2474,12 @@ export function installDataPalette(
       let pts: { x: number; y: number }[] = [];
       if (el.tagName === 'polyline') {
         const raw = (el.getAttribute('points') ?? '').trim().split(/\s+/);
-        pts = raw.map((p) => {
-          const [x, y] = p.split(',').map(Number);
-          return { x, y };
-        }).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+        pts = raw
+          .map((p) => {
+            const [x, y] = p.split(',').map(Number);
+            return { x, y };
+          })
+          .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
       } else {
         const path = el as SVGPathElement;
         try {
@@ -2370,12 +2488,19 @@ export function installDataPalette(
             const p = path.getPointAtLength((L * k) / 11);
             pts.push({ x: p.x, y: p.y });
           }
-        } catch { pts = []; }
+        } catch {
+          pts = [];
+        }
       }
       if (!pts.length) return;
 
       if (s.markers) {
-        for (const k of [0, Math.floor(pts.length / 3), Math.floor((2 * pts.length) / 3), pts.length - 1]) {
+        for (const k of [
+          0,
+          Math.floor(pts.length / 3),
+          Math.floor((2 * pts.length) / 3),
+          pts.length - 1,
+        ]) {
           const p = pts[k];
           const m = document.createElementNS('http://www.w3.org/2000/svg', 'path');
           m.setAttribute('d', MARKS[idx]);
@@ -2404,7 +2529,11 @@ export function installDataPalette(
     if (prefersReducedMotion() || !oldValue || s.fade < 40) return;
     if (ghostMap.size > 26) return;
     const prev = ghostMap.get(el);
-    if (prev) { clearTimeout(prev.timer); prev.ghost.remove(); ghostMap.delete(el); }
+    if (prev) {
+      clearTimeout(prev.timer);
+      prev.ghost.remove();
+      ghostMap.delete(el);
+    }
 
     const ghost = el.cloneNode(false) as SVGGraphicsElement;
     ghost.removeAttribute('id');
@@ -2443,7 +2572,10 @@ export function installDataPalette(
       let structural = false;
       for (const r of recs) {
         const t = r.target as SVGGraphicsElement;
-        if (r.type === 'childList') { structural = true; continue; }
+        if (r.type === 'childList') {
+          structural = true;
+          continue;
+        }
         if (t.classList?.contains('dv-ghost') || t.closest?.('.dv-deco')) continue;
         const a = r.attributeName ?? '';
         if (['d', 'points', 'height', 'y', 'width', 'x', 'cx', 'cy', 'r'].includes(a)) {
@@ -2451,14 +2583,17 @@ export function installDataPalette(
           structural = true;
         }
       }
-      if (structural) { paint(svg); decorate(svg); }
+      if (structural) {
+        paint(svg);
+        decorate(svg);
+      }
     });
     mo.observe(svg, {
       attributes: true,
       attributeOldValue: true,
       attributeFilter: ['d', 'points', 'height', 'y', 'width', 'x', 'cx', 'cy', 'r'],
       childList: true,
-      subtree: true
+      subtree: true,
     });
     observers.set(svg, mo);
   }
@@ -2470,12 +2605,19 @@ export function installDataPalette(
     current.forEach((c, i) => root.style.setProperty(`--dv-${i + 1}`, c));
     root.style.setProperty('--dv-stroke', String(s.stroke));
     root.style.setProperty('--dv-fade', `${s.fade}ms`);
-    root.style.setProperty('--dv-ink', theme() === 'light' ? 'oklch(0.30 0.02 250)' : 'oklch(0.92 0.01 250)');
-    for (const svg of charts) { paint(svg); decorate(svg); }
+    root.style.setProperty(
+      '--dv-ink',
+      theme() === 'light' ? 'oklch(0.30 0.02 250)' : 'oklch(0.92 0.01 250)',
+    );
+    for (const svg of charts) {
+      paint(svg);
+      decorate(svg);
+    }
   }
 
   function scan(): void {
-    for (const svg of Array.from(document.querySelectorAll<SVGSVGElement>('svg[data-chart]'))) attach(svg);
+    for (const svg of Array.from(document.querySelectorAll<SVGSVGElement>('svg[data-chart]')))
+      attach(svg);
     apply();
   }
 
@@ -2504,7 +2646,10 @@ export function installDataPalette(
       document.removeEventListener('visibilitychange', onVis);
       for (const [, mo] of observers) mo.disconnect();
       observers.clear();
-      for (const [, rec] of ghostMap) { clearTimeout(rec.timer); rec.ghost.remove(); }
+      for (const [, rec] of ghostMap) {
+        clearTimeout(rec.timer);
+        rec.ghost.remove();
+      }
       ghostMap.clear();
       for (const svg of charts) svg.querySelector('.dv-deco')?.remove();
       charts.clear();
@@ -2515,7 +2660,7 @@ export function installDataPalette(
     },
     refresh: apply,
     colors: () => current.slice(),
-    ghosts: () => ghostMap.size
+    ghosts: () => ghostMap.size,
   };
 }
 /* ═══════════════════════════════════════════════════════════════════════
@@ -2524,35 +2669,67 @@ export function installDataPalette(
    ═══════════════════════════════════════════════════════════════════════ */
 
 export interface LightTokens {
-  base: number; elev: number; overlay: number; inset: number;
-  border: number; borderSoft: number;
-  text: number; muted: number; dim: number;
-  accent: number; accentStrong: number; cSurface: number;
+  base: number;
+  elev: number;
+  overlay: number;
+  inset: number;
+  border: number;
+  borderSoft: number;
+  text: number;
+  muted: number;
+  dim: number;
+  accent: number;
+  accentStrong: number;
+  cSurface: number;
 }
 
 export const lightPresets: Record<'dark' | 'light' | 'warm', LightTokens> = {
   dark: {
-    base: 0.15, elev: 0.21, overlay: 0.25, inset: 0.12,
-    border: 0.34, borderSoft: 0.25,
-    text: 0.95, muted: 0.70, dim: 0.64,
-    accent: 0.79, accentStrong: 0.85, cSurface: 0.02
+    base: 0.15,
+    elev: 0.21,
+    overlay: 0.25,
+    inset: 0.12,
+    border: 0.34,
+    borderSoft: 0.25,
+    text: 0.95,
+    muted: 0.7,
+    dim: 0.64,
+    accent: 0.79,
+    accentStrong: 0.85,
+    cSurface: 0.02,
   },
   light: {
-    base: 0.98, elev: 0.995, overlay: 0.965, inset: 0.955,
-    border: 0.86, borderSoft: 0.91,
-    text: 0.20, muted: 0.44, dim: 0.56,
-    accent: 0.50, accentStrong: 0.43, cSurface: 0.005
+    base: 0.98,
+    elev: 0.995,
+    overlay: 0.965,
+    inset: 0.955,
+    border: 0.86,
+    borderSoft: 0.91,
+    text: 0.2,
+    muted: 0.44,
+    dim: 0.56,
+    accent: 0.42,
+    accentStrong: 0.36,
+    cSurface: 0.005,
   },
   warm: {
-    base: 0.975, elev: 0.99, overlay: 0.955, inset: 0.945,
-    border: 0.85, borderSoft: 0.90,
-    text: 0.22, muted: 0.45, dim: 0.58,
-    accent: 0.51, accentStrong: 0.44, cSurface: 0.022
-  }
+    base: 0.975,
+    elev: 0.99,
+    overlay: 0.955,
+    inset: 0.945,
+    border: 0.85,
+    borderSoft: 0.9,
+    text: 0.22,
+    muted: 0.45,
+    dim: 0.58,
+    accent: 0.42,
+    accentStrong: 0.36,
+    cSurface: 0.022,
+  },
 };
 
 const LIGHT_DEFAULTS: Record<'dark' | 'light' | 'warm', LightTokens> = JSON.parse(
-  JSON.stringify(lightPresets)
+  JSON.stringify(lightPresets),
 );
 
 export function lightBaseFor(theme: string): LightTokens {
@@ -2578,7 +2755,7 @@ export const defaultLight: LightSettings = {
   mode: 'light',
   kelvin: 7500,
   tint: 1,
-  textL: 0.20,
+  textL: 0.2,
   separation: 0.55,
   contrast: 0.06,
   lineH: 1.72,
@@ -2586,7 +2763,7 @@ export const defaultLight: LightSettings = {
   measure: 66,
   grain: true,
   blueCut: 0,
-  autoWarm: false
+  autoWarm: false,
 };
 
 export const KELVIN_PRESETS = [
@@ -2594,7 +2771,7 @@ export const KELVIN_PRESETS = [
   { k: 4000, label: '4000K دافئ' },
   { k: 5000, label: '5000K قراءة' },
   { k: 6500, label: '6500K نهار' },
-  { k: 7500, label: '7500K بارد' }
+  { k: 7500, label: '7500K بارد' },
 ];
 
 const lc = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
@@ -2610,7 +2787,9 @@ export function kelvinToPaper(k: number): { hue: number; chroma: number } {
 }
 
 export function installLightStudio(get: () => LightSettings): {
-  stop(): void; refresh(): void; css(): string;
+  stop(): void;
+  refresh(): void;
+  css(): string;
 } {
   if (typeof document === 'undefined' || typeof window === 'undefined')
     return { stop: () => {}, refresh: () => {}, css: () => '' };
@@ -2648,14 +2827,14 @@ export function installLightStudio(get: () => LightSettings): {
       elev: lc(d.base + (d.elev - d.base) * sep, 0.03, 0.998),
       overlay: lc(d.base + (d.overlay - d.base) * sep, 0.03, 0.998),
       inset: lc(d.base + (d.inset - d.base) * sep, 0.03, 0.998),
-      border: lc(d.border - dir * s.contrast * 0.20, 0.10, 0.96),
+      border: lc(d.border - dir * s.contrast * 0.2, 0.1, 0.96),
       borderSoft: lc(d.borderSoft - dir * s.contrast * 0.14, 0.08, 0.97),
       text: lc(s.textL + dir * s.contrast * 0.08, 0.08, 0.98),
-      muted: lc(s.textL + dir * (0.24 - s.contrast * 0.20), 0.12, 0.94),
+      muted: lc(s.textL + dir * (0.24 - s.contrast * 0.2), 0.12, 0.94),
       dim: lc(s.textL + dir * (0.38 - s.contrast * 0.18), 0.14, 0.92),
-      accent: lc(d.accent + dir * s.contrast * 0.05, 0.20, 0.95),
+      accent: lc(d.accent + dir * s.contrast * 0.05, 0.2, 0.95),
       accentStrong: lc(d.accentStrong + dir * s.contrast * 0.05, 0.18, 0.97),
-      cSurface: dark ? d.cSurface : paper.chroma * s.tint
+      cSurface: dark ? d.cSurface : paper.chroma * s.tint,
     };
     Object.assign(lightPresets[s.mode], t);
 
@@ -2679,9 +2858,15 @@ export function installLightStudio(get: () => LightSettings): {
       '--read-measure': `${Math.round(s.measure)}ch`,
       '--grain-op': s.grain && !dark ? '0.055' : '0',
       '--blue-cut': (s.blueCut * 0.17).toFixed(3),
-      '--shadow-1': dark ? '0 2px 10px #0007' : `0 2px 10px oklch(${t.text} 0.02 ${paper.hue} / 0.09)`,
-      '--shadow-2': dark ? '0 18px 50px #000a' : `0 18px 46px oklch(${t.text} 0.02 ${paper.hue} / 0.14)`,
-      '--shadow-3': dark ? '0 25px 100px #0008' : `0 26px 80px oklch(${t.text} 0.02 ${paper.hue} / 0.18)`
+      '--shadow-1': dark
+        ? '0 2px 10px #0007'
+        : `0 2px 10px oklch(${t.text} 0.02 ${paper.hue} / 0.09)`,
+      '--shadow-2': dark
+        ? '0 18px 50px #000a'
+        : `0 18px 46px oklch(${t.text} 0.02 ${paper.hue} / 0.14)`,
+      '--shadow-3': dark
+        ? '0 25px 100px #0008'
+        : `0 26px 80px oklch(${t.text} 0.02 ${paper.hue} / 0.18)`,
     };
     for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
     last = vars;
@@ -2737,9 +2922,9 @@ export function installLightStudio(get: () => LightSettings): {
         `  --text-primary: oklch(${p.text.toFixed(3)} 0.02 ${h.toFixed(1)});`,
         `  --text-muted:   oklch(${p.muted.toFixed(3)} 0.022 ${h.toFixed(1)});`,
         `  --accent:       oklch(${p.accent.toFixed(3)} var(--ws-c) var(--ws-h));`,
-        `}`
+        `}`,
       ].join('\n');
-    }
+    },
   };
 }
 /* ═══════════════════════════════════════════════════════════════════════
@@ -2748,12 +2933,56 @@ export function installLightStudio(get: () => LightSettings): {
    ═══════════════════════════════════════════════════════════════════════ */
 
 export type MotionStateName =
-  | 'idle' | 'entering' | 'exiting' | 'moving' | 'feedback'
-  | 'loading' | 'success' | 'error' | 'focus' | 'empty' | 'switching';
+  | 'idle'
+  | 'entering'
+  | 'exiting'
+  | 'moving'
+  | 'feedback'
+  | 'loading'
+  | 'success'
+  | 'error'
+  | 'focus'
+  | 'empty'
+  | 'switching';
 
 export type MotionEventName =
-  | 'ENTER' | 'EXIT' | 'MOVE' | 'PRESS' | 'LOAD' | 'RESOLVE' | 'FAIL'
-  | 'FOCUS' | 'BLUR' | 'EMPTY' | 'POPULATE' | 'SWITCH' | 'SETTLE' | 'RESET';
+  | 'ENTER'
+  | 'EXIT'
+  | 'MOVE'
+  | 'PRESS'
+  | 'LOAD'
+  | 'RESOLVE'
+  | 'FAIL'
+  | 'FOCUS'
+  | 'BLUR'
+  | 'EMPTY'
+  | 'POPULATE'
+  | 'SWITCH'
+  | 'SETTLE'
+  | 'RESET';
+
+export type MaterialQuality = 'adaptive' | 'solid';
+export type PerfBudgetMode = 'auto' | 'budget';
+export type FocusMode = 'ring' | 'bounce' | 'slide';
+export type MotionPersonality = 'custom' | 'fast' | 'calm' | 'playful';
+export type MotionStyleSet = 'hyprforge' | 'soft' | 'snappy';
+export type FlavorId = '' | 'vas-dark' | 'vas-light' | 'mocha' | 'macchiato' | 'frappe' | 'latte';
+
+export const FLAVOR_IDS: readonly FlavorId[] = [
+  '',
+  'vas-dark',
+  'vas-light',
+  'mocha',
+  'macchiato',
+  'frappe',
+  'latte',
+] as const;
+
+export function sanitizeFlavor(value: unknown): FlavorId {
+  return typeof value === 'string' && (FLAVOR_IDS as readonly string[]).includes(value)
+    ? (value as FlavorId)
+    : '';
+}
 
 export interface MotionSettings {
   speed: number;
@@ -2765,6 +2994,15 @@ export interface MotionSettings {
   reduced: boolean;
   autoCycle: boolean;
   trace: boolean;
+  personality: MotionPersonality;
+  stiffness: number;
+  damping: number;
+  styleSet: MotionStyleSet;
+  materialQuality: MaterialQuality;
+  perfMode: PerfBudgetMode;
+  scrollFx: boolean;
+  focusMode: FocusMode;
+  layeredBorders: boolean;
 }
 
 export const defaultMotionSettings: MotionSettings = {
@@ -2776,17 +3014,110 @@ export const defaultMotionSettings: MotionSettings = {
   policy: 'replace',
   reduced: false,
   autoCycle: false,
-  trace: true
+  trace: true,
+  personality: 'custom',
+  stiffness: 100,
+  damping: 20,
+  styleSet: 'hyprforge',
+  materialQuality: 'adaptive',
+  perfMode: 'auto',
+  scrollFx: true,
+  focusMode: 'ring',
+  layeredBorders: true,
 };
 
+export const PERSONALITY_PRESETS = {
+  fast: { speed: 1.5, durationScale: 0.8, intensity: 0.9, stiffness: 320, damping: 28 },
+  calm: { speed: 0.85, durationScale: 1.1, intensity: 0.55, stiffness: 110, damping: 24 },
+  playful: { speed: 1.05, durationScale: 1.0, intensity: 1.15, stiffness: 360, damping: 16 },
+} as const;
+
+export const STYLE_SETS = {
+  hyprforge: { open: 'ms-popin', close: 'ms-slidefade-out', tab: 'ms-slide' },
+  soft: { open: 'ms-fade', close: 'ms-fade-out', tab: 'ms-slide' },
+  snappy: { open: 'ms-popin', close: 'ms-popout', tab: 'ms-slide' },
+} as const;
+
+const MOTION_EASINGS: readonly MotionSettings['easing'][] = [
+  'auto',
+  'standard',
+  'decelerate',
+  'accelerate',
+  'spring',
+  'emphasized',
+];
+const MOTION_POLICIES: readonly MotionSettings['policy'][] = ['replace', 'queue', 'coalesce'];
+const MOTION_PERSONALITIES: readonly MotionPersonality[] = ['custom', 'fast', 'calm', 'playful'];
+const MOTION_STYLE_SETS: readonly MotionStyleSet[] = ['hyprforge', 'soft', 'snappy'];
+const MATERIAL_QUALITIES: readonly MaterialQuality[] = ['adaptive', 'solid'];
+const PERF_MODES: readonly PerfBudgetMode[] = ['auto', 'budget'];
+const FOCUS_MODES: readonly FocusMode[] = ['ring', 'bounce', 'slide'];
+
+function clampFinite(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+}
+
+export function sanitizeMotionSettings(raw: unknown): MotionSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ...defaultMotionSettings };
+  }
+  const r = raw as Record<string, unknown>;
+  return {
+    speed: clampFinite(r.speed, 0.25, 2.5, defaultMotionSettings.speed),
+    durationScale: clampFinite(r.durationScale, 0.4, 2.0, defaultMotionSettings.durationScale),
+    easing: MOTION_EASINGS.includes(r.easing as MotionSettings['easing'])
+      ? (r.easing as MotionSettings['easing'])
+      : defaultMotionSettings.easing,
+    stagger: Math.round(clampFinite(r.stagger, 0, 120, defaultMotionSettings.stagger)),
+    intensity: clampFinite(r.intensity, 0, 1.5, defaultMotionSettings.intensity),
+    policy: MOTION_POLICIES.includes(r.policy as MotionSettings['policy'])
+      ? (r.policy as MotionSettings['policy'])
+      : defaultMotionSettings.policy,
+    reduced: typeof r.reduced === 'boolean' ? r.reduced : defaultMotionSettings.reduced,
+    autoCycle: typeof r.autoCycle === 'boolean' ? r.autoCycle : defaultMotionSettings.autoCycle,
+    trace: typeof r.trace === 'boolean' ? r.trace : defaultMotionSettings.trace,
+    personality: MOTION_PERSONALITIES.includes(r.personality as MotionPersonality)
+      ? (r.personality as MotionPersonality)
+      : defaultMotionSettings.personality,
+    stiffness: Math.round(clampFinite(r.stiffness, 40, 600, defaultMotionSettings.stiffness)),
+    damping: Math.round(clampFinite(r.damping, 4, 80, defaultMotionSettings.damping)),
+    styleSet: MOTION_STYLE_SETS.includes(r.styleSet as MotionStyleSet)
+      ? (r.styleSet as MotionStyleSet)
+      : defaultMotionSettings.styleSet,
+    materialQuality: MATERIAL_QUALITIES.includes(r.materialQuality as MaterialQuality)
+      ? (r.materialQuality as MaterialQuality)
+      : defaultMotionSettings.materialQuality,
+    perfMode: PERF_MODES.includes(r.perfMode as PerfBudgetMode)
+      ? (r.perfMode as PerfBudgetMode)
+      : defaultMotionSettings.perfMode,
+    scrollFx: typeof r.scrollFx === 'boolean' ? r.scrollFx : defaultMotionSettings.scrollFx,
+    focusMode: FOCUS_MODES.includes(r.focusMode as FocusMode)
+      ? (r.focusMode as FocusMode)
+      : defaultMotionSettings.focusMode,
+    layeredBorders:
+      typeof r.layeredBorders === 'boolean'
+        ? r.layeredBorders
+        : defaultMotionSettings.layeredBorders,
+  };
+}
+
 export const MOTION_EVENTS: { id: MotionEventName; label: string }[] = [
-  { id: 'ENTER', label: 'دخول' }, { id: 'EXIT', label: 'خروج' },
-  { id: 'MOVE', label: 'إزاحة' }, { id: 'PRESS', label: 'ضغط' },
-  { id: 'LOAD', label: 'تحميل' }, { id: 'RESOLVE', label: 'نجاح' },
-  { id: 'FAIL', label: 'خطأ' }, { id: 'FOCUS', label: 'تركيز' },
-  { id: 'BLUR', label: 'إلغاء تركيز' }, { id: 'EMPTY', label: 'فراغ' },
-  { id: 'POPULATE', label: 'امتلاء' }, { id: 'SWITCH', label: 'تبديل مساحة' },
-  { id: 'SETTLE', label: 'استقرار' }, { id: 'RESET', label: 'تصفير' }
+  { id: 'ENTER', label: 'دخول' },
+  { id: 'EXIT', label: 'خروج' },
+  { id: 'MOVE', label: 'إزاحة' },
+  { id: 'PRESS', label: 'ضغط' },
+  { id: 'LOAD', label: 'تحميل' },
+  { id: 'RESOLVE', label: 'نجاح' },
+  { id: 'FAIL', label: 'خطأ' },
+  { id: 'FOCUS', label: 'تركيز' },
+  { id: 'BLUR', label: 'إلغاء تركيز' },
+  { id: 'EMPTY', label: 'فراغ' },
+  { id: 'POPULATE', label: 'امتلاء' },
+  { id: 'SWITCH', label: 'تبديل مساحة' },
+  { id: 'SETTLE', label: 'استقرار' },
+  { id: 'RESET', label: 'تصفير' },
 ];
 
 interface StateDef {
@@ -2798,20 +3129,24 @@ interface StateDef {
 }
 
 const STATES: Record<MotionStateName, StateDef> = {
-  idle:      { label: 'سكون',   duration: 200, easing: 'standard',   channel: 'surface' },
-  entering:  { label: 'دخول',   duration: 250, easing: 'decelerate', channel: 'surface', settle: 320 },
-  exiting:   { label: 'خروج',   duration: 150, easing: 'accelerate', channel: 'surface', settle: 220 },
-  moving:    { label: 'إزاحة',  duration: 250, easing: 'standard',   channel: 'layout',  settle: 320 },
-  feedback:  { label: 'تغذية',  duration: 80,  easing: 'standard',   channel: 'item',    settle: 150 },
-  loading:   { label: 'تحميل',  duration: 400, easing: 'standard',   channel: 'surface' },
-  success:   { label: 'نجاح',   duration: 600, easing: 'spring',     channel: 'surface', settle: 760 },
-  error:     { label: 'خطأ',    duration: 200, easing: 'standard',   channel: 'surface', settle: 420 },
-  focus:     { label: 'تركيز',  duration: 250, easing: 'decelerate', channel: 'item' },
-  empty:     { label: 'فراغ',   duration: 400, easing: 'decelerate', channel: 'surface' },
-  switching: { label: 'تبديل',  duration: 400, easing: 'emphasized', channel: 'shell',   settle: 520 }
+  idle: { label: 'سكون', duration: 200, easing: 'standard', channel: 'surface' },
+  entering: { label: 'دخول', duration: 250, easing: 'decelerate', channel: 'surface', settle: 320 },
+  exiting: { label: 'خروج', duration: 150, easing: 'accelerate', channel: 'surface', settle: 220 },
+  moving: { label: 'إزاحة', duration: 250, easing: 'standard', channel: 'layout', settle: 320 },
+  feedback: { label: 'تغذية', duration: 80, easing: 'standard', channel: 'item', settle: 150 },
+  loading: { label: 'تحميل', duration: 400, easing: 'standard', channel: 'surface' },
+  success: { label: 'نجاح', duration: 600, easing: 'spring', channel: 'surface', settle: 760 },
+  error: { label: 'خطأ', duration: 200, easing: 'standard', channel: 'surface', settle: 420 },
+  focus: { label: 'تركيز', duration: 250, easing: 'decelerate', channel: 'item' },
+  empty: { label: 'فراغ', duration: 400, easing: 'decelerate', channel: 'surface' },
+  switching: { label: 'تبديل', duration: 400, easing: 'emphasized', channel: 'shell', settle: 520 },
 };
 
-interface Edge { from: MotionStateName | '*'; event: MotionEventName; to: MotionStateName }
+interface Edge {
+  from: MotionStateName | '*';
+  event: MotionEventName;
+  to: MotionStateName;
+}
 
 const TRANSITIONS: Edge[] = [
   { from: '*', event: 'RESET', to: 'idle' },
@@ -2835,12 +3170,20 @@ const TRANSITIONS: Edge[] = [
   { from: 'loading', event: 'FAIL', to: 'error' },
   { from: 'success', event: 'ENTER', to: 'entering' },
   { from: 'error', event: 'LOAD', to: 'loading' },
-  { from: '*', event: 'SETTLE', to: 'idle' }
+  { from: '*', event: 'SETTLE', to: 'idle' },
 ];
 
 const RING: MotionStateName[] = [
-  'entering', 'feedback', 'exiting', 'loading', 'success',
-  'error', 'focus', 'empty', 'switching', 'moving'
+  'entering',
+  'feedback',
+  'exiting',
+  'loading',
+  'success',
+  'error',
+  'focus',
+  'empty',
+  'switching',
+  'moving',
 ];
 
 export const MOTION_NODES: { id: MotionStateName; label: string; x: number; y: number }[] = [
@@ -2848,7 +3191,7 @@ export const MOTION_NODES: { id: MotionStateName; label: string; x: number; y: n
   ...RING.map((id, i) => {
     const a = -Math.PI / 2 + (i * 2 * Math.PI) / RING.length;
     return { id, label: STATES[id].label, x: 170 + Math.cos(a) * 96, y: 118 + Math.sin(a) * 86 };
-  })
+  }),
 ];
 
 export const MOTION_EDGES: { id: string; a: MotionStateName; b: MotionStateName; d: string }[] =
@@ -2862,34 +3205,82 @@ export const MOTION_EDGES: { id: string; a: MotionStateName; b: MotionStateName;
     const len = Math.hypot(dx, dy) || 1;
     const cx = mx - (dy / len) * 13;
     const cy = my + (dx / len) * 13;
-    return { id: `idle:${id}`, a: 'idle' as MotionStateName, b: id, d: `M${c.x} ${c.y} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${n.x} ${n.y}` };
+    return {
+      id: `idle:${id}`,
+      a: 'idle' as MotionStateName,
+      b: id,
+      d: `M${c.x} ${c.y} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${n.x} ${n.y}`,
+    };
   }).concat([
     { id: 'loading:success', a: 'loading', b: 'success', d: 'M266 118 Q290 100 314 118' },
-    { id: 'loading:error', a: 'loading', b: 'error', d: 'M266 118 Q170 210 74 118' }
+    { id: 'loading:error', a: 'loading', b: 'error', d: 'M266 118 Q170 210 74 118' },
   ]);
 
 export interface MotionTrace {
-  t: number; from: MotionStateName; event: MotionEventName; to: MotionStateName; ok: boolean; target: string;
+  t: number;
+  from: MotionStateName;
+  event: MotionEventName;
+  to: MotionStateName;
+  ok: boolean;
+  target: string;
 }
 
 function framesFor(name: MotionStateName, k: number): Keyframe[] {
   const s = (v: number): number => v * k;
   switch (name) {
-    case 'entering': return [{ opacity: 0, transform: `translateY(${s(9)}px) scale(.985)` }, { opacity: 1, transform: 'none' }];
-    case 'exiting': return [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${s(-5)}px) scale(.99)` }];
-    case 'moving': return [{ opacity: 0.86, transform: `translateX(${s(-7)}px)` }, { opacity: 1, transform: 'none' }];
-    case 'feedback': return [{ transform: 'scale(1)' }, { transform: `scale(${1 - 0.03 * k})`, offset: 0.45 }, { transform: 'scale(1)' }];
-    case 'loading': return [{ opacity: 0.72 }, { opacity: 1, offset: 0.5 }, { opacity: 0.72 }];
-    case 'success': return [{ transform: `scale(${1 - 0.06 * k})` }, { transform: `scale(${1 + 0.035 * k})`, offset: 0.55 }, { transform: 'scale(1)' }];
-    case 'error': return [
-      { transform: 'translateX(0)' }, { transform: `translateX(${s(-5)}px)`, offset: 0.2 },
-      { transform: `translateX(${s(5)}px)`, offset: 0.4 }, { transform: `translateX(${s(-3)}px)`, offset: 0.65 },
-      { transform: `translateX(${s(3)}px)`, offset: 0.85 }, { transform: 'translateX(0)' }
-    ];
-    case 'focus': return [{ transform: 'scale(1)' }, { transform: `scale(${1 + 0.012 * k})`, offset: 0.5 }, { transform: 'scale(1)' }];
-    case 'empty': return [{ opacity: 0.55, transform: `translateY(${s(7)}px)` }, { opacity: 1, transform: 'none' }];
-    case 'switching': return [{ opacity: Math.max(0.84, 1 - 0.14 * k) }, { opacity: 1 }];
-    default: return [{ opacity: 1, transform: 'none' }];
+    case 'entering':
+      return [
+        { opacity: 0, transform: `translateY(${s(9)}px) scale(.985)` },
+        { opacity: 1, transform: 'none' },
+      ];
+    case 'exiting':
+      return [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: `translateY(${s(-5)}px) scale(.99)` },
+      ];
+    case 'moving':
+      return [
+        { opacity: 0.86, transform: `translateX(${s(-7)}px)` },
+        { opacity: 1, transform: 'none' },
+      ];
+    case 'feedback':
+      return [
+        { transform: 'scale(1)' },
+        { transform: `scale(${1 - 0.03 * k})`, offset: 0.45 },
+        { transform: 'scale(1)' },
+      ];
+    case 'loading':
+      return [{ opacity: 0.72 }, { opacity: 1, offset: 0.5 }, { opacity: 0.72 }];
+    case 'success':
+      return [
+        { transform: `scale(${1 - 0.06 * k})` },
+        { transform: `scale(${1 + 0.035 * k})`, offset: 0.55 },
+        { transform: 'scale(1)' },
+      ];
+    case 'error':
+      return [
+        { transform: 'translateX(0)' },
+        { transform: `translateX(${s(-5)}px)`, offset: 0.2 },
+        { transform: `translateX(${s(5)}px)`, offset: 0.4 },
+        { transform: `translateX(${s(-3)}px)`, offset: 0.65 },
+        { transform: `translateX(${s(3)}px)`, offset: 0.85 },
+        { transform: 'translateX(0)' },
+      ];
+    case 'focus':
+      return [
+        { transform: 'scale(1)' },
+        { transform: `scale(${1 + 0.012 * k})`, offset: 0.5 },
+        { transform: 'scale(1)' },
+      ];
+    case 'empty':
+      return [
+        { opacity: 0.55, transform: `translateY(${s(7)}px)` },
+        { opacity: 1, transform: 'none' },
+      ];
+    case 'switching':
+      return [{ opacity: Math.max(0.84, 1 - 0.14 * k) }, { opacity: 1 }];
+    default:
+      return [{ opacity: 1, transform: 'none' }];
   }
 }
 
@@ -2924,26 +3315,37 @@ function shellOpacityFrames(name: MotionStateName, k: number): Keyframe[] | null
   }
 }
 
-interface Slot { anim: Animation | null; queue: (() => void)[] }
+interface Slot {
+  anim: Animation | null;
+  gen: number;
+  queue: (() => void)[];
+}
 
 export function installMotionState(
   get: () => MotionSettings,
-  opts: { stage?: HTMLElement | null; root?: HTMLElement } = {}
+  opts: { stage?: HTMLElement | null | (() => HTMLElement | null); root?: HTMLElement } = {},
 ): {
-  stop(): void; refresh(): void; send(e: MotionEventName, target?: HTMLElement | null): boolean;
-  current(): MotionStateName; stats(): { active: number; queued: number; moves: number; blocked: number };
+  stop(): void;
+  refresh(): void;
+  send(e: MotionEventName, target?: HTMLElement | null): boolean;
+  current(): MotionStateName;
+  stats(): { active: number; queued: number; moves: number; blocked: number };
   subscribe(fn: (r: MotionTrace) => void): () => void;
 } {
   const noop = {
-    stop: () => {}, refresh: () => {}, send: () => false,
+    stop: () => {},
+    refresh: () => {},
+    send: () => false,
     current: () => 'idle' as MotionStateName,
     stats: () => ({ active: 0, queued: 0, moves: 0, blocked: 0 }),
-    subscribe: () => () => {}
+    subscribe: () => () => {},
   };
   if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
 
   const root = opts.root ?? document.body;
-  const stage = opts.stage ?? document.getElementById('main-content');
+  const resolveStage = (): HTMLElement | null =>
+    (typeof opts.stage === 'function' ? opts.stage() : opts.stage) ??
+    document.getElementById('main-content');
   const shell = document.querySelector<HTMLElement>('.app-shell');
   const slots = new Map<HTMLElement, Map<string, Slot>>();
   const subs = new Set<(r: MotionTrace) => void>();
@@ -2960,9 +3362,15 @@ export function installMotionState(
 
   const slotFor = (el: HTMLElement, ch: string): Slot => {
     let m = slots.get(el);
-    if (!m) { m = new Map(); slots.set(el, m); }
+    if (!m) {
+      m = new Map();
+      slots.set(el, m);
+    }
     let s = m.get(ch);
-    if (!s) { s = { anim: null, queue: [] }; m.set(ch, s); }
+    if (!s) {
+      s = { anim: null, gen: 0, queue: [] };
+      m.set(ch, s);
+    }
     return s;
   };
 
@@ -2982,29 +3390,55 @@ export function installMotionState(
     const def = STATES[name];
     const slot = slotFor(el, def.channel);
     const reduce = s.reduced || prefersReducedMotion(root);
-    const dur = reduce ? 0 : Math.max(16, (def.duration * s.durationScale) / Math.max(0.15, s.speed));
+    const dur = reduce
+      ? 0
+      : Math.max(16, (def.duration * s.durationScale) / Math.max(0.15, s.speed));
     const easeKey = s.easing === 'auto' ? def.easing : s.easing;
     const easing = motion.easing[easeKey];
 
     const start = (): void => {
+      const gen = ++slot.gen;
       slot.anim?.cancel();
       selfWrite = true;
       el.setAttribute('data-motion-state', name);
-      queueMicrotask(() => { selfWrite = false; });
-      if (reduce || typeof el.animate !== 'function') { slot.anim = null; drain(slot); return; }
+      queueMicrotask(() => {
+        selfWrite = false;
+      });
+      if (reduce || typeof el.animate !== 'function') {
+        if (slot.gen === gen) {
+          slot.anim = null;
+          drain(slot);
+        }
+        return;
+      }
       const frames = isRootShellContainer(el, root, shell)
         ? shellOpacityFrames(name, s.intensity)
         : framesFor(name, s.intensity);
-      if (!frames) { slot.anim = null; drain(slot); return; }
+      if (!frames) {
+        if (slot.gen === gen) {
+          slot.anim = null;
+          drain(slot);
+        }
+        return;
+      }
       const anim = el.animate(frames, {
-        duration: dur, easing, delay, fill: 'both'
+        duration: dur,
+        easing,
+        delay,
+        fill: 'both',
       });
       slot.anim = anim;
-      anim.finished.then(() => {
+      const settle = () => {
+        if (slot.gen !== gen) return;
         if (slot.anim === anim) slot.anim = null;
-        try { anim.cancel(); } catch { /* finished */ }
+        try {
+          anim.cancel();
+        } catch {
+          /* finished */
+        }
         drain(slot);
-      }).catch(() => { drain(slot); });
+      };
+      anim.finished.then(settle).catch(settle);
     };
 
     if (s.policy === 'queue' && slot.anim?.playState === 'running') {
@@ -3029,7 +3463,11 @@ export function installMotionState(
     for (const fn of subs) fn(rec);
   }
 
-  function dispatch(e: MotionEventName, target?: HTMLElement | null, bypassCoalesce = false): boolean {
+  function dispatch(
+    e: MotionEventName,
+    target?: HTMLElement | null,
+    bypassCoalesce = false,
+  ): boolean {
     if (disposed) return false;
     const s = get();
     if (!bypassCoalesce && s.policy === 'coalesce' && e !== 'RESET' && e !== 'SETTLE') {
@@ -3047,10 +3485,19 @@ export function installMotionState(
       TRANSITIONS.find((t) => t.from === state && t.event === e) ??
       TRANSITIONS.find((t) => t.from === '*' && t.event === e);
 
+    const stage = resolveStage();
     const el = target ?? stage ?? root;
     if (!edge) {
       blocked++;
-      if (s.trace) emit({ t: Date.now(), from: state, event: e, to: state, ok: false, target: el.className || el.tagName });
+      if (s.trace)
+        emit({
+          t: Date.now(),
+          from: state,
+          event: e,
+          to: state,
+          ok: false,
+          target: el.className || el.tagName,
+        });
       return false;
     }
 
@@ -3064,26 +3511,56 @@ export function installMotionState(
     run(host, state);
     if (stage && host !== stage) run(stage, state);
 
-    if (state === 'entering') broadcast('entering', '.idea-card, .source-card, .cluster-card, .vault-source');
+    if (state === 'entering')
+      broadcast('entering', '.idea-card, .source-card, .cluster-card, .vault-source');
     if (state === 'switching') broadcast('entering', '.nav-item.active, .sidebar-workspace', 6);
     if (state === 'moving') broadcast('moving', '.view-tabs a, .column-heading', 8);
     if (state === 'empty') broadcast('empty', '.empty-state, .column-empty', 6);
 
     if (def.settle) {
-      settleTimer = setTimeout(() => dispatch('SETTLE', null, true), def.settle / Math.max(0.2, s.speed));
+      settleTimer = setTimeout(
+        () => dispatch('SETTLE', null, true),
+        def.settle / Math.max(0.2, s.speed),
+      );
     }
-    if (s.trace) emit({ t: Date.now(), from, event: e, to: state, ok: true, target: host.className || host.tagName });
+    if (s.trace)
+      emit({
+        t: Date.now(),
+        from,
+        event: e,
+        to: state,
+        ok: true,
+        target: host.className || host.tagName,
+      });
     return true;
   }
 
-  const send = (e: MotionEventName, target?: HTMLElement | null): boolean => dispatch(e, target, false);
+  const send = (e: MotionEventName, target?: HTMLElement | null): boolean =>
+    dispatch(e, target, false);
 
   function refresh(): void {
     const s = get();
     clearInterval(cycleTimer);
     cycleTimer = undefined;
-    if (s.autoCycle && !disposed && document.visibilityState === 'visible' && !s.reduced && !prefersReducedMotion(root)) {
-      const script: MotionEventName[] = ['ENTER', 'PRESS', 'LOAD', 'RESOLVE', 'MOVE', 'FOCUS', 'BLUR', 'EMPTY', 'POPULATE', 'SWITCH'];
+    if (
+      s.autoCycle &&
+      !disposed &&
+      document.visibilityState === 'visible' &&
+      !s.reduced &&
+      !prefersReducedMotion(root)
+    ) {
+      const script: MotionEventName[] = [
+        'ENTER',
+        'PRESS',
+        'LOAD',
+        'RESOLVE',
+        'MOVE',
+        'FOCUS',
+        'BLUR',
+        'EMPTY',
+        'POPULATE',
+        'SWITCH',
+      ];
       let i = 0;
       cycleTimer = setInterval(() => {
         if (document.visibilityState === 'visible') {
@@ -3096,13 +3573,17 @@ export function installMotionState(
 
   const onClick = (ev: MouseEvent): void => {
     const t = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
-      '.button, .icon-button, .nav-item, .view-tabs a, .idea-card, .source-card'
+      '.button, .icon-button, .nav-item, .view-tabs a, .idea-card, .source-card',
     );
     if (t && !t.closest('.studio-rail, .motion-dock')) send('PRESS', t);
   };
   const onFocus = (ev: FocusEvent): void => {
     const t = ev.target as HTMLElement | null;
-    if (t && t.matches('button, a, input, select, textarea, [tabindex]') && !t.closest('.studio-rail, .motion-dock'))
+    if (
+      t &&
+      t.matches('button, a, input, select, textarea, [tabindex]') &&
+      !t.closest('.studio-rail, .motion-dock')
+    )
       send('FOCUS', t);
   };
   const onInvalid = (ev: Event): void => {
@@ -3111,7 +3592,13 @@ export function installMotionState(
   };
 
   const mo = new MutationObserver((recs) => {
-    if (selfWrite || disposed || document.visibilityState === 'hidden' || isOverlayOnlyMutation(recs)) return;
+    if (
+      selfWrite ||
+      disposed ||
+      document.visibilityState === 'hidden' ||
+      isOverlayOnlyMutation(recs)
+    )
+      return;
     clearTimeout(obsTimer);
     obsTimer = setTimeout(() => {
       if (disposed || document.visibilityState === 'hidden') return;
@@ -3119,9 +3606,18 @@ export function installMotionState(
         const el = r.target as HTMLElement;
         if (!el || !el.getAttribute) continue;
         if (r.attributeName === 'data-motion-state') continue;
-        if (el.getAttribute('aria-busy') === 'true' || el.classList.contains('is-loading')) { send('LOAD', el); return; }
-        if (el.classList.contains('is-error')) { send('FAIL', el); return; }
-        if (el.classList.contains('is-success')) { send('RESOLVE'); return; }
+        if (el.getAttribute('aria-busy') === 'true' || el.classList.contains('is-loading')) {
+          send('LOAD', el);
+          return;
+        }
+        if (el.classList.contains('is-error')) {
+          send('FAIL', el);
+          return;
+        }
+        if (el.classList.contains('is-success')) {
+          send('RESOLVE');
+          return;
+        }
       }
       const empty = root.querySelector('.empty-state, .column-empty');
       if (empty && state === 'idle') send('EMPTY');
@@ -3134,13 +3630,20 @@ export function installMotionState(
   root.addEventListener('click', onClick, true);
   root.addEventListener('focusin', onFocus);
   root.addEventListener('invalid', onInvalid, true);
-  mo.observe(root, { attributes: true, attributeFilter: ['class', 'aria-busy'], subtree: true, childList: true });
+  mo.observe(root, {
+    attributes: true,
+    attributeFilter: ['class', 'aria-busy'],
+    subtree: true,
+    childList: true,
+  });
   refresh();
 
   return {
     stop() {
       disposed = true;
-      clearTimeout(settleTimer); clearTimeout(coalesceTimer); clearTimeout(obsTimer);
+      clearTimeout(settleTimer);
+      clearTimeout(coalesceTimer);
+      clearTimeout(obsTimer);
       clearInterval(cycleTimer);
       stopMotionPref();
       document.removeEventListener('visibilitychange', refresh);
@@ -3148,14 +3651,22 @@ export function installMotionState(
       root.removeEventListener('click', onClick, true);
       root.removeEventListener('focusin', onFocus);
       root.removeEventListener('invalid', onInvalid, true);
-      for (const [, m] of slots) for (const [, s] of m) { s.anim?.cancel(); s.queue.length = 0; }
-      slots.clear(); subs.clear();
+      for (const [, m] of slots)
+        for (const [, s] of m) {
+          s.anim?.cancel();
+          s.queue.length = 0;
+        }
+      slots.clear();
+      subs.clear();
     },
     refresh,
     send,
     current: () => state,
     stats: () => ({ active: activeCount(), queued: queuedCount(), moves, blocked }),
-    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
   };
 }
 
@@ -3197,7 +3708,7 @@ export const defaultGen: GenSettings = {
   guides: true,
   paused: false,
   reduced: false,
-  cap: 28
+  cap: 28,
 };
 
 export interface PulseMetric {
@@ -3218,15 +3729,98 @@ export interface PulseMetric {
   updates: number;
 }
 
-const METRIC_SEED: Omit<PulseMetric, 'series' | 'lastAt' | 'nextAt' | 'impulse' | 'pulse' | 'updates'>[] = [
-  { id: 'ideas',    label: 'الأفكار النشطة',    short: 'أفكار',   unit: 'فكرة',  value: 128,  decimals: 0, rate: 42,  delta: 3.4,  volatility: 0.35 },
-  { id: 'gates',    label: 'بوابات معتمدة',     short: 'بوابات',  unit: 'بوابة', value: 37,   decimals: 0, rate: 18,  delta: 1.2,  volatility: 0.18 },
-  { id: 'reviews',  label: 'مراجعات معلّقة',    short: 'مراجعة',  unit: 'مراجعة', value: 9,    decimals: 0, rate: 9,   delta: -2.1, volatility: 0.42 },
-  { id: 'assets',   label: 'أصول المكتبة',      short: 'أصول',    unit: 'أصل',   value: 1932, decimals: 0, rate: 60,  delta: 5.8,  volatility: 0.22 },
-  { id: 'coverage', label: 'تغطية التوزيع',     short: 'تغطية',   unit: '%',     value: 78.4, decimals: 1, rate: 6,   delta: 0.9,  volatility: 0.12 },
-  { id: 'accuracy', label: 'دقة المراجعة',      short: 'دقة',     unit: '%',     value: 94.0, decimals: 1, rate: 24,  delta: 2.6,  volatility: 0.16 },
-  { id: 'latency',  label: 'زمن الاستجابة',     short: 'زمن',     unit: 'ms',    value: 240,  decimals: 0, rate: 120, delta: -4.7, volatility: 0.66 },
-  { id: 'handoffs', label: 'حزم الانتقال',      short: 'حزم',     unit: 'حزمة',  value: 15,   decimals: 0, rate: 3,   delta: 0.4,  volatility: 0.08 }
+const METRIC_SEED: Omit<
+  PulseMetric,
+  'series' | 'lastAt' | 'nextAt' | 'impulse' | 'pulse' | 'updates'
+>[] = [
+  {
+    id: 'ideas',
+    label: 'الأفكار النشطة',
+    short: 'أفكار',
+    unit: 'فكرة',
+    value: 128,
+    decimals: 0,
+    rate: 42,
+    delta: 3.4,
+    volatility: 0.35,
+  },
+  {
+    id: 'gates',
+    label: 'بوابات معتمدة',
+    short: 'بوابات',
+    unit: 'بوابة',
+    value: 37,
+    decimals: 0,
+    rate: 18,
+    delta: 1.2,
+    volatility: 0.18,
+  },
+  {
+    id: 'reviews',
+    label: 'مراجعات معلّقة',
+    short: 'مراجعة',
+    unit: 'مراجعة',
+    value: 9,
+    decimals: 0,
+    rate: 9,
+    delta: -2.1,
+    volatility: 0.42,
+  },
+  {
+    id: 'assets',
+    label: 'أصول المكتبة',
+    short: 'أصول',
+    unit: 'أصل',
+    value: 1932,
+    decimals: 0,
+    rate: 60,
+    delta: 5.8,
+    volatility: 0.22,
+  },
+  {
+    id: 'coverage',
+    label: 'تغطية التوزيع',
+    short: 'تغطية',
+    unit: '%',
+    value: 78.4,
+    decimals: 1,
+    rate: 6,
+    delta: 0.9,
+    volatility: 0.12,
+  },
+  {
+    id: 'accuracy',
+    label: 'دقة المراجعة',
+    short: 'دقة',
+    unit: '%',
+    value: 94.0,
+    decimals: 1,
+    rate: 24,
+    delta: 2.6,
+    volatility: 0.16,
+  },
+  {
+    id: 'latency',
+    label: 'زمن الاستجابة',
+    short: 'زمن',
+    unit: 'ms',
+    value: 240,
+    decimals: 0,
+    rate: 120,
+    delta: -4.7,
+    volatility: 0.66,
+  },
+  {
+    id: 'handoffs',
+    label: 'حزم الانتقال',
+    short: 'حزم',
+    unit: 'حزمة',
+    value: 15,
+    decimals: 0,
+    rate: 3,
+    delta: 0.4,
+    volatility: 0.08,
+  },
 ];
 
 const CASCADE_SEL = '[data-cascade], .board-columns, .source-grid, .cluster-grid, .vault-grid';
@@ -3243,38 +3837,57 @@ function genRng(seed: number): () => number {
   };
 }
 
-export function staggerDelays(count: number, budget: number, curve: GenSettings['curve']): number[] {
+export function staggerDelays(
+  count: number,
+  budget: number,
+  curve: GenSettings['curve'],
+): number[] {
   const n = Math.max(1, Math.floor(count));
   if (curve === 'linear') {
     const step = budget / Math.max(6, n);
     return Array.from({ length: n }, (_, i) => i * step);
   }
   if (curve === 'compress') return Array.from({ length: n }, (_, i) => (i * budget) / n);
-  if (curve === 'golden') return Array.from({ length: n }, (_, i) => ((i * 0.6180339887) % 1) * budget);
+  if (curve === 'golden')
+    return Array.from({ length: n }, (_, i) => ((i * 0.6180339887) % 1) * budget);
 
   const w: number[] = [];
-  let fa = 1, fb = 1;
+  let fa = 1,
+    fb = 1;
   for (let i = 0; i < n; i++) {
     if (curve === 'ease') w.push(Math.pow(i + 1, -0.65));
     else if (curve === 'harmonic') w.push(1 / (i + 1));
-    else { w.push(fa); const t = fa + fb; fa = fb; fb = t; }
+    else {
+      w.push(fa);
+      const t = fa + fb;
+      fa = fb;
+      fb = t;
+    }
   }
   const sum = w.reduce((a, b) => a + b, 0) || 1;
   let acc = 0;
-  return w.map((v) => { const d = acc; acc += (v / sum) * budget; return d; });
+  return w.map((v) => {
+    const d = acc;
+    acc += (v / sum) * budget;
+    return d;
+  });
 }
 
 function wave(p: number, kind: GenSettings['waveform']): number {
   const x = p - Math.floor(p);
   switch (kind) {
-    case 'sine': return 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
-    case 'breath': return Math.pow(Math.sin(Math.PI * x), 1.6);
+    case 'sine':
+      return 0.5 - 0.5 * Math.cos(2 * Math.PI * x);
+    case 'breath':
+      return Math.pow(Math.sin(Math.PI * x), 1.6);
     case 'heartbeat': {
       const g = (c: number, w: number): number => Math.exp(-((x - c) ** 2) / (2 * w * w));
       return Math.min(1, g(0.12, 0.045) + 0.62 * g(0.31, 0.055));
     }
-    case 'spike': return Math.exp(-((x - 0.07) ** 2) / 0.0022);
-    default: return 0;
+    case 'spike':
+      return Math.exp(-((x - 0.07) ** 2) / 0.0022);
+    default:
+      return 0;
   }
 }
 
@@ -3289,13 +3902,27 @@ export interface GenSnapshot {
 
 export function installGenerativeMotion(
   get: () => GenSettings,
-  opts: { root?: HTMLElement } = {}
+  opts: { root?: HTMLElement; active?: () => boolean } = {},
 ): {
-  stop(): void; refresh(): void; replay(): void; reseed(seed?: number): void; snapshot(): GenSnapshot;
+  stop(): void;
+  refresh(): void;
+  replay(): void;
+  reseed(seed?: number): void;
+  snapshot(): GenSnapshot;
 } {
   const noop = {
-    stop: () => {}, refresh: () => {}, replay: () => {}, reseed: () => {},
-    snapshot: (): GenSnapshot => ({ now: 0, metrics: [], events: {}, timing: { count: 0, first: 0, last: 0, total: 0 }, ups: 0, running: 0 })
+    stop: () => {},
+    refresh: () => {},
+    replay: () => {},
+    reseed: () => {},
+    snapshot: (): GenSnapshot => ({
+      now: 0,
+      metrics: [],
+      events: {},
+      timing: { count: 0, first: 0, last: 0, total: 0 },
+      ups: 0,
+      running: 0,
+    }),
   };
   if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
 
@@ -3306,7 +3933,9 @@ export function installGenerativeMotion(
   const events: Record<string, number[]> = {};
   const anims = new Set<Animation>();
   const counts = new WeakMap<HTMLElement, number>();
-  let raf = 0, last = 0, disposed = false;
+  let raf = 0,
+    last = 0,
+    disposed = false;
   let obsTimer: ReturnType<typeof setTimeout> | undefined;
   let visible = true;
 
@@ -3316,10 +3945,18 @@ export function installGenerativeMotion(
     metrics = METRIC_SEED.map((m) => {
       const period = 60000 / Math.max(0.5, m.rate);
       const series = Array.from({ length: 14 }, (_, i) =>
-        Math.max(0, m.value * (0.86 + rnd() * 0.26) + Math.sin(i / 2) * m.value * 0.03)
+        Math.max(0, m.value * (0.86 + rnd() * 0.26) + Math.sin(i / 2) * m.value * 0.03),
       );
       events[m.id] = [];
-      return { ...m, series, lastAt: now - rnd() * period, nextAt: now + rnd() * period, impulse: 0, pulse: 0, updates: 0 };
+      return {
+        ...m,
+        series,
+        lastAt: now - rnd() * period,
+        nextAt: now + rnd() * period,
+        impulse: 0,
+        pulse: 0,
+        updates: 0,
+      };
     });
   }
 
@@ -3347,43 +3984,70 @@ export function installGenerativeMotion(
 
   let cache: Map<string, HTMLElement[]> = new Map();
   let cacheAt = 0;
+  let lastGlow = '';
+
+  const isStudioActive = (): boolean => (opts.active ? opts.active() : true);
+  const shouldAnimate = (): boolean => {
+    const s = get();
+    return (
+      !disposed &&
+      visible &&
+      isStudioActive() &&
+      !s.paused &&
+      !s.reduced &&
+      !prefersReducedMotion(root) &&
+      document.documentElement.dataset.perf !== 'budget'
+    );
+  };
+
+  function clearPulseVars(): void {
+    for (const [, list] of cache) {
+      for (const el of list) {
+        el.style.setProperty('--pulse', '0');
+        el.style.setProperty('--impulse', '0');
+      }
+    }
+  }
 
   function frame(now: number): void {
     raf = 0;
-    if (disposed) return;
+    if (!shouldAnimate()) {
+      clearPulseVars();
+      return;
+    }
     const s = get();
     const dt = Math.min(80, now - last || 16);
     last = now;
 
-    if (now - cacheAt > 900) { cache = targets(); cacheAt = now; }
+    if (cacheAt === 0 || now - cacheAt > 900) {
+      cache = targets();
+      cacheAt = now;
+    }
+    if (cache.size === 0 && !opts.active) return;
 
-    if (!s.paused && visible) {
-      for (const m of metrics) {
-        const period = periodOf(m);
-        if (now >= m.nextAt) {
-          const drift = (rnd() - 0.48) * m.volatility * m.value * 0.06;
-          const next = Math.max(0, m.value + drift);
-          m.delta = m.value === 0 ? 0 : ((next - m.value) / m.value) * 100;
-          m.value = next;
-          m.series = [...m.series.slice(-13), next];
-          m.lastAt = now;
-          m.impulse = 1;
-          m.updates++;
-          const jitter = 1 + (rnd() - 0.5) * s.turbulence * 0.8;
-          m.nextAt = now + period * jitter;
-          const list = events[m.id] ?? [];
-          list.push(now);
-          events[m.id] = list.slice(-34);
-        }
-        const age = now - m.lastAt;
-        const decay = Math.exp(-age / Math.max(300, s.halfLife * 1000));
-        const strength = Math.min(1, Math.abs(m.delta) / 6) * 0.65 + 0.35;
-        const turb = 1 + Math.sin(now / 340 + m.rate) * s.turbulence * 0.22;
-        m.pulse = s.reduced || prefersReducedMotion(root)
-          ? 0
-          : wave((now - m.lastAt) / period, s.waveform) * s.amplitude * strength * decay * turb;
-        m.impulse *= Math.exp(-dt / 230);
+    for (const m of metrics) {
+      const period = periodOf(m);
+      if (now >= m.nextAt) {
+        const drift = (rnd() - 0.48) * m.volatility * m.value * 0.06;
+        const next = Math.max(0, m.value + drift);
+        m.delta = m.value === 0 ? 0 : ((next - m.value) / m.value) * 100;
+        m.value = next;
+        m.series = [...m.series.slice(-13), next];
+        m.lastAt = now;
+        m.impulse = 1;
+        m.updates++;
+        const jitter = 1 + (rnd() - 0.5) * s.turbulence * 0.8;
+        m.nextAt = now + period * jitter;
+        const list = events[m.id] ?? [];
+        list.push(now);
+        events[m.id] = list.slice(-34);
       }
+      const age = now - m.lastAt;
+      const decay = Math.exp(-age / Math.max(300, s.halfLife * 1000));
+      const strength = Math.min(1, Math.abs(m.delta) / 6) * 0.65 + 0.35;
+      const turb = 1 + Math.sin(now / 340 + m.rate) * s.turbulence * 0.22;
+      m.pulse = wave((now - m.lastAt) / period, s.waveform) * s.amplitude * strength * decay * turb;
+      m.impulse *= Math.exp(-dt / 230);
     }
 
     for (const m of metrics) {
@@ -3392,13 +4056,23 @@ export function installGenerativeMotion(
         el.style.setProperty('--impulse', m.impulse.toFixed(3));
       }
     }
-    root.style.setProperty('--gen-glow', s.glow.toFixed(2));
+    const glowStr = s.glow.toFixed(2);
+    if (glowStr !== lastGlow) {
+      lastGlow = glowStr;
+      root.style.setProperty('--gen-glow', glowStr);
+    }
 
-    if (!s.paused && visible) raf = requestAnimationFrame(frame);
+    if (shouldAnimate()) raf = requestAnimationFrame(frame);
   }
 
   function kick(): void {
-    if (!raf && !disposed && visible && !get().paused) {
+    if (!shouldAnimate()) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      clearPulseVars();
+      return;
+    }
+    if (!raf) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -3422,13 +4096,23 @@ export function installGenerativeMotion(
       if (typeof el.animate !== 'function') return;
       const a = el.animate(
         [
-          { opacity: 0, transform: `translateY(${(7 + 7 * s.amplitude).toFixed(1)}px) scale(.972)` },
-          { opacity: 1, transform: 'none' }
+          {
+            opacity: 0,
+            transform: `translateY(${(7 + 7 * s.amplitude).toFixed(1)}px) scale(.972)`,
+          },
+          { opacity: 1, transform: 'none' },
         ],
-        { duration: dur, delay: delays[i], easing: motion.easing.decelerate, fill: 'both' }
+        { duration: dur, delay: delays[i], easing: motion.easing.decelerate, fill: 'both' },
       );
       anims.add(a);
-      const done = (): void => { anims.delete(a); try { a.cancel(); } catch { /* done */ } };
+      const done = (): void => {
+        anims.delete(a);
+        try {
+          a.cancel();
+        } catch {
+          /* done */
+        }
+      };
       a.finished.then(done).catch(done);
     });
   }
@@ -3439,7 +4123,10 @@ export function installGenerativeMotion(
       const t = r.target as HTMLElement;
       if (!t || !(t instanceof HTMLElement)) continue;
       const host = t.matches(CASCADE_SEL) ? t : t.closest<HTMLElement>(CASCADE_SEL);
-      if (host) { dirty = true; break; }
+      if (host) {
+        dirty = true;
+        break;
+      }
     }
     if (!dirty) return;
     clearTimeout(obsTimer);
@@ -3447,7 +4134,10 @@ export function installGenerativeMotion(
       let changed = false;
       for (const c of Array.from(root.querySelectorAll<HTMLElement>(CASCADE_SEL))) {
         const prev = counts.get(c);
-        if (prev !== c.children.length) { counts.set(c, c.children.length); changed = true; }
+        if (prev !== c.children.length) {
+          counts.set(c, c.children.length);
+          changed = true;
+        }
       }
       if (changed) replay();
     }, 170);
@@ -3455,15 +4145,10 @@ export function installGenerativeMotion(
 
   const onVis = (): void => {
     visible = document.visibilityState === 'visible';
-    if (!visible || prefersReducedMotion(root)) {
+    if (!shouldAnimate()) {
       if (raf) cancelAnimationFrame(raf);
       raf = 0;
-      for (const [, list] of cache) {
-        for (const el of list) {
-          el.style.setProperty('--pulse', '0');
-          el.style.setProperty('--impulse', '0');
-        }
-      }
+      clearPulseVars();
     } else {
       kick();
     }
@@ -3484,15 +4169,25 @@ export function installGenerativeMotion(
       stopMotionPref();
       mo.disconnect();
       document.removeEventListener('visibilitychange', onVis);
-      for (const a of anims) { try { a.cancel(); } catch { /* done */ } }
-      anims.clear();
-      for (const [, list] of cache) for (const el of list) {
-        el.style.removeProperty('--pulse');
-        el.style.removeProperty('--impulse');
+      for (const a of anims) {
+        try {
+          a.cancel();
+        } catch {
+          /* done */
+        }
       }
+      anims.clear();
+      for (const [, list] of cache)
+        for (const el of list) {
+          el.style.removeProperty('--pulse');
+          el.style.removeProperty('--impulse');
+        }
       root.style.removeProperty('--gen-glow');
     },
-    refresh() { cacheAt = 0; kick(); },
+    refresh() {
+      cacheAt = 0;
+      kick();
+    },
     replay,
     reseed(next?: number) {
       seed = next ?? Math.floor(Math.random() * 1e9);
@@ -3508,11 +4203,16 @@ export function installGenerativeMotion(
         now: performance.now(),
         metrics: metrics.map((m) => ({ ...m, series: m.series.slice() })),
         events: Object.fromEntries(Object.entries(events).map(([k, v]) => [k, v.slice()])),
-        timing: { count: d.length, first: d[0] ?? 0, last: d[d.length - 1] ?? 0, total: (d[d.length - 1] ?? 0) + 280 },
+        timing: {
+          count: d.length,
+          first: d[0] ?? 0,
+          last: d[d.length - 1] ?? 0,
+          total: (d[d.length - 1] ?? 0) + 280,
+        },
         ups,
-        running: anims.size
+        running: anims.size,
       };
-    }
+    },
   };
 }
 /* ═══════════════════════════════════════════════════════════════════════
@@ -3521,9 +4221,17 @@ export function installGenerativeMotion(
    ═══════════════════════════════════════════════════════════════════════ */
 
 export type CtxDir =
-  | 'left' | 'right' | 'up' | 'down'
-  | 'up-left' | 'up-right' | 'down-left' | 'down-right'
-  | 'center' | 'forward' | 'back';
+  | 'left'
+  | 'right'
+  | 'up'
+  | 'down'
+  | 'up-left'
+  | 'up-right'
+  | 'down-left'
+  | 'down-right'
+  | 'center'
+  | 'forward'
+  | 'back';
 
 export interface CtxSettings {
   distance: number;
@@ -3533,7 +4241,8 @@ export interface CtxSettings {
   tilt: number;
   stagger: number;
   fade: number;
-  blur: number;
+  /** @deprecated Removed interpolated blur keyframes in UIF-02 Slice 2; kept optional for storage compatibility. */
+  blur?: number;
   overshoot: number;
   depth: number;
   originAware: boolean;
@@ -3553,7 +4262,7 @@ export const defaultCtx: CtxSettings = {
   tilt: 1.6,
   stagger: 30,
   fade: 0.05,
-  blur: 2,
+  blur: 0,
   overshoot: 0.45,
   depth: 12,
   originAware: true,
@@ -3562,21 +4271,21 @@ export const defaultCtx: CtxSettings = {
   guides: true,
   reduced: false,
   paused: false,
-  scope: 'all'
+  scope: 'all',
 };
 
 export const CTX_DIRS: { id: CtxDir; label: string; glyph: string; vx: number; vy: number }[] = [
-  { id: 'up-left',    label: 'أعلى يسار',  glyph: '↖', vx: -0.72, vy: -0.72 },
-  { id: 'up',         label: 'من الأعلى',  glyph: '↑', vx: 0,     vy: -1 },
-  { id: 'up-right',   label: 'أعلى يمين',  glyph: '↗', vx: 0.72,  vy: -0.72 },
-  { id: 'left',       label: 'من اليسار',  glyph: '←', vx: -1,    vy: 0 },
-  { id: 'center',     label: 'من المركز',  glyph: '◎', vx: 0,     vy: 0 },
-  { id: 'right',      label: 'من اليمين',  glyph: '→', vx: 1,     vy: 0 },
-  { id: 'down-left',  label: 'أسفل يسار',  glyph: '↙', vx: -0.72, vy: 0.72 },
-  { id: 'down',       label: 'من الأسفل',  glyph: '↓', vx: 0,     vy: 1 },
-  { id: 'down-right', label: 'أسفل يمين',  glyph: '↘', vx: 0.72,  vy: 0.72 },
-  { id: 'forward',    label: 'تقدّم للعمق', glyph: '⊕', vx: 0,    vy: 0 },
-  { id: 'back',       label: 'رجوع للخلف', glyph: '⊖', vx: 0,     vy: 0 }
+  { id: 'up-left', label: 'أعلى يسار', glyph: '↖', vx: -0.72, vy: -0.72 },
+  { id: 'up', label: 'من الأعلى', glyph: '↑', vx: 0, vy: -1 },
+  { id: 'up-right', label: 'أعلى يمين', glyph: '↗', vx: 0.72, vy: -0.72 },
+  { id: 'left', label: 'من اليسار', glyph: '←', vx: -1, vy: 0 },
+  { id: 'center', label: 'من المركز', glyph: '◎', vx: 0, vy: 0 },
+  { id: 'right', label: 'من اليمين', glyph: '→', vx: 1, vy: 0 },
+  { id: 'down-left', label: 'أسفل يسار', glyph: '↙', vx: -0.72, vy: 0.72 },
+  { id: 'down', label: 'من الأسفل', glyph: '↓', vx: 0, vy: 1 },
+  { id: 'down-right', label: 'أسفل يمين', glyph: '↘', vx: 0.72, vy: 0.72 },
+  { id: 'forward', label: 'تقدّم للعمق', glyph: '⊕', vx: 0, vy: 0 },
+  { id: 'back', label: 'رجوع للخلف', glyph: '⊖', vx: 0, vy: 0 },
 ];
 
 const CTX_VEC = new Map(CTX_DIRS.map((d) => [d.id, d]));
@@ -3588,7 +4297,7 @@ export function ctxVector(dir: CtxDir): { x: number; y: number } {
 
 export function ctxDirectionFrom(
   from: DOMRect | null,
-  to: DOMRect | null
+  to: DOMRect | null,
 ): { dir: CtxDir; dx: number; dy: number; angle: number } {
   if (!from || !to) return { dir: 'center', dx: 0, dy: 0, angle: 0 };
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
@@ -3604,55 +4313,102 @@ export function ctxDirectionFrom(
 }
 
 const EDGE_MAP: Record<string, CtxDir> = {
-  '.dropdown': 'up-right', '.command-results': 'up-right', '.notification-popover': 'up-right',
-  '.idea-dialog': 'center', '.toast-item': 'right', '.toast-stack': 'right',
-  '.nav-branch': 'left', '.sidebar': 'left', '.inbox-panel': 'left',
-  '.agent-panel': 'right', '.inspector-content': 'right', '.inspector-hero': 'right',
-  '.presence-dock': 'down', '.display-dock': 'down', '.dv-dock': 'down',
-  '.light-dock': 'down', '.motion-dock': 'down', '.generative-dock': 'down',
-  '.context-dock': 'down', '.ws-palette-pop': 'up', '.expanded-filters': 'up'
+  '.dropdown': 'up-right',
+  '.command-results': 'up-right',
+  '.notification-popover': 'up-right',
+  '.idea-dialog': 'center',
+  '.toast-item': 'right',
+  '.toast-stack': 'right',
+  '.nav-branch': 'left',
+  '.sidebar': 'left',
+  '.inbox-panel': 'left',
+  '.agent-panel': 'right',
+  '.inspector-content': 'right',
+  '.inspector-hero': 'right',
+  '.presence-dock': 'down',
+  '.display-dock': 'down',
+  '.dv-dock': 'down',
+  '.light-dock': 'down',
+  '.motion-dock': 'down',
+  '.generative-dock': 'down',
+  '.context-dock': 'down',
+  '.ws-palette-pop': 'up',
+  '.expanded-filters': 'up',
 };
 const CTX_WATCH = Object.keys(EDGE_MAP).join(', ');
 
-const RAIL_SEL = '.nav-branch, .sidebar, .inbox-panel, .agent-panel, .inspector-content, .inspector-hero';
-const TAB_SEL = '.view-tabs a, .agent-mode-tabs button, .agent-categories button, .segmented-control button';
-const OVERLAY_SEL = '.dropdown, .command-results, .notification-popover, .idea-dialog, .toast-item, .ws-palette-pop';
+const RAIL_SEL =
+  '.nav-branch, .sidebar, .inbox-panel, .agent-panel, .inspector-content, .inspector-hero';
+const TAB_SEL =
+  '.view-tabs a, .agent-mode-tabs button, .agent-categories button, .segmented-control button';
+const OVERLAY_SEL =
+  '.dropdown, .command-results, .notification-popover, .idea-dialog, .toast-item, .ws-palette-pop';
 
 export interface CtxTrace {
-  t: number; dir: CtxDir; dx: number; dy: number; target: string; mode: 'enter' | 'exit' | 'flip' | 'auto';
+  t: number;
+  dir: CtxDir;
+  dx: number;
+  dy: number;
+  target: string;
+  mode: 'enter' | 'exit' | 'flip' | 'auto';
 }
 
-function ctxFrames(dir: CtxDir, s: CtxSettings, exit: boolean): Keyframe[] {
+/* Pure transform + opacity keyframes (zero interpolated filter/blur). */
+export function ctxFrames(dir: CtxDir, s: CtxSettings, exit: boolean): Keyframe[] {
   const v = ctxVector(dir);
   const d = s.distance;
   const tx = v.x * d;
   const ty = v.y * d;
-  const near: Keyframe = { translate: '0px 0px', scale: '1', rotate: '0deg', opacity: 1, filter: 'blur(0px)' };
+  const near: Keyframe = { translate: '0px 0px', scale: '1', rotate: '0deg', opacity: 1 };
   let far: Keyframe = {
     translate: `${tx.toFixed(1)}px ${ty.toFixed(1)}px`,
     scale: String(s.scaleFrom),
     rotate: `${(v.x * s.tilt).toFixed(2)}deg`,
     opacity: s.fade,
-    filter: `blur(${s.blur}px)`
   };
   if (dir === 'center') far = { ...far, translate: '0px 0px', scale: String(s.scaleFrom) };
-  if (dir === 'forward') far = { ...far, translate: '0px 0px', scale: String(1 + s.depth / 100), opacity: s.fade };
-  if (dir === 'back') far = { ...far, translate: '0px 0px', scale: String(Math.max(0.5, 1 - s.depth / 100)), opacity: s.fade };
+  if (dir === 'forward')
+    far = { ...far, translate: '0px 0px', scale: String(1 + s.depth / 100), opacity: s.fade };
+  if (dir === 'back')
+    far = {
+      ...far,
+      translate: '0px 0px',
+      scale: String(Math.max(0.5, 1 - s.depth / 100)),
+      opacity: s.fade,
+    };
 
-  if (exit) return s.overshoot > 0.02
-    ? [near, { ...far, translate: `${(tx * 0.18).toFixed(1)}px ${(ty * 0.18).toFixed(1)}px`, offset: 0.22 }, far]
-    : [near, far];
+  if (exit)
+    return s.overshoot > 0.02
+      ? [
+          near,
+          {
+            ...far,
+            translate: `${(tx * 0.18).toFixed(1)}px ${(ty * 0.18).toFixed(1)}px`,
+            offset: 0.22,
+          },
+          far,
+        ]
+      : [near, far];
 
   return s.overshoot > 0.02
-    ? [far, { ...near, translate: `${(-tx * s.overshoot * 0.14).toFixed(1)}px ${(-ty * s.overshoot * 0.14).toFixed(1)}px`, offset: 0.7 }, near]
+    ? [
+        far,
+        {
+          ...near,
+          translate: `${(-tx * s.overshoot * 0.14).toFixed(1)}px ${(-ty * s.overshoot * 0.14).toFixed(1)}px`,
+          offset: 0.7,
+        },
+        near,
+      ]
     : [far, near];
 }
 
 export function installContextualTransitions(
   get: () => CtxSettings,
-  opts: { root?: HTMLElement } = {}
+  opts: { root?: HTMLElement } = {},
 ): {
-  stop(): void; refresh(): void;
+  stop(): void;
+  refresh(): void;
   enter(el: HTMLElement | null, dir?: CtxDir): void;
   exit(el: HTMLElement | null, dir?: CtxDir): void;
   demo(dir: CtxDir): void;
@@ -3662,33 +4418,82 @@ export function installContextualTransitions(
   subscribe(fn: (r: CtxTrace) => void): () => void;
 } {
   const noop = {
-    stop: () => {}, refresh: () => {}, enter: () => {}, exit: () => {}, demo: () => {},
-    flip: (_e: HTMLElement | null, m: () => void) => m(), openFrom: () => {},
+    stop: () => {},
+    refresh: () => {},
+    enter: () => {},
+    exit: () => {},
+    demo: () => {},
+    flip: (_e: HTMLElement | null, m: () => void) => m(),
+    openFrom: () => {},
     stats: () => ({ active: 0, moves: 0, dir: 'center' as CtxDir, dx: 0, dy: 0 }),
-    subscribe: () => () => {}
+    subscribe: () => () => {},
   };
   if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
 
   const root = opts.root ?? document.body;
   const running = new Map<HTMLElement, Animation>();
+  const generations = new Map<HTMLElement, number>();
+  const savedWillChange = new Map<HTMLElement, string>();
   const subs = new Set<(r: CtxTrace) => void>();
   const transient = new Set<HTMLElement>();
   const transientTimers = new Set<ReturnType<typeof setTimeout>>();
   let origin: DOMRect | null = null;
   let tabIndex = 0;
   let lastDir: CtxDir = 'center';
-  let lastDx = 0, lastDy = 0, moves = 0;
+  let lastDx = 0,
+    lastDy = 0,
+    moves = 0;
   let disposed = false;
   let obsTimer: ReturnType<typeof setTimeout> | undefined;
   let selfWrite = false;
 
-  const supportsTranslate = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('translate', '1px 1px');
+  const supportsTranslate =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('translate', '1px 1px');
 
-  function emit(r: CtxTrace): void { for (const fn of subs) fn(r); }
+  function emit(r: CtxTrace): void {
+    for (const fn of subs) fn(r);
+  }
+
+  function releaseElement(el: HTMLElement, expectedGen?: number): void {
+    if (expectedGen !== undefined && generations.get(el) !== expectedGen) return;
+    running.delete(el);
+    generations.delete(el);
+    selfWrite = true;
+    el.removeAttribute('data-ctx-dir');
+    if (savedWillChange.has(el)) {
+      const prev = savedWillChange.get(el)!;
+      savedWillChange.delete(el);
+      if (prev) el.style.willChange = prev;
+      else el.style.removeProperty('will-change');
+    }
+    queueMicrotask(() => {
+      selfWrite = false;
+    });
+  }
+
+  function cancelAllActive(): void {
+    for (const [el, a] of [...running.entries()]) {
+      try {
+        a.cancel();
+      } catch {
+        /* ok */
+      }
+      releaseElement(el);
+    }
+    for (const el of [...generations.keys()]) releaseElement(el);
+  }
 
   function decorate(el: HTMLElement, dir: CtxDir, angle: number): void {
     const s = get();
-    if (disposed || document.visibilityState === 'hidden' || s.reduced || prefersReducedMotion(root)) return;
+    if (
+      disposed ||
+      document.visibilityState === 'hidden' ||
+      s.reduced ||
+      prefersReducedMotion(root)
+    )
+      return;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     if (s.guides) {
@@ -3732,18 +4537,40 @@ export function installContextualTransitions(
     }
   }
 
-  function play(el: HTMLElement, dir: CtxDir, mode: 'enter' | 'exit', dx = 0, dy = 0, angle = 0, delay = 0): void {
+  function play(
+    el: HTMLElement,
+    dir: CtxDir,
+    mode: 'enter' | 'exit',
+    dx = 0,
+    dy = 0,
+    angle = 0,
+    delay = 0,
+  ): void {
     const s = get();
     if (s.paused || disposed || document.visibilityState === 'hidden') return;
     const reduce = s.reduced || prefersReducedMotion(root);
     const dur = reduce ? 0 : Math.max(60, s.duration);
-    const easeKey = s.easing === 'auto' ? (mode === 'exit' ? 'accelerate' : dir === 'center' ? 'spring' : 'decelerate') : s.easing;
+    const easeKey =
+      s.easing === 'auto'
+        ? mode === 'exit'
+          ? 'accelerate'
+          : dir === 'center'
+            ? 'spring'
+            : 'decelerate'
+        : s.easing;
     const easing = motion.easing[easeKey];
 
-    running.get(el)?.cancel();
-    selfWrite = true;
-    el.setAttribute('data-ctx-dir', dir);
-    queueMicrotask(() => { selfWrite = false; });
+    const gen = (generations.get(el) ?? 0) + 1;
+    generations.set(el, gen);
+    const prevAnim = running.get(el);
+    if (prevAnim) {
+      running.delete(el);
+      try {
+        prevAnim.cancel();
+      } catch {
+        /* superseded */
+      }
+    }
 
     const shellLevel = isRootShellContainer(el, root);
     if (!shellLevel && s.originAware && origin && mode === 'enter') {
@@ -3756,7 +4583,8 @@ export function installContextualTransitions(
     let frames: Keyframe[];
     if (shellLevel) {
       const dim = Math.max(0.88, Math.min(0.96, s.fade));
-      frames = mode === 'exit' ? [{ opacity: 1 }, { opacity: dim }] : [{ opacity: dim }, { opacity: 1 }];
+      frames =
+        mode === 'exit' ? [{ opacity: 1 }, { opacity: dim }] : [{ opacity: dim }, { opacity: 1 }];
     } else {
       frames = ctxFrames(dir, s, mode === 'exit');
       if (!supportsTranslate) {
@@ -3764,7 +4592,10 @@ export function installContextualTransitions(
           const t = String((f as Record<string, string>).translate ?? '0px 0px').split(' ');
           const sc = String((f as Record<string, string>).scale ?? '1');
           const ro = String((f as Record<string, string>).rotate ?? '0deg');
-          const out: Keyframe = { ...f, transform: `translate(${t[0]}, ${t[1] ?? '0px'}) scale(${sc}) rotate(${ro})` };
+          const out: Keyframe = {
+            ...f,
+            transform: `translate(${t[0]}, ${t[1] ?? '0px'}) scale(${sc}) rotate(${ro})`,
+          };
           delete (out as Record<string, unknown>).translate;
           delete (out as Record<string, unknown>).scale;
           delete (out as Record<string, unknown>).rotate;
@@ -3775,20 +4606,39 @@ export function installContextualTransitions(
 
     if (typeof el.animate !== 'function' || dur === 0) {
       el.style.opacity = '1';
-      moves++; lastDir = dir; lastDx = dx; lastDy = dy;
+      releaseElement(el, gen);
+      moves++;
+      lastDir = dir;
+      lastDx = dx;
+      lastDy = dy;
       emit({ t: Date.now(), dir, dx, dy, target: el.className || el.tagName, mode });
       return;
     }
+
+    selfWrite = true;
+    el.setAttribute('data-ctx-dir', dir);
+    if (!savedWillChange.has(el)) savedWillChange.set(el, el.style.willChange);
+    el.style.willChange = shellLevel ? 'opacity' : 'transform, opacity';
+    queueMicrotask(() => {
+      selfWrite = false;
+    });
 
     const anim = el.animate(frames, { duration: dur, easing, delay, fill: 'both' });
     running.set(el, anim);
     if (mode === 'enter' && !shellLevel) decorate(el, dir, angle);
     const done = (): void => {
-      if (running.get(el) === anim) running.delete(el);
-      try { anim.cancel(); } catch { /* settled */ }
+      try {
+        anim.cancel();
+      } catch {
+        /* settled */
+      }
+      releaseElement(el, gen);
     };
     anim.finished.then(done).catch(done);
-    moves++; lastDir = dir; lastDx = dx; lastDy = dy;
+    moves++;
+    lastDir = dir;
+    lastDx = dx;
+    lastDy = dy;
     emit({ t: Date.now(), dir, dx, dy, target: el.className || el.tagName, mode });
   }
 
@@ -3815,14 +4665,19 @@ export function installContextualTransitions(
     const s = get();
     if (s.scope === 'all' || s.scope === 'auto') return true;
     if (s.scope === 'rails') return el.matches(RAIL_SEL);
-    if (s.scope === 'tabs') return el.matches('.ideas-workspace, .board-columns, .timeline-view, .clusters-view, .vault-view, .mutation-view');
+    if (s.scope === 'tabs')
+      return el.matches(
+        '.ideas-workspace, .board-columns, .timeline-view, .clusters-view, .vault-view, .mutation-view',
+      );
     if (s.scope === 'overlays') return el.matches(OVERLAY_SEL);
     return true;
   }
 
   function enter(el: HTMLElement | null, dir?: CtxDir): void {
     if (!el) return;
-    const r = dir ? { dir, dx: ctxVector(dir).x * 100, dy: ctxVector(dir).y * 100, angle: 0 } : resolve(el);
+    const r = dir
+      ? { dir, dx: ctxVector(dir).x * 100, dy: ctxVector(dir).y * 100, angle: 0 }
+      : resolve(el);
     play(el, r.dir, 'enter', r.dx, r.dy, r.angle);
   }
   function exit(el: HTMLElement | null, dir?: CtxDir): void {
@@ -3833,7 +4688,10 @@ export function installContextualTransitions(
 
   function flip(el: HTMLElement | null, mutate: () => void): void {
     const s = get();
-    if (!el || !s.flip || s.reduced || prefersReducedMotion() || typeof el.animate !== 'function') { mutate(); return; }
+    if (!el || !s.flip || s.reduced || prefersReducedMotion() || typeof el.animate !== 'function') {
+      mutate();
+      return;
+    }
     const first = el.getBoundingClientRect();
     mutate();
     const last = el.getBoundingClientRect();
@@ -3841,16 +4699,27 @@ export function installContextualTransitions(
     const dy = first.top - last.top;
     const sx = first.width / (last.width || 1);
     const sy = first.height / (last.height || 1);
-    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01)
+      return;
     running.get(el)?.cancel();
     const anim = el.animate(
       supportsTranslate
-        ? [{ translate: `${dx}px ${dy}px`, scale: `${sx} ${sy}` }, { translate: '0px 0px', scale: '1 1' }]
+        ? [
+            { translate: `${dx}px ${dy}px`, scale: `${sx} ${sy}` },
+            { translate: '0px 0px', scale: '1 1' },
+          ]
         : [{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: 'none' }],
-      { duration: Math.max(80, s.duration), easing: motion.easing.standard, fill: 'both' }
+      { duration: Math.max(80, s.duration), easing: motion.easing.standard, fill: 'both' },
     );
     running.set(el, anim);
-    const done = (): void => { if (running.get(el) === anim) running.delete(el); try { anim.cancel(); } catch { /* ok */ } };
+    const done = (): void => {
+      if (running.get(el) === anim) running.delete(el);
+      try {
+        anim.cancel();
+      } catch {
+        /* ok */
+      }
+    };
     anim.finished.then(done).catch(done);
     moves++;
     emit({ t: Date.now(), dir: lastDir, dx, dy, target: el.className || el.tagName, mode: 'flip' });
@@ -3868,15 +4737,19 @@ export function installContextualTransitions(
     const ghost = root.querySelector<HTMLElement>('[data-ctx-ghost]');
     const v = ctxVector(dir);
     if (ghost) play(ghost, dir, 'exit', v.x * 100, v.y * 100, 0);
-    if (stage) play(stage, dir, 'enter', v.x * 100, v.y * 100, (Math.atan2(v.y, v.x) * 180) / Math.PI);
+    if (stage)
+      play(stage, dir, 'enter', v.x * 100, v.y * 100, (Math.atan2(v.y, v.x) * 180) / Math.PI);
     const strip = root.querySelectorAll<HTMLElement>('[data-ctx-strip] > *');
-    Array.from(strip).slice(0, 8).forEach((el, i) => play(el, dir, 'enter', 0, 0, 0, i * get().stagger));
+    Array.from(strip)
+      .slice(0, 8)
+      .forEach((el, i) => play(el, dir, 'enter', 0, 0, 0, i * get().stagger));
   }
 
   const onPointer = (e: PointerEvent): void => {
     const t = e.target as HTMLElement | null;
     if (!t) return;
-    const picked = t.closest<HTMLElement>('button, a, .idea-card, .source-card, [role="button"]') ?? t;
+    const picked =
+      t.closest<HTMLElement>('button, a, .idea-card, .source-card, [role="button"]') ?? t;
     origin = picked.getBoundingClientRect();
     const tab = t.closest<HTMLElement>(TAB_SEL);
     if (tab && tab.parentElement) tabIndex = Array.from(tab.parentElement.children).indexOf(tab);
@@ -3917,10 +4790,7 @@ export function installContextualTransitions(
   });
 
   const stopMotionPref = watchMotionPreference((reduced) => {
-    if (reduced) {
-      for (const [, a] of running) { try { a.cancel(); } catch { /* ok */ } }
-      running.clear();
-    }
+    if (reduced) cancelAllActive();
   }, root);
   root.addEventListener('pointerdown', onPointer, true);
   root.addEventListener('keydown', onKey, true);
@@ -3936,16 +4806,24 @@ export function installContextualTransitions(
       mo.disconnect();
       root.removeEventListener('pointerdown', onPointer, true);
       root.removeEventListener('keydown', onKey, true);
-      for (const [, a] of running) { try { a.cancel(); } catch { /* ok */ } }
-      running.clear();
+      cancelAllActive();
       for (const t of transient) t.remove();
       transient.clear();
       subs.clear();
     },
-    refresh() { /* settings read live */ },
-    enter, exit, demo, flip, openFrom,
+    refresh() {
+      /* settings read live */
+    },
+    enter,
+    exit,
+    demo,
+    flip,
+    openFrom,
     stats: () => ({ active: running.size, moves, dir: lastDir, dx: lastDx, dy: lastDy }),
-    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
   };
 }
 /* ═══════════════════════════════════════════════════════════════════════
@@ -4001,38 +4879,79 @@ export const defaultCelebrate: CelebrateSettings = {
   trails: false,
   reduced: false,
   paused: false,
-  intensity: 'balanced'
+  intensity: 'balanced',
 };
 
-export const CELEBRATE_PRESETS: { id: CelebrateSettings['intensity']; label: string; count: number; rings: number; bloom: number }[] = [
+export const CELEBRATE_PRESETS: {
+  id: CelebrateSettings['intensity'];
+  label: string;
+  count: number;
+  rings: number;
+  bloom: number;
+}[] = [
   { id: 'subtle', label: 'خفيف', count: 26, rings: 1, bloom: 0.3 },
   { id: 'balanced', label: 'متوازن', count: 74, rings: 3, bloom: 0.55 },
-  { id: 'festive', label: 'احتفالي', count: 168, rings: 5, bloom: 0.85 }
+  { id: 'festive', label: 'احتفالي', count: 168, rings: 5, bloom: 0.85 },
 ];
 
-export interface CelebrateTrace { t: number; label: string; x: number; y: number; count: number }
+export interface CelebrateTrace {
+  t: number;
+  label: string;
+  x: number;
+  y: number;
+  count: number;
+}
 
 interface Particle {
-  alive: boolean; x: number; y: number; vx: number; vy: number;
-  rot: number; spin: number; life: number; max: number; size: number;
-  color: string; shape: number; seed: number; trail: number[];
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  spin: number;
+  life: number;
+  max: number;
+  size: number;
+  color: string;
+  shape: number;
+  seed: number;
+  trail: number[];
 }
-interface Wave { x: number; y: number; r: number; max: number; speed: number; width: number; color: string; delay: number }
-interface Shimmer { x: number; y: number; w: number; h: number; t: number; dur: number; color: string }
+interface Wave {
+  x: number;
+  y: number;
+  r: number;
+  max: number;
+  speed: number;
+  width: number;
+  color: string;
+  delay: number;
+}
+interface Shimmer {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  t: number;
+  dur: number;
+  color: string;
+}
 
 const SHAPE_INDEX: Record<CelebrateSettings['shapes'], number[]> = {
   mixed: [0, 1, 2, 3, 4],
   confetti: [0],
   sparks: [4],
   stars: [2],
-  rings: [3]
+  rings: [3],
 };
 
 export function installCelebration(
   get: () => CelebrateSettings,
-  opts: { root?: HTMLElement } = {}
+  opts: { root?: HTMLElement } = {},
 ): {
-  stop(): void; refresh(): void;
+  stop(): void;
+  refresh(): void;
   from(el: HTMLElement | null, o?: { label?: string; scale?: number }): void;
   at(x: number, y: number, o?: { label?: string; scale?: number; rect?: DOMRect }): void;
   stats(): { particles: number; waves: number; fps: number; bursts: number };
@@ -4040,9 +4959,13 @@ export function installCelebration(
   framePng(): string | null;
 } {
   const noop = {
-    stop: () => {}, refresh: () => {}, from: () => {}, at: () => {},
+    stop: () => {},
+    refresh: () => {},
+    from: () => {},
+    at: () => {},
     stats: () => ({ particles: 0, waves: 0, fps: 0, bursts: 0 }),
-    subscribe: () => () => {}, framePng: () => null
+    subscribe: () => () => {},
+    framePng: () => null,
   };
   if (typeof document === 'undefined' || typeof window === 'undefined') return noop;
 
@@ -4052,7 +4975,10 @@ export function installCelebration(
   canvas.setAttribute('aria-hidden', 'true');
   document.body.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  if (!ctx) { canvas.remove(); return noop; }
+  if (!ctx) {
+    canvas.remove();
+    return noop;
+  }
 
   const pool: Particle[] = [];
   const waves: Wave[] = [];
@@ -4061,8 +4987,13 @@ export function installCelebration(
   const lastFire = new WeakMap<HTMLElement, number>();
   const ackTimers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
   let colors: string[] = [];
-  let dpr = 1, raf = 0, last = 0, disposed = false;
-  let fps = 0, bursts = 0, visible = true;
+  let dpr = 1,
+    raf = 0,
+    last = 0,
+    disposed = false;
+  let fps = 0,
+    bursts = 0,
+    visible = true;
   let obsTimer: ReturnType<typeof setTimeout> | undefined;
   let selfWrite = false;
 
@@ -4088,7 +5019,7 @@ export function installCelebration(
     else if (s.palette === 'gold') colors = [warning, '#f2d08a', accent, warning, '#ffe6b0'];
     else if (s.palette === 'mono') colors = [accent, accent, success, accent];
     else if (s.palette === 'spectrum') colors = dv.length ? dv : [accent, success, warning, info];
-    else colors = [accent, success, ...(dv.slice(0, 4)), warning];
+    else colors = [accent, success, ...dv.slice(0, 4), warning];
     if (!colors.length) colors = [accent];
   }
 
@@ -4100,8 +5031,20 @@ export function installCelebration(
   function obtain(): Particle {
     for (const p of pool) if (!p.alive) return p;
     const p: Particle = {
-      alive: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, spin: 0,
-      life: 0, max: 1, size: 4, color: '#fff', shape: 0, seed: 0, trail: []
+      alive: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      rot: 0,
+      spin: 0,
+      life: 0,
+      max: 1,
+      size: 4,
+      color: '#fff',
+      shape: 0,
+      seed: 0,
+      trail: [],
     };
     pool.push(p);
     return p;
@@ -4120,21 +5063,38 @@ export function installCelebration(
       const rings = Math.max(1, Math.round(s.rings * (s.intensity === 'subtle' ? 0.6 : 1)));
       for (let i = 0; i < rings; i++) {
         waves.push({
-          x, y, r: 6, max: 190 + i * 74 + 120 * mul,
+          x,
+          y,
+          r: 6,
+          max: 190 + i * 74 + 120 * mul,
           speed: s.ringSpeed * (1 - i * 0.09),
           width: s.ringWidth * (1 - i * 0.12),
           color: colors[i % colors.length],
-          delay: i * 90
+          delay: i * 90,
         });
       }
     } else if (s.wave && reduce) {
-      waves.push({ x, y, r: 40, max: 96, speed: 0, width: s.ringWidth, color: colors[0], delay: 0 });
+      waves.push({
+        x,
+        y,
+        r: 40,
+        max: 96,
+        speed: 0,
+        width: s.ringWidth,
+        color: colors[0],
+        delay: 0,
+      });
     }
 
     if (s.shimmer && o?.rect && !reduce) {
       shimmers.push({
-        x: o.rect.left, y: o.rect.top, w: o.rect.width, h: o.rect.height,
-        t: 0, dur: 620, color: colors[0]
+        x: o.rect.left,
+        y: o.rect.top,
+        w: o.rect.width,
+        h: o.rect.height,
+        t: 0,
+        dur: 620,
+        color: colors[0],
       });
     }
 
@@ -4162,14 +5122,21 @@ export function installCelebration(
       }
     }
 
-    for (const fn of subs) fn({ t: Date.now(), label: o?.label ?? 'إنجاز', x, y, count: Math.round(s.count * mul) });
+    for (const fn of subs)
+      fn({ t: Date.now(), label: o?.label ?? 'إنجاز', x, y, count: Math.round(s.count * mul) });
     kick();
   }
 
   function from(el: HTMLElement | null, o?: { label?: string; scale?: number }): void {
-    if (!el) { at(innerWidth / 2, innerHeight / 2, o); return; }
+    if (!el) {
+      at(innerWidth / 2, innerHeight / 2, o);
+      return;
+    }
     const r = el.getBoundingClientRect();
-    if (!r.width && !r.height) { at(innerWidth / 2, innerHeight / 2, o); return; }
+    if (!r.width && !r.height) {
+      at(innerWidth / 2, innerHeight / 2, o);
+      return;
+    }
     selfWrite = true;
     el.classList.add('is-celebrated');
     const prevTimer = ackTimers.get(el);
@@ -4181,7 +5148,9 @@ export function installCelebration(
         el.classList.remove('is-celebrated');
       }, 1100),
     );
-    queueMicrotask(() => { selfWrite = false; });
+    queueMicrotask(() => {
+      selfWrite = false;
+    });
     at(r.left + r.width / 2, r.top + r.height / 2, { ...o, rect: r });
   }
 
@@ -4192,7 +5161,8 @@ export function installCelebration(
       const a = (Math.PI / 5) * i - Math.PI / 2;
       const px = Math.cos(a) * rad;
       const py = Math.sin(a) * rad;
-      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
     }
     c.closePath();
   }
@@ -4207,7 +5177,9 @@ export function installCelebration(
 
     const c = ctx!;
     c.clearRect(0, 0, innerWidth, innerHeight);
-    const light = document.documentElement.dataset.theme === 'light' || document.documentElement.dataset.theme === 'warm';
+    const light =
+      document.documentElement.dataset.theme === 'light' ||
+      document.documentElement.dataset.theme === 'warm';
     const additive: GlobalCompositeOperation = light ? 'source-over' : 'lighter';
 
     if (s.bloom > 0.01) {
@@ -4231,10 +5203,16 @@ export function installCelebration(
 
     for (let i = waves.length - 1; i >= 0; i--) {
       const w = waves[i];
-      if (w.delay > 0) { w.delay -= dt * 1000; continue; }
+      if (w.delay > 0) {
+        w.delay -= dt * 1000;
+        continue;
+      }
       w.r += w.speed * dt;
       const k = 1 - w.r / w.max;
-      if (k <= 0) { waves.splice(i, 1); continue; }
+      if (k <= 0) {
+        waves.splice(i, 1);
+        continue;
+      }
       c.save();
       c.globalCompositeOperation = additive;
       c.globalAlpha = Math.pow(k, 1.35) * 0.9;
@@ -4253,7 +5231,10 @@ export function installCelebration(
       const sh = shimmers[i];
       sh.t += dt * 1000;
       const p = sh.t / sh.dur;
-      if (p >= 1) { shimmers.splice(i, 1); continue; }
+      if (p >= 1) {
+        shimmers.splice(i, 1);
+        continue;
+      }
       const band = Math.max(40, sh.w * 0.35);
       const bx = sh.x - band + p * (sh.w + band * 2);
       const g = c.createLinearGradient(bx, 0, bx + band, 0);
@@ -4275,7 +5256,10 @@ export function installCelebration(
     for (const p of pool) {
       if (!p.alive) continue;
       p.life -= dt;
-      if (p.life <= 0 || p.y > innerHeight + 80) { p.alive = false; continue; }
+      if (p.life <= 0 || p.y > innerHeight + 80) {
+        p.alive = false;
+        continue;
+      }
       alive++;
       const dragK = Math.pow(s.drag, dt * 60);
       p.vx *= dragK;
@@ -4352,8 +5336,10 @@ export function installCelebration(
         c.lineWidth = 0.9;
         const r = p.size * 1.5;
         c.beginPath();
-        c.moveTo(p.x - r, p.y); c.lineTo(p.x + r, p.y);
-        c.moveTo(p.x, p.y - r); c.lineTo(p.x, p.y + r);
+        c.moveTo(p.x - r, p.y);
+        c.lineTo(p.x + r, p.y);
+        c.moveTo(p.x, p.y - r);
+        c.lineTo(p.x, p.y + r);
         c.stroke();
         c.restore();
       }
@@ -4367,16 +5353,26 @@ export function installCelebration(
   }
 
   function kick(): void {
-    if (!raf && !disposed && visible) { last = performance.now(); raf = requestAnimationFrame(draw); }
+    if (!raf && !disposed && visible) {
+      last = performance.now();
+      raf = requestAnimationFrame(draw);
+    }
   }
 
-  const onResize = (): void => { resize(); kick(); };
+  const onResize = (): void => {
+    resize();
+    kick();
+  };
   const onVis = (): void => {
     visible = document.visibilityState === 'visible';
-    if (!visible) { if (raf) cancelAnimationFrame(raf); raf = 0; } else kick();
+    if (!visible) {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+    } else kick();
   };
   const onCustom = (e: Event): void => {
-    const d = (e as CustomEvent<{ x?: number; y?: number; label?: string; scale?: number }>).detail ?? {};
+    const d =
+      (e as CustomEvent<{ x?: number; y?: number; label?: string; scale?: number }>).detail ?? {};
     at(d.x ?? innerWidth / 2, d.y ?? innerHeight / 2, { label: d.label, scale: d.scale });
   };
 
@@ -4390,8 +5386,7 @@ export function installCelebration(
         if (!(el instanceof HTMLElement)) continue;
         if (el.closest(OVERLAY_MUTATION_SELECTOR)) continue;
         const hit =
-          el.classList.contains('is-success') ||
-          el.getAttribute('data-complete') === 'true';
+          el.classList.contains('is-success') || el.getAttribute('data-complete') === 'true';
         if (!hit) continue;
         const prev = lastFire.get(el) ?? 0;
         if (Date.now() - prev < 1400) continue;
@@ -4403,7 +5398,9 @@ export function installCelebration(
 
   const stopMotionPref = watchMotionPreference((reduced) => {
     if (reduced) {
-      pool.forEach((p) => { p.alive = false; });
+      pool.forEach((p) => {
+        p.alive = false;
+      });
       waves.length = 0;
       shimmers.length = 0;
       ctx.clearRect(0, 0, innerWidth, innerHeight);
@@ -4415,10 +5412,17 @@ export function installCelebration(
   window.addEventListener('resize', onResize);
   document.addEventListener('visibilitychange', onVis);
   window.addEventListener('vas:celebrate', onCustom);
-  mo.observe(root, { attributes: true, attributeFilter: ['class', 'data-complete'], subtree: true });
+  mo.observe(root, {
+    attributes: true,
+    attributeFilter: ['class', 'data-complete'],
+    subtree: true,
+  });
 
   const themeMo = new MutationObserver(readColors);
-  themeMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tone'] });
+  themeMo.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-tone'],
+  });
 
   return {
     stop() {
@@ -4436,27 +5440,40 @@ export function installCelebration(
       window.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('vas:celebrate', onCustom);
-      pool.length = 0; waves.length = 0; shimmers.length = 0; subs.clear();
+      pool.length = 0;
+      waves.length = 0;
+      shimmers.length = 0;
+      subs.clear();
       canvas.remove();
     },
-    refresh() { readColors(); kick(); },
-    from, at,
+    refresh() {
+      readColors();
+      kick();
+    },
+    from,
+    at,
     stats() {
       let n = 0;
       for (const p of pool) if (p.alive) n++;
       return { particles: n, waves: waves.length, fps: Math.round(fps), bursts };
     },
-    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
+    subscribe(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
     framePng() {
       const out = document.createElement('canvas');
-      out.width = canvas.width; out.height = canvas.height;
+      out.width = canvas.width;
+      out.height = canvas.height;
       const o = out.getContext('2d');
       if (!o) return null;
-      o.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg-base').trim() || '#09151c';
+      o.fillStyle =
+        getComputedStyle(document.documentElement).getPropertyValue('--bg-base').trim() ||
+        '#09151c';
       o.fillRect(0, 0, out.width, out.height);
       o.drawImage(canvas, 0, 0);
       return out.toDataURL('image/png');
-    }
+    },
   };
 }
 /* ═══════════════════════════════════════════════════════════════════════
@@ -4519,31 +5536,121 @@ export const HINT_TOURS: Record<string, { label: string; steps: HintStep[] }> = 
   preview: {
     label: 'جولة المصغّر',
     steps: [
-      { id: 'pv-tabs', target: '[data-hint="pv-tabs"]', title: 'بدّل طريقة العرض', body: 'لوحة أو قائمة — نفس البيانات، قراءة مختلفة. جرّب النقر هنا.', placement: 'bottom' },
-      { id: 'pv-search', target: '[data-hint="pv-search"]', title: 'ابحث فورًا', body: 'البحث يصفّي البطاقات أثناء الكتابة بلا إعادة تحميل.', placement: 'bottom' },
-      { id: 'pv-add', target: '[data-hint="pv-add"]', title: 'أضف فكرة', body: 'زر الإضافة ينشئ سجلًا حقيقيًا في اللوحة ويُدخله بحركة.', placement: 'left' },
-      { id: 'pv-card', target: '[data-hint="pv-card"]', title: 'افتح التفاصيل', body: 'اختيار بطاقة يفتح اللوحة الجانبية المرتبطة بها.', placement: 'right' },
-      { id: 'pv-panel', target: '[data-hint="pv-panel"]', title: 'اللوحة السياقية', body: 'هنا تظهر التفاصيل والإجراءات الخاصة بالعنصر المحدد.', placement: 'left' },
+      {
+        id: 'pv-tabs',
+        target: '[data-hint="pv-tabs"]',
+        title: 'بدّل طريقة العرض',
+        body: 'لوحة أو قائمة — نفس البيانات، قراءة مختلفة. جرّب النقر هنا.',
+        placement: 'bottom',
+      },
+      {
+        id: 'pv-search',
+        target: '[data-hint="pv-search"]',
+        title: 'ابحث فورًا',
+        body: 'البحث يصفّي البطاقات أثناء الكتابة بلا إعادة تحميل.',
+        placement: 'bottom',
+      },
+      {
+        id: 'pv-add',
+        target: '[data-hint="pv-add"]',
+        title: 'أضف فكرة',
+        body: 'زر الإضافة ينشئ سجلًا حقيقيًا في اللوحة ويُدخله بحركة.',
+        placement: 'left',
+      },
+      {
+        id: 'pv-card',
+        target: '[data-hint="pv-card"]',
+        title: 'افتح التفاصيل',
+        body: 'اختيار بطاقة يفتح اللوحة الجانبية المرتبطة بها.',
+        placement: 'right',
+      },
+      {
+        id: 'pv-panel',
+        target: '[data-hint="pv-panel"]',
+        title: 'اللوحة السياقية',
+        body: 'هنا تظهر التفاصيل والإجراءات الخاصة بالعنصر المحدد.',
+        placement: 'left',
+      },
     ],
   },
   workspace: {
     label: 'أول زيارة لمساحة العمل',
     steps: [
-      { id: 'ws-badge', target: '.sidebar-workspace', title: 'مساحة العمل النشطة', body: 'الهوية اللونية للواجهة كلها مشتقة من هذه المساحة.', placement: 'right' },
-      { id: 'ws-rail', target: '.studio-rail', title: 'استوديوهات العرض', body: 'بدّل بين أنظمة الحركة واللون من هنا مباشرة.', placement: 'bottom' },
-      { id: 'ws-search', target: '.command-search', title: 'بحث الأوامر', body: 'انتقل لأي وحدة أو مشروع دون مغادرة لوحة المفاتيح.', placement: 'bottom' },
-      { id: 'ws-tabs', target: '.view-tabs', title: 'طرق العرض', body: 'Board · Timeline · Clusters · Mutation · Vault.', placement: 'bottom' },
-      { id: 'ws-add', target: '.add-idea-button', title: 'ابدأ بفكرة', body: 'أنشئ أول سجل، ثم طوّره عبر مراحل الإنتاج.', placement: 'left' },
-      { id: 'ws-agent', target: '.agent-panel', title: 'المساعد السياقي', body: 'اقتراحات محلية محاكاة — تتطلب مراجعتك قبل الاعتماد.', placement: 'left' },
+      {
+        id: 'ws-badge',
+        target: '.sidebar-workspace',
+        title: 'مساحة العمل النشطة',
+        body: 'الهوية اللونية للواجهة كلها مشتقة من هذه المساحة.',
+        placement: 'right',
+      },
+      {
+        id: 'ws-rail',
+        target: '.studio-rail',
+        title: 'استوديوهات العرض',
+        body: 'بدّل بين أنظمة الحركة واللون من هنا مباشرة.',
+        placement: 'bottom',
+      },
+      {
+        id: 'ws-search',
+        target: '.command-search',
+        title: 'بحث الأوامر',
+        body: 'انتقل لأي وحدة أو مشروع دون مغادرة لوحة المفاتيح.',
+        placement: 'bottom',
+      },
+      {
+        id: 'ws-tabs',
+        target: '.view-tabs',
+        title: 'طرق العرض',
+        body: 'Board · Timeline · Clusters · Mutation · Vault.',
+        placement: 'bottom',
+      },
+      {
+        id: 'ws-add',
+        target: '.add-idea-button',
+        title: 'ابدأ بفكرة',
+        body: 'أنشئ أول سجل، ثم طوّره عبر مراحل الإنتاج.',
+        placement: 'left',
+      },
+      {
+        id: 'ws-agent',
+        target: '.agent-panel',
+        title: 'المساعد السياقي',
+        body: 'اقتراحات محلية محاكاة — تتطلب مراجعتك قبل الاعتماد.',
+        placement: 'left',
+      },
     ],
   },
   ideas: {
     label: 'لوحة الأفكار',
     steps: [
-      { id: 'id-search', target: '.workspace-search-row .search-field', title: 'صفِّ النتائج', body: 'اكتب جزءًا من العنوان أو الوسم.', placement: 'bottom' },
-      { id: 'id-filter', target: '.filter-button', title: 'مرشّحات متقدمة', body: 'حسب الفئة، الأولوية، الحالة، أو الوسم.', placement: 'bottom' },
-      { id: 'id-card', target: '.idea-card', title: 'بطاقة الفكرة', body: 'انقر لفتح المفتّش السياقي على اليمين.', placement: 'right' },
-      { id: 'id-inbox', target: '.inbox-panel', title: 'صندوق المصادر', body: 'مراجع أولية قابلة للحفظ والترقية إلى مشروع.', placement: 'right' },
+      {
+        id: 'id-search',
+        target: '.workspace-search-row .search-field',
+        title: 'صفِّ النتائج',
+        body: 'اكتب جزءًا من العنوان أو الوسم.',
+        placement: 'bottom',
+      },
+      {
+        id: 'id-filter',
+        target: '.filter-button',
+        title: 'مرشّحات متقدمة',
+        body: 'حسب الفئة، الأولوية، الحالة، أو الوسم.',
+        placement: 'bottom',
+      },
+      {
+        id: 'id-card',
+        target: '.idea-card',
+        title: 'بطاقة الفكرة',
+        body: 'انقر لفتح المفتّش السياقي على اليمين.',
+        placement: 'right',
+      },
+      {
+        id: 'id-inbox',
+        target: '.inbox-panel',
+        title: 'صندوق المصادر',
+        body: 'مراجع أولية قابلة للحفظ والترقية إلى مشروع.',
+        placement: 'right',
+      },
     ],
   },
 };
@@ -4611,7 +5718,14 @@ export function installMotionHints(
   gesture(el: HTMLElement | null, label?: string): void;
   scanNew(): void;
   resetSeen(): void;
-  stats(): { step: number; total: number; fired: number; seen: number; active: string; done: boolean };
+  stats(): {
+    step: number;
+    total: number;
+    fired: number;
+    seen: number;
+    active: string;
+    done: boolean;
+  };
   subscribe(fn: (r: HintTrace) => void): () => void;
   arrowSvg(): string | null;
 } {
@@ -4853,7 +5967,10 @@ export function installMotionHints(
     }
     if (!s.reduced && !prefersReducedMotion(root)) {
       clearTimeout(gestureTimer);
-      gestureTimer = setTimeout(() => arrow.classList.remove('is-on'), Math.max(300, s.gestureLife));
+      gestureTimer = setTimeout(
+        () => arrow.classList.remove('is-on'),
+        Math.max(300, s.gestureLife),
+      );
     }
   }
 
@@ -4918,11 +6035,14 @@ export function installMotionHints(
     }
     document.body.appendChild(g);
     gestureNodes.add(g);
-    const t = setTimeout(() => {
-      gestureTimers.delete(t);
-      g.remove();
-      gestureNodes.delete(g);
-    }, Math.max(400, s.gestureLife) + 260);
+    const t = setTimeout(
+      () => {
+        gestureTimers.delete(t);
+        g.remove();
+        gestureNodes.delete(g);
+      },
+      Math.max(400, s.gestureLife) + 260,
+    );
     gestureTimers.add(t);
     fired++;
     emit({ t: Date.now(), kind: 'gesture', id: label ?? 'gesture', label: label ?? 'إيماءة' });
@@ -5288,10 +6408,7 @@ export interface FpsSample {
 }
 
 /* Visibility-aware opt-in FPS diagnostic sampler. Never auto-started globally. */
-export function createFpsMeter(
-  onSample: (sample: FpsSample) => void,
-  windowMs = 500,
-): () => void {
+export function createFpsMeter(onSample: (sample: FpsSample) => void, windowMs = 500): () => void {
   if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined') {
     return () => {};
   }
@@ -5490,4 +6607,890 @@ export function magnetic(node: HTMLElement, opts: MagneticOptions = {}) {
       node.style.willChange = prevWillChange;
     },
   };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UIF-02: UNIFIED EFFECTIVE ADAPTIVE POLICY (SLICE 1)
+   Strict precedence:
+     1. OS/app accessibility (reduced motion, reduced transparency, forced colors)
+     2. Runtime capability, hidden state, and manual/optional budget
+     3. User material, scroll, focus, and motion settings
+     4. Input/viewport defaults
+   Persisted user preferences are NEVER mutated during runtime degradation.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface AdaptivePolicyRequest {
+  reducedMotion: boolean;
+  materialQuality: MaterialQuality;
+  perfMode: PerfBudgetMode;
+  scrollFx: boolean;
+  focusMode: FocusMode;
+  layeredBorders: boolean;
+  lensRequested?: boolean;
+}
+
+export interface AdaptivePolicyCapabilities {
+  backdropFilter: boolean;
+  backdropFilterUrl: boolean;
+  linearEasing: boolean;
+  contrastColor: boolean;
+  scrollState: boolean;
+  viewTransition: boolean;
+  finePointer: boolean;
+}
+
+export interface AdaptivePolicySignals {
+  osReducedMotion: boolean;
+  osReducedTransparency: boolean;
+  forcedColors: boolean;
+  hidden: boolean;
+  lowPowerHint: boolean;
+}
+
+export interface EffectiveAdaptivePolicy {
+  reducedMotion: boolean;
+  reducedTransparency: boolean;
+  forcedColors: boolean;
+  perfBudget: boolean;
+  effectiveMaterial: MaterialQuality;
+  allowBlur: boolean;
+  allowLens: boolean;
+  allowPointerEffects: boolean;
+  allowScrollFx: boolean;
+  focusMode: FocusMode;
+  layeredBorders: boolean;
+  reasons: {
+    motion: 'os' | 'app' | 'active';
+    transparency: 'forced-colors' | 'os' | 'user-solid' | 'budget' | 'unsupported' | 'adaptive';
+    budget: 'hidden' | 'manual' | 'hint' | 'normal';
+    lens: 'off-by-default' | 'unsupported' | 'gated' | 'active';
+  };
+}
+
+let cachedStaticCaps: Omit<AdaptivePolicyCapabilities, 'finePointer'> | null = null;
+
+export function detectRuntimeCapabilities(): AdaptivePolicyCapabilities {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return {
+      backdropFilter: false,
+      backdropFilterUrl: false,
+      linearEasing: false,
+      contrastColor: false,
+      scrollState: false,
+      viewTransition: false,
+      finePointer: false,
+    };
+  }
+  if (!cachedStaticCaps) {
+    const supports = (prop: string, val: string): boolean => {
+      try {
+        return (
+          typeof CSS !== 'undefined' &&
+          typeof CSS.supports === 'function' &&
+          CSS.supports(prop, val)
+        );
+      } catch {
+        return false;
+      }
+    };
+    cachedStaticCaps = {
+      backdropFilter:
+        supports('backdrop-filter', 'blur(4px)') ||
+        supports('-webkit-backdrop-filter', 'blur(4px)'),
+      backdropFilterUrl:
+        supports('backdrop-filter', 'url(#vas-edge-lens)') ||
+        supports('-webkit-backdrop-filter', 'url(#vas-edge-lens)'),
+      linearEasing: supports('animation-timing-function', 'linear(0, 1)'),
+      contrastColor: supports('color', 'contrast-color(red)'),
+      scrollState: supports('container-type', 'scroll-state'),
+      viewTransition: typeof document.startViewTransition === 'function',
+    };
+  }
+  let finePointer: boolean;
+  try {
+    finePointer =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  } catch {
+    finePointer = false;
+  }
+  return { ...cachedStaticCaps, finePointer };
+}
+
+export function readAdaptiveSignals(): AdaptivePolicySignals {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return {
+      osReducedMotion: false,
+      osReducedTransparency: false,
+      forcedColors: false,
+      hidden: false,
+      lowPowerHint: false,
+    };
+  }
+  const match = (q: string): boolean => {
+    try {
+      return typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
+    } catch {
+      return false;
+    }
+  };
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return {
+    osReducedMotion: match('(prefers-reduced-motion: reduce)'),
+    osReducedTransparency: match('(prefers-reduced-transparency: reduce)'),
+    forcedColors: match('(forced-colors: active)'),
+    hidden: document.visibilityState === 'hidden',
+    lowPowerHint: Boolean(conn?.saveData),
+  };
+}
+
+export function resolveEffectivePolicy(
+  req: AdaptivePolicyRequest,
+  signals: AdaptivePolicySignals,
+  caps: AdaptivePolicyCapabilities,
+): EffectiveAdaptivePolicy {
+  // Tier 1: Accessibility (independent dimensions: reducedTransparency does not force reducedMotion)
+  const forcedColors = Boolean(signals.forcedColors);
+  const reducedMotion = Boolean(signals.osReducedMotion || req.reducedMotion);
+  const reducedTransparency = Boolean(
+    forcedColors || signals.osReducedTransparency || req.materialQuality === 'solid',
+  );
+
+  // Tier 2: Runtime capability / visibility / performance budget
+  const perfBudget = Boolean(signals.hidden || req.perfMode === 'budget' || signals.lowPowerHint);
+  const allowBlur = Boolean(
+    caps.backdropFilter && !reducedTransparency && !perfBudget && !forcedColors,
+  );
+  const effectiveMaterial: MaterialQuality = allowBlur ? 'adaptive' : 'solid';
+
+  // Experimental static edge lens stays OFF by default unless explicitly opted in & supported
+  const lensRequested = Boolean(req.lensRequested);
+  const allowLens = Boolean(lensRequested && caps.backdropFilterUrl && allowBlur && !reducedMotion);
+
+  // Tier 3 & 4: Interactive & scroll enhancements
+  const allowPointerEffects = Boolean(
+    caps.finePointer && !reducedMotion && !perfBudget && !signals.hidden && !forcedColors,
+  );
+  const allowScrollFx = Boolean(
+    req.scrollFx && caps.scrollState && !reducedMotion && !perfBudget && !forcedColors,
+  );
+  const focusMode: FocusMode = reducedMotion || forcedColors ? 'ring' : req.focusMode;
+  const layeredBorders = Boolean(req.layeredBorders && !forcedColors);
+
+  const motionReason = signals.osReducedMotion ? 'os' : req.reducedMotion ? 'app' : 'active';
+  const transparencyReason = forcedColors
+    ? 'forced-colors'
+    : signals.osReducedTransparency
+      ? 'os'
+      : req.materialQuality === 'solid'
+        ? 'user-solid'
+        : perfBudget
+          ? 'budget'
+          : !caps.backdropFilter
+            ? 'unsupported'
+            : 'adaptive';
+  const budgetReason = signals.hidden
+    ? 'hidden'
+    : req.perfMode === 'budget'
+      ? 'manual'
+      : signals.lowPowerHint
+        ? 'hint'
+        : 'normal';
+  const lensReason = !lensRequested
+    ? 'off-by-default'
+    : !caps.backdropFilterUrl
+      ? 'unsupported'
+      : !allowLens
+        ? 'gated'
+        : 'active';
+
+  return {
+    reducedMotion,
+    reducedTransparency,
+    forcedColors,
+    perfBudget,
+    effectiveMaterial,
+    allowBlur,
+    allowLens,
+    allowPointerEffects,
+    allowScrollFx,
+    focusMode,
+    layeredBorders,
+    reasons: {
+      motion: motionReason,
+      transparency: transparencyReason,
+      budget: budgetReason,
+      lens: lensReason,
+    },
+  };
+}
+
+export function applyEffectivePolicy(
+  root: HTMLElement,
+  policy: EffectiveAdaptivePolicy,
+): () => void {
+  if (typeof document === 'undefined' || !root) return () => {};
+  const attrs = [
+    'data-motion',
+    'data-transparency',
+    'data-perf',
+    'data-scrollfx',
+    'data-focus',
+    'data-borders',
+    'data-lens',
+  ] as const;
+  const previous = new Map<string, string | null>();
+  for (const attr of attrs) previous.set(attr, root.getAttribute(attr));
+
+  const setIfChanged = (attr: string, val: string | null) => {
+    const cur = root.getAttribute(attr);
+    if (val === null) {
+      if (cur !== null) root.removeAttribute(attr);
+    } else if (cur !== val) {
+      root.setAttribute(attr, val);
+    }
+  };
+
+  if (policy.reducedMotion) setIfChanged('data-motion', 'reduced');
+  else if (root.getAttribute('data-motion') === 'reduced') setIfChanged('data-motion', null);
+
+  setIfChanged('data-transparency', policy.effectiveMaterial === 'solid' ? 'reduced' : 'adaptive');
+  setIfChanged('data-perf', policy.perfBudget ? 'budget' : 'normal');
+  setIfChanged('data-scrollfx', policy.allowScrollFx ? 'on' : 'off');
+  setIfChanged('data-focus', policy.focusMode);
+  setIfChanged('data-borders', policy.layeredBorders ? 'on' : 'off');
+  setIfChanged('data-lens', policy.allowLens ? 'on' : 'off');
+
+  return () => {
+    for (const [attr, prev] of previous) {
+      setIfChanged(attr, prev);
+    }
+  };
+}
+
+export function watchAdaptivePolicy(
+  getRequest: () => AdaptivePolicyRequest,
+  onChange: (
+    policy: EffectiveAdaptivePolicy,
+    caps: AdaptivePolicyCapabilities,
+    signals: AdaptivePolicySignals,
+  ) => void,
+  root?: HTMLElement,
+): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    const caps = detectRuntimeCapabilities();
+    const signals = readAdaptiveSignals();
+    onChange(resolveEffectivePolicy(getRequest(), signals, caps), caps, signals);
+    return () => {};
+  }
+  const host = root ?? document.documentElement;
+  const queries = [
+    '(prefers-reduced-motion: reduce)',
+    '(prefers-reduced-transparency: reduce)',
+    '(forced-colors: active)',
+    '(hover: hover) and (pointer: fine)',
+  ];
+  const mqls: MediaQueryList[] = [];
+  for (const q of queries) {
+    try {
+      if (typeof window.matchMedia === 'function') mqls.push(window.matchMedia(q));
+    } catch {
+      /* Unsupported media query falls back cleanly. */
+    }
+  }
+  let disposed = false;
+  let selfWriting = false;
+  let lastSig = '';
+  const evaluate = (force = false) => {
+    if (disposed || selfWriting) return;
+    const caps = detectRuntimeCapabilities();
+    const signals = readAdaptiveSignals();
+    const policy = resolveEffectivePolicy(getRequest(), signals, caps);
+    const sig = JSON.stringify(policy);
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    selfWriting = true;
+    try {
+      onChange(policy, caps, signals);
+    } finally {
+      queueMicrotask(() => {
+        selfWriting = false;
+      });
+    }
+  };
+  const onEvent = () => evaluate(false);
+  for (const mql of mqls) {
+    if (typeof mql.addEventListener === 'function') mql.addEventListener('change', onEvent);
+  }
+  document.addEventListener('visibilitychange', onEvent);
+  const mo = new MutationObserver(onEvent);
+  mo.observe(host, { attributes: true, attributeFilter: ['data-motion'] });
+  evaluate(true);
+
+  return () => {
+    disposed = true;
+    for (const mql of mqls) {
+      if (typeof mql.removeEventListener === 'function') mql.removeEventListener('change', onEvent);
+    }
+    document.removeEventListener('visibilitychange', onEvent);
+    mo.disconnect();
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GLASS POINTER HIGHLIGHT & OPTIONAL EXPERIMENTAL LENS (SLICE 1)
+   Uses --glass-x / --glass-y / --glass-on (never collides with .living-grad --gx/--gy).
+   Fine pointers only, physical coords (RTL-safe), cached rect, single RAF coalesce.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface GlassOptions {
+  spot?: number;
+}
+
+export function glass(node: HTMLElement, opts: GlassOptions = {}) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return {};
+  const fine =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(hover: hover) and (pointer: fine)')
+      : null;
+  const prevSpot = node.style.getPropertyValue('--glass-spot');
+  if (typeof opts.spot === 'number' && Number.isFinite(opts.spot)) {
+    node.style.setProperty('--glass-spot', `${Math.max(80, Math.min(480, opts.spot))}px`);
+  }
+  let raf = 0;
+  let px = 0;
+  let py = 0;
+  let cachedRect: DOMRect | null = null;
+
+  const allowed = () =>
+    Boolean(fine?.matches) &&
+    document.visibilityState === 'visible' &&
+    !prefersReducedMotion(node) &&
+    document.documentElement.dataset.perf !== 'budget' &&
+    document.documentElement.dataset.transparency !== 'reduced';
+
+  const flush = () => {
+    raf = 0;
+    if (!allowed()) {
+      node.style.removeProperty('--glass-on');
+      return;
+    }
+    const r = cachedRect ?? node.getBoundingClientRect();
+    cachedRect = r;
+    if (r.width <= 0 || r.height <= 0) return;
+    const xPct = Math.max(0, Math.min(100, ((px - r.left) / r.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((py - r.top) / r.height) * 100));
+    node.style.setProperty('--glass-x', `${xPct.toFixed(2)}%`);
+    node.style.setProperty('--glass-y', `${yPct.toFixed(2)}%`);
+  };
+
+  const onEnter = () => {
+    if (!allowed()) return;
+    cachedRect = node.getBoundingClientRect();
+    node.style.setProperty('--glass-on', '1');
+  };
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    if (!allowed()) {
+      onLeave();
+      return;
+    }
+    px = e.clientX;
+    py = e.clientY;
+    if (!raf && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(flush);
+  };
+  const onLeave = () => {
+    cachedRect = null;
+    node.style.removeProperty('--glass-on');
+    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    raf = 0;
+  };
+  const invalidateRect = () => {
+    cachedRect = null;
+  };
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') onLeave();
+  };
+
+  const stopMotion = watchMotionPreference((reduced) => {
+    if (reduced) onLeave();
+  }, node);
+
+  node.addEventListener('pointerenter', onEnter, { passive: true });
+  node.addEventListener('pointermove', onMove, { passive: true });
+  node.addEventListener('pointerleave', onLeave, { passive: true });
+  node.addEventListener('pointercancel', onLeave, { passive: true });
+  window.addEventListener('blur', onLeave);
+  window.addEventListener('resize', invalidateRect);
+  window.addEventListener('scroll', invalidateRect, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', onVis);
+
+  return {
+    destroy() {
+      onLeave();
+      stopMotion();
+      node.removeEventListener('pointerenter', onEnter);
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', onLeave);
+      node.removeEventListener('pointercancel', onLeave);
+      window.removeEventListener('blur', onLeave);
+      window.removeEventListener('resize', invalidateRect);
+      window.removeEventListener('scroll', invalidateRect, true);
+      document.removeEventListener('visibilitychange', onVis);
+      node.style.removeProperty('--glass-x');
+      node.style.removeProperty('--glass-y');
+      if (prevSpot) node.style.setProperty('--glass-spot', prevSpot);
+      else node.style.removeProperty('--glass-spot');
+    },
+  };
+}
+
+let lensDefs: SVGSVGElement | null = null;
+let lensRefCount = 0;
+
+/* Experimental static edge lens (OFF by default). Generates an independent X/Y channel
+ * displacement map (R = horizontal, G = vertical, neutral 128 center, edge ring only)
+ * so pixels bend radially at the outer rim rather than shifting diagonally. */
+export function installLens(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  lensRefCount++;
+  if (!lensDefs) {
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('data-lens-defs', 'vas-edge-lens');
+    svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+    const mapSvg =
+      "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'>" +
+      '<defs>' +
+      "<linearGradient id='vx' x1='0%25' y1='50%25' x2='100%25' y2='50%25'>" +
+      "<stop offset='0%25' stop-color='rgb(220,128,128)'/><stop offset='22%25' stop-color='rgb(128,128,128)'/>" +
+      "<stop offset='78%25' stop-color='rgb(128,128,128)'/><stop offset='100%25' stop-color='rgb(36,128,128)'/>" +
+      '</linearGradient>' +
+      "<linearGradient id='vy' x1='50%25' y1='0%25' x2='50%25' y2='100%25'>" +
+      "<stop offset='0%25' stop-color='rgb(128,220,128)'/><stop offset='22%25' stop-color='rgb(128,128,128)'/>" +
+      "<stop offset='78%25' stop-color='rgb(128,128,128)'/><stop offset='100%25' stop-color='rgb(128,36,128)'/>" +
+      '</linearGradient>' +
+      '</defs>' +
+      "<rect width='120' height='120' fill='url(%23vx)'/>" +
+      "<rect width='120' height='120' fill='url(%23vy)' opacity='0.5'/>" +
+      '</svg>';
+    const map = `data:image/svg+xml;utf8,${mapSvg}`;
+    svg.innerHTML =
+      `<defs><filter id="vas-edge-lens" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">` +
+      `<feImage href="${map}" preserveAspectRatio="none" result="map"/>` +
+      `<feDisplacementMap in="SourceGraphic" in2="map" scale="8" xChannelSelector="R" yChannelSelector="G"/>` +
+      `</filter></defs>`;
+    document.body.appendChild(svg);
+    lensDefs = svg;
+  }
+  let cleaned = false;
+  return () => {
+    if (cleaned) return;
+    cleaned = true;
+    lensRefCount = Math.max(0, lensRefCount - 1);
+    if (lensRefCount === 0 && lensDefs) {
+      lensDefs.remove();
+      lensDefs = null;
+    }
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   MOTION STUDIO — SPRINGS, EASING SAMPLER & SINGLE-PASS TOKEN WRITER (SLICE 2)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export type SpringDampingRegime = 'underdamped' | 'critical' | 'overdamped';
+
+export function springRegime(stiffness: number, damping: number, mass = 1): SpringDampingRegime {
+  const k = clampFinite(stiffness, 20, 1000, 100);
+  const c = clampFinite(damping, 0.5, 200, 20);
+  const m = clampFinite(mass, 0.1, 10, 1);
+  const zeta = c / (2 * Math.sqrt(k * m));
+  if (Math.abs(zeta - 1) <= 0.03) return 'critical';
+  return zeta < 1 ? 'underdamped' : 'overdamped';
+}
+
+/* Bounded cubic-bezier fallback when CSS linear() is unsupported. */
+export function springFallbackBezier(stiffness: number, damping: number, mass = 1): string {
+  const regime = springRegime(stiffness, damping, mass);
+  if (regime === 'underdamped') {
+    const k = clampFinite(stiffness, 20, 1000, 100);
+    const c = clampFinite(damping, 0.5, 200, 20);
+    const m = clampFinite(mass, 0.1, 10, 1);
+    const zeta = c / (2 * Math.sqrt(k * m));
+    const overshoot = Math.min(1.42, Math.max(1.06, 1 + (1 - zeta) * 0.52));
+    return `cubic-bezier(0.28, ${overshoot.toFixed(3)}, 0.56, 1)`;
+  }
+  if (regime === 'critical') return 'cubic-bezier(0.2, 0, 0, 1)';
+  return 'cubic-bezier(0.12, 0, 0.2, 1)';
+}
+
+/* Sample analytic mass=1 step response into CSS linear().
+ * Handles underdamped, critical, near-critical, overdamped, and low/zero damping safely
+ * with exact 0 -> 1 endpoints and finite bounded overshoot. */
+export function springToLinear(stiffness: number, damping: number, mass = 1): string {
+  const k = clampFinite(stiffness, 20, 1000, 100);
+  const c = clampFinite(damping, 0.5, 200, 20);
+  const m = clampFinite(mass, 0.1, 10, 1);
+  const w0 = Math.sqrt(k / m);
+  const zeta = c / (2 * Math.sqrt(k * m));
+
+  const pos = (t: number): number => {
+    if (t <= 0) return 0;
+    if (zeta < 0.9999) {
+      const wd = w0 * Math.sqrt(1 - zeta * zeta);
+      const val =
+        1 - Math.exp(-zeta * w0 * t) * (Math.cos(wd * t) + ((zeta * w0) / wd) * Math.sin(wd * t));
+      return Math.max(-0.25, Math.min(1.45, val));
+    }
+    if (zeta <= 1.0001) {
+      return Math.max(0, Math.min(1, 1 - Math.exp(-w0 * t) * (1 + w0 * t)));
+    }
+    const s = Math.sqrt(zeta * zeta - 1);
+    const r1 = -w0 * (zeta - s);
+    const r2 = -w0 * (zeta + s);
+    const denom = r2 - r1;
+    if (Math.abs(denom) < 1e-9) return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+    const val = 1 - ((r2 / denom) * Math.exp(r1 * t) + (-r1 / denom) * Math.exp(r2 * t));
+    return Math.max(0, Math.min(1, val));
+  };
+
+  const decayRate =
+    zeta < 1
+      ? Math.max(0.35, zeta * w0)
+      : Math.max(0.35, w0 * (zeta - Math.sqrt(Math.max(0, zeta * zeta - 1))));
+  const settle = Math.min(2.2, Math.max(0.22, 6 / decayRate));
+  const samples = 40;
+  const stops: string[] = [];
+  for (let i = 0; i <= samples; i++) {
+    const p = i / samples;
+    const raw = i === 0 ? 0 : i === samples ? 1 : pos(p * settle);
+    const safe = Number.isFinite(raw) ? raw : p;
+    stops.push(`${safe.toFixed(4)} ${(p * 100).toFixed(1)}%`);
+  }
+  return `linear(${stops.join(', ')})`;
+}
+
+const STUDIO_OWNED_PROPS = [
+  '--dur-instant',
+  '--dur-fast',
+  '--dur-normal',
+  '--dur-slow',
+  '--dur-deliberate',
+  '--motion-speed',
+  '--motion-intensity',
+  '--spring-stiffness',
+  '--spring-damping',
+  '--ease-spring-live',
+  '--anim-open',
+  '--anim-close',
+  '--anim-tab',
+] as const;
+
+/* Single-pass token writer from canonical motionMs constants (never re-multiplies
+ * computed styles). Returns a restore function for owned inline properties. */
+export function applyMotionStudio(
+  root: HTMLElement,
+  ms: MotionSettings,
+  policy?: Pick<EffectiveAdaptivePolicy, 'reducedMotion' | 'perfBudget'>,
+): () => void {
+  if (typeof document === 'undefined' || !root) return () => {};
+  const previous = new Map<string, string>();
+  for (const prop of STUDIO_OWNED_PROPS) previous.set(prop, root.style.getPropertyValue(prop));
+
+  const safe = sanitizeMotionSettings(ms);
+  const reduce = Boolean(policy?.reducedMotion ?? (safe.reduced || prefersReducedMotion(root)));
+  const budgetScale = policy?.perfBudget ? 0.8 : 1;
+  const speed = Math.max(0.25, safe.speed);
+  const scale = Math.max(0.4, safe.durationScale);
+
+  for (const [k, base] of Object.entries(motionMs)) {
+    const computed = reduce
+      ? 0
+      : Math.max(16, Math.min(1200, Math.round(((base * scale) / speed) * budgetScale)));
+    root.style.setProperty(`--dur-${k}`, `${computed}ms`);
+  }
+
+  root.style.setProperty('--motion-speed', speed.toFixed(2));
+  root.style.setProperty('--motion-intensity', (reduce ? 0 : safe.intensity).toFixed(2));
+  root.style.setProperty('--spring-stiffness', String(safe.stiffness));
+  root.style.setProperty('--spring-damping', String(safe.damping));
+
+  const supportsLinear =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('animation-timing-function', 'linear(0, 1)');
+  const springEase = reduce
+    ? 'linear'
+    : supportsLinear
+      ? springToLinear(safe.stiffness, safe.damping, 1)
+      : springFallbackBezier(safe.stiffness, safe.damping, 1);
+  root.style.setProperty('--ease-spring-live', springEase);
+
+  const set = STYLE_SETS[safe.styleSet] ?? STYLE_SETS.hyprforge;
+  const openEase = reduce
+    ? 'linear'
+    : safe.personality === 'calm'
+      ? 'var(--ease-decelerate)'
+      : 'var(--ease-spring-live)';
+  root.style.setProperty('--anim-open', `${set.open} var(--dur-normal) ${openEase} both`);
+  root.style.setProperty(
+    '--anim-close',
+    `${set.close} var(--dur-fast) var(--ease-accelerate) both`,
+  );
+  root.style.setProperty('--anim-tab', `${set.tab} var(--dur-fast) var(--ease-decelerate) both`);
+
+  return () => {
+    for (const [prop, prev] of previous) {
+      if (prev) root.style.setProperty(prop, prev);
+      else root.style.removeProperty(prop);
+    }
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   CONSOLIDATED SEMANTIC INTERACTION & NARRATIVE VOCABULARY (SLICE 3)
+   Transform + opacity only; zero animated filter/blur/box-shadow or forced reflow.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Reflow-free subtle focus emphasis via WAAPI (transform only, fine/keyboard safe). */
+export function focusPulse(node: HTMLElement) {
+  if (typeof window === 'undefined') return {};
+  let activeAnim: Animation | null = null;
+  const pulse = () => {
+    if (
+      prefersReducedMotion(node) ||
+      document.documentElement.dataset.perf === 'budget' ||
+      document.documentElement.dataset.focus === 'ring' ||
+      typeof node.animate !== 'function'
+    ) {
+      return;
+    }
+    activeAnim?.cancel();
+    activeAnim = node.animate([{ transform: 'scale(1.012)' }, { transform: 'scale(1)' }], {
+      duration: dur(motionMs.fast, node),
+      easing: motion.easing.decelerate,
+    });
+    activeAnim.finished.catch(() => {});
+  };
+  node.addEventListener('focusin', pulse);
+  return {
+    destroy() {
+      activeAnim?.cancel();
+      activeAnim = null;
+      node.removeEventListener('focusin', pulse);
+    },
+  };
+}
+
+/* Snap strip helper with RTL-aware arrow scrolling (preserves existing tabIndex). */
+export function scrolling(node: HTMLElement) {
+  if (typeof window === 'undefined') return {};
+  const hadTabIndex = node.hasAttribute('tabindex');
+  const prevTabIndex = node.getAttribute('tabindex');
+  node.classList.add('hypr-scroll');
+  if (!hadTabIndex) node.tabIndex = 0;
+  const rtl = () => getComputedStyle(node).direction === 'rtl';
+  const step = (dir: number) => {
+    const first = node.firstElementChild as HTMLElement | null;
+    const w = first ? first.getBoundingClientRect().width + 16 : node.clientWidth * 0.8;
+    const sign = rtl() ? -1 : 1;
+    node.scrollBy({
+      left: sign * dir * w,
+      behavior: prefersReducedMotion(node) ? 'auto' : 'smooth',
+    });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowRight') {
+      step(1);
+      e.preventDefault();
+    } else if (e.key === 'ArrowLeft') {
+      step(-1);
+      e.preventDefault();
+    }
+  };
+  node.addEventListener('keydown', onKey);
+  return {
+    destroy() {
+      node.classList.remove('hypr-scroll');
+      node.removeEventListener('keydown', onKey);
+      if (!hadTabIndex) node.removeAttribute('tabindex');
+      else if (prevTabIndex !== null) node.setAttribute('tabindex', prevTabIndex);
+    },
+  };
+}
+
+/* Materialize: bounded subtle perspective/scale + opacity for hero panels/dialogs. */
+export function materializeIn(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.ENTER, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) =>
+      `opacity:${p.toFixed(3)}; transform:perspective(960px) rotateX(${(8 * (1 - p)).toFixed(2)}deg) scale(${(0.97 + 0.03 * p).toFixed(3)}); transform-origin:top center;`,
+  };
+}
+
+/* Bubble: bounded scale + opacity for routine transient hints/toasts (function easing). */
+export function bubbleIn(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.ENTER, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) => `opacity:${p.toFixed(3)}; transform:scale(${(0.93 + 0.07 * p).toFixed(3)});`,
+  };
+}
+
+export function bubbleOut(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.EXIT, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) => `opacity:${p.toFixed(3)}; transform:scale(${(0.94 + 0.06 * p).toFixed(3)});`,
+  };
+}
+
+/* Smoke: gentle dissolution for dismissed noncritical success toasts (zero blur). */
+export function smokeOut(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.EXIT, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) =>
+      `opacity:${p.toFixed(3)}; transform:translateY(${((1 - p) * -6).toFixed(1)}px) scale(${(1 + (1 - p) * 0.02).toFixed(3)});`,
+  };
+}
+
+/* Paper: bounded unfold on reveal, distinct short fade/scale on close. */
+export function paperIn(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.ENTER, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) =>
+      `opacity:${p.toFixed(3)}; transform:scaleY(${(0.94 + 0.06 * p).toFixed(3)}) translateY(${((1 - p) * -6).toFixed(1)}px); transform-origin:top center;`,
+  };
+}
+
+export function paperOut(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.EXIT, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) =>
+      `opacity:${p.toFixed(3)}; transform:scale(${(0.96 + 0.04 * p).toFixed(3)}); transform-origin:center;`,
+  };
+}
+
+/* BurnOut: stable short fade/scale after confirmed irreversible deletion (zero filter/blur). */
+export function burnOut(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.EXIT, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) => `opacity:${p.toFixed(3)}; transform:scale(${(0.94 + 0.06 * p).toFixed(3)});`,
+  };
+}
+
+/* Construct: bounded reveal for genuinely newly created elements (never hides at opacity 0). */
+export function construct(node: Element, params?: { duration?: number }): TransitionConfig {
+  const t = timing(Intent.ENTER, node);
+  const duration = t.duration === 0 ? 0 : (params?.duration ?? t.duration);
+  return {
+    duration,
+    easing: t.easing,
+    css: (p) =>
+      `opacity:${(0.35 + 0.65 * p).toFixed(3)}; transform:translateY(${((1 - p) * 6).toFixed(1)}px) scale(${(0.98 + 0.02 * p).toFixed(3)});`,
+  };
+}
+
+export function constructStagger(count: number, budget = 220): number[] {
+  return staggerDelays(
+    Math.max(0, Math.min(12, count)),
+    Math.max(0, Math.min(320, budget)),
+    'linear',
+  );
+}
+
+/* Swarm: bounded decorative acknowledgment for genuine batch notifications (capped at 6 dots). */
+export function swarmTo(target: HTMLElement, count = 4): () => void {
+  if (
+    typeof document === 'undefined' ||
+    !target ||
+    !target.isConnected ||
+    document.visibilityState === 'hidden' ||
+    prefersReducedMotion(target) ||
+    document.documentElement.dataset.perf === 'budget' ||
+    typeof target.animate !== 'function'
+  ) {
+    return () => {};
+  }
+  const n = Math.max(2, Math.min(6, Math.round(count)));
+  const tr = target.getBoundingClientRect();
+  if (!tr.width && !tr.height) return () => {};
+  const cx = tr.left + tr.width / 2;
+  const cy = tr.top + tr.height / 2;
+  const layer = document.createElement('div');
+  layer.className = 'swarm-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:120';
+  document.body.appendChild(layer);
+
+  const anims: Animation[] = [];
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.removeEventListener('visibilitychange', onVis);
+    for (const a of anims) {
+      try {
+        a.cancel();
+      } catch {
+        /* settled */
+      }
+    }
+    layer.remove();
+  };
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') cleanup();
+  };
+  document.addEventListener('visibilitychange', onVis);
+
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2;
+    const sx = cx + Math.cos(ang) * 96;
+    const sy = cy + Math.sin(ang) * 72;
+    const d = document.createElement('div');
+    d.className = 'swarm-dot';
+    d.style.cssText = `position:absolute;left:${sx.toFixed(1)}px;top:${sy.toFixed(1)}px;width:6px;height:6px;border-radius:50%;background:var(--ws-accent, var(--accent))`;
+    layer.appendChild(d);
+    const anim = d.animate(
+      [
+        { transform: 'translate(0,0) scale(0.4)', opacity: 0 },
+        {
+          transform: `translate(${((cx - sx) * 0.45).toFixed(1)}px,${((cy - sy) * 0.45).toFixed(1)}px) scale(1)`,
+          opacity: 0.9,
+          offset: 0.4,
+        },
+        {
+          transform: `translate(${(cx - sx).toFixed(1)}px,${(cy - sy).toFixed(1)}px) scale(0.3)`,
+          opacity: 0,
+        },
+      ],
+      { duration: 480, delay: i * 32, easing: motion.easing.decelerate, fill: 'both' },
+    );
+    anims.push(anim);
+  }
+  void Promise.all(anims.map((a) => a.finished))
+    .then(cleanup)
+    .catch(cleanup);
+  return cleanup;
 }

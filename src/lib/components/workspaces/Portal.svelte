@@ -53,7 +53,6 @@
     auditOf,
     contractHistory,
     contractAllowsEdits,
-    type ContractDraft,
     type ContractIsolation,
     type ContractVerification,
     canEdit,
@@ -102,7 +101,6 @@
     DEFAULT_HOME_PREFS,
     loadHomePresentationPrefs,
     saveHomePresentationPrefs,
-    type HomeA11yPrefs,
     type HomeMode,
   } from '$lib/workspaces/home-preferences';
   import {
@@ -156,7 +154,6 @@
 
   // ── Non-authoritative Home presentation preferences (validated) ──
   let homeMode = $state<HomeMode>(DEFAULT_HOME_PREFS.homeMode);
-  let a11y = $state<HomeA11yPrefs>({ ...DEFAULT_HOME_PREFS.a11y });
   let previousVisitIso = $state<string | null>(null);
   let currentVisitIso = $state<string | null>(null);
 
@@ -168,16 +165,17 @@
 
   $effect(() => {
     if (!hydrated) return;
-    const root = document.documentElement;
-    root.dataset.contrast = a11y.contrast ? 'high' : 'normal';
-    root.dataset.textScale = a11y.textScale;
-    root.dir = a11y.rtl ? 'rtl' : 'ltr';
-    root.lang = a11y.rtl ? 'ar' : 'en';
-    saveHomePresentationPrefs(typeof localStorage !== 'undefined' ? localStorage : null, {
-      homeMode,
-      a11y,
-      lastVisitIso: currentVisitIso,
-    });
+    // Settings owns accessibility. Merge Home's own fields into the latest preferences.
+    try {
+      const prefs = loadHomePresentationPrefs(localStorage);
+      saveHomePresentationPrefs(localStorage, {
+        ...prefs,
+        homeMode,
+        lastVisitIso: currentVisitIso,
+      });
+    } catch {
+      /* Browser storage is optional. */
+    }
   });
 
   // ── Scoped Home Command Center Read Model (computed only when on Global Home) ──
@@ -418,9 +416,6 @@
 
   let activeWorkspaces = $derived(registry.data.workspaces.filter((ws) => !ws.archived));
   let archivedWorkspaces = $derived(registry.data.workspaces.filter((ws) => ws.archived));
-  let ideaGardenCount = $derived(
-    activeWorkspaces.reduce((n, ws) => n + ideas.peekCount(ws.workspaceId), 0),
-  );
   const healthLabels: Record<HealthDimensionId, string> = {
     overdue: 'Milestone targets',
     connections: 'Connections',
@@ -762,7 +757,6 @@
       typeof localStorage !== 'undefined' ? localStorage : null,
     );
     homeMode = prefs.homeMode;
-    a11y = prefs.a11y;
     previousVisitIso = prefs.lastVisitIso;
     currentVisitIso = new Date().toISOString();
     hydrated = true;
@@ -844,15 +838,13 @@
     await goto(href);
   }
 
-  async function handleCreateWorkspace(
+  function handleCreateWorkspace(
     name: string,
     niche: string,
     tone: WorkspaceTone,
     templateId: string | null,
     status: WorkspaceStatus,
     ttlDays?: number,
-    contract?: ContractDraft,
-    sign?: boolean,
   ) {
     const now = new Date().toISOString();
     const result = registry.dispatch({
@@ -863,21 +855,11 @@
       status,
       ttlDays,
       now,
-      contract,
       ...(templateId ? { templateId, today: now.slice(0, 10) } : {}),
     });
     if (result.createdWorkspace) {
-      let message = `Created workspace "${name.trim()}".`;
-      if (contract && sign) {
-        try {
-          await registry.signActiveContract(result.createdWorkspace.workspaceId);
-          message += ' Contract signed.';
-        } catch {
-          message += ' Contract created unsigned. Retry signing from its overview.';
-        }
-      }
       dialog = null;
-      showToast(message);
+      showToast(`Created workspace "${name.trim()}".`);
       void navigate(portalHref(result.createdWorkspace));
     }
   }
@@ -1212,22 +1194,6 @@
   }
 
   // ── Quick Actions helpers (Home — ALWAYS explicit workspace target) ──
-  function quickStartProject() {
-    const writable = activeWorkspaces.filter((ws) =>
-      contractAllowsEdits(registry.data, ws.workspaceId),
-    );
-    if (writable.length === 0) {
-      showToast('Create an editable workspace first — every project lives inside one.');
-      dialog = { kind: 'new-workspace' };
-      return;
-    }
-    if (writable.length === 1) {
-      openNewProjectDialog(writable[0]);
-      return;
-    }
-    dialog = { kind: 'choose-workspace-action', action: 'start-project', workspaces: writable };
-  }
-
   function quickImportAssets() {
     if (activeWorkspaces.length === 0) {
       showToast('Create a workspace first — assets are stored per workspace.');
@@ -1240,67 +1206,19 @@
     }
     dialog = {
       kind: 'choose-workspace-action',
-      action: 'import-assets',
       workspaces: activeWorkspaces,
     };
   }
 
-  function quickCaptureIdea() {
-    if (activeWorkspaces.length === 0) {
-      showToast('Create a workspace first — ideas belong to a scoped workspace.');
-      dialog = { kind: 'new-workspace' };
-      return;
-    }
-    dialog = {
-      kind: 'quick-idea-capture',
-      workspaces: activeWorkspaces,
-      initialWorkspaceId: activeWorkspace?.workspaceId ?? activeWorkspaces[0].workspaceId,
-    };
-  }
-
-  function handleChooseWorkspaceAction(
-    action: 'start-project' | 'import-assets',
-    workspaceId: string,
-  ) {
+  function handleChooseWorkspaceAction(workspaceId: string) {
     const ws = findWorkspace(registry.data, workspaceId);
     if (!ws || ws.archived) {
       actionError = 'Selected workspace is no longer available.';
       dialog = null;
       return;
     }
-    if (action === 'start-project') {
-      if (!contractAllowsEdits(registry.data, ws.workspaceId)) {
-        actionError = `Workspace "${ws.name}" contract is read-only.`;
-        dialog = null;
-        return;
-      }
-      openNewProjectDialog(ws);
-      return;
-    }
     dialog = null;
     void navigate(appendScopeQuery('/library', ws));
-  }
-
-  function handleQuickCaptureIdea(payload: {
-    workspaceId: string;
-    title: string;
-    hook: string;
-    summary: string;
-  }) {
-    actionError = '';
-    const ws = findWorkspace(registry.data, payload.workspaceId);
-    if (!ws || ws.archived) {
-      throw new Error('Selected workspace is archived or missing.');
-    }
-    const store = ideas.forWorkspace(ws.workspaceId);
-    store.createIdea({
-      title: payload.title,
-      ...(payload.hook ? { hook: payload.hook } : {}),
-      ...(payload.summary ? { summary: payload.summary } : {}),
-    });
-    registry.markChanged();
-    dialog = null;
-    showToast(`Captured raw idea "${payload.title}" in ${ws.name} Ideas Lab.`);
   }
 
   function openNewsDraftDialog(story: NewsStory) {
@@ -1622,19 +1540,14 @@
           {recentProjects}
           {healthReports}
           {homeMode}
-          {a11y}
           acknowledgedKeys={registry.acknowledgedAlerts}
           {snoozes}
           {followUpNotes}
-          {ideaGardenCount}
           pendingAutoArchiveCount={pendingAutoArchive.length}
           resolveWorkspaceHref={(id) => resumeHref($visualMemory, registry.data, id)}
           onmodechange={(next) => (homeMode = next)}
-          ona11ychange={(next) => (a11y = next)}
           onnewworkspace={() => (dialog = { kind: 'new-workspace' })}
-          onquickstartproject={quickStartProject}
           onquickimportassets={quickImportAssets}
-          onquickcaptureidea={quickCaptureIdea}
           onrestoreworkspace={restoreWorkspace}
           onrunnextaction={runNextAction}
           onacknowledge={(key) => registry.ackAlert(key)}
@@ -3280,7 +3193,6 @@
       onsaveidentity={handleSaveIdentity}
       onimportbundle={handleImportBundle}
       onchooseworkspace={handleChooseWorkspaceAction}
-      onquickcaptureidea={handleQuickCaptureIdea}
       onforkworkspace={handleForkWorkspace}
     />
   {/key}

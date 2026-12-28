@@ -1,0 +1,190 @@
+{
+  "suite": "desktop-validation",
+  "mode": "preview",
+  "nativeTauriPresent": false,
+  "note": "No src-tauri/ runtime exists in this checkout; validated static production bundle via Headless Chromium CDP.",
+  "passed": 15,
+  "failed": 0,
+  "total": 15,
+  "idleStats": {
+    "/home": {
+      "idleRafPerSec": 0,
+      "mountedHiddenDocks": 0,
+      "totalNodes": 580,
+      "stacks": []
+    },
+    "/calendar": {
+      "idleRafPerSec": 0,
+      "mountedHiddenDocks": 0,
+      "totalNodes": 740,
+      "stacks": []
+    },
+    "/pre-production/ideas": {
+      "idleRafPerSec": 0,
+      "mountedHiddenDocks": 0,
+      "totalNodes": 1505,
+      "stacks": []
+    }
+  },
+  "scrollStats": {
+    "adaptive": {
+      "p50": 16.7,
+      "p95": 50.04,
+      "max": 66.6
+    },
+    "budget": {
+      "p50": 16.7,
+      "p95": 16.7,
+      "max": 16.8
+    }
+  },
+  "checks": [
+    {
+      "name": "Idle RAF is 0 and hidden studio docks are unmounted on /home",
+      "passed": true,
+      "detail": {
+        "idleRafPerSec": 0,
+        "mountedHiddenDocks": 0,
+        "totalNodes": 580,
+        "stacks": []
+      }
+    },
+    {
+      "name": "Idle RAF is 0 and hidden studio docks are unmounted on /calendar",
+      "passed": true,
+      "detail": {
+        "idleRafPerSec": 0,
+        "mountedHiddenDocks": 0,
+        "totalNodes": 740,
+        "stacks": []
+      }
+    },
+    {
+      "name": "Idle RAF is 0 and hidden studio docks are unmounted on /pre-production/ideas",
+      "passed": true,
+      "detail": {
+        "idleRafPerSec": 0,
+        "mountedHiddenDocks": 0,
+        "totalNodes": 1505,
+        "stacks": []
+      }
+    },
+    {
+      "name": "Motion Studio lazy-mounts on open and unmounts cleanly on Escape",
+      "passed": true,
+      "detail": {
+        "motionFound": true,
+        "motionMounted": true,
+        "motionUnmounted": true,
+        "genFound": true,
+        "genRafOpen": 19,
+        "genRafClosed": 0
+      }
+    },
+    {
+      "name": "Generative Studio starts RAF on open and returns to 0 RAF on Escape",
+      "passed": true,
+      "detail": {
+        "motionFound": true,
+        "motionMounted": true,
+        "motionUnmounted": true,
+        "genFound": true,
+        "genRafOpen": 19,
+        "genRafClosed": 0
+      }
+    },
+    {
+      "name": "Flavor picker syncs root and shell theme attributes to light for Latte",
+      "passed": true,
+      "detail": {
+        "rootTheme": "light",
+        "shellTheme": "light",
+        "flavor": "latte",
+        "storedFlavor": "latte"
+      }
+    },
+    {
+      "name": "Persisted Latte light flavor survives reload without reverting to dark",
+      "passed": true,
+      "detail": {
+        "rootTheme": "light",
+        "shellTheme": "light",
+        "flavor": "latte"
+      }
+    },
+    {
+      "name": "Topbar theme toggle clears active flavor and updates theme cleanly",
+      "passed": true,
+      "detail": {
+        "themeBtnFound": true,
+        "flavor": null,
+        "rootTheme": "warm",
+        "shellTheme": "light"
+      }
+    },
+    {
+      "name": "Topbar scroll-state(scrollable: top) elevates on scroll in adaptive mode",
+      "passed": true,
+      "detail": {
+        "elevatedOnScrollAdaptive": true,
+        "beforeShadow": "none",
+        "afterShadowAdaptive": "rgba(255, 255, 255, 0.24) 0px 1px 0px 0px inset, rgba(255, 255, 255, 0.05) 0px -1px 0px 0px inset, rgba(0, 0, 0, 0.22) 0px 8px 24px 0px",
+        "afterShadowBudget": "none",
+        "adaptiveScroll": {
+          "p50": 16.7,
+          "p95": 50.04,
+          "max": 66.6
+        },
+        "budgetScroll": {
+          "p50": 16.7,
+          "p95": 16.7,
+          "max": 16.8
+        }
+      }
+    },
+    {
+      "name": "OS prefers-reduced-motion activates data-motion=reduced without mutating storage",
+      "passed": true,
+      "detail": {
+        "dataMotion": "reduced",
+        "storedMs": "{\"speed\":1,\"durationScale\":1,\"easing\":\"auto\",\"stagger\":34,\"intensity\":1,\"policy\":\"replace\",\"reduced\":false,\"autoCycle\":false,\"trace\":true,\"personality\":\"custom\",\"stiffness\":100,\"damping\":20,\"styleSet\":\"hyprforge\",\"materialQuality\":\"adaptive\",\"perfMode\":\"auto\",\"scrollFx\":true,\"focusMode\":\"ring\",\"layeredBorders\":true}",
+        "beforeStoredMs": "{\"speed\":1,\"durationScale\":1,\"easing\":\"auto\",\"stagger\":34,\"intensity\":1,\"policy\":\"replace\",\"reduced\":false,\"autoCycle\":false,\"trace\":true,\"personality\":\"custom\",\"stiffness\":100,\"damping\":20,\"styleSet\":\"hyprforge\",\"materialQuality\":\"adaptive\",\"perfMode\":\"auto\",\"scrollFx\":true,\"focusMode\":\"ring\",\"layeredBorders\":true}"
+      }
+    },
+    {
+      "name": "OS prefers-reduced-transparency disables topbar backdrop blur independently",
+      "passed": true,
+      "detail": {
+        "dataTransparency": "reduced",
+        "topbarBackdrop": "none"
+      }
+    },
+    {
+      "name": "OS forced-colors enforces solid chrome surfaces without backdrop blur",
+      "passed": true,
+      "detail": {
+        "dataTransparency": "reduced",
+        "topbarBackdrop": "none",
+        "sidebarBackdrop": "none"
+      }
+    },
+    {
+      "name": "Zero horizontal overflow and zero topbar/studio-rail overlap across 7 desktop/HiDPI viewports × 6 routes",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Zero uncaught runtime exceptions",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "Zero off-origin network requests (offline bundle)",
+      "passed": true,
+      "detail": {
+        "count": 0,
+        "sample": []
+      }
+    }
+  ]
+}

@@ -532,3 +532,97 @@ Runway capacity intake now checks the workspace as well as the project and schem
 ### Creative Workflows V12 · 29 November 2026
 
 Graph Doctor median validation time on the local 300-node fixture fell from 13.239 ms to 0.665 ms. The editor now fits visible nodes to the canvas, reviews revised source references and traces each simulated candidate to its producing attempt. Registration and the Studio handoff preview use the reviewed asset version. All 417 repository tests and all 24 production-browser checks passed. Execution and approvals remain in memory. [Engineering report and benchmark](creative-workflows-v12.md)
+
+## UIF-02 · 2026-12-26 — Adaptive Materials, Motion Studio & Spatial Interaction
+
+Evolved the existing VAS frontend in place (zero new product files, zero new dependencies) into a unified adaptive interface system built on top of UIF-01's localization, RTL, bidi, offline typography, and semantic motion grammar.
+
+| Concern                              | Owning files (in-place refactor)                                                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unified adaptive policy & lifecycle  | `src/lib/shared/motion.ts` (`resolveEffectivePolicy`, `applyEffectivePolicy`, `watchAdaptivePolicy`, `detectRuntimeCapabilities`), `src/routes/+layout.svelte`                                               |
+| Semantic tokens, flavors & materials | `src/app.css`, `src/lib/components/workspaces/portal.css`, `src/lib/components/shell/{Sidebar,Topbar}.svelte`                                                                                                |
+| Governed Motion Studio & springs     | `src/lib/shared/motion.ts` (`MotionSettings`, `sanitizeMotionSettings`, `springToLinear`, `springFallbackBezier`, `applyMotionStudio`), `src/routes/+layout.svelte`                                          |
+| Contextual profiles & performance    | `src/app.css` (`silent`, `calm`, `expressive` scope-local `--m-*` recomputation), `src/lib/shared/motion.ts` (`ctxFrames`, generation-safe `installContextualTransitions` / `installMotionState`)            |
+| Focus, scroll-state & narrative      | `src/app.css`, `src/lib/shared/motion.ts`, `src/lib/components/pre-production/ideas/{IdeaInbox,IdeasBoard,IdeaAgentPanel}.svelte`, `src/lib/components/pre-production/creative-workflows/GraphCanvas.svelte` |
+| Localization & regression tests      | `src/lib/data/navigation.ts`, `verification/motion-grammar.test.ts`                                                                                                                                          |
+
+### Effective adaptive policy precedence
+
+1. **OS/app accessibility** (highest): `(prefers-reduced-motion: reduce)` / app `reduced`, `(prefers-reduced-transparency: reduce)` / user `solid`, and `(forced-colors: active)`. Dimensions stay independent: reduced transparency never forces reduced motion, and reduced motion never forces opaque surfaces.
+2. **Runtime capability, visibility & budget**: unsupported `backdrop-filter`, hidden document, manual `budget` mode, or `navigator.connection.saveData` degrade blur, pointer highlights, and scroll hints at runtime without mutating persisted user settings.
+3. **User preferences**: theme (`dark`/`light`/`warm`), optional flavor (`vas-dark`, `vas-light`, `mocha`, `macchiato`, `frappe`, `latte`), material quality (`adaptive`/`solid`), focus mode (`ring`/`bounce`/`slide`), layered active borders, and Motion Studio parameters persisted in `vas-motion-state-v1` and `vas-flavor-v1` with strict schema sanitization.
+4. **Workspace/viewport defaults**: semantic motion profiles (`silent` for Script/Runway/Readiness/Blueprint/Shot List; `calm` for Research/Analyze/Diagnostics/Transcript/Narrative; `expressive` for Portal/Ideas/Series/Creative Workflows) and compact/coarse-pointer scaling (`--vp-motion: 0.72`).
+
+### Material hierarchy & zero-stacking contract
+
+- **Solid**: default fallback under reduced transparency, forced colors, `data-perf='budget'`, high contrast, unsupported `backdrop-filter`, and nested overlays.
+- **Mica** (`.vp` Portal): subtle opaque workspace-tinted gradient with zero live blur.
+- **Acrylic** (`.sidebar.glass-acrylic`): bounded blur/tint rail; pointer highlight uses non-colliding `--glass-x`/`--glass-y` on `::after` (preserving `.living-grad::before`).
+- **Aero** (`.dropdown`, `.command-results`, `.notification-popover`, `.toast`): readable high-tint floating surface; degrades to opaque solid when nested inside `.topbar`/`.sidebar`.
+- **Liquid Glass** (`.topbar.glass-liquid`, `.idea-dialog`): bounded hero surfaces; modal `.idea-dialog::backdrop` and `.sidebar-backdrop` are non-blurred dimmers, and `:root:has(dialog[open])` drops blur on `.sidebar` and `.topbar` so blurs never stack.
+- **Experimental static edge lens (`installLens`)**: kept **OFF by default** (`data-lens="off"`); repaired diagonal grayscale map to independent X/Y channel displacement (`#vas-edge-lens`) and never auto-mounted.
+
+### Deferred work & separate approval gate (Section 4.3 — WebGL Cinematic Room)
+
+- **Optional CSS 3D spatial modes (Cube / Wheel / Planet)**: deferred; canonical flat opacity-only root `navigationMotion` remains the default, preserving all App Shell geometry and overflow invariants.
+- **Theatrical burn shader/filter**: deferred; irreversible deletion uses bounded transform/opacity fade (`burnOut`) after authorized deletion without attaching outros to keyed-each filtering/reordering.
+- **Cinematic Room / WebGL**: **not implemented and not installed** in UIF-02 (no `three` dependency, no launcher control, no new product file). A pre-existing untracked draft was moved out of `src/` to the session scratch archive with user approval. Any future WebGL launcher requires a separate approval gate covering: (1) isolated lazy-loaded opt-in component from the canonical navigation registry only (never a production UI renderer), (2) explicit approval for `three` and types plus measured initial/lazy chunk budget with zero remote assets, (3) always-usable semantic DOM/keyboard/focus-trap fallback on import/WebGL failure or context loss without floating-point handoff locks, and (4) on-demand bounded-DPR rendering pausing on hidden/reduced-motion/budget with full GPU/observer/listener disposal.
+
+### Verification record · 26 December 2026 (UIF-02)
+
+- Environment: Windows, Node `v24.13.0`, Vite `7.3.7`, Svelte `5.57.2`, SvelteKit `2.70.3`, Tailwind CSS `4.3.3`, Headless Chrome `159.0.8154.113` (`--headless=new --disable-gpu`). Native Tauri WebView2 runtime is not present in this checkout and was not exercised.
+- `npm run check`: 0 errors, 0 warnings. `npm run lint`: 0 errors, 0 warnings. `npm run format:check`: passed.
+- `npm test`: **775 / 775** passed. `node --test verification/motion-grammar.test.ts`: **11 / 11** passed (including UIF-02 Slices 1–4 policy, sanitization, spring regimes, single-pass token writer, generation-safe cancellation, and CSS invariant tests).
+- `npm run build`: static production bundle succeeded (`build/`). `npm run test:routes`: **91 / 91** HTTP route shells passed.
+- With `VAS_BROWSER_MODE=preview`, **12 / 12** official browser suites (`nav-v7`, `home-hwc01`, `workspace`, `calendar-booking`, `runway`, `creative-workflows`, `analyze`, `series`, `agents-v21`, `publishing-v30`, `audience-v31`, `studio`) passed **525 / 525** checks with 0 failures, 0 off-origin requests, and 0 uncaught runtime errors.
+- Live headless Chrome UIF-02 QA passed **14 / 14** checks: WCAG AA verified across all 12 theme/flavor/tone pairs (`primary >= 9.12:1`, `muted >= 5.42:1`, `accent-ink >= 7.48:1`, `status >= 4.55:1`), independent OS `prefers-reduced-transparency` / `prefers-reduced-motion` / `forced-colors` emulation, nested contextual profile durations (`expressive 0.25s > calm 0.2125s > silent 0.1625s`), zero stacked blur under open dialogs, AR RTL Motion Studio live tuning, malformed storage recovery, zero horizontal overflow across `1440x900`, `960x640`, `768x900`, `480x844`, and measured Ideas Lab scroll workload (`adaptive`: median 16.7 ms, p95 66.6 ms, 2 active blur nodes; `budget`: median 16.7 ms, p95 16.8 ms, 0 active blur nodes, 0 stale `data-ctx-dir`).
+
+## Native Desktop Validation & Rendering Optimization · 2026-12-27
+
+Resolved confirmed desktop-shell rendering bugs, idle CPU/timer leaks, and Calendar engine hot-path bottlenecks without adding dependencies or breaking any `WPI-01`, `CAL-01`, `HWC-01`, `UIF-01`, or `UIF-02` contracts.
+
+> **Runtime limitation**: No `src-tauri/` directory or native Tauri WebView2 runtime exists in this checkout; desktop validation targets the static `@sveltejs/adapter-static` production bundle (`build/`) served locally via `vite preview` and exercised over Headless Chromium CDP. Native IPC is intentionally not exercised or claimed.
+
+### Bugs fixed & optimizations applied
+
+- **Idle 60 FPS RAF drain & perpetual background timers** (`src/lib/shared/motion.ts`, `src/routes/+layout.svelte`): gated `installGenerativeMotion` via `active: () => studio === 'generative'` + cached `--gen-glow` writes; changed `installNotifications` `120 ms` interval to run only while non-sticky live toasts exist; changed `installAdaptiveDisplay` to diff CSS/dataset writes, poll at `30 s` only in `mode === 'auto'`, and skip scroll probes when `!contentAware`; guarded `installAnticipation` and `installLivingGradients` scroll handlers against forced `getBoundingClientRect()` when idle and respected `budget`/`forced-colors`; moved `200 ms` `studioPoll` into an active-only `$effect`; cached static `CSS.supports` flags inside `detectRuntimeCapabilities()`.
+- **Lazy-mounted studio docks** (`src/routes/+layout.svelte`, `src/lib/shared/motion.ts`): wrapped all 8 closed studio dock `<section>` trees in `{#if studio === '...'}`, resolving `installMotionState` stage dynamically via getter and eliminating ~1,001 hidden DOM nodes on every route.
+- **Flavor/theme sync & scroll-state elevation** (`src/routes/+layout.svelte`, `src/app.css`): synchronized `applyFlavor()` through `applyTheme()`, cleared active flavor in `toggleTheme()`, applied persisted flavor after `refreshTheme()` on mount, and changed `@container page scroll-state(stuck: top)` to `scrollable: top` so `.topbar.glass-liquid` elevates on viewport scroll in `adaptive` mode and stays flat in `budget` mode.
+- **Policy/token sync deduplication** (`src/routes/+layout.svelte`): tracked only policy/token-relevant `ms.*` fields and skipped redundant `applyEffectivePolicy` / `applyMotionStudio` DOM writes via signature checks.
+- **Calendar hot-path optimization** (`src/lib/calendar/{time,model,adapters,repository-core,view-model}.ts`, `src/lib/components/workspaces/CalendarWorkbench.svelte`): allocation-free `parseStrictUtcMs`, fast-parsed `utcToZonedParts`, UTC fast-path `calendarDayInZone`, `deeplyFrozen` `WeakSet` + `freezeDetached`, pre-indexed workspace/project/release maps, pre-parsed `fastClock`, range-first window pruning with lazy `windowIssues`, Schwartzian ASCII sort, live-clock `5 s` cache TTL bounded by `earliestWindowTransitionMs`, and cached `Intl.DateTimeFormat` instances in `view-model.ts` and `CalendarWorkbench.svelte`.
+- **Verification coverage wired** (`package.json`, `verification/desktop-validation-browser-smoke.mjs`): added `verification/motion-grammar.test.ts` to `npm test`, added `src/lib/shared/motion.ts` and `verification/motion-grammar.test.ts` to `lint`/`format`/`format:check`, and added `npm run test:desktop-validation:browser`.
+
+### Before / after metrics (Windows, Node `v24.13.0`, Headless Chrome CDP, `preview` bundle)
+
+| Metric                                            | Before         | After              | Delta               |
+| ------------------------------------------------- | -------------- | ------------------ | ------------------- |
+| Idle RAF/sec (`/home`, `/calendar`, `/ideas`)     | 62 / 60 / 55   | **0 / 0 / 0**      | **-100%**           |
+| `/home` DOM nodes (closed docks)                  | 1,581          | **580**            | **-63.3%**          |
+| `/calendar` DOM nodes (closed docks)              | 1,741          | **740**            | **-57.5%**          |
+| `/pre-production/ideas` DOM nodes (closed docks)  | 2,510          | **1,505**          | **-40.0%**          |
+| Node bench: `events_1000.project.coldMs`          | 33.77 ms       | **22.97 ms**       | **-32.0%**          |
+| Node bench: `events_1000.rangeSwitch.coldMs`      | 18.73 ms       | **9.97 ms**        | **-46.8%**          |
+| Node bench: `events_1000.rangeSwitch.p95Ms`       | 17.18 ms       | **11.09 ms**       | **-35.4%**          |
+| Node bench: `events_1000.conflicts.coldMs`        | 5.15 ms        | **4.05 ms**        | **-21.4%**          |
+| Node bench: `timeline_1000.build.p50Ms` / `p95Ms` | 4.54 / 7.34 ms | **3.79 / 6.47 ms** | **-16.5% / -11.9%** |
+| Node bench: `heapDeltaMb`                         | 33.11 MB       | **27.70 MB**       | **-16.3%**          |
+| Chrome: `typicalGlobal.coldHydrationMs`           | 72 ms          | **63 ms**          | **-12.5%**          |
+| Chrome: `typicalGlobal.viewSwitch.p95`            | 57.0 ms        | **49.0 ms**        | **-14.0%**          |
+| Chrome: `dataset1000Events.rangeSwitch.p95`       | 67.0 ms        | **38.4 ms**        | **-42.7%**          |
+| Chrome: `dataset1000TimelineRows.totalDomNodes`   | 2,413          | **1,406**          | **-41.7%**          |
+| Chrome: `dataset1000TimelineRows.heapMb`          | 41.22 MB       | **32.28 MB**       | **-21.7%**          |
+| Chrome: `dataset1000TimelineRows.rangeStats.p50`  | 48.6 ms        | **33.9 ms**        | **-30.2%**          |
+| Chrome: Ideas scroll p50 / p95 (`adaptive`)       | 16.7 / 16.8 ms | 16.7 / 50.04 ms    | —                   |
+| Chrome: Ideas scroll p50 / p95 (`budget`)         | 16.7 / 33.3 ms | **16.7 / 16.7 ms** | **-49.8% p95**      |
+
+- **Unmet original CAL-01 targets reported honestly**: cold `events_1000.project.coldMs` (`22.97 ms > 5 ms`, of which `16.58 ms` is one-time cold Node/Intl warmup seen on `typical_24`) and cold first workspace filter toggle on `/calendar` (`typicalGlobal.filterToggle.max = 183.4 ms > 50 ms`; `p50 = 47.8 ms`). Root layout chunk `0.H7EonK12.js` is `148.7 KB` (vs `147.3 KB` prior).
+
+### Verification summary · 27 December 2026
+
+- `npm run check`: **0 errors, 0 warnings** (exit `0`).
+- `npm run lint`: **0 errors, 0 warnings** (exit `0`; includes `src/lib/shared/motion.ts` and `verification/motion-grammar.test.ts`).
+- `npm run format:check`: **PASS** (exit `0`).
+- `npm test`: **786 / 786** passed (exit `0`; includes all 11 `motion-grammar.test.ts` tests).
+- `npm run build`: **PASS** (exit `0`). `npm run test:routes`: **91 / 91** HTTP route shells passed (exit `0`).
+- `VAS_BROWSER_MODE=preview node verification/desktop-validation-browser-smoke.mjs`: **15 / 15** passed (exit `0`; 0 idle RAF, lazy studio dock lifecycle, Latte flavor reload/toggle sync, Topbar `scroll-state(scrollable: top)` elevation, OS `prefers-reduced-motion` / `prefers-reduced-transparency` / `forced-colors` emulation, 7 desktop/HiDPI viewports × 6 routes with 0 overflow, 0 overlap, 0 runtime errors, 0 off-origin requests).
+- **8 / 8** core browser regression suites passed under `VAS_BROWSER_MODE=preview` (**382 / 382** checks, all exit `0`): `nav-v7` (25), `home-hwc01` (18), `calendar-booking` (38), `workspace` (217), `runway` (32), `distribution-v29` (7), `publishing-v30` (31), `channels-v27` (14).

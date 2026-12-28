@@ -4,8 +4,6 @@
     ArrowRight,
     Calendar,
     ChevronRight,
-    Film,
-    Lightbulb,
     Plus,
     Radio,
     Upload,
@@ -24,11 +22,7 @@
   import { appendScopeQuery } from '$lib/data/navigation';
   import { portalHref } from '$lib/workspaces/navigation';
   import { workspaceTemplates } from '$lib/workspaces/templates';
-  import {
-    formatHomeDate,
-    type HomeA11yPrefs,
-    type HomeMode,
-  } from '$lib/workspaces/home-preferences';
+  import type { HomeMode } from '$lib/workspaces/home-preferences';
   import type {
     HomeAttentionItem,
     HomeCommandCenterModel,
@@ -49,19 +43,14 @@
     recentProjects,
     healthReports,
     homeMode,
-    a11y,
     acknowledgedKeys,
     snoozes,
     followUpNotes,
-    ideaGardenCount,
     pendingAutoArchiveCount,
     resolveWorkspaceHref,
     onmodechange,
-    ona11ychange,
     onnewworkspace,
-    onquickstartproject,
     onquickimportassets,
-    onquickcaptureidea,
     onrestoreworkspace,
     onrunnextaction,
     onacknowledge,
@@ -79,19 +68,14 @@
     recentProjects: readonly { readonly workspace: Workspace; readonly project: Project }[];
     healthReports: ReadonlyMap<string, WorkspaceHealthReport>;
     homeMode: HomeMode;
-    a11y: HomeA11yPrefs;
     acknowledgedKeys: readonly string[];
     snoozes: Readonly<Record<string, HomeSnoozeEntry>>;
     followUpNotes: Readonly<Record<string, HomeFollowUpNote>>;
-    ideaGardenCount: number;
     pendingAutoArchiveCount: number;
     resolveWorkspaceHref: (workspaceId: string) => string;
     onmodechange: (next: HomeMode) => void;
-    ona11ychange: (next: HomeA11yPrefs) => void;
     onnewworkspace: () => void;
-    onquickstartproject: () => void;
     onquickimportassets: () => void;
-    onquickcaptureidea: () => void;
     onrestoreworkspace: (ws: Workspace) => void;
     onrunnextaction: (action: HomeNextBestAction) => void;
     onacknowledge: (key: string) => void;
@@ -105,7 +89,6 @@
   } = $props();
 
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
-  let showA11yPanel = $state(false);
 
   const homeModes: readonly { id: HomeMode; label: string; badge?: () => number }[] = [
     { id: 'focus', label: 'Focus' },
@@ -179,85 +162,11 @@
   </div>
 
   <div class="home-quick-actions" role="group" aria-label="Quick actions">
-    <button type="button" class="vp-secondary" onclick={onquickstartproject}>
-      <Film size={14} /><span>Start project…</span>
-    </button>
     <button type="button" class="vp-secondary" onclick={onquickimportassets}>
       <Upload size={14} /><span>Import assets…</span>
     </button>
-    <button type="button" class="vp-secondary" onclick={onquickcaptureidea}>
-      <Lightbulb size={14} /><span>Capture idea…</span>
-    </button>
-    <button
-      type="button"
-      class="vp-secondary"
-      aria-expanded={showA11yPanel}
-      onclick={() => (showA11yPanel = !showA11yPanel)}
-    >
-      <span>Display &amp; A11y</span>
-    </button>
   </div>
 </div>
-
-{#if showA11yPanel}
-  <section class="vp-panel vp-panel-body home-a11y-strip" aria-label="Accessibility preferences">
-    <div class="vp-head">
-      <h2>Display &amp; Accessibility</h2>
-      <span class="vp-chip" dir="auto">{formatHomeDate(model.todayLocal, a11y.calendar)}</span>
-    </div>
-    <div class="vp-actions" style="flex-wrap: wrap; gap: 10px;">
-      <label class="vp-chip">
-        <input
-          type="checkbox"
-          checked={a11y.contrast}
-          onchange={(e) => ona11ychange({ ...a11y, contrast: e.currentTarget.checked })}
-        /> High contrast
-      </label>
-      <label class="vp-chip">
-        Text size
-        <select
-          aria-label="Text size"
-          value={a11y.textScale}
-          onchange={(e) =>
-            ona11ychange({
-              ...a11y,
-              textScale: e.currentTarget.value as HomeA11yPrefs['textScale'],
-            })}
-        >
-          <option value="normal">Normal</option>
-          <option value="large">Large</option>
-          <option value="xlarge">X-Large</option>
-        </select>
-      </label>
-      <label class="vp-chip">
-        <input
-          type="checkbox"
-          checked={a11y.rtl}
-          onchange={(e) => ona11ychange({ ...a11y, rtl: e.currentTarget.checked })}
-        /> RTL عربي
-      </label>
-      <label class="vp-chip">
-        Calendar
-        <select
-          aria-label="Calendar display system"
-          value={a11y.calendar}
-          onchange={(e) =>
-            ona11ychange({
-              ...a11y,
-              calendar: e.currentTarget.value as HomeA11yPrefs['calendar'],
-            })}
-        >
-          <option value="gregorian">Gregorian</option>
-          <option value="hijri">Hijri</option>
-        </select>
-      </label>
-    </div>
-    <p class="vp-note">
-      Presentation preferences only (never authoritative state). Reduced motion follows OS settings
-      automatically; dates and numerals remain LTR-isolated inside RTL.
-    </p>
-  </section>
-{/if}
 
 <div class="vp-banner home-briefing" role="status">
   <span dir="auto">
@@ -410,15 +319,6 @@
           Open or create a project inside any workspace to return to it quickly here.
         </p>
       {/if}
-
-      <div class="home-idea-footer">
-        <span class="vp-note" style="margin: 0;">
-          Idea Garden · {ideaGardenCount} workspace idea(s) captured in this session
-        </span>
-        <button type="button" class="vp-secondary" onclick={onquickcaptureidea}>
-          <Lightbulb size={14} /><span>Quick capture…</span>
-        </button>
-      </div>
     </section>
 
     <section class="vp-panel" aria-label="Upcoming dates">
@@ -662,9 +562,6 @@
     align-items: center;
     gap: 6px;
   }
-  .home-a11y-strip {
-    margin-bottom: 14px;
-  }
   .home-briefing {
     justify-content: space-between;
     margin-bottom: 16px;
@@ -672,15 +569,6 @@
   .briefing-coverage {
     color: var(--vp-sub);
     font-size: 12px;
-  }
-  .home-idea-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 12px 16px;
-    border-top: 1px solid var(--vp-hair);
   }
   .launch-kpi-grid {
     display: grid;

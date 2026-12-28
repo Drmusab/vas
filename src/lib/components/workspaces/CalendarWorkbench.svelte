@@ -245,6 +245,24 @@
   );
   let scopeConflicts = $derived(repository.evaluateScopeConflicts(session, scope));
 
+  const hourMinuteFormatters = new Map<string, Intl.DateTimeFormat>();
+  function getHourMinuteFormatter(zone: string): Intl.DateTimeFormat {
+    let fmt = hourMinuteFormatters.get(zone);
+    if (!fmt) {
+      fmt = new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: zone,
+      });
+      if (hourMinuteFormatters.size >= 32) {
+        const oldest = hourMinuteFormatters.keys().next().value;
+        if (oldest !== undefined) hourMinuteFormatters.delete(oldest);
+      }
+      hourMinuteFormatters.set(zone, fmt);
+    }
+    return fmt;
+  }
+
   let allScheduledEvents = $derived(
     snapshot.events
       .filter(
@@ -252,7 +270,7 @@
           event.displayDay &&
           !(event.kind === 'calendar-window' && event.windowStatus === 'cancelled'),
       )
-      .sort((a, b) => a.displayDay!.localeCompare(b.displayDay!)),
+      .sort((a, b) => (a.displayDay! < b.displayDay! ? -1 : a.displayDay! > b.displayDay! ? 1 : 0)),
   );
   let runwayCount = $derived(allScheduledEvents.filter(isRunwayEvent).length);
 
@@ -760,11 +778,7 @@
         ? event.schedule.utcIso
         : event.schedule.selectedUtcIso;
     if (!instant) return 'Unresolved time';
-    const formatter = new Intl.DateTimeFormat('en-GB', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: displayZone,
-    });
+    const formatter = getHourMinuteFormatter(displayZone);
     const start = formatter.format(new Date(instant));
     if (event.kind !== 'calendar-window' || !event.endUtcIso) return start;
     const end = formatter.format(new Date(event.endUtcIso));

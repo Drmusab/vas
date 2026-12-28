@@ -127,6 +127,15 @@ await browserSuite(
 
     // 2. Create Arabic workspace "تاريخ المدن" and standalone project "بغداد عبر الخرائط"
     await press('New workspace', '.vp-main');
+    await check('New workspace form has no contract setup or contract fields', () =>
+      evaluate(`(() => {
+        const dialog = document.querySelector('dialog[open]');
+        return !!dialog?.querySelector('[aria-label="Workspace name"]')
+          && !dialog.textContent.includes('Create workspace contract')
+          && !dialog.textContent.includes('Contract terms')
+          && !dialog.querySelector('[name="owner"], [name="maxProjects"]');
+      })()`),
+    );
     await input('Workspace name', 'تاريخ المدن');
     await input('Niche description', 'التاريخ الحضري والخرائط');
     await press('Create workspace', 'dialog');

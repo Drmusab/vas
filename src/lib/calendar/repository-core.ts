@@ -18,6 +18,7 @@ import { buildCalendarReadSnapshot, type CalendarProjectionSources } from './ada
 import { evaluateCalendarConflicts } from './conflicts.ts';
 import {
   detachAndFreeze,
+  freezeDetached,
   type CalendarAuditEntry,
   type CalendarBookingInput,
   type CalendarBookingRef,
@@ -33,7 +34,7 @@ import {
   type CalendarScopeQuery,
   type CalendarWindowRef,
 } from './model.ts';
-import { systemClock, type TemporalClock } from './time.ts';
+import { parseStrictUtcMs, systemClock, type TemporalClock } from './time.ts';
 import {
   inspectDownstreamReleaseImpact,
   previewSchedulingChange,
@@ -69,6 +70,12 @@ interface ReversibleHistoryEntry {
 const MAX_UNDO_HISTORY = 50;
 const MAX_PROJECTION_CACHE = 24;
 const MAX_CONFLICT_CACHE = 16;
+const LIVE_CACHE_TTL_MS = 5_000;
+
+interface CacheEntry<T> {
+  readonly value: T;
+  readonly expiresAtMs: number | null;
+}
 
 function buildSourceFingerprint(params: {
   readonly repoRevision: number;
@@ -106,23 +113,47 @@ function buildSourceFingerprint(params: {
 export class CalendarRepositoryCore {
   private _windows: readonly CalendarSchedulingWindow[] = [];
   private clock: TemporalClock = systemClock();
+  private _usesSystemClock = true;
   private readonly scopeLoader: LatestLoader<string, CalendarReadSnapshot> = createLatestLoader();
   private _revision = 0;
   private _commandSeq = 0;
   private _undoStack: ReversibleHistoryEntry[] = [];
   private _redoStack: ReversibleHistoryEntry[] = [];
   private _auditLog: CalendarAuditEntry[] = [];
-  private readonly _projectionCache = new Map<string, CalendarReadSnapshot>();
-  private readonly _conflictCache = new Map<string, readonly CalendarConflictFinding[]>();
+  private readonly _projectionCache = new Map<string, CacheEntry<CalendarReadSnapshot>>();
+  private readonly _conflictCache = new Map<
+    string,
+    CacheEntry<readonly CalendarConflictFinding[]>
+  >();
 
   private clearReadCaches(): void {
     this._projectionCache.clear();
     this._conflictCache.clear();
   }
 
+  private earliestWindowTransitionMs(nowMs: number): number {
+    let earliest = Infinity;
+    for (const w of this._windows) {
+      const pw = w.permittedWindow;
+      if (!pw) continue;
+      const openMs = parseStrictUtcMs(pw.openUtcIso);
+      const endMs = parseStrictUtcMs(pw.endUtcIso);
+      if (Number.isFinite(openMs) && openMs > nowMs && openMs < earliest) earliest = openMs;
+      if (Number.isFinite(endMs) && endMs > nowMs && endMs < earliest) earliest = endMs;
+      if (pw.policy === 'grace' && pw.graceSeconds > 0 && Number.isFinite(endMs)) {
+        const effEnd = endMs + pw.graceSeconds * 1000;
+        if (effEnd > nowMs && effEnd < earliest) earliest = effEnd;
+      }
+    }
+    return earliest;
+  }
+
   constructor(initialWindows: readonly CalendarSchedulingWindow[] = [], clock?: TemporalClock) {
     this._windows = detachAndFreeze([...initialWindows]);
-    if (clock) this.clock = clock;
+    if (clock) {
+      this.clock = clock;
+      this._usesSystemClock = false;
+    }
   }
 
   get revision(): number {
@@ -149,6 +180,7 @@ export class CalendarRepositoryCore {
 
   setClock(clock: TemporalClock): void {
     this.clock = clock;
+    this._usesSystemClock = false;
     this.clearReadCaches();
   }
 
@@ -349,9 +381,10 @@ export class CalendarRepositoryCore {
     ctx: CalendarCommandContext,
     scope: CalendarScopeQuery,
   ): readonly CalendarConflictFinding[] {
+    const nowMs = this.clock.nowMs();
     const fp = buildSourceFingerprint({
       repoRevision: this._revision,
-      clockIso: this.nowIso(),
+      clockIso: this._usesSystemClock ? 'live' : this.nowIso(),
       catalog: ctx.catalog,
       runwaySchedules: ctx.runwaySchedules,
       channelsDataset: ctx.channelsDataset,
@@ -359,19 +392,19 @@ export class CalendarRepositoryCore {
     });
     const cacheKey = `${scope.mode}:${'workspaceId' in scope ? (scope.workspaceId ?? '') : ''}:${'projectId' in scope ? (scope.projectId ?? '') : ''}|${fp}`;
     const cached = this._conflictCache.get(cacheKey);
-    if (cached) {
+    if (cached && (cached.expiresAtMs === null || nowMs < cached.expiresAtMs)) {
       this._conflictCache.delete(cacheKey);
       this._conflictCache.set(cacheKey, cached);
-      return cached;
+      return cached.value;
     }
-    const evaluated = detachAndFreeze(
+    const evaluated = freezeDetached(
       evaluateCalendarConflicts(
         {
           catalog: ctx.catalog,
           runwaySchedules: ctx.runwaySchedules ?? [],
           canonicalWindows: this._windows,
           channelsDataset: ctx.channelsDataset,
-          clockIso: this.nowIso(),
+          clockIso: new Date(nowMs).toISOString(),
         },
         scope,
       ),
@@ -380,7 +413,10 @@ export class CalendarRepositoryCore {
       const oldest = this._conflictCache.keys().next().value;
       if (oldest !== undefined) this._conflictCache.delete(oldest);
     }
-    this._conflictCache.set(cacheKey, evaluated);
+    const expiresAtMs = this._usesSystemClock
+      ? Math.min(nowMs + LIVE_CACHE_TTL_MS, this.earliestWindowTransitionMs(nowMs))
+      : null;
+    this._conflictCache.set(cacheKey, { value: evaluated, expiresAtMs });
     return evaluated;
   }
 
@@ -1621,10 +1657,12 @@ export class CalendarRepositoryCore {
     },
     query: CalendarReadQuery,
   ): CalendarReadSnapshot {
+    const usesLiveClock = !sources.clock && this._usesSystemClock;
     const clock = sources.clock ?? this.clock;
+    const nowMs = clock.nowMs();
     const fp = buildSourceFingerprint({
       repoRevision: this._revision,
-      clockIso: clock.nowIso(),
+      clockIso: usesLiveClock ? 'live' : clock.nowIso(),
       catalog: sources.catalog,
       runwaySchedules: sources.runwaySchedules,
       channelsDataset: sources.channelsDataset,
@@ -1640,10 +1678,10 @@ export class CalendarRepositoryCore {
     const cacheKey = `${scopeKey}|${rangeKey}|${flagsKey}|${fp}`;
 
     const cached = this._projectionCache.get(cacheKey);
-    if (cached) {
+    if (cached && (cached.expiresAtMs === null || nowMs < cached.expiresAtMs)) {
       this._projectionCache.delete(cacheKey);
       this._projectionCache.set(cacheKey, cached);
-      return cached;
+      return cached.value;
     }
 
     const built = buildCalendarReadSnapshot(
@@ -1658,7 +1696,10 @@ export class CalendarRepositoryCore {
       const oldest = this._projectionCache.keys().next().value;
       if (oldest !== undefined) this._projectionCache.delete(oldest);
     }
-    this._projectionCache.set(cacheKey, built);
+    const expiresAtMs = usesLiveClock
+      ? Math.min(nowMs + LIVE_CACHE_TTL_MS, this.earliestWindowTransitionMs(nowMs))
+      : null;
+    this._projectionCache.set(cacheKey, { value: built, expiresAtMs });
     return built;
   }
 
