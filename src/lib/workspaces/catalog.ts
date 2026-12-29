@@ -1,11 +1,18 @@
-import {
+﻿import {
   formatCalendarDay as kernelFormatCalendarDay,
   isCalendarDay as kernelIsCalendarDay,
   parseStrictUtcMs,
 } from '../calendar/time.ts';
 import { sameScope, type ProjectRef, type WorkspaceRef } from '../types/production.ts';
 
-import { addDays, findTemplate } from './templates.ts';
+import {
+  addDays,
+  buildContractDraftFromTemplate,
+  findTemplate,
+  parseCustomTemplate,
+  resolveTemplateSeedPlan,
+  type WorkspaceTemplate,
+} from './templates.ts';
 
 export type { WorkspaceRef, ProjectRef };
 export { sameScope };
@@ -35,6 +42,310 @@ export const workspaceTransitions: Record<WorkspaceStatus, readonly WorkspaceSta
 export const DEFAULT_DISPOSABLE_TTL_DAYS = 7;
 export const WORKSPACE_TTL_MAX_DAYS = 90;
 export const WORKSPACE_DAY_MS = 86_400_000;
+export const MAX_WORKSPACE_NAME = 80;
+export const MIN_RECOMMENDED_WORKSPACE_NAME = 3;
+export const MAX_WORKSPACE_NICHE = 160;
+export const MAX_WORKSPACE_TAGS = 8;
+export const MAX_WORKSPACE_TAG_LEN = 24;
+
+// eslint-disable-next-line no-control-regex
+const WORKSPACE_CONTROL_CHARS_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+const graphemeSegmenter: { segment(input: string): Iterable<unknown> } | null =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new (
+        Intl as unknown as {
+          Segmenter: new (
+            locale: string,
+            opts: { granularity: 'grapheme' },
+          ) => { segment(input: string): Iterable<unknown> };
+        }
+      ).Segmenter('und', { granularity: 'grapheme' })
+    : null;
+
+/** Count user-visible grapheme clusters (preserves Arabic diacritics attached to base letters). */
+export function visibleCharCount(text: string): number {
+  if (!text) return 0;
+  if (graphemeSegmenter) {
+    let count = 0;
+    for (const _seg of graphemeSegmenter.segment(text)) {
+      void _seg;
+      count += 1;
+    }
+    return count;
+  }
+  return [...text].length;
+}
+
+export interface WorkspaceAccent {
+  hue: number;
+  chroma: number;
+  lightness?: number;
+}
+
+export interface WorkspaceTemplateProvenance {
+  templateId: string;
+  version: string;
+  nameAr: string;
+  nameEn?: string;
+  isCustom: boolean;
+}
+
+export type WorkspaceNameValidationStatus = 'empty' | 'invalid' | 'duplicate' | 'warning' | 'valid';
+
+export interface WorkspaceNameValidation {
+  readonly valid: boolean;
+  readonly status: WorkspaceNameValidationStatus;
+  readonly code: 'empty' | 'control-chars' | 'too-long' | 'duplicate' | 'short-advisory' | 'ok';
+  readonly trimmed: string;
+  readonly length: number;
+  readonly maxLength: number;
+  readonly conflictWorkspace?: {
+    readonly workspaceId: string;
+    readonly name: string;
+    readonly archived: boolean;
+  };
+  readonly messageEn: string;
+  readonly messageAr: string;
+}
+
+/**
+ * Single canonical workspace name validation predicate used by BOTH dialog live feedback
+ * and domain commands (createWorkspace / DNA / fork).
+ * Names under 3 visible chars trigger a non-blocking advisory warning (valid: true).
+ */
+export function validateWorkspaceName(
+  state: Pick<CatalogState, 'workspaces'>,
+  rawName: string,
+  excludeWorkspaceId?: string,
+): WorkspaceNameValidation {
+  const trimmed = typeof rawName === 'string' ? rawName.trim() : '';
+  const length = visibleCharCount(trimmed);
+  if (!trimmed) {
+    return {
+      valid: false,
+      status: 'empty',
+      code: 'empty',
+      trimmed,
+      length: 0,
+      maxLength: MAX_WORKSPACE_NAME,
+      messageEn: 'Enter a workspace name.',
+      messageAr: 'أدخل اسم مساحة العمل.',
+    };
+  }
+  if (WORKSPACE_CONTROL_CHARS_RE.test(trimmed)) {
+    return {
+      valid: false,
+      status: 'invalid',
+      code: 'control-chars',
+      trimmed,
+      length,
+      maxLength: MAX_WORKSPACE_NAME,
+      messageEn: 'Workspace name contains unsupported control characters.',
+      messageAr: 'اسم مساحة العمل يحتوي على رموز تحكم غير صالحة.',
+    };
+  }
+  if (length > MAX_WORKSPACE_NAME || trimmed.length > MAX_WORKSPACE_NAME * 3) {
+    return {
+      valid: false,
+      status: 'invalid',
+      code: 'too-long',
+      trimmed,
+      length,
+      maxLength: MAX_WORKSPACE_NAME,
+      messageEn: `Workspace name must be at most ${MAX_WORKSPACE_NAME} characters.`,
+      messageAr: `يجب ألا يتجاوز اسم مساحة العمل ${MAX_WORKSPACE_NAME} حرفًا.`,
+    };
+  }
+  const lower = trimmed.toLowerCase();
+  const conflict = state.workspaces.find(
+    (ws) => ws.workspaceId !== excludeWorkspaceId && ws.name.trim().toLowerCase() === lower,
+  );
+  if (conflict) {
+    return {
+      valid: false,
+      status: 'duplicate',
+      code: 'duplicate',
+      trimmed,
+      length,
+      maxLength: MAX_WORKSPACE_NAME,
+      conflictWorkspace: {
+        workspaceId: conflict.workspaceId,
+        name: conflict.name,
+        archived: conflict.archived,
+      },
+      messageEn: conflict.archived
+        ? `A workspace named "${trimmed}" already exists in Archive.`
+        : `A workspace named "${trimmed}" already exists (check Archive if hidden).`,
+      messageAr: conflict.archived
+        ? `الاسم "${trimmed}" مستخدم في مساحة عمل مؤرشفة.`
+        : `توجد مساحة عمل بالاسم "${trimmed}" بالفعل (راجع الأرشيف إذا كانت مخفية).`,
+    };
+  }
+  if (length < MIN_RECOMMENDED_WORKSPACE_NAME) {
+    return {
+      valid: true,
+      status: 'warning',
+      code: 'short-advisory',
+      trimmed,
+      length,
+      maxLength: MAX_WORKSPACE_NAME,
+      messageEn: `Short name (${length} chars) — allowed, though 3+ characters are easier to scan.`,
+      messageAr: `اسم قصير (${length} أحرف) — مسموح به، لكن يُفضّل 3 أحرف فأكثر للوضوح.`,
+    };
+  }
+  return {
+    valid: true,
+    status: 'valid',
+    code: 'ok',
+    trimmed,
+    length,
+    maxLength: MAX_WORKSPACE_NAME,
+    messageEn: 'Available in this catalog.',
+    messageAr: 'متاح في هذا الفهرس.',
+  };
+}
+
+export function validateSingleWorkspaceTag(
+  rawTag: string,
+):
+  | { readonly ok: true; readonly tag: string }
+  | { readonly ok: false; readonly errorEn: string; readonly errorAr: string } {
+  if (typeof rawTag !== 'string') {
+    return {
+      ok: false,
+      errorEn: 'Each tag must be text.',
+      errorAr: 'يجب أن يكون كل وسم نصيًا.',
+    };
+  }
+  const trimmed = rawTag.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      errorEn: 'Tag cannot be empty.',
+      errorAr: 'لا يمكن إضافة وسم فارغ.',
+    };
+  }
+  if (WORKSPACE_CONTROL_CHARS_RE.test(trimmed)) {
+    return {
+      ok: false,
+      errorEn: 'Tag contains invalid control characters.',
+      errorAr: 'الوسم يحتوي على رموز تحكم غير صالحة.',
+    };
+  }
+  if (
+    visibleCharCount(trimmed) > MAX_WORKSPACE_TAG_LEN ||
+    trimmed.length > MAX_WORKSPACE_TAG_LEN * 3
+  ) {
+    return {
+      ok: false,
+      errorEn: `Each tag must be at most ${MAX_WORKSPACE_TAG_LEN} characters.`,
+      errorAr: `يجب ألا يتجاوز الوسم ${MAX_WORKSPACE_TAG_LEN} حرفًا.`,
+    };
+  }
+  return { ok: true, tag: trimmed };
+}
+
+/**
+ * Strictly validate and deduplicate workspace tags (preserving Arabic diacritics/marks).
+ * Throws explicitly on > MAX_WORKSPACE_TAGS or invalid entries rather than silently truncating.
+ */
+export function normalizeWorkspaceTags(raw: readonly string[] | undefined): string[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('Workspace tags must be an array.');
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const check = validateSingleWorkspaceTag(item);
+    if (!check.ok) throw new Error(check.errorEn);
+    const key = check.tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (out.length >= MAX_WORKSPACE_TAGS) {
+      throw new Error(`A workspace can have at most ${MAX_WORKSPACE_TAGS} tags.`);
+    }
+    out.push(check.tag);
+  }
+  return out;
+}
+
+/** Strictly validate an optional custom OKLCH accent (hue 0..360, chroma 0..0.24, optional lightness 0.25..0.9). */
+export function validateWorkspaceAccent(raw: unknown, label = 'accent'): WorkspaceAccent {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`Workspace ${label} must be an object with hue and chroma.`);
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.hue !== 'number' || !Number.isFinite(obj.hue) || obj.hue < 0 || obj.hue > 360) {
+    throw new Error(`Workspace ${label}.hue must be a finite number between 0 and 360.`);
+  }
+  if (
+    typeof obj.chroma !== 'number' ||
+    !Number.isFinite(obj.chroma) ||
+    obj.chroma < 0 ||
+    obj.chroma > 0.24
+  ) {
+    throw new Error(`Workspace ${label}.chroma must be a finite number between 0 and 0.24.`);
+  }
+  let lightness: number | undefined;
+  if (obj.lightness !== undefined) {
+    if (
+      typeof obj.lightness !== 'number' ||
+      !Number.isFinite(obj.lightness) ||
+      obj.lightness < 0.25 ||
+      obj.lightness > 0.9
+    ) {
+      throw new Error(`Workspace ${label}.lightness must be between 0.25 and 0.90.`);
+    }
+    lightness = Math.round(obj.lightness * 1000) / 1000;
+  }
+  return {
+    hue: Math.round(obj.hue * 10) / 10,
+    chroma: Math.round(obj.chroma * 1000) / 1000,
+    ...(lightness !== undefined ? { lightness } : {}),
+  };
+}
+
+export function normalizeAccent(raw: unknown): WorkspaceAccent | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  try {
+    return validateWorkspaceAccent(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+export function validateTemplateProvenance(raw: unknown): WorkspaceTemplateProvenance {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('templateProvenance must be an object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const templateId = typeof obj.templateId === 'string' ? obj.templateId.trim() : '';
+  const version = typeof obj.version === 'string' ? obj.version.trim() : '';
+  const nameAr = typeof obj.nameAr === 'string' ? obj.nameAr.trim() : '';
+  const nameEn = typeof obj.nameEn === 'string' ? obj.nameEn.trim() : undefined;
+  if (!templateId || templateId.length > 64 || WORKSPACE_CONTROL_CHARS_RE.test(templateId)) {
+    throw new Error('templateProvenance.templateId is invalid.');
+  }
+  if (!version || version.length > 24 || WORKSPACE_CONTROL_CHARS_RE.test(version)) {
+    throw new Error('templateProvenance.version is invalid.');
+  }
+  if (!nameAr || nameAr.length > 80 || WORKSPACE_CONTROL_CHARS_RE.test(nameAr)) {
+    throw new Error('templateProvenance.nameAr is invalid.');
+  }
+  if (nameEn !== undefined && (nameEn.length > 80 || WORKSPACE_CONTROL_CHARS_RE.test(nameEn))) {
+    throw new Error('templateProvenance.nameEn is invalid.');
+  }
+  if (typeof obj.isCustom !== 'boolean') {
+    throw new Error('templateProvenance.isCustom must be a boolean.');
+  }
+  return {
+    templateId,
+    version,
+    nameAr,
+    ...(nameEn ? { nameEn } : {}),
+    isCustom: obj.isCustom,
+  };
+}
 
 export function effectiveWorkspaceState(workspace: Workspace): WorkspaceState {
   return workspace.archived ? 'archived' : (workspace.status ?? 'active');
@@ -241,6 +552,7 @@ export interface Workspace extends WorkspaceRef {
   archived: boolean;
   revision: number;
   templateId?: string;
+  templateProvenance?: WorkspaceTemplateProvenance;
   status?: WorkspaceStatus;
   createdAt?: string;
   lastActivityAt?: string;
@@ -252,6 +564,9 @@ export interface Workspace extends WorkspaceRef {
   contextPolicy?: WorkspaceContextPolicy;
   persona?: WorkspacePersona;
   goals?: WorkspaceGoal[];
+  tags?: string[];
+  accent?: WorkspaceAccent;
+  secondaryAccent?: WorkspaceAccent;
 }
 
 export type ContextLifetime = 'burn-after-use' | 'ttl' | 'persistent';
@@ -343,6 +658,11 @@ export type Command =
       tone?: WorkspaceTone;
       workspaceId?: string;
       templateId?: string;
+      customTemplate?: WorkspaceTemplate;
+      attachTemplateContract?: boolean;
+      tags?: string[];
+      accent?: WorkspaceAccent;
+      secondaryAccent?: WorkspaceAccent;
       today?: string;
       status?: WorkspaceStatus;
       ttlDays?: number;
@@ -421,6 +741,10 @@ export type Command =
       expected: number;
       persona: WorkspacePersona;
       goals: WorkspaceGoal[];
+      tags?: string[] | null;
+      tone?: WorkspaceTone;
+      accent?: WorkspaceAccent | null;
+      secondaryAccent?: WorkspaceAccent | null;
     }
   | {
       type: 'importWorkspaceDna';
@@ -834,13 +1158,51 @@ export function applyCommand(
       requireWritableContract(state, workspace.workspaceId);
       const persona = validateWorkspacePersona(command.persona);
       const goals = validateWorkspaceGoals(command.goals);
+      const nextTags =
+        command.tags === undefined
+          ? workspace.tags
+          : command.tags === null
+            ? undefined
+            : (() => {
+                const normalized = normalizeWorkspaceTags(command.tags);
+                return normalized.length ? normalized : undefined;
+              })();
+      const nextTone =
+        command.tone === undefined
+          ? workspace.tone
+          : (() => {
+              if (!workspaceTones.includes(command.tone)) {
+                throw new Error(`Invalid workspace tone "${String(command.tone)}".`);
+              }
+              return command.tone;
+            })();
+      const nextAccent =
+        command.accent === undefined
+          ? workspace.accent
+          : command.accent === null
+            ? undefined
+            : validateWorkspaceAccent(command.accent, 'accent');
+      const nextSecondaryAccent =
+        command.secondaryAccent === undefined
+          ? workspace.secondaryAccent
+          : command.secondaryAccent === null
+            ? undefined
+            : validateWorkspaceAccent(command.secondaryAccent, 'secondaryAccent');
+      const updated: Workspace = {
+        ...workspace,
+        tone: nextTone,
+        persona,
+        goals,
+        revision: workspace.revision + 1,
+      };
+      if (nextTags !== undefined) updated.tags = nextTags;
+      else delete updated.tags;
+      if (nextAccent !== undefined) updated.accent = nextAccent;
+      else delete updated.accent;
+      if (nextSecondaryAccent !== undefined) updated.secondaryAccent = nextSecondaryAccent;
+      else delete updated.secondaryAccent;
       return {
-        state: updateWorkspace(state, {
-          ...workspace,
-          persona,
-          goals,
-          revision: workspace.revision + 1,
-        }),
+        state: updateWorkspace(state, updated),
       };
     }
     case 'setWorkspaceSlo': {
@@ -853,18 +1215,51 @@ export function applyCommand(
       };
     }
     case 'createWorkspace': {
-      const template = command.templateId ? findTemplate(command.templateId) : undefined;
-      if (command.templateId && !template) {
-        throw new Error(`Unknown workspace template "${command.templateId}".`);
+      let template: WorkspaceTemplate | undefined;
+      if (command.customTemplate !== undefined) {
+        const parsedCustom = parseCustomTemplate(command.customTemplate);
+        if (!parsedCustom.ok) {
+          throw new Error(`Invalid custom workspace template: ${parsedCustom.error}`);
+        }
+        if (command.templateId && command.templateId !== parsedCustom.template.templateId) {
+          throw new Error(
+            `Template ID "${command.templateId}" does not match custom template "${parsedCustom.template.templateId}".`,
+          );
+        }
+        template = parsedCustom.template;
+      } else if (command.templateId) {
+        template = findTemplate(command.templateId);
+        if (!template) {
+          throw new Error(`Unknown workspace template "${command.templateId}".`);
+        }
       }
-      const name = command.name.trim();
+
+      const nameCheck = validateWorkspaceName(state, command.name);
+      if (!nameCheck.valid) {
+        throw new Error(nameCheck.messageEn);
+      }
+      const name = nameCheck.trimmed;
+
       // القالب يوفّر المجال افتراضيًا إن تُرك الحقل فارغًا
       const niche = command.niche.trim() || template?.defaultNiche || '';
-      if (!name) throw new Error('Enter a workspace name.');
       if (!niche) throw new Error('Enter a niche description for the workspace.');
-      if (state.workspaces.some((ws) => ws.name.trim().toLowerCase() === name.toLowerCase())) {
-        throw new Error(`A workspace named "${name}" already exists (check Archive if hidden).`);
+      if (WORKSPACE_CONTROL_CHARS_RE.test(niche)) {
+        throw new Error('Niche description contains unsupported control characters.');
       }
+      if (visibleCharCount(niche) > MAX_WORKSPACE_NICHE || niche.length > MAX_WORKSPACE_NICHE * 3) {
+        throw new Error(`Niche description must be at most ${MAX_WORKSPACE_NICHE} characters.`);
+      }
+
+      const tags = command.tags !== undefined ? normalizeWorkspaceTags(command.tags) : [];
+      const accent =
+        command.accent !== undefined
+          ? validateWorkspaceAccent(command.accent, 'accent')
+          : undefined;
+      const secondaryAccent =
+        command.secondaryAccent !== undefined
+          ? validateWorkspaceAccent(command.secondaryAccent, 'secondaryAccent')
+          : undefined;
+
       let nextId = state.nextId + 1;
       const requestedId = command.workspaceId?.trim();
       const workspaceId = requestedId || `${slugify(name, 'workspace')}-${nextId}`;
@@ -876,11 +1271,55 @@ export function applyCommand(
         template?.defaultTone ??
         workspaceTones[state.workspaces.length % workspaceTones.length];
       const status = command.status ?? 'active';
+      if (!Object.hasOwn(workspaceTransitions, status)) {
+        throw new Error(`Invalid workspace status "${String(status)}".`);
+      }
+
+      const wantsTemplateContract =
+        command.attachTemplateContract === true && Boolean(template?.governancePreset);
+      if (
+        command.attachTemplateContract === true &&
+        !template?.governancePreset &&
+        !command.contract
+      ) {
+        throw new Error('Selected template does not include a governance preset to attach.');
+      }
+      const needsContract = Boolean(command.contract || wantsTemplateContract);
+
       const now =
-        command.now !== undefined || status === 'disposable' || command.contract
+        command.now !== undefined || status === 'disposable' || needsContract
           ? requireWorkspaceTime(command.now)
           : undefined;
       const ttlDays = checkTtlDays(command.ttlDays ?? DEFAULT_DISPOSABLE_TTL_DAYS);
+
+      const today = command.today?.trim() || (now ? now.slice(0, 10) : undefined);
+      const seedPlan = template ? resolveTemplateSeedPlan(template, today) : null;
+      const needsDates = Boolean(
+        (seedPlan && seedPlan.totalMilestoneCount > 0) || wantsTemplateContract,
+      );
+      if (needsDates && (!today || !isCalendarDay(today))) {
+        throw new Error('Provide a valid start date (YYYY-MM-DD) for template milestones.');
+      }
+
+      const effectiveContractDraft: ContractDraft | null =
+        command.contract ??
+        (wantsTemplateContract && template
+          ? buildContractDraftFromTemplate(template, today!)
+          : null);
+      if (effectiveContractDraft) {
+        validateContractDraft(effectiveContractDraft);
+      }
+
+      const templateProvenance: WorkspaceTemplateProvenance | undefined = template
+        ? {
+            templateId: template.templateId,
+            version: template.version,
+            nameAr: template.nameAr,
+            nameEn: template.nameEn,
+            isCustom: Boolean(template.isCustom),
+          }
+        : undefined;
+
       const workspace: Workspace = {
         workspaceId,
         name,
@@ -889,20 +1328,20 @@ export function applyCommand(
         archived: false,
         revision: 1,
         ...(template ? { templateId: template.templateId } : {}),
+        ...(templateProvenance ? { templateProvenance } : {}),
         ...(command.status ? { status } : {}),
         ...(now ? { createdAt: now, lastActivityAt: now } : {}),
         ...(status === 'disposable' ? { ttlDays } : {}),
+        ...(tags.length ? { tags } : {}),
+        ...(accent ? { accent } : {}),
+        ...(secondaryAccent ? { secondaryAccent } : {}),
       };
-      // مشاريع البداية من القالب
+
+      // مشاريع البداية والمعالم المحلولة من نفس خطة البذور القانونية للمعاينة والإنشاء
       let projects = state.projects;
       let firstProject: ProjectRef | undefined;
-      if (template && template.projects.length > 0) {
-        const today = command.today?.trim();
-        const needsDates = template.projects.some((p) => p.milestones?.length);
-        if (needsDates && (!today || !isCalendarDay(today))) {
-          throw new Error('Provide a valid start date (YYYY-MM-DD) for template milestones.');
-        }
-        for (const starter of template.projects) {
+      if (seedPlan && seedPlan.projects.length > 0) {
+        for (const starter of seedPlan.projects) {
           nextId += 1;
           const projectId = `proj-${slugify(starter.title, 'project')}-${nextId}`;
           const project: Project = {
@@ -914,10 +1353,10 @@ export function applyCommand(
             archived: false,
             revision: 1,
             origin: null,
-            milestones: (starter.milestones ?? []).map((m, i) => ({
+            milestones: starter.milestones.map((m, i) => ({
               id: `ms-${nextId}-${i + 1}`,
               kind: m.kind,
-              date: addDays(today!, m.offsetDays),
+              date: m.date ?? addDays(today!, m.offsetDays),
               note: m.note,
             })),
           };
@@ -925,14 +1364,22 @@ export function applyCommand(
           firstProject ??= { workspaceId, projectId };
         }
       }
+
       let nextState: CatalogState = {
         ...state,
         nextId,
         workspaces: [...state.workspaces, workspace],
         projects,
       };
-      if (command.contract) {
-        const contract = buildContract(nextState, workspaceId, command.contract, now!, 0, null);
+      if (effectiveContractDraft) {
+        const contract = buildContract(
+          nextState,
+          workspaceId,
+          effectiveContractDraft,
+          now!,
+          0,
+          null,
+        );
         assertProjectCapacity(contract, projects);
         nextState = appendAudit(
           updateWorkspace(
@@ -949,7 +1396,9 @@ export function applyCommand(
             contractId: contract.contractId,
             action: 'created',
             actor: contract.owner.name,
-            detail: `Original contract (${contract.isolation}) · ${contract.fingerprint}`,
+            detail: wantsTemplateContract
+              ? `Template unsigned governance draft (${contract.isolation}) · ${contract.fingerprint}`
+              : `Original contract (${contract.isolation}) · ${contract.fingerprint}`,
           },
         );
       }
@@ -987,6 +1436,12 @@ export function applyCommand(
         createdAt: now,
         lastActivityAt: now,
         ...(source.templateId ? { templateId: source.templateId } : {}),
+        ...(source.templateProvenance
+          ? { templateProvenance: { ...source.templateProvenance } }
+          : {}),
+        ...(source.tags?.length ? { tags: [...source.tags] } : {}),
+        ...(source.accent ? { accent: { ...source.accent } } : {}),
+        ...(source.secondaryAccent ? { secondaryAccent: { ...source.secondaryAccent } } : {}),
         ...(source.slo ? { slo: { ...source.slo } } : {}),
         ...(source.contextPolicy ? { contextPolicy: { ...source.contextPolicy } } : {}),
         ...(source.persona
@@ -1079,6 +1534,14 @@ export function applyCommand(
         lastActivityAt: now,
         ...(ttlDays !== undefined ? { ttlDays } : {}),
         ...(dna.workspace.templateId ? { templateId: dna.workspace.templateId } : {}),
+        ...(dna.workspace.templateProvenance
+          ? { templateProvenance: { ...dna.workspace.templateProvenance } }
+          : {}),
+        ...(dna.workspace.tags?.length ? { tags: [...dna.workspace.tags] } : {}),
+        ...(dna.workspace.accent ? { accent: { ...dna.workspace.accent } } : {}),
+        ...(dna.workspace.secondaryAccent
+          ? { secondaryAccent: { ...dna.workspace.secondaryAccent } }
+          : {}),
         ...(slo ? { slo } : {}),
         ...(dna.workspace.contextPolicy
           ? {
@@ -2355,6 +2818,10 @@ export interface WorkspaceDnaV1 {
     status: WorkspaceStatus;
     ttlDays: number | null;
     templateId?: string;
+    templateProvenance?: WorkspaceTemplateProvenance;
+    tags?: string[];
+    accent?: WorkspaceAccent;
+    secondaryAccent?: WorkspaceAccent;
     slo?: Partial<WorkspaceSloPolicy>;
     contextPolicy?: WorkspaceContextPolicy;
     persona?: WorkspacePersona;
@@ -2526,6 +2993,10 @@ export function exportWorkspaceDna(state: CatalogState, workspaceId: string): Wo
       status: ws.status ?? 'active',
       ttlDays: ws.ttlDays ?? null,
       ...(ws.templateId ? { templateId: ws.templateId } : {}),
+      ...(ws.templateProvenance ? { templateProvenance: { ...ws.templateProvenance } } : {}),
+      ...(ws.tags?.length ? { tags: [...ws.tags] } : {}),
+      ...(ws.accent ? { accent: { ...ws.accent } } : {}),
+      ...(ws.secondaryAccent ? { secondaryAccent: { ...ws.secondaryAccent } } : {}),
       ...(ws.slo ? { slo: { ...ws.slo } } : {}),
       ...(ws.contextPolicy ? { contextPolicy: { ...ws.contextPolicy } } : {}),
       ...(ws.persona
@@ -2663,6 +3134,39 @@ export function parseWorkspaceDna(
       typeof w.templateId === 'string' && w.templateId.trim() && w.templateId.trim().length <= 64
         ? w.templateId.trim()
         : undefined;
+    let templateProvenance: WorkspaceTemplateProvenance | undefined;
+    if (w.templateProvenance !== undefined && w.templateProvenance !== null) {
+      try {
+        templateProvenance = validateTemplateProvenance(w.templateProvenance);
+      } catch (e) {
+        errors.push(`workspace.templateProvenance: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    let tags: string[] | undefined;
+    if (w.tags !== undefined && w.tags !== null) {
+      try {
+        const normalized = normalizeWorkspaceTags(w.tags as string[]);
+        if (normalized.length) tags = normalized;
+      } catch (e) {
+        errors.push(`workspace.tags: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    let accent: WorkspaceAccent | undefined;
+    if (w.accent !== undefined && w.accent !== null) {
+      try {
+        accent = validateWorkspaceAccent(w.accent, 'accent');
+      } catch (e) {
+        errors.push(`workspace.accent: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
+    let secondaryAccent: WorkspaceAccent | undefined;
+    if (w.secondaryAccent !== undefined && w.secondaryAccent !== null) {
+      try {
+        secondaryAccent = validateWorkspaceAccent(w.secondaryAccent, 'secondaryAccent');
+      } catch (e) {
+        errors.push(`workspace.secondaryAccent: ${e instanceof Error ? e.message : 'invalid'}`);
+      }
+    }
     if (errors.length === 0) {
       normalizedWorkspace = {
         name: wName,
@@ -2671,6 +3175,10 @@ export function parseWorkspaceDna(
         status: w.status as WorkspaceStatus,
         ttlDays,
         ...(templateId ? { templateId } : {}),
+        ...(templateProvenance ? { templateProvenance } : {}),
+        ...(tags ? { tags } : {}),
+        ...(accent ? { accent } : {}),
+        ...(secondaryAccent ? { secondaryAccent } : {}),
         ...(slo ? { slo } : {}),
         ...(contextPolicy ? { contextPolicy } : {}),
         ...(persona ? { persona } : {}),
@@ -3021,7 +3529,7 @@ export const workspaceThemes = {
   'studio-talks': { hue: 320, chroma: 0.1, name: 'Studio Magenta' },
 } as const satisfies Record<string, WorkspaceTheme>;
 
-const toneThemes: Record<WorkspaceTone, WorkspaceTheme> = {
+export const toneThemes: Record<WorkspaceTone, WorkspaceTheme> = {
   teal: { hue: 175, chroma: 0.12, name: 'Teal' },
   blue: { hue: 235, chroma: 0.13, name: 'Blue' },
   amber: { hue: 80, chroma: 0.13, name: 'Amber' },
@@ -3031,6 +3539,8 @@ const toneThemes: Record<WorkspaceTone, WorkspaceTheme> = {
 
 export function themeForWorkspace(ws?: Workspace | null): WorkspaceTheme {
   if (ws && !ws.archived) {
+    const custom = normalizeAccent(ws.accent);
+    if (custom) return { hue: custom.hue, chroma: custom.chroma, name: ws.name };
     const known = Object.hasOwn(workspaceThemes, ws.workspaceId)
       ? workspaceThemes[ws.workspaceId as keyof typeof workspaceThemes]
       : undefined;
@@ -3041,14 +3551,38 @@ export function themeForWorkspace(ws?: Workspace | null): WorkspaceTheme {
   return { ...toneThemes.teal };
 }
 
-export function paletteVars(t: WorkspaceTheme): Record<string, string> {
-  return { '--accent-h': String(t.hue), '--accent-c': String(t.chroma) };
+export function secondaryThemeForWorkspace(ws?: Workspace | null): WorkspaceTheme | null {
+  if (!ws || ws.archived) return null;
+  const custom = normalizeAccent(ws.secondaryAccent);
+  if (!custom) return null;
+  return { hue: custom.hue, chroma: custom.chroma, name: `${ws.name} (secondary)` };
 }
 
-export function paletteStyle(t: WorkspaceTheme): string {
-  return `--accent-h:${t.hue};--accent-c:${t.chroma};`;
+export function paletteVars(
+  t: WorkspaceTheme,
+  secondary?: WorkspaceTheme | null,
+): Record<string, string> {
+  return {
+    '--accent-h': String(t.hue),
+    '--accent-c': String(t.chroma),
+    ...(secondary
+      ? { '--accent-2-h': String(secondary.hue), '--accent-2-c': String(secondary.chroma) }
+      : {}),
+  };
 }
 
-export function themeSwatch(t: WorkspaceTheme): string {
-  return `oklch(0.75 ${t.chroma} ${t.hue})`;
+export function paletteStyle(t: WorkspaceTheme, secondary?: WorkspaceTheme | null): string {
+  const base = `--accent-h:${t.hue};--accent-c:${t.chroma};`;
+  return secondary
+    ? `${base}--accent-2-h:${secondary.hue};--accent-2-c:${secondary.chroma};`
+    : base;
+}
+
+export function workspacePaletteStyle(ws?: Workspace | null): string {
+  if (!ws) return '';
+  return paletteStyle(themeForWorkspace(ws), secondaryThemeForWorkspace(ws));
+}
+
+export function themeSwatch(t: Pick<WorkspaceTheme, 'hue' | 'chroma'>, lightness = 0.75): string {
+  return `oklch(${lightness} ${t.chroma} ${t.hue})`;
 }

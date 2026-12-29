@@ -12,11 +12,14 @@ import {
   findWorkspace,
   isCalendarDay,
   milestoneKinds,
+  normalizeWorkspaceTags,
   projectKey,
   projectStatuses,
   sameScope,
   seedCatalog,
   ttlDaysRemaining,
+  validateTemplateProvenance,
+  validateWorkspaceAccent,
   validateWorkspaceGoals,
   validateWorkspacePersona,
   workspaceTones,
@@ -93,6 +96,34 @@ function isStoredCatalog(state: CatalogState | null): state is CatalogState {
     if (workspace.goals !== undefined) {
       try {
         validateWorkspaceGoals(workspace.goals);
+      } catch {
+        return false;
+      }
+    }
+    if (workspace.tags !== undefined) {
+      try {
+        normalizeWorkspaceTags(workspace.tags);
+      } catch {
+        return false;
+      }
+    }
+    if (workspace.accent !== undefined) {
+      try {
+        validateWorkspaceAccent(workspace.accent, 'accent');
+      } catch {
+        return false;
+      }
+    }
+    if (workspace.secondaryAccent !== undefined) {
+      try {
+        validateWorkspaceAccent(workspace.secondaryAccent, 'secondaryAccent');
+      } catch {
+        return false;
+      }
+    }
+    if (workspace.templateProvenance !== undefined) {
+      try {
+        validateTemplateProvenance(workspace.templateProvenance);
       } catch {
         return false;
       }

@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import { goto, replaceState } from '$app/navigation';
   import { page } from '$app/state';
   import { onMount, untrack } from 'svelte';
@@ -99,9 +99,12 @@
   import type { WorkspaceInboxItem } from '$lib/workspaces/inbox';
   import {
     DEFAULT_HOME_PREFS,
+    DEFAULT_PRIORITY_WEIGHTS,
     loadHomePresentationPrefs,
+    resolvePriorityWeights,
     saveHomePresentationPrefs,
     type HomeMode,
+    type HomePriorityWeights,
   } from '$lib/workspaces/home-preferences';
   import {
     buildHomeCommandCenterModel,
@@ -122,7 +125,10 @@
   import AgendaList from './AgendaList.svelte';
   import CalendarWorkbench from './CalendarWorkbench.svelte';
   import HomeCommandCenter from './HomeCommandCenter.svelte';
-  import PortalDialog, { type DialogState } from './PortalDialog.svelte';
+  import PortalDialog, {
+    type CreateWorkspaceDraftPayload,
+    type DialogState,
+  } from './PortalDialog.svelte';
   import ProjectScript from './ProjectScript.svelte';
   import WorkspaceBadge from './WorkspaceBadge.svelte';
   import './portal.css';
@@ -154,6 +160,7 @@
 
   // ── Non-authoritative Home presentation preferences (validated) ──
   let homeMode = $state<HomeMode>(DEFAULT_HOME_PREFS.homeMode);
+  let priorityWeights = $state<HomePriorityWeights>(DEFAULT_PRIORITY_WEIGHTS);
   let previousVisitIso = $state<string | null>(null);
   let currentVisitIso = $state<string | null>(null);
 
@@ -171,6 +178,7 @@
       saveHomePresentationPrefs(localStorage, {
         ...prefs,
         homeMode,
+        priorityWeights,
         lastVisitIso: currentVisitIso,
       });
     } catch {
@@ -235,6 +243,7 @@
       channels.dataset.accounts.map((a) => [a.id, a.workspaceAccessRefs]),
     );
     return buildHomeCommandCenterModel({
+      priorityWeights,
       catalog: registry.data,
       inbox: registry.inbox,
       recentProjects,
@@ -757,6 +766,7 @@
       typeof localStorage !== 'undefined' ? localStorage : null,
     );
     homeMode = prefs.homeMode;
+    priorityWeights = resolvePriorityWeights(prefs);
     previousVisitIso = prefs.lastVisitIso;
     currentVisitIso = new Date().toISOString();
     hydrated = true;
@@ -838,28 +848,27 @@
     await goto(href);
   }
 
-  function handleCreateWorkspace(
-    name: string,
-    niche: string,
-    tone: WorkspaceTone,
-    templateId: string | null,
-    status: WorkspaceStatus,
-    ttlDays?: number,
-  ) {
+  function handleCreateWorkspace(payload: CreateWorkspaceDraftPayload) {
     const now = new Date().toISOString();
+    const today = now.slice(0, 10);
     const result = registry.dispatch({
       type: 'createWorkspace',
-      name,
-      niche,
-      tone,
-      status,
-      ttlDays,
+      name: payload.name,
+      niche: payload.niche,
+      tone: payload.tone,
+      status: payload.status,
+      ttlDays: payload.ttlDays,
       now,
-      ...(templateId ? { templateId, today: now.slice(0, 10) } : {}),
+      ...(payload.templateId ? { templateId: payload.templateId, today } : {}),
+      ...(payload.customTemplate ? { customTemplate: payload.customTemplate, today } : {}),
+      ...(payload.attachTemplateContract ? { attachTemplateContract: true, today } : {}),
+      ...(payload.tags?.length ? { tags: payload.tags } : {}),
+      ...(payload.accent ? { accent: payload.accent } : {}),
+      ...(payload.secondaryAccent ? { secondaryAccent: payload.secondaryAccent } : {}),
     });
     if (result.createdWorkspace) {
       dialog = null;
-      showToast(`Created workspace "${name.trim()}".`);
+      showToast(`Created workspace "${payload.name.trim()}".`);
       void navigate(portalHref(result.createdWorkspace));
     }
   }
@@ -1399,6 +1408,10 @@
     workspace: Workspace;
     persona: WorkspacePersona;
     goals: WorkspaceGoal[];
+    tags?: string[] | null;
+    tone?: WorkspaceTone;
+    accent?: import('$lib/workspaces/catalog').WorkspaceAccent | null;
+    secondaryAccent?: import('$lib/workspaces/catalog').WorkspaceAccent | null;
   }) {
     actionError = '';
     try {
@@ -1408,9 +1421,15 @@
         expected: payload.workspace.revision,
         persona: payload.persona,
         goals: payload.goals,
+        ...(payload.tags !== undefined ? { tags: payload.tags } : {}),
+        ...(payload.tone !== undefined ? { tone: payload.tone } : {}),
+        ...(payload.accent !== undefined ? { accent: payload.accent } : {}),
+        ...(payload.secondaryAccent !== undefined
+          ? { secondaryAccent: payload.secondaryAccent }
+          : {}),
       });
       dialog = null;
-      showToast('Workspace identity (persona + goals) saved.');
+      showToast('Workspace identity saved.');
     } catch (e) {
       actionError = e instanceof Error ? e.message : 'Unable to save workspace identity.';
     }
@@ -1544,8 +1563,10 @@
           {snoozes}
           {followUpNotes}
           pendingAutoArchiveCount={pendingAutoArchive.length}
+          {priorityWeights}
           resolveWorkspaceHref={(id) => resumeHref($visualMemory, registry.data, id)}
           onmodechange={(next) => (homeMode = next)}
+          onweightschange={(next) => (priorityWeights = next)}
           onnewworkspace={() => (dialog = { kind: 'new-workspace' })}
           onquickimportassets={quickImportAssets}
           onrestoreworkspace={restoreWorkspace}
@@ -1721,6 +1742,19 @@
                 {ws.niche} · {nonArchivedCount(ws.workspaceId)} active
                 {nonArchivedCount(ws.workspaceId) === 1 ? 'project' : 'projects'}
               </p>
+              {#if ws.tags?.length || ws.templateProvenance}
+                <div class="vp-ws-meta-chips">
+                  {#if ws.templateProvenance}
+                    <span class="vp-chip" dir="auto">
+                      Template: {ws.templateProvenance.nameEn ?? ws.templateProvenance.nameAr} (v{ws
+                        .templateProvenance.version})
+                    </span>
+                  {/if}
+                  {#each ws.tags ?? [] as tag (tag)}
+                    <span class="vp-chip" dir="auto"><bdi>#{tag}</bdi></span>
+                  {/each}
+                </div>
+              {/if}
             </div>
           </div>
           <div class="vp-actions">
@@ -3213,6 +3247,12 @@
 {/if}
 
 <style>
+  .vp-ws-meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
   .contract-form {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

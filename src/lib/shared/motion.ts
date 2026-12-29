@@ -7494,3 +7494,343 @@ export function swarmTo(target: HTMLElement, count = 4): () => void {
     .catch(cleanup);
   return cleanup;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WSC-01 SLICE 3 — PERCEPTUAL OKLCH / sRGB / WCAG 2.1 CONTRAST ENGINE
+   Single math owner for dynamic workspace palette & contrast reporting.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export type WscSurfaceTheme = 'dark' | 'light' | 'warm';
+
+export const WSC_SURFACE_BG: Readonly<Record<WscSurfaceTheme, string>> = Object.freeze({
+  dark: '#10212b',
+  light: '#f5f7f9',
+  warm: '#f4efe6',
+});
+
+export const WSC_THEME_ACCENT_L: Readonly<Record<WscSurfaceTheme, number>> = Object.freeze({
+  dark: 0.78,
+  light: 0.48,
+  warm: 0.46,
+});
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+export function oklchToLinearRgb(L: number, C: number, H: number): [number, number, number] {
+  const lSafe = clampUnit(L);
+  const cSafe = Number.isFinite(C) ? Math.max(0, Math.min(0.4, C)) : 0;
+  const rad = ((Number.isFinite(H) ? H : 0) * Math.PI) / 180;
+  const a = cSafe * Math.cos(rad);
+  const b = cSafe * Math.sin(rad);
+
+  const l_ = lSafe + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = lSafe - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = lSafe - 0.0894841775 * a - 1.291485548 * b;
+
+  const l = l_ * l_ * l_;
+  const m = m_ * m_ * m_;
+  const s = s_ * s_ * s_;
+
+  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+  const bl = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+  return [clampUnit(r), clampUnit(g), clampUnit(bl)];
+}
+
+export function linearToSrgbChannel(c: number): number {
+  const x = clampUnit(c);
+  return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+}
+
+export function srgbToLinearChannel(c: number): number {
+  const x = clampUnit(c);
+  return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+}
+
+export function oklchToHex(L: number, C: number, H: number): string {
+  const [lr, lg, lb] = oklchToLinearRgb(L, C, H);
+  const toByte = (v: number) =>
+    Math.round(clampUnit(linearToSrgbChannel(v)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toByte(lr)}${toByte(lg)}${toByte(lb)}`;
+}
+
+export function parseHexRgb(hex: string): [number, number, number] | null {
+  if (typeof hex !== 'string') return null;
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+  return [
+    Number.parseInt(clean.slice(0, 2), 16) / 255,
+    Number.parseInt(clean.slice(2, 4), 16) / 255,
+    Number.parseInt(clean.slice(4, 6), 16) / 255,
+  ];
+}
+
+export function hexToOklch(
+  hex: string,
+): { readonly lightness: number; readonly chroma: number; readonly hue: number } | null {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return null;
+  const r = srgbToLinearChannel(rgb[0]);
+  const g = srgbToLinearChannel(rgb[1]);
+  const b = srgbToLinearChannel(rgb[2]);
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+
+  const C = Math.hypot(A, B);
+  let H = (Math.atan2(B, A) * 180) / Math.PI;
+  if (H < 0) H += 360;
+
+  return {
+    lightness: Math.round(clampUnit(L) * 1000) / 1000,
+    chroma: Math.round(Math.min(0.24, Math.max(0, C)) * 1000) / 1000,
+    hue: Math.round((Number.isFinite(H) ? H % 360 : 0) * 10) / 10,
+  };
+}
+
+export function hexRelativeLuminance(hex: string): number {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0;
+  const r = srgbToLinearChannel(rgb[0]);
+  const g = srgbToLinearChannel(rgb[1]);
+  const b = srgbToLinearChannel(rgb[2]);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatioHex(hexA: string, hexB: string): number {
+  const l1 = hexRelativeLuminance(hexA);
+  const l2 = hexRelativeLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+}
+
+export function ensureContrastLightness(
+  chroma: number,
+  hue: number,
+  bgHex: string,
+  minRatio = 4.5,
+): { readonly lightness: number; readonly hex: string; readonly ratio: number } {
+  const bgLum = hexRelativeLuminance(bgHex);
+  const preferLighter = bgLum < 0.35;
+  let bestHex = preferLighter ? '#f2f7fa' : '#0b1e28';
+  let bestRatio = contrastRatioHex(bestHex, bgHex);
+  let bestL = preferLighter ? 0.96 : 0.18;
+
+  for (let step = 0; step <= 40; step++) {
+    const L = preferLighter ? 0.55 + (step / 40) * 0.43 : 0.55 - (step / 40) * 0.43;
+    const candidateHex = oklchToHex(L, chroma, hue);
+    const ratio = contrastRatioHex(candidateHex, bgHex);
+    if (ratio >= minRatio) {
+      return { lightness: Math.round(L * 1000) / 1000, hex: candidateHex, ratio };
+    }
+    if (ratio > bestRatio) {
+      bestRatio = ratio;
+      bestHex = candidateHex;
+      bestL = L;
+    }
+  }
+  return { lightness: Math.round(bestL * 1000) / 1000, hex: bestHex, ratio: bestRatio };
+}
+
+export interface WcagAccentReport {
+  readonly theme: WscSurfaceTheme;
+  readonly surfaceHex: string;
+  readonly accentHex: string;
+  readonly accentOnSurfaceRatio: number;
+  readonly textOnAccentRatio: number;
+  readonly passesUi: boolean;
+  readonly passesText: boolean;
+  readonly passesButtonInk: boolean;
+  readonly recommendedButtonInk: '#071a1c' | '#ffffff';
+  readonly safeTextHex: string;
+  readonly safeTextRatio: number;
+}
+
+/**
+ * Evaluate rendered WCAG 2.1 contrast for a workspace accent against the actual
+ * rendered VAS surface background in dark, light, or warm themes.
+ */
+export function wcagAccentReport(
+  accent: { readonly hue: number; readonly chroma: number; readonly lightness?: number },
+  theme: WscSurfaceTheme = 'dark',
+): WcagAccentReport {
+  const surfaceHex = WSC_SURFACE_BG[theme];
+  const renderedL =
+    typeof accent.lightness === 'number' && Number.isFinite(accent.lightness)
+      ? clampUnit(accent.lightness)
+      : WSC_THEME_ACCENT_L[theme];
+  const accentHex = oklchToHex(renderedL, accent.chroma, accent.hue);
+  const accentOnSurfaceRatio = contrastRatioHex(accentHex, surfaceHex);
+  const darkInkRatio = contrastRatioHex('#071a1c', accentHex);
+  const lightInkRatio = contrastRatioHex('#ffffff', accentHex);
+  const recommendedButtonInk: '#071a1c' | '#ffffff' =
+    darkInkRatio >= lightInkRatio ? '#071a1c' : '#ffffff';
+  const textOnAccentRatio = Math.max(darkInkRatio, lightInkRatio);
+  const passesUi = accentOnSurfaceRatio >= 3.0;
+  const passesText = accentOnSurfaceRatio >= 4.5;
+  const safeText = passesText
+    ? { hex: accentHex, ratio: accentOnSurfaceRatio }
+    : ensureContrastLightness(accent.chroma, accent.hue, surfaceHex, 4.5);
+
+  return {
+    theme,
+    surfaceHex,
+    accentHex,
+    accentOnSurfaceRatio,
+    textOnAccentRatio,
+    passesUi,
+    passesText,
+    passesButtonInk: textOnAccentRatio >= 4.5,
+    recommendedButtonInk,
+    safeTextHex: safeText.hex,
+    safeTextRatio: safeText.ratio,
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WSC-01 SLICE 4 — INHERITED ANIMATION TREE & BOUNDED SPRING DECAY
+   Single motion owner (never duplicated in catalog.ts). Composes ONCE
+   with UIF-02 effective policy & --dur-normal.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export const WSC_DIALOG_MOTION = Object.freeze({
+  parentScale: 0.85,
+  childShare: 0.5,
+  /** Local scale of the priority name branch: 1 - (1 - 0.85) * 0.5 = 0.925. */
+  childLocalScale: 0.925,
+  /** Composed world-space scale with parent: 0.85 * 0.925 = 0.78625. */
+  composedWorldScale: 0.78625,
+  baseDurationMs: 200,
+  winIn: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  wind: 'cubic-bezier(0.05, 0.9, 0.1, 1.05)',
+  groupStepMs: 55,
+  maxStaggerMs: 220,
+  errorShakeMs: 360,
+});
+
+/**
+ * Compute child local entrance scale inheriting a fraction of parent travel:
+ * inheritedScaleFrom(0.85, 0.5) => 0.925 (composed world scale: 0.85 * 0.925 = 0.78625).
+ */
+export function inheritedScaleFrom(parentScale: number, share = 0.5): number {
+  const safeParent = Number.isFinite(parentScale) ? Math.max(0, Math.min(1, parentScale)) : 1;
+  const safeShare = Number.isFinite(share) ? Math.max(0, Math.min(1, share)) : 0.5;
+  return Math.round((1 - (1 - safeParent) * safeShare) * 100000) / 100000;
+}
+
+/**
+ * Sample a bounded decaying spring oscillation (impulse response) starting and ending at 0.
+ * Used for restrained one-shot horizontal error cues on non-layout wrappers.
+ */
+export function sampleSpringDecay(
+  opts: { mass?: number; stiffness?: number; damping?: number; amplitude?: number } = {},
+  durationMs = WSC_DIALOG_MOTION.errorShakeMs,
+  samples = 20,
+): number[] {
+  const m = clampFinite(opts.mass ?? 1, 0.1, 10, 1);
+  const k = clampFinite(opts.stiffness ?? 70, 10, 1000, 70);
+  const c = clampFinite(opts.damping ?? 10, 0.5, 200, 10);
+  const amp = clampFinite(opts.amplitude ?? 5, 0, 16, 5);
+  const durSec = clampFinite(durationMs, 80, 1200, 360) / 1000;
+  const count = Math.max(4, Math.min(64, Math.round(Number.isFinite(samples) ? samples : 20)));
+
+  const w0 = Math.sqrt(k / m);
+  const zeta = c / (2 * Math.sqrt(k * m));
+
+  const raw: number[] = [];
+  let maxAbs = 0;
+  for (let i = 0; i <= count; i++) {
+    if (i === 0 || i === count) {
+      raw.push(0);
+      continue;
+    }
+    const p = i / count;
+    const t = p * durSec * 4.5;
+    let val: number;
+    if (zeta < 0.999) {
+      const wd = w0 * Math.sqrt(1 - zeta * zeta);
+      val = Math.exp(-zeta * w0 * t) * Math.sin(wd * t);
+    } else if (zeta <= 1.001) {
+      val = w0 * t * Math.exp(-w0 * t);
+    } else {
+      const s = Math.sqrt(zeta * zeta - 1);
+      val = Math.exp(-w0 * (zeta - s) * t) - Math.exp(-w0 * (zeta + s) * t);
+    }
+    // Smooth taper to exact 0 at final frame so WAAPI ends cleanly without snap
+    const taper = Math.sin(Math.PI * (1 - p));
+    const safe = Number.isFinite(val) ? val * Math.min(1, taper * 2.2) : 0;
+    if (Math.abs(safe) > maxAbs) maxAbs = Math.abs(safe);
+    raw.push(safe);
+  }
+
+  const norm = maxAbs > 1e-6 ? amp / maxAbs : 0;
+  return raw.map((v, idx) =>
+    idx === 0 || idx === raw.length - 1 ? 0 : Math.round(v * norm * 100) / 100,
+  );
+}
+
+export interface WscMotionTiming {
+  readonly reduced: boolean;
+  readonly durationMs: number;
+  readonly groupStepMs: number;
+  readonly allowErrorCue: boolean;
+}
+
+/**
+ * Resolve effective WSC-01 dialog motion timing composing ONCE with UIF-02 policy.
+ * Never invents a second timing system or overrides reduced-motion / calm / silent / budget.
+ */
+export function resolveWscMotionTiming(root?: Element | null): WscMotionTiming {
+  if (typeof document === 'undefined' || typeof window === 'undefined') {
+    return {
+      reduced: false,
+      durationMs: WSC_DIALOG_MOTION.baseDurationMs,
+      groupStepMs: WSC_DIALOG_MOTION.groupStepMs,
+      allowErrorCue: true,
+    };
+  }
+  const docEl = document.documentElement;
+  const profile = docEl.dataset.motionProfile;
+  const perfBudget = docEl.dataset.perf === 'budget';
+  const forcedColors =
+    typeof window.matchMedia === 'function' && window.matchMedia('(forced-colors: active)').matches;
+  const reduced =
+    prefersReducedMotion(root) ||
+    profile === 'silent' ||
+    forcedColors ||
+    document.visibilityState === 'hidden';
+
+  if (reduced) {
+    return { reduced: true, durationMs: 0, groupStepMs: 0, allowErrorCue: false };
+  }
+
+  // Read UIF-02 effective --dur-normal ONCE and scale 200ms baseline proportionally
+  const normalRaw = Number.parseFloat(
+    getComputedStyle(docEl).getPropertyValue('--dur-normal') || '',
+  );
+  const ratio = Number.isFinite(normalRaw) && normalRaw > 0 ? normalRaw / motionMs.normal : 1;
+  const durationMs = Math.max(
+    80,
+    Math.min(480, Math.round(WSC_DIALOG_MOTION.baseDurationMs * ratio)),
+  );
+  const groupStepMs = perfBudget
+    ? 0
+    : Math.max(0, Math.min(70, Math.round(WSC_DIALOG_MOTION.groupStepMs * ratio)));
+  return {
+    reduced: false,
+    durationMs,
+    groupStepMs,
+    allowErrorCue: !perfBudget && profile !== 'calm',
+  };
+}

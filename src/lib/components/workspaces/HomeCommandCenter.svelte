@@ -1,4 +1,4 @@
-<script lang="ts">
+﻿<script lang="ts">
   import {
     ArchiveRestore,
     ArrowRight,
@@ -13,6 +13,7 @@
     calendarAgenda,
     effectiveWorkspaceState,
     ttlDaysRemaining,
+    workspacePaletteStyle,
     type CatalogState,
     type Project,
     type ProjectStatus,
@@ -22,7 +23,11 @@
   import { appendScopeQuery } from '$lib/data/navigation';
   import { portalHref } from '$lib/workspaces/navigation';
   import { workspaceTemplates } from '$lib/workspaces/templates';
-  import type { HomeMode } from '$lib/workspaces/home-preferences';
+  import {
+    DEFAULT_PRIORITY_WEIGHTS,
+    type HomeMode,
+    type HomePriorityWeights,
+  } from '$lib/workspaces/home-preferences';
   import type {
     HomeAttentionItem,
     HomeCommandCenterModel,
@@ -47,8 +52,10 @@
     snoozes,
     followUpNotes,
     pendingAutoArchiveCount,
+    priorityWeights = DEFAULT_PRIORITY_WEIGHTS,
     resolveWorkspaceHref,
     onmodechange,
+    onweightschange,
     onnewworkspace,
     onquickimportassets,
     onrestoreworkspace,
@@ -72,8 +79,10 @@
     snoozes: Readonly<Record<string, HomeSnoozeEntry>>;
     followUpNotes: Readonly<Record<string, HomeFollowUpNote>>;
     pendingAutoArchiveCount: number;
+    priorityWeights?: HomePriorityWeights;
     resolveWorkspaceHref: (workspaceId: string) => string;
     onmodechange: (next: HomeMode) => void;
+    onweightschange?: (next: HomePriorityWeights) => void;
     onnewworkspace: () => void;
     onquickimportassets: () => void;
     onrestoreworkspace: (ws: Workspace) => void;
@@ -89,6 +98,41 @@
   } = $props();
 
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
+  let selectedTagFilter = $state<string | null>(null);
+
+  const priorityFactorDefs: readonly { id: keyof HomePriorityWeights; label: string }[] = [
+    { id: 'impact', label: 'Impact · التأثير' },
+    { id: 'urgency', label: 'Time left · الوقت المتبقي' },
+    { id: 'dependency', label: 'Dependencies · الاعتماديات' },
+  ];
+
+  let availableWorkspaceTags = $derived.by(() => {
+    const seen = new Map<string, string>();
+    for (const ws of model.activeWorkspaces) {
+      for (const tag of ws.tags ?? []) {
+        const key = tag.toLowerCase();
+        if (!seen.has(key)) seen.set(key, tag);
+      }
+    }
+    return [...seen.values()];
+  });
+
+  let filteredActiveWorkspaces = $derived.by(() => {
+    if (!selectedTagFilter) return model.activeWorkspaces;
+    const key = selectedTagFilter.toLowerCase();
+    return model.activeWorkspaces.filter((ws) =>
+      (ws.tags ?? []).some((tag) => tag.toLowerCase() === key),
+    );
+  });
+
+  $effect(() => {
+    if (
+      selectedTagFilter &&
+      !availableWorkspaceTags.some((t) => t.toLowerCase() === selectedTagFilter!.toLowerCase())
+    ) {
+      selectedTagFilter = null;
+    }
+  });
 
   const homeModes: readonly { id: HomeMode; label: string; badge?: () => number }[] = [
     { id: 'focus', label: 'Focus' },
@@ -213,15 +257,56 @@
       {/if}
     </section>
   {:else if model.activeWorkspaces.length}
+    {#if availableWorkspaceTags.length > 0}
+      <div class="home-tag-filter" role="group" aria-label="Filter active workspaces by tag">
+        <button
+          type="button"
+          class="vp-filter-pill"
+          class:active={selectedTagFilter === null}
+          aria-pressed={selectedTagFilter === null}
+          onclick={() => (selectedTagFilter = null)}
+        >
+          All tags
+        </button>
+        {#each availableWorkspaceTags as tag (tag.toLowerCase())}
+          <button
+            type="button"
+            class="vp-filter-pill"
+            class:active={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
+            aria-pressed={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
+            onclick={() =>
+              (selectedTagFilter =
+                selectedTagFilter?.toLowerCase() === tag.toLowerCase() ? null : tag)}
+          >
+            <bdi dir="auto">#{tag}</bdi>
+          </button>
+        {/each}
+      </div>
+    {/if}
     <section class="vp-cards" aria-label="Active workspaces" aria-labelledby="vp-home-title">
-      {#each model.activeWorkspaces as ws (ws.workspaceId)}
+      {#each filteredActiveWorkspaces as ws (ws.workspaceId)}
         {@const count = nonArchivedCount(ws.workspaceId)}
         {@const days = ttlDaysRemaining(ws, model.asOfIso)}
         {@const health = healthReports.get(ws.workspaceId)}
-        <a class="vp-space" data-tone={ws.tone} href={resolveWorkspaceHref(ws.workspaceId)}>
+        <a
+          class="vp-space"
+          data-tone={ws.tone}
+          style={workspacePaletteStyle(ws)}
+          href={resolveWorkspaceHref(ws.workspaceId)}
+        >
           <WorkspaceBadge tone={ws.tone} large />
           <h2 dir="auto"><bdi>{ws.name}</bdi></h2>
           <p class="vp-niche" dir="auto">{ws.niche}</p>
+          {#if ws.tags?.length}
+            <div class="vp-space-tags" aria-label="Workspace tags">
+              {#each ws.tags.slice(0, 4) as tag (tag)}
+                <span class="vp-chip vp-tag-chip" dir="auto"><bdi>{tag}</bdi></span>
+              {/each}
+              {#if ws.tags.length > 4}
+                <span class="vp-chip vp-tag-chip">+{ws.tags.length - 4}</span>
+              {/if}
+            </div>
+          {/if}
           <div class="vp-cardfoot">
             <span class="vp-cardfoot-meta">
               <span>{count} {count === 1 ? 'project' : 'projects'}</span>
@@ -273,14 +358,56 @@
     >
       <div class="vp-head">
         <h2>Next best action</h2>
-        <span class="vp-chip">One prioritized step per workspace</span>
+        <span class="vp-chip">Ranked: impact × time left × dependencies</span>
       </div>
-      {#each model.nextBestActions as action (action.workspace.workspaceId)}
+      {#if onweightschange}
+        <div class="priority-controls" role="group" aria-label="Priority factor weights">
+          {#each priorityFactorDefs as factor (factor.id)}
+            <label class="priority-slider">
+              <span dir="auto">{factor.label}</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={priorityWeights[factor.id]}
+                aria-label={factor.label}
+                oninput={(e) =>
+                  onweightschange({
+                    ...priorityWeights,
+                    [factor.id]: Number((e.currentTarget as HTMLInputElement).value),
+                  })}
+              />
+              <output class="tabular">{priorityWeights[factor.id]}</output>
+            </label>
+          {/each}
+          <button
+            type="button"
+            class="vp-secondary"
+            onclick={() => onweightschange(DEFAULT_PRIORITY_WEIGHTS)}
+          >
+            <span>Reset weights</span>
+          </button>
+        </div>
+      {/if}
+      {#each model.nextBestActions as action, rank (action.workspace.workspaceId)}
         <div class="vp-row">
+          <span class="priority-rank tabular" aria-label={`Rank ${rank + 1}`}>{rank + 1}</span>
           <WorkspaceBadge tone={action.workspace.tone} />
           <span class="vp-grow">
             <strong dir="auto">{action.workspace.name} · {action.label}</strong>
             <small dir="auto">{action.reason}</small>
+            {#if action.priorityEvidence.length}
+              <small class="priority-evidence" dir="auto"
+                >{action.priorityEvidence.join(' · ')}</small
+              >
+            {/if}
+          </span>
+          <span
+            class="vp-chip tabular"
+            title={`impact ${action.priorityFactors.impact.toFixed(2)} × time ${action.priorityFactors.urgency.toFixed(2)} × deps ${action.priorityFactors.dependency.toFixed(2)}`}
+          >
+            {Math.round(action.priorityScore * 100)}
           </span>
           <button type="button" class="vp-secondary" onclick={() => onrunnextaction(action)}>
             <span>Open</span>
@@ -627,6 +754,59 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  .home-tag-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .vp-space-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 14px;
+    max-width: 100%;
+  }
+  .vp-tag-chip {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  .priority-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+    padding: 4px 0 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--vp-hair);
+  }
+  .priority-slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--vp-sub);
+  }
+  .priority-slider input[type='range'] {
+    width: 130px;
+    accent-color: var(--ws-accent, var(--accent));
+  }
+  .priority-slider output {
+    min-width: 3ch;
+    text-align: end;
+  }
+  .priority-rank {
+    min-width: 2ch;
+    font-weight: 700;
+    color: var(--vp-sub);
+  }
+  .priority-evidence {
+    display: block;
+    font-size: 11px;
+    color: var(--vp-sub);
+    opacity: 0.85;
+  }
   @media (max-width: 960px) {
     .launch-kpi-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -635,6 +815,9 @@
   @media (max-width: 540px) {
     .launch-kpi-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .priority-slider input[type='range'] {
+      width: 100px;
     }
   }
 </style>

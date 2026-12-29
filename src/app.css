@@ -38,6 +38,11 @@
   inherits: true;
   initial-value: oklch(0.79 0.12 175);
 }
+@property --ws-accent-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: oklch(0.79 0.12 175);
+}
 :root {
   --n-0: oklch(0.12 0.018 250);
   --n-1: oklch(0.15 0.02 250);
@@ -113,6 +118,7 @@
 :root, [data-theme], [data-tone],
 :is([data-theme='light'], [data-theme='warm']) :where(.an-workspace, .bp, .cv-workspace, .cw-workspace, .km-workspace, .lib-workspace, .mi-workspace, .narrative-workspace, .readiness, .research-lab, .rw, .scenes-workspace, .sc-workspace, .series-studio, .sl, .sd-workspace, .sb, .strat, .st-workspace, .tf-workspace, .tpl-workspace, .transcript-workspace) {
   --ws-accent: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --ws-accent-2: oklch(var(--accent-l) var(--accent-2-c, var(--accent-c)) var(--accent-2-h, var(--accent-h)));
   --accent: var(--ws-accent);
   --accent-soft: color-mix(in oklch, var(--accent) 12%, var(--bg-elevated));
   --accent-border: color-mix(in oklch, var(--accent) 55%, var(--border));

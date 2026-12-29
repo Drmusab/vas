@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-27T18:58:45.463Z",
+  "checkedAt": "2026-12-29T18:29:25.205Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -8,6 +8,10 @@
     },
     {
       "name": "AgendaList renders clean spacing around metadata separators",
+      "passed": true
+    },
+    {
+      "name": "New workspace form has no contract setup or contract fields",
       "passed": true
     },
     {
@@ -859,16 +863,9 @@
       "passed": true
     },
     {
-      "name": "Settings placeholder links Back to Home with no stale hardcoded demo subtitle",
-      "passed": true
-    },
-    {
-      "name": "No off-origin frontend requests or API calls",
-      "passed": true
-    },
-    {
-      "name": "No uncaught browser runtime errors",
-      "passed": true
+      "name": "Browser suite completion",
+      "passed": false,
+      "error": "Timed out waiting for /settings"
     }
   ],
   "uncaughtErrors": []

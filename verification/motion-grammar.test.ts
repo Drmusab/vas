@@ -45,10 +45,20 @@ import {
   smokeOut,
   paperIn,
   paperOut,
+  WSC_DIALOG_MOTION,
   burnOut,
   construct,
   constructStagger,
+  contrastRatioHex,
+  ensureContrastLightness,
+  hexToOklch,
+  inheritedScaleFrom,
+  oklchToHex,
+  resolveWscMotionTiming,
+  sampleSpringDecay,
+  wcagAccentReport,
 } from '../src/lib/shared/motion.ts';
+import { toneThemes } from '../src/lib/workspaces/catalog.ts';
 
 test('intent recipes and transition helpers follow one semantic grammar', () => {
   assert.equal(recipes[Intent.ENTER].easing, svelteEasing.decelerate);
@@ -708,4 +718,97 @@ test('UIF-02 Slice 3 & 4: consolidated narrative transitions and CSS architectur
   assert.ok(css.includes("[data-motion-profile='silent']"));
   assert.ok(css.includes("[data-motion-profile='calm']"));
   assert.ok(css.includes("[data-motion-profile='expressive']"));
+});
+
+test('WSC-01 Slice 3: OKLCH/sRGB round-trip and WCAG 2.1 contrast report across built-in tones and low-contrast custom colors', () => {
+  // Built-in tones pass WCAG AA non-text UI contrast (>= 3:1) in dark, light, and warm themes
+  for (const [name, theme] of Object.entries(toneThemes)) {
+    for (const surface of ['dark', 'light', 'warm'] as const) {
+      const report = wcagAccentReport(theme, surface);
+      assert.ok(
+        report.passesUi,
+        `Tone "${name}" failed UI contrast on ${surface}: ${report.accentOnSurfaceRatio}:1`,
+      );
+      assert.ok(
+        report.safeTextRatio >= 4.5,
+        `Tone "${name}" safe fallback failed 4.5:1 on ${surface}: ${report.safeTextRatio}:1`,
+      );
+    }
+  }
+
+  // Low-contrast custom accent honestly reports failure and computes a >= 4.5:1 safe fallback ink
+  const lowDark = wcagAccentReport({ hue: 240, chroma: 0.04, lightness: 0.28 }, 'dark');
+  assert.equal(lowDark.passesUi, false);
+  assert.equal(lowDark.passesText, false);
+  assert.ok(lowDark.safeTextRatio >= 4.5);
+
+  // Hex <-> OKLCH round-trip preserves hue and produces valid hex
+  const hex = oklchToHex(0.75, 0.12, 175);
+  assert.match(hex, /^#[0-9a-f]{6}$/);
+  const back = hexToOklch(hex);
+  assert.ok(back !== null);
+  assert.ok(Math.abs(back.hue - 175) < 5);
+
+  // Extreme / invalid inputs stay finite and safe
+  assert.equal(hexToOklch('not-a-color'), null);
+  assert.equal(contrastRatioHex('#ffffff', '#000000'), 21);
+  const safe = ensureContrastLightness(0.12, 80, '#f5f7f9', 4.5);
+  assert.ok(safe.ratio >= 4.5);
+});
+
+test('WSC-01 Slice 4: inherited scale derivation, bounded spring decay, policy composition, and ownership invariants', () => {
+  // Parent 0.85 -> child local 0.925 (composed world scale 0.85 * 0.925 = 0.78625)
+  assert.equal(inheritedScaleFrom(0.85, 0.5), 0.925);
+  assert.equal(inheritedScaleFrom(0.8, 0.5), 0.9);
+  assert.equal(
+    Math.round(WSC_DIALOG_MOTION.parentScale * WSC_DIALOG_MOTION.childLocalScale * 100000) / 100000,
+    WSC_DIALOG_MOTION.composedWorldScale,
+  );
+  assert.equal(inheritedScaleFrom(1, 0.5), 1);
+  assert.equal(inheritedScaleFrom(0, 0.5), 0.5);
+  assert.equal(inheritedScaleFrom(Number.NaN, 0.5), 1);
+  assert.equal(inheritedScaleFrom(-5, 2), 0);
+
+  // Bounded spring decay starts and ends cleanly at exact 0 across all damping regimes
+  for (const opts of [
+    { mass: 1, stiffness: 70, damping: 10, amplitude: 5 },
+    { mass: 1, stiffness: 100, damping: 20, amplitude: 5 },
+    { mass: 1, stiffness: 60, damping: 40, amplitude: 5 },
+  ]) {
+    const samples = sampleSpringDecay(opts, 360, 20);
+    assert.equal(samples.length, 21);
+    assert.equal(samples[0], 0);
+    assert.equal(samples[samples.length - 1], 0);
+    assert.ok(samples.every((v) => Number.isFinite(v) && Math.abs(v) <= 5.01));
+  }
+
+  // SSR default timing uses 200ms baseline
+  const ssrTiming = resolveWscMotionTiming();
+  assert.equal(ssrTiming.reduced, false);
+  assert.equal(ssrTiming.durationMs, 200);
+  assert.equal(ssrTiming.groupStepMs, 55);
+  assert.equal(ssrTiming.allowErrorCue, true);
+
+  // Architectural & CSS invariants: single motion owner, semantic groups, zero infinite/bypass loops
+  const dialogSrc = readFileSync(
+    new URL('../src/lib/components/workspaces/PortalDialog.svelte', import.meta.url),
+    'utf8',
+  );
+  const catalogSrc = readFileSync(
+    new URL('../src/lib/workspaces/catalog.ts', import.meta.url),
+    'utf8',
+  );
+  assert.ok(
+    !dialogSrc.includes(':nth-child('),
+    'Must use semantic data-wsc-group, never :nth-child',
+  );
+  assert.ok(!dialogSrc.includes('vp-border-loop'), 'No forbidden infinite border loop');
+  assert.ok(!dialogSrc.includes('vp-typing-glow'), 'No forbidden typing glow loop');
+  assert.ok(!dialogSrc.includes('vp-stress-cycle'), 'No forbidden stress cycle loop');
+  assert.ok(!/animation-iteration-count\s*:\s*infinite/.test(dialogSrc), 'No infinite animations');
+  assert.ok(dialogSrc.includes("data-wsc-group='1'") || dialogSrc.includes('data-wsc-group="1"'));
+  assert.ok(dialogSrc.includes('calc(1 - (1 - var(--wsc-parent-scale'));
+  assert.ok(!catalogSrc.includes('sampleSpringDecay'), 'catalog.ts must not own motion math');
+  assert.ok(!catalogSrc.includes('inheritedScaleFrom'), 'catalog.ts must not own motion math');
+  assert.ok(!catalogSrc.includes('doublePulseFrames'), 'catalog.ts must not own motion math');
 });

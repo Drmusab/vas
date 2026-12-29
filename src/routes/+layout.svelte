@@ -104,7 +104,11 @@
   import { provideSession } from '$lib/integration/session';
   import { evaluateScopedModuleAccess, resolvePortalLocation } from '$lib/workspaces/navigation';
   import { workspaceRegistry } from '$lib/workspaces/registry.svelte';
-  import { workspaceTones, themeForWorkspace } from '$lib/workspaces/catalog';
+  import {
+    workspaceTones,
+    themeForWorkspace,
+    secondaryThemeForWorkspace,
+  } from '$lib/workspaces/catalog';
   import {
     loadMemory,
     rememberHref,
@@ -1519,6 +1523,9 @@
       ? paletteOverride.chroma
       : paletteBase.chroma,
   );
+  let secondaryPalette = $derived(
+    activeWorkspace ? secondaryThemeForWorkspace(activeWorkspace) : null,
+  );
 
   $effect(() => {
     const id = activeWorkspace?.workspaceId;
@@ -1948,6 +1955,8 @@
     const previousTextScale = root.getAttribute('data-text-scale');
     const previousHue = root.style.getPropertyValue('--accent-h');
     const previousChroma = root.style.getPropertyValue('--accent-c');
+    const previousHue2 = root.style.getPropertyValue('--accent-2-h');
+    const previousChroma2 = root.style.getPropertyValue('--accent-2-c');
     const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
 
     const readStoredJson = (key: string): unknown => {
@@ -2226,6 +2235,10 @@
       else root.style.removeProperty('--accent-h');
       if (previousChroma) root.style.setProperty('--accent-c', previousChroma);
       else root.style.removeProperty('--accent-c');
+      if (previousHue2) root.style.setProperty('--accent-2-h', previousHue2);
+      else root.style.removeProperty('--accent-2-h');
+      if (previousChroma2) root.style.setProperty('--accent-2-c', previousChroma2);
+      else root.style.removeProperty('--accent-2-c');
       window.removeEventListener('pagehide', saveContext);
       document.removeEventListener('visibilitychange', saveHidden);
       window.clearInterval(registryTimer);
@@ -2271,9 +2284,18 @@
     if (activeWorkspace) {
       root.style.setProperty('--accent-h', String(paletteHue));
       root.style.setProperty('--accent-c', String(paletteChroma));
+      if (secondaryPalette) {
+        root.style.setProperty('--accent-2-h', String(secondaryPalette.hue));
+        root.style.setProperty('--accent-2-c', String(secondaryPalette.chroma));
+      } else {
+        root.style.removeProperty('--accent-2-h');
+        root.style.removeProperty('--accent-2-c');
+      }
     } else {
       root.style.removeProperty('--accent-h');
       root.style.removeProperty('--accent-c');
+      root.style.removeProperty('--accent-2-h');
+      root.style.removeProperty('--accent-2-c');
     }
   });
 
@@ -2379,6 +2401,8 @@
   data-theme={theme}
   style:--accent-h={activeWorkspace ? paletteHue : undefined}
   style:--accent-c={activeWorkspace ? paletteChroma : undefined}
+  style:--accent-2-h={activeWorkspace && secondaryPalette ? secondaryPalette.hue : undefined}
+  style:--accent-2-c={activeWorkspace && secondaryPalette ? secondaryPalette.chroma : undefined}
   class:workspace-motion={animateWorkspace}
   class:sidebar-collapsed={collapsed}
   class:editor-focus={portalScriptMode}

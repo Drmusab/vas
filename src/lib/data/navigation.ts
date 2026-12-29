@@ -390,6 +390,124 @@ export const UI_MESSAGES = {
   'common.cancel': { en: 'Cancel', ar: 'إلغاء' },
   'common.close': { en: 'Close', ar: 'إغلاق' },
   'common.save': { en: 'Save', ar: 'حفظ' },
+
+  // WSC-01: New Workspace Creation & Identity Experience
+  'wsc.title': { en: 'New workspace', ar: 'مساحة عمل جديدة' },
+  'wsc.subtitle': {
+    en: 'Create an isolated editorial scope for a channel or content niche. Saved in this browser catalog.',
+    ar: 'أنشئ نطاقًا تحريريًا معزولًا لقناة أو مجال محتوى. يُحفظ الفهرس محليًا في هذا المتصفح.',
+  },
+  'wsc.name.label': { en: 'Workspace name', ar: 'اسم مساحة العمل' },
+  'wsc.name.placeholder': {
+    en: 'e.g. Urban Atlas or تاريخ المدن',
+    ar: 'مثال: تاريخ المدن أو Urban Atlas',
+  },
+  'wsc.name.hint': {
+    en: 'Unique across active and archived workspaces (max 80 characters).',
+    ar: 'اسم فريد عبر المساحات النشطة والمؤرشفة (بحد أقصى 80 حرفًا).',
+  },
+  'wsc.name.suggestions': { en: 'Smart name ideas', ar: 'اقتراحات أسماء متاحة' },
+  'wsc.name.dismissSuggestions': { en: 'Hide ideas', ar: 'إخفاء الاقتراحات' },
+  'wsc.name.showSuggestions': { en: 'Show name ideas', ar: 'إظهار اقتراحات' },
+  'wsc.name.fingerprint': { en: 'Preview ID', ar: 'معرّف المعاينة' },
+  'wsc.domain.detected': { en: 'Detected focus', ar: 'المجال المقترح' },
+  'wsc.domain.apply': { en: 'Apply suggestion', ar: 'تطبيق الاقتراح' },
+  'wsc.domain.undo': { en: 'Undo', ar: 'تراجع' },
+  'wsc.template.legend': { en: 'Start from a template', ar: 'ابدأ من قالب' },
+  'wsc.template.emptyTitle': { en: 'No template (Empty workspace)', ar: 'بدون قالب (مساحة فارغة)' },
+  'wsc.template.emptyDesc': {
+    en: 'Starts completely empty — zero starter projects, milestones, or drafts.',
+    ar: 'تبدأ فارغة تمامًا — دون أي مشاريع أو مواعيد أو مسودات مسبقة.',
+  },
+  'wsc.template.searchPlaceholder': {
+    en: 'Search templates by topic, tag, or format…',
+    ar: 'ابحث في القوالب حسب الموضوع أو الوسم أو النوع…',
+  },
+  'wsc.template.searchAria': {
+    en: 'Search workspace templates',
+    ar: 'البحث في قوالب مساحات العمل',
+  },
+  'wsc.template.noResults': {
+    en: 'No templates match this search. Clear filters or start without a template.',
+    ar: 'لا توجد قوالب مطابقة لهذا البحث. امسح التصفية أو ابدأ بدون قالب.',
+  },
+  'wsc.template.importJson': { en: 'Import custom JSON', ar: 'استيراد قالب JSON مخصص' },
+  'wsc.template.importHint': {
+    en: 'Session-only custom template (max 64 KB). Validated strictly before selection; never creates a workspace or signs governance.',
+    ar: 'قالب مخصص للجلسة الحالية فقط (بحد أقصى 64 كيلوبايت). يُفحص بدقة قبل اختياره ولا ينشئ مساحة تلقائيًا.',
+  },
+  'wsc.template.customBadge': { en: 'Custom (session)', ar: 'مخصص (للجلسة)' },
+  'wsc.template.removeCustom': { en: 'Remove custom template', ar: 'إزالة القالب المخصص' },
+  'wsc.niche.label': { en: 'Niche description', ar: 'وصف المجال والغرض' },
+  'wsc.niche.placeholder': {
+    en: 'e.g. Urban history, documentary essays, or clinical explainers',
+    ar: 'مثال: التاريخ الحضري، وثائقيات الخرائط، أو شروحات طبية مبسطة',
+  },
+  'wsc.niche.localDraftBtn': { en: 'Local suggestion', ar: 'اقتراح محلي' },
+  'wsc.niche.localDraftBadge': {
+    en: 'Local deterministic suggestion (no AI / network)',
+    ar: 'اقتراح محلي حتمي (بدون ذكاء اصطناعي أو شبكة)',
+  },
+  'wsc.niche.applyDraft': { en: 'Use suggestion', ar: 'اعتماد الاقتراح' },
+  'wsc.niche.dismissDraft': { en: 'Dismiss', ar: 'تجاهل' },
+  'wsc.tags.label': { en: 'Tags (optional)', ar: 'الوسوم (اختياري)' },
+  'wsc.tags.placeholder': {
+    en: 'Add tag and press Enter or comma…',
+    ar: 'أضف وسمًا واضغط Enter أو فاصلة…',
+  },
+  'wsc.tags.hint': {
+    en: 'Up to 8 tags, max 24 characters each. Used for filtering and organization.',
+    ar: 'حتى 8 وسوم، بحد أقصى 24 حرفًا لكل وسم، للتصفية والتنظيم.',
+  },
+  'wsc.tags.add': { en: 'Add', ar: 'إضافة' },
+  'wsc.kind.label': { en: 'Workspace lifecycle', ar: 'نوع مساحة العمل' },
+  'wsc.kind.active': { en: 'Active (Production)', ar: 'نشطة (إنتاجية)' },
+  'wsc.kind.draft': { en: 'Draft (Planning)', ar: 'مسودة (تخطيط)' },
+  'wsc.kind.paused': { en: 'Paused', ar: 'متوقفة مؤقتًا' },
+  'wsc.kind.disposable': { en: 'Disposable (Sandbox with TTL)', ar: 'مؤقتة (تجريبية بمهلة خمول)' },
+  'wsc.ttl.label': { en: 'Archive after days of inactivity', ar: 'الأرشفة بعد أيام من الخمول' },
+  'wsc.appearance.legend': { en: 'Appearance & live identity', ar: 'المظهر والهوية الحية' },
+  'wsc.appearance.suggested': { en: 'Suggested', ar: 'مقترح' },
+  'wsc.appearance.customToggle': {
+    en: 'Custom primary & secondary colors',
+    ar: 'ألوان أساسية وثانوية مخصصة',
+  },
+  'wsc.appearance.primary': { en: 'Primary accent', ar: 'اللون الأساسي' },
+  'wsc.appearance.secondary': { en: 'Secondary accent (optional)', ar: 'اللون الثانوي (اختياري)' },
+  'wsc.appearance.enableSecondary': { en: 'Use secondary accent', ar: 'تفعيل لون ثانوي' },
+  'wsc.appearance.reset': { en: 'Use preset tone', ar: 'العودة للون القالب' },
+  'wsc.appearance.contrast': { en: 'Contrast check', ar: 'فحص التباين' },
+  'wsc.appearance.preview': { en: 'Live identity preview', ar: 'معاينة الهوية الحية' },
+  'wsc.appearance.previewNote': {
+    en: 'Preview only — scoped inside this window with zero global theme changes.',
+    ar: 'معاينة محصورة داخل هذه النافذة ولا تغيّر سمة التطبيق قبل الإنشاء.',
+  },
+  'wsc.appearance.previewModeToggle': { en: 'Inspect light/dark card', ar: 'معاينة فاتح/داكن' },
+  'wsc.summary.title': { en: 'Creation summary', ar: 'ملخص الإنشاء' },
+  'wsc.summary.emptyNote': {
+    en: 'Creates 1 isolated workspace with 0 starter projects and 0 scheduled milestones.',
+    ar: 'سيتم إنشاء مساحة عمل معزولة واحدة بدون مشاريع أو مواعيد أولية.',
+  },
+  'wsc.summary.projects': { en: 'Starter projects (Draft)', ar: 'مشاريع البداية (مسودة)' },
+  'wsc.summary.milestones': { en: 'Resolved milestones', ar: 'المواعيد المحسوبة' },
+  'wsc.summary.outputs': { en: 'Suggested outputs', ar: 'المخرجات المقترحة' },
+  'wsc.summary.recommendations': {
+    en: 'Advisory recommendations (never auto-connected or activated)',
+    ar: 'توصيات إرشادية (لا تُربط القنوات أو تُفعّل الوكلاء تلقائيًا)',
+  },
+  'wsc.gov.title': {
+    en: 'Optional unsigned governance preset',
+    ar: 'حوكمة مقترحة غير موقّعة (اختياري)',
+  },
+  'wsc.gov.optIn': {
+    en: 'Attach unsigned governance draft (requires later human review and signing)',
+    ar: 'إرفاق مسودة الحوكمة غير الموقّعة (تتطلب مراجعة وتوقيعًا بشريًا لاحقًا)',
+  },
+  'wsc.gov.proposalNotice': {
+    en: 'Proposal placeholder only — never assigns a real person, signs automatically, or guarantees domain approval.',
+    ar: 'مسودة مقترحة فقط — لا تعيّن شخصًا فعليًا ولا توقّع تلقائيًا ولا تمثل اعتمادًا رسميًا.',
+  },
+  'wsc.submit': { en: 'Create workspace', ar: 'إنشاء مساحة العمل' },
 } as const satisfies Record<string, { en: string; ar: string }>;
 
 export type UiMessageKey = keyof typeof UI_MESSAGES;

@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-27T18:55:25.689Z",
+  "checkedAt": "2026-12-29T18:36:33.216Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -7,19 +7,39 @@
       "passed": true
     },
     {
-      "name": "Start project Quick Action opens explicit target workspace chooser when multiple workspaces exist",
+      "name": "Import assets opens an explicit workspace chooser",
       "passed": true
     },
     {
-      "name": "Explicit workspace choice opens New Project dialog scoped strictly to History",
+      "name": "Workspace-owned New Project opens the History dialog",
       "passed": true
     },
     {
-      "name": "Quick Idea Capture writes to canonical Ideas Lab and increments session count",
+      "name": "Ideas Lab exposes its canonical idea creation dialog in History",
       "passed": true
     },
     {
-      "name": "Review mode displays unified Decision Queue and Activity Mirror with honest first-visit Since You Were Away",
+      "name": "Idea creation appears on the scoped Ideas board",
+      "passed": true
+    },
+    {
+      "name": "Settings contains display studios and the relocated accessibility controls",
+      "passed": true
+    },
+    {
+      "name": "Accessibility settings update contrast, text size and date preview",
+      "passed": true
+    },
+    {
+      "name": "Home keeps display preferences without rendering their controls",
+      "passed": true
+    },
+    {
+      "name": "Settings restores the saved accessibility values",
+      "passed": true
+    },
+    {
+      "name": "Review mode displays unified Decision Queue and Activity Mirror with the recorded previous visit",
       "passed": true
     },
     {
@@ -31,7 +51,7 @@
       "passed": true
     },
     {
-      "name": "Home mode switching remains responsive ([17.3,29.7,31.3,33.4,35.5]ms, 586 DOM nodes)",
+      "name": "Home mode switching remains responsive ([19.3,32.5,35,31.9,33.2]ms, 560 DOM nodes)",
       "passed": true
     },
     {

@@ -37,6 +37,7 @@ import {
   type Workspace,
   type WorkspaceHealthReport,
 } from './catalog.ts';
+import { DEFAULT_PRIORITY_WEIGHTS, type HomePriorityWeights } from './home-preferences.ts';
 import type { WorkspaceInboxItem } from './inbox.ts';
 import { portalHref } from './navigation.ts';
 
@@ -215,6 +216,12 @@ export interface HomeSystemHealthSummary {
   readonly doctorFindings: readonly HomeDoctorFinding[];
 }
 
+export interface HomePriorityFactors {
+  readonly impact: number;
+  readonly urgency: number;
+  readonly dependency: number;
+}
+
 export interface HomeNextBestAction {
   readonly workspace: Workspace;
   readonly attentionId: string | null;
@@ -225,6 +232,10 @@ export interface HomeNextBestAction {
   readonly href: string;
   readonly projectRef?: { readonly workspaceId: string; readonly projectId: string };
   readonly signal?: WorkspaceInboxItem;
+  readonly isHardBlocker: boolean;
+  readonly priorityScore: number;
+  readonly priorityFactors: HomePriorityFactors;
+  readonly priorityEvidence: readonly string[];
 }
 
 export interface HomeLaunchSummary {
@@ -281,6 +292,7 @@ export interface HomeCommandCenterInput {
   readonly nowIso: string;
   readonly displayZone: string;
   readonly previousVisitIso: string | null;
+  readonly priorityWeights?: HomePriorityWeights;
 }
 
 export interface HomeCommandCenterModel {
@@ -392,7 +404,109 @@ function calendarDaysBetween(earlierDay: string, laterDay: string): number {
 function severityRank(s: AttentionSeverity): number {
   return s === 'critical' ? 0 : s === 'warning' ? 1 : 2;
 }
+// ── Smart Priority Engine: transparent, deterministic factor scoring ──
+const PRIORITY_FLOOR = 0.05;
+const PRIORITY_NEUTRAL = 0.5; // unknown coverage is NEVER converted to zero
 
+const KIND_IMPACT_BASE: Record<HomeNextBestAction['kind'], number> = {
+  blocker: 1,
+  approval: 0.85,
+  overdue: 0.8,
+  signal: 0.6,
+  draft: 0.45,
+  create: 0.3,
+  open: 0.3,
+};
+
+function clampFactor(value: number): number {
+  if (!Number.isFinite(value)) return PRIORITY_NEUTRAL;
+  return Math.min(1, Math.max(PRIORITY_FLOOR, value));
+}
+
+export function normalizePriorityWeights(
+  weights: HomePriorityWeights | undefined,
+): HomePriorityWeights {
+  const clamp = (n: unknown, fallback: number): number =>
+    typeof n === 'number' && Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : fallback;
+  const next: HomePriorityWeights = {
+    impact: clamp(weights?.impact, DEFAULT_PRIORITY_WEIGHTS.impact),
+    urgency: clamp(weights?.urgency, DEFAULT_PRIORITY_WEIGHTS.urgency),
+    dependency: clamp(weights?.dependency, DEFAULT_PRIORITY_WEIGHTS.dependency),
+  };
+  return next.impact + next.urgency + next.dependency === 0 ? DEFAULT_PRIORITY_WEIGHTS : next;
+}
+
+/** Weighted geometric mean preserves the multiplicative impact × time × dependency semantics. */
+export function combinePriorityScore(
+  factors: HomePriorityFactors,
+  weights: HomePriorityWeights,
+): number {
+  const total = weights.impact + weights.urgency + weights.dependency;
+  if (total <= 0) return 0;
+  const logMean =
+    (weights.impact * Math.log(factors.impact) +
+      weights.urgency * Math.log(factors.urgency) +
+      weights.dependency * Math.log(factors.dependency)) /
+    total;
+  return Math.round(Math.exp(logMean) * 1000) / 1000;
+}
+
+export function priorityImpact(
+  severity: AttentionSeverity,
+  kind: HomeNextBestAction['kind'],
+  isHardBlocker: boolean,
+  readinessBlockerCount: number,
+): number {
+  const severityBase = severity === 'critical' ? 1 : severity === 'warning' ? 0.65 : 0.35;
+  return clampFactor(
+    0.5 * severityBase +
+      0.5 * KIND_IMPACT_BASE[kind] +
+      (isHardBlocker ? 0.15 : 0) +
+      Math.min(readinessBlockerCount, 4) * 0.05,
+  );
+}
+
+export function priorityUrgency(
+  todayLocal: string,
+  dueDay: string | null,
+  ageHours: number | null,
+  slaHours: number | null,
+  ttlDaysLeft: number | null,
+  nextMilestoneDays: number | null,
+): number {
+  const signals: number[] = [];
+  if (dueDay) {
+    signals.push(dueDay < todayLocal ? 1 : Math.exp(-calendarDaysBetween(todayLocal, dueDay) / 7));
+  }
+  if (ageHours !== null && slaHours !== null && slaHours > 0) {
+    signals.push(clampFactor(ageHours / slaHours));
+  }
+  if (ttlDaysLeft !== null) signals.push(1 / (1 + Math.max(0, ttlDaysLeft)));
+  if (nextMilestoneDays !== null) signals.push(Math.exp(-Math.max(0, nextMilestoneDays) / 7));
+  return signals.length === 0 ? PRIORITY_NEUTRAL : clampFactor(Math.max(...signals));
+}
+
+export function priorityDependency(
+  category: AttentionCategory | null,
+  isHardBlocker: boolean,
+  blockedHandoffCount: number,
+  readiness: HomeReadinessSample | undefined,
+): number {
+  let base = 0.2; // no known downstream dependency
+  if (isHardBlocker) base = 0.9;
+  else if (category === 'approval' || category === 'permission' || category === 'conflict')
+    base = 0.7;
+  else if (category === 'release') base = 0.6;
+  if (
+    readiness &&
+    (readiness.gateState === 'HOLD' ||
+      readiness.gateState === 'NO-GO' ||
+      readiness.gateState === 'AWAITING_AUTH')
+  ) {
+    base = Math.max(base, 0.5 + Math.min(readiness.blockerCount, 3) * 0.1);
+  }
+  return clampFactor(base + Math.min(blockedHandoffCount, 3) * 0.05);
+}
 export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): HomeCommandCenterModel {
   const activeWorkspaces = input.catalog.workspaces.filter((ws) => !ws.archived);
   const activeWsMap = new Map(activeWorkspaces.map((ws) => [ws.workspaceId, ws]));
@@ -976,7 +1090,6 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
       href: finding.href,
     });
   }
-
   // 3i) Low-priority informational noise: auto-archived TTL notices (can be hidden by user noise filter)
   for (const ws of input.pendingAutoArchive) {
     addAttention({
@@ -1053,78 +1166,190 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
       : ''
   }.`;
 
-  // ── 5. Next Best Action (strictly one prioritized action per active workspace) ──
+  // ── 5. Smart Priority Engine — best action per workspace, ranked impact × time × deps ──
+  const priorityWeights = normalizePriorityWeights(input.priorityWeights);
   const nextBestActions: HomeNextBestAction[] = [];
+
+  const blockedHandoffsByWs = new Map<string, number>();
+  for (const event of awareness.blockedHandoffs) {
+    const id = event.scope.workspaceId;
+    blockedHandoffsByWs.set(id, (blockedHandoffsByWs.get(id) ?? 0) + 1);
+  }
+
+  // Hard blockers stay pinned above everything: slider weights must never suppress them.
+  const comparePriority = (a: HomeNextBestAction, b: HomeNextBestAction): number => {
+    if (a.isHardBlocker !== b.isHardBlocker) return a.isHardBlocker ? -1 : 1;
+    if (a.priorityScore !== b.priorityScore) return b.priorityScore - a.priorityScore;
+    if (severityRank(a.severity) !== severityRank(b.severity)) {
+      return severityRank(a.severity) - severityRank(b.severity);
+    }
+    return a.workspace.workspaceId.localeCompare(b.workspace.workspaceId);
+  };
+
+  type ActionSeed = Omit<
+    HomeNextBestAction,
+    'isHardBlocker' | 'priorityScore' | 'priorityFactors' | 'priorityEvidence'
+  >;
+
   for (const ws of activeWorkspaces) {
-    const wsAttention = visibleAttentionItems.find(
-      (i) => i.workspaceId === ws.workspaceId && i.isSignal,
+    const wsProjects = input.catalog.projects.filter(
+      (p) => p.workspaceId === ws.workspaceId && !p.archived,
     );
-    if (wsAttention) {
+    const ttlDaysLeft = ttlDaysRemaining(ws, input.nowIso);
+    const upcomingDays = wsProjects
+      .flatMap((p) => p.milestones.map((m) => m.date))
+      .filter((day) => day >= todayLocal)
+      .map((day) => calendarDaysBetween(todayLocal, day));
+    const nextMilestoneDays = upcomingDays.length > 0 ? Math.min(...upcomingDays) : null;
+    const blockedHandoffCount = blockedHandoffsByWs.get(ws.workspaceId) ?? 0;
+
+    const scoreCandidate = (
+      seed: ActionSeed,
+      attention: HomeAttentionItem | null,
+    ): HomeNextBestAction => {
+      const ref = seed.projectRef;
+      const readiness = ref
+        ? input.readinessSamples.find(
+            (s) => s.workspaceId === ref.workspaceId && s.projectId === ref.projectId,
+          )
+        : undefined;
+      const isHardBlocker = attention?.isHardBlocker ?? false;
+      const factors: HomePriorityFactors = {
+        impact: priorityImpact(
+          seed.severity,
+          seed.kind,
+          isHardBlocker,
+          readiness?.blockerCount ?? 0,
+        ),
+        urgency: priorityUrgency(
+          todayLocal,
+          attention?.dueDay ?? null,
+          attention?.ageHours ?? null,
+          attention?.slaHours ?? null,
+          ttlDaysLeft,
+          nextMilestoneDays,
+        ),
+        dependency: priorityDependency(
+          attention?.category ?? null,
+          isHardBlocker,
+          blockedHandoffCount,
+          readiness,
+        ),
+      };
+      const evidence: string[] = [isHardBlocker ? 'hard blocker' : `kind: ${seed.kind}`];
+      if (attention?.dueDay) evidence.push(`due ${attention.dueDay}`);
+      else if (attention && attention.slaHours !== null && attention.ageHours !== null) {
+        evidence.push(`age ${Math.round(attention.ageHours)}h / SLA ${attention.slaHours}h`);
+      } else if (nextMilestoneDays !== null) {
+        evidence.push(`next milestone in ${nextMilestoneDays}d`);
+      } else evidence.push('time unknown (neutral)');
+      if (ttlDaysLeft !== null && ttlDaysLeft <= 3) evidence.push(`TTL ${ttlDaysLeft}d`);
+      if (blockedHandoffCount > 0) evidence.push(`${blockedHandoffCount} blocked handoff(s)`);
+      if (
+        readiness &&
+        readiness.gateState !== 'GO' &&
+        readiness.gateState !== 'EMPTY' &&
+        readiness.gateState !== 'STALE'
+      ) {
+        evidence.push(`gate ${readiness.gateState} · ${readiness.blockerCount} blocker(s)`);
+      }
+      return {
+        ...seed,
+        isHardBlocker,
+        priorityFactors: factors,
+        priorityScore: combinePriorityScore(factors, priorityWeights),
+        priorityEvidence: evidence,
+      };
+    };
+
+    const candidates: HomeNextBestAction[] = [];
+    for (const wsAttention of visibleAttentionItems.filter(
+      (i) => i.workspaceId === ws.workspaceId && i.isSignal,
+    )) {
       const signalMatch = wsAttention.promoteSignalId
         ? input.inbox.find(
             (x) => x.workspaceId === ws.workspaceId && x.signalId === wsAttention.promoteSignalId,
           )
         : undefined;
-      nextBestActions.push({
-        workspace: ws,
-        attentionId: wsAttention.id,
-        kind: wsAttention.isHardBlocker
-          ? 'blocker'
-          : wsAttention.category === 'approval'
-            ? 'approval'
-            : wsAttention.category === 'signal'
-              ? 'signal'
-              : 'overdue',
-        severity: wsAttention.severity,
-        label: wsAttention.title,
-        reason: wsAttention.reason,
-        href: wsAttention.href,
-        ...(wsAttention.projectId
-          ? { projectRef: { workspaceId: ws.workspaceId, projectId: wsAttention.projectId } }
-          : {}),
-        ...(signalMatch ? { signal: signalMatch } : {}),
-      });
-      continue;
+      candidates.push(
+        scoreCandidate(
+          {
+            workspace: ws,
+            attentionId: wsAttention.id,
+            kind: wsAttention.isHardBlocker
+              ? 'blocker'
+              : wsAttention.category === 'approval'
+                ? 'approval'
+                : wsAttention.category === 'signal'
+                  ? 'signal'
+                  : 'overdue',
+            severity: wsAttention.severity,
+            label: wsAttention.title,
+            reason: wsAttention.reason,
+            href: wsAttention.href,
+            ...(wsAttention.projectId
+              ? { projectRef: { workspaceId: ws.workspaceId, projectId: wsAttention.projectId } }
+              : {}),
+            ...(signalMatch ? { signal: signalMatch } : {}),
+          },
+          wsAttention,
+        ),
+      );
     }
-    const wsProjects = input.catalog.projects.filter(
-      (p) => p.workspaceId === ws.workspaceId && !p.archived,
-    );
-    const draft = wsProjects.find((p) => p.status === 'Draft');
-    if (draft) {
-      nextBestActions.push({
-        workspace: ws,
-        attentionId: null,
-        kind: 'draft',
-        severity: 'info',
-        label: `Continue draft "${draft.title}"`,
-        reason: 'Active Draft project ready for editing',
-        href: portalHref(draft),
-        projectRef: { workspaceId: draft.workspaceId, projectId: draft.projectId },
-      });
-      continue;
+    if (candidates.length === 0) {
+      const draft = wsProjects.find((p) => p.status === 'Draft');
+      if (draft) {
+        candidates.push(
+          scoreCandidate(
+            {
+              workspace: ws,
+              attentionId: null,
+              kind: 'draft',
+              severity: 'info',
+              label: `Continue draft "${draft.title}"`,
+              reason: 'Active Draft project ready for editing',
+              href: portalHref(draft),
+              projectRef: { workspaceId: draft.workspaceId, projectId: draft.projectId },
+            },
+            null,
+          ),
+        );
+      } else if (wsProjects.length === 0) {
+        candidates.push(
+          scoreCandidate(
+            {
+              workspace: ws,
+              attentionId: null,
+              kind: 'create',
+              severity: 'info',
+              label: 'Create first project in this workspace',
+              reason: 'Workspace has no active projects yet',
+              href: portalHref(ws),
+            },
+            null,
+          ),
+        );
+      } else {
+        candidates.push(
+          scoreCandidate(
+            {
+              workspace: ws,
+              attentionId: null,
+              kind: 'open',
+              severity: 'info',
+              label: `Resume ${ws.name}`,
+              reason: `${wsProjects.length} active project(s) in workspace`,
+              href: portalHref(ws),
+            },
+            null,
+          ),
+        );
+      }
     }
-    if (wsProjects.length === 0) {
-      nextBestActions.push({
-        workspace: ws,
-        attentionId: null,
-        kind: 'create',
-        severity: 'info',
-        label: 'Create first project in this workspace',
-        reason: 'Workspace has no active projects yet',
-        href: portalHref(ws),
-      });
-      continue;
-    }
-    nextBestActions.push({
-      workspace: ws,
-      attentionId: null,
-      kind: 'open',
-      severity: 'info',
-      label: `Resume ${ws.name}`,
-      reason: `${wsProjects.length} active project(s) in workspace`,
-      href: portalHref(ws),
-    });
+    candidates.sort(comparePriority);
+    nextBestActions.push(candidates[0]);
   }
+  nextBestActions.sort(comparePriority);
 
   // ── 6. Launch Coordination Summary ──
   const launchItems = visibleAttentionItems.filter(
