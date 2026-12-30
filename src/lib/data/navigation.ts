@@ -508,6 +508,98 @@ export const UI_MESSAGES = {
     ar: 'مسودة مقترحة فقط — لا تعيّن شخصًا فعليًا ولا توقّع تلقائيًا ولا تمثل اعتمادًا رسميًا.',
   },
   'wsc.submit': { en: 'Create workspace', ar: 'إنشاء مساحة العمل' },
+
+  // WSC-02: Gallery, Composition, Dry-Run, Clone, Lifecycle, Clock & Stress Preview
+  'wsc.mode.template': { en: 'Blank / Template', ar: 'فارغة / من قالب' },
+  'wsc.mode.clone': { en: 'Copy existing workspace', ar: 'نسخ مساحة عمل قائمة' },
+  'wsc.gallery.results': { en: '{count} template(s)', ar: '{count} قالب/قوالب' },
+  'wsc.gallery.shortcutHint': { en: 'Press / to search', ar: 'اضغط / للبحث' },
+  'wsc.gallery.clearFilters': { en: 'Clear filters', ar: 'مسح التصفية' },
+  'wsc.gallery.archiveToggle': {
+    en: 'Archived templates ({count})',
+    ar: 'القوالب المؤرشفة ({count})',
+  },
+  'wsc.gallery.pinned': { en: 'Pinned', ar: 'مثبّت' },
+  'wsc.gallery.recent': { en: 'Recent', ar: 'مستخدم مؤخرًا' },
+  'wsc.gallery.pin': { en: 'Pin template', ar: 'تثبيت القالب' },
+  'wsc.gallery.unpin': { en: 'Unpin template', ar: 'إلغاء التثبيت' },
+  'wsc.gallery.details': { en: 'Details', ar: 'التفاصيل' },
+  'wsc.gallery.hideDetails': { en: 'Back', ar: 'عودة' },
+  'wsc.gallery.revive': { en: 'Show in gallery', ar: 'إظهار في المعرض' },
+  'wsc.gallery.archiveBack': { en: 'Return to archive', ar: 'إعادة للأرشيف' },
+  'wsc.gallery.suggest': { en: 'Suggest template', ar: 'اقتراح قالب' },
+  'wsc.gallery.requestRefresh': { en: 'Request refresh', ar: 'طلب تحديث القالب' },
+  'wsc.parts.title': { en: 'Included parts & composition', ar: 'الأجزاء المضمّنة والتركيب' },
+  'wsc.parts.projects': {
+    en: 'Starter projects & milestones (seeds drafts)',
+    ar: 'مشاريع البداية والمواعيد (تُنشأ كمسودات)',
+  },
+  'wsc.parts.channels': {
+    en: 'Channel recommendations (advisory)',
+    ar: 'توصيات القنوات (إرشادية)',
+  },
+  'wsc.parts.agents': { en: 'Agent recommendations (advisory)', ar: 'توصيات الوكلاء (إرشادية)' },
+  'wsc.mixer.label': { en: 'Governance preset source', ar: 'مصدر مسودة الحوكمة' },
+  'wsc.mixer.sameAsBase': { en: 'Same as selected template', ar: 'نفس القالب المختار' },
+  'wsc.gov.advanced': {
+    en: 'Customize unsigned governance targets',
+    ar: 'تخصيص أهداف الحوكمة غير الموقّعة',
+  },
+  'wsc.gov.approvalHours': { en: 'Approval max (hours)', ar: 'أقصى مهلة اعتماد (ساعة)' },
+  'wsc.gov.successPct': { en: 'Task success target (%)', ar: 'هدف نجاح المهام (%)' },
+  'wsc.gov.reviewCadence': { en: 'Review cadence (days)', ar: 'وتيرة المراجعة (أيام)' },
+  'wsc.gov.agentFamilies': {
+    en: 'Allowed agent families (comma-separated)',
+    ar: 'عائلات الوكلاء المسموحة (مفصولة بفاصلة)',
+  },
+  'wsc.gov.resetDefaults': { en: 'Reset to source defaults', ar: 'استعادة افتراضيات المصدر' },
+  'wsc.gov.targetDisclaimer': {
+    en: 'SLA values are draft targets, not measured production performance.',
+    ar: 'قيم SLA هي أهداف مقترحة وليست أداءً فعليًا مُقاسًا.',
+  },
+  'wsc.dryRun.button': { en: 'Run local dry-run check', ar: 'فحص محلي غير مُعدِّل (Dry-run)' },
+  'wsc.dryRun.title': { en: 'Local dry-run receipt', ar: 'إيصال الفحص المحلي' },
+  'wsc.dryRun.stale': {
+    en: 'Draft changed since last dry-run — run check again.',
+    ar: 'تغيّرت المسودة بعد آخر فحص — أعد تشغيل الفحص.',
+  },
+  'wsc.clock.title': {
+    en: 'Template schedule & review clock (informational)',
+    ar: 'ساعة القالب والمراجعة (معلوماتية فقط)',
+  },
+  'wsc.clock.startDemo': { en: 'Preview rhythm', ar: 'معاينة الإيقاع' },
+  'wsc.clock.stopDemo': { en: 'Stop preview', ar: 'إيقاف المعاينة' },
+  'wsc.clock.demoCaption': {
+    en: 'Compressed illustration (400 ms/day, capped 2–16 s) — not real time or a booking.',
+    ar: 'توضيح مضغوط (400 مللي ثانية/يوم، بين 2 و16 ثانية) — ليس وقتًا حقيقيًا ولا حجزًا.',
+  },
+  'wsc.clone.title': { en: 'Copy an existing workspace', ar: 'نسخ مساحة عمل قائمة' },
+  'wsc.clone.source': { en: 'Source workspace', ar: 'مساحة العمل المصدر' },
+  'wsc.clone.includeProjects': {
+    en: 'Include active project plans (copied cleanly as Draft)',
+    ar: 'تضمين خطط المشاريع النشطة (تُنسخ كمسودات Draft فقط)',
+  },
+  'wsc.clone.omitNote': {
+    en: 'Never copied: signed contracts, credentials, active jobs, approvals, calendar bookings, or live publishing state.',
+    ar: 'لا يُنسخ أبدًا: العقود الموقّعة، بيانات الاعتماد، المهام الجارية، الاعتمادات، حجوزات التقويم، أو حالة النشر.',
+  },
+  'wsc.clone.submit': { en: 'Create copied workspace', ar: 'إنشاء نسخة مساحة العمل' },
+  'wsc.request.title': {
+    en: 'Export request locally — share manually',
+    ar: 'تصدير الطلب محليًا — للمشاركة اليدوية',
+  },
+  'wsc.request.nameLabel': { en: 'Request title', ar: 'عنوان الطلب' },
+  'wsc.request.notesLabel': {
+    en: 'Details / requested changes',
+    ar: 'التفاصيل أو التعديلات المقترحة',
+  },
+  'wsc.request.download': { en: 'Download JSON', ar: 'تنزيل JSON' },
+  'wsc.request.copy': { en: 'Copy JSON', ar: 'نسخ JSON' },
+  'wsc.preview.card': { en: 'Card', ar: 'بطاقة' },
+  'wsc.preview.sidebar': { en: 'Sidebar', ar: 'شريط جانبي' },
+  'wsc.preview.notification': { en: 'Notification mock', ar: 'معاينة إشعار' },
+  'wsc.preview.demoStart': { en: 'Cycle preview', ar: 'عرض السياقات' },
+  'wsc.preview.demoStop': { en: 'Stop cycle', ar: 'إيقاف العرض' },
 } as const satisfies Record<string, { en: string; ar: string }>;
 
 export type UiMessageKey = keyof typeof UI_MESSAGES;

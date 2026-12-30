@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-29T18:36:33.216Z",
+  "checkedAt": "2026-12-30T03:38:49.460Z",
   "method": "Isolated headless Chrome over loopback; DOM-driven UI tests against production build",
   "checks": [
     {
@@ -51,7 +51,7 @@
       "passed": true
     },
     {
-      "name": "Home mode switching remains responsive ([19.3,32.5,35,31.9,33.2]ms, 560 DOM nodes)",
+      "name": "Home mode switching remains responsive ([24.1,33.5,32.2,34.3,32.3]ms, 561 DOM nodes)",
       "passed": true
     },
     {

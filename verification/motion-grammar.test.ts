@@ -55,8 +55,10 @@ import {
   inheritedScaleFrom,
   oklchToHex,
   resolveWscMotionTiming,
+  resolveWscSurfaceEffect,
   sampleSpringDecay,
   wcagAccentReport,
+  wscLogicalWipeFrames,
 } from '../src/lib/shared/motion.ts';
 import { toneThemes } from '../src/lib/workspaces/catalog.ts';
 
@@ -811,4 +813,80 @@ test('WSC-01 Slice 4: inherited scale derivation, bounded spring decay, policy c
   assert.ok(!catalogSrc.includes('sampleSpringDecay'), 'catalog.ts must not own motion math');
   assert.ok(!catalogSrc.includes('inheritedScaleFrom'), 'catalog.ts must not own motion math');
   assert.ok(!catalogSrc.includes('doublePulseFrames'), 'catalog.ts must not own motion math');
+});
+
+test('WSC-02D: unified surface effect arbiter precedence, RTL wipe sign flip, and zero anti-patterns', () => {
+  // Policy/accessibility gate beats every interaction and advisory cue
+  for (const gate of [
+    { reducedMotion: true },
+    { forcedColors: true },
+    { hidden: true },
+    { perfBudget: true },
+    { silentProfile: true },
+  ]) {
+    const res = resolveWscSurfaceEffect({
+      ...gate,
+      processing: true,
+      rejected: true,
+      selecting: true,
+      clockDemo: true,
+      recommended: true,
+    });
+    assert.equal(res.effect, 'none');
+    assert.equal(res.durationMs, 0);
+    assert.equal(res.maxIterations, 0);
+    assert.equal(res.blockedByPolicy, true);
+  }
+
+  // Real processing beats reject/user/advisory cues (with zero fake delay)
+  const proc = resolveWscSurfaceEffect({ processing: true, rejected: true, selecting: true });
+  assert.equal(proc.effect, 'pending');
+  assert.equal(proc.durationMs, 0);
+
+  // Reject beats selecting & advisory cues and stays strictly one-shot
+  const rej = resolveWscSurfaceEffect({ rejected: true, selecting: true, recommended: true });
+  assert.equal(rej.effect, 'reject');
+  assert.equal(rej.durationMs, WSC_DIALOG_MOTION.rejectShakeMs);
+  assert.equal(rej.maxIterations, 1);
+
+  // Explicit user cues beat advisory cues and stay one-shot
+  const sel = resolveWscSurfaceEffect({ selecting: true, clockDemo: true, recommended: true });
+  assert.equal(sel.effect, 'selecting');
+  assert.equal(sel.maxIterations, 1);
+
+  const valid = resolveWscSurfaceEffect({ validFirstTransition: true, typing: true });
+  assert.equal(valid.effect, 'valid-bounce');
+  assert.equal(valid.durationMs, WSC_DIALOG_MOTION.checkBounceMs);
+
+  const typing = resolveWscSurfaceEffect({ typing: true });
+  assert.equal(typing.effect, 'typing');
+  assert.equal(typing.durationMs, WSC_DIALOG_MOTION.typingGlowIdleMs);
+
+  // Selected card NEVER also glows as recommended
+  const selectedRec = resolveWscSurfaceEffect({ selected: true, recommended: true });
+  assert.equal(selectedRec.effect, 'none');
+  const unselectedRec = resolveWscSurfaceEffect({ selected: false, recommended: true });
+  assert.equal(unselectedRec.effect, 'recommended');
+  assert.equal(unselectedRec.maxIterations, 1);
+  assert.ok(unselectedRec.durationMs <= WSC_DIALOG_MOTION.ambientMaxMs);
+
+  // RTL-aware preview context wipe uses transform + opacity only and flips inline sign
+  const ltrFrames = wscLogicalWipeFrames(false, 12);
+  const rtlFrames = wscLogicalWipeFrames(true, 12);
+  assert.equal(ltrFrames[0].transform, 'translateX(12px)');
+  assert.equal(rtlFrames[0].transform, 'translateX(-12px)');
+  assert.equal(ltrFrames[1].transform, 'translateX(0px)');
+  assert.equal(rtlFrames[1].transform, 'translateX(0px)');
+
+  // Static architectural invariants on PortalDialog.svelte & motion.ts (no fake 2200ms dry-run, no forced reflow, no infinite loops)
+  const dialogSrc = readFileSync(
+    new URL('../src/lib/components/workspaces/PortalDialog.svelte', import.meta.url),
+    'utf8',
+  );
+  const motionSrc = readFileSync(new URL('../src/lib/shared/motion.ts', import.meta.url), 'utf8');
+  assert.ok(!dialogSrc.includes('offsetWidth'), 'Zero forced synchronous layout reflows');
+  assert.ok(!motionSrc.includes('activeBorderLoopMs'), 'Zero perpetual active border loops');
+  assert.ok(!motionSrc.includes('dryRunMs'), 'Zero synthetic dry-run progress timers');
+  assert.ok(dialogSrc.includes('resolveWscSurfaceEffect'));
+  assert.ok(dialogSrc.includes('wscLogicalWipeFrames'));
 });

@@ -10,7 +10,12 @@ import {
   buildContractDraftFromTemplate,
   findTemplate,
   parseCustomTemplate,
+  resolveEffectiveCreationPlan,
   resolveTemplateSeedPlan,
+  type CreationPlanIssue,
+  type EffectiveCreationPlan,
+  type GovernanceFieldOverrides,
+  type TemplateParts,
   type WorkspaceTemplate,
 } from './templates.ts';
 
@@ -89,6 +94,9 @@ export interface WorkspaceTemplateProvenance {
   nameAr: string;
   nameEn?: string;
   isCustom: boolean;
+  derivedFromId?: string;
+  governanceSourceId?: string;
+  isPartial?: boolean;
 }
 
 export type WorkspaceNameValidationStatus = 'empty' | 'invalid' | 'duplicate' | 'warning' | 'valid';
@@ -338,12 +346,36 @@ export function validateTemplateProvenance(raw: unknown): WorkspaceTemplateProve
   if (typeof obj.isCustom !== 'boolean') {
     throw new Error('templateProvenance.isCustom must be a boolean.');
   }
+  const derivedFromId =
+    typeof obj.derivedFromId === 'string' ? obj.derivedFromId.trim() : undefined;
+  if (
+    derivedFromId !== undefined &&
+    (!derivedFromId || derivedFromId.length > 64 || WORKSPACE_CONTROL_CHARS_RE.test(derivedFromId))
+  ) {
+    throw new Error('templateProvenance.derivedFromId is invalid.');
+  }
+  const governanceSourceId =
+    typeof obj.governanceSourceId === 'string' ? obj.governanceSourceId.trim() : undefined;
+  if (
+    governanceSourceId !== undefined &&
+    (!governanceSourceId ||
+      governanceSourceId.length > 64 ||
+      WORKSPACE_CONTROL_CHARS_RE.test(governanceSourceId))
+  ) {
+    throw new Error('templateProvenance.governanceSourceId is invalid.');
+  }
+  if (obj.isPartial !== undefined && typeof obj.isPartial !== 'boolean') {
+    throw new Error('templateProvenance.isPartial must be a boolean.');
+  }
   return {
     templateId,
     version,
     nameAr,
     ...(nameEn ? { nameEn } : {}),
     isCustom: obj.isCustom,
+    ...(derivedFromId ? { derivedFromId } : {}),
+    ...(governanceSourceId ? { governanceSourceId } : {}),
+    ...(obj.isPartial !== undefined ? { isPartial: obj.isPartial } : {}),
   };
 }
 
@@ -659,6 +691,7 @@ export type Command =
       workspaceId?: string;
       templateId?: string;
       customTemplate?: WorkspaceTemplate;
+      templateProvenance?: WorkspaceTemplateProvenance;
       attachTemplateContract?: boolean;
       tags?: string[];
       accent?: WorkspaceAccent;
@@ -1310,15 +1343,17 @@ export function applyCommand(
         validateContractDraft(effectiveContractDraft);
       }
 
-      const templateProvenance: WorkspaceTemplateProvenance | undefined = template
-        ? {
-            templateId: template.templateId,
-            version: template.version,
-            nameAr: template.nameAr,
-            nameEn: template.nameEn,
-            isCustom: Boolean(template.isCustom),
-          }
-        : undefined;
+      const templateProvenance: WorkspaceTemplateProvenance | undefined = command.templateProvenance
+        ? validateTemplateProvenance(command.templateProvenance)
+        : template
+          ? {
+              templateId: template.templateId,
+              version: template.version,
+              nameAr: template.nameAr,
+              nameEn: template.nameEn,
+              isCustom: Boolean(template.isCustom),
+            }
+          : undefined;
 
       const workspace: Workspace = {
         workspaceId,
@@ -1396,9 +1431,10 @@ export function applyCommand(
             contractId: contract.contractId,
             action: 'created',
             actor: contract.owner.name,
-            detail: wantsTemplateContract
-              ? `Template unsigned governance draft (${contract.isolation}) · ${contract.fingerprint}`
-              : `Original contract (${contract.isolation}) · ${contract.fingerprint}`,
+            detail:
+              wantsTemplateContract || command.attachTemplateContract === true
+                ? `Template unsigned governance draft (${contract.isolation}) · ${contract.fingerprint}`
+                : `Original contract (${contract.isolation}) · ${contract.fingerprint}`,
           },
         );
       }
@@ -3585,4 +3621,313 @@ export function workspacePaletteStyle(ws?: Workspace | null): string {
 
 export function themeSwatch(t: Pick<WorkspaceTheme, 'hue' | 'chroma'>, lightness = 0.75): string {
   return `oklch(${lightness} ${t.chroma} ${t.hue})`;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WSC-02 SLICE 1 & 2 — REAL NON-MUTATING DRY-RUN & CLONE PROJECTIONS
+   Executes the EXACT canonical validation + createWorkspace transaction
+   probe against a detached snapshot without mutating CatalogState.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+export interface CreationDryRunInput {
+  readonly name: string;
+  readonly niche: string;
+  readonly tone?: WorkspaceTone;
+  readonly tags?: readonly string[];
+  readonly accent?: WorkspaceAccent;
+  readonly secondaryAccent?: WorkspaceAccent;
+  readonly baseTemplate: WorkspaceTemplate | null;
+  readonly parts?: Partial<TemplateParts>;
+  readonly governanceSource?: WorkspaceTemplate | null;
+  readonly governanceSourceId?: string | null;
+  readonly governanceOverrides?: GovernanceFieldOverrides;
+  readonly workspaceKind?: WorkspaceStatus;
+  readonly ttlDays?: number;
+  readonly referenceDay: string;
+  readonly nowIso: string;
+}
+
+export interface CreationDryRunReceipt {
+  readonly valid: boolean;
+  readonly compatibility: EffectiveCreationPlan['compatibility'];
+  readonly fingerprintKey: string;
+  readonly referenceDay: string;
+  readonly catalogNextId: number;
+  readonly catalogWorkspaceCount: number;
+  readonly appliedCounts: {
+    readonly projects: number;
+    readonly milestones: number;
+    readonly specialtyTasks: number;
+    readonly tags: number;
+    readonly hasUnsignedContract: boolean;
+  };
+  readonly skippedParts: readonly ('projects' | 'channels' | 'agents' | 'governance')[];
+  readonly issues: readonly CreationPlanIssue[];
+  readonly unavailableChecks: readonly string[];
+  readonly plan: EffectiveCreationPlan;
+  readonly noticeEn: string;
+  readonly noticeAr: string;
+}
+
+export function runCreationDryRun(
+  state: CatalogState,
+  input: CreationDryRunInput,
+): CreationDryRunReceipt {
+  const catalogRevision = `${state.nextId}:${state.workspaces.length}:${state.workspaces.map((w) => w.revision).join(',')}`;
+  const plan = resolveEffectiveCreationPlan({
+    baseTemplate: input.baseTemplate,
+    parts: input.parts,
+    governanceSource: input.governanceSource,
+    governanceSourceId: input.governanceSourceId,
+    governanceOverrides: input.governanceOverrides,
+    workspaceKind: input.workspaceKind,
+    ttlDays: input.ttlDays,
+    referenceDay: input.referenceDay,
+    catalogRevision,
+  });
+
+  const issues: CreationPlanIssue[] = [...plan.issues];
+
+  // Canonical name validation
+  const nameCheck = validateWorkspaceName(state, input.name);
+  if (!nameCheck.valid) {
+    issues.push({
+      code: `name:${nameCheck.code}`,
+      severity: 'error',
+      field: 'name',
+      messageEn: nameCheck.messageEn,
+      messageAr: nameCheck.messageAr,
+    });
+  } else if (nameCheck.status === 'warning') {
+    issues.push({
+      code: `name:${nameCheck.code}`,
+      severity: 'warning',
+      field: 'name',
+      messageEn: nameCheck.messageEn,
+      messageAr: nameCheck.messageAr,
+    });
+  }
+
+  // Canonical niche validation
+  const effectiveNiche = input.niche.trim() || plan.effectiveTemplate?.defaultNiche || '';
+  if (!effectiveNiche) {
+    issues.push({
+      code: 'niche-empty',
+      severity: 'error',
+      field: 'niche',
+      messageEn: 'Enter a niche description for the workspace.',
+      messageAr: 'أدخل وصفًا لمجال مساحة العمل.',
+    });
+  } else if (WORKSPACE_CONTROL_CHARS_RE.test(effectiveNiche)) {
+    issues.push({
+      code: 'niche-control-chars',
+      severity: 'error',
+      field: 'niche',
+      messageEn: 'Niche description contains unsupported control characters.',
+      messageAr: 'وصف المجال يحتوي على رموز تحكم غير صالحة.',
+    });
+  } else if (
+    visibleCharCount(effectiveNiche) > MAX_WORKSPACE_NICHE ||
+    effectiveNiche.length > MAX_WORKSPACE_NICHE * 3
+  ) {
+    issues.push({
+      code: 'niche-too-long',
+      severity: 'error',
+      field: 'niche',
+      messageEn: `Niche description must be at most ${MAX_WORKSPACE_NICHE} characters.`,
+      messageAr: `يجب ألا يتجاوز وصف المجال ${MAX_WORKSPACE_NICHE} حرفًا.`,
+    });
+  }
+
+  // Canonical tags & accents validation
+  let normalizedTags: string[] = [];
+  if (input.tags?.length) {
+    try {
+      normalizedTags = normalizeWorkspaceTags(input.tags);
+    } catch (err) {
+      issues.push({
+        code: 'tags-invalid',
+        severity: 'error',
+        field: 'tags',
+        messageEn: err instanceof Error ? err.message : 'Workspace tags are invalid.',
+        messageAr: err instanceof Error ? err.message : 'الوسوم المدخلة غير صالحة.',
+      });
+    }
+  }
+  if (input.accent) {
+    try {
+      validateWorkspaceAccent(input.accent, 'accent');
+    } catch (err) {
+      issues.push({
+        code: 'accent-invalid',
+        severity: 'error',
+        field: 'accent',
+        messageEn: err instanceof Error ? err.message : 'Primary accent is invalid.',
+        messageAr: err instanceof Error ? err.message : 'اللون الأساسي غير صالح.',
+      });
+    }
+  }
+  if (input.secondaryAccent) {
+    try {
+      validateWorkspaceAccent(input.secondaryAccent, 'secondaryAccent');
+    } catch (err) {
+      issues.push({
+        code: 'secondary-accent-invalid',
+        severity: 'error',
+        field: 'accent',
+        messageEn: err instanceof Error ? err.message : 'Secondary accent is invalid.',
+        messageAr: err instanceof Error ? err.message : 'اللون الثانوي غير صالح.',
+      });
+    }
+  }
+
+  // Execute real non-mutating createWorkspace transaction probe on current catalog snapshot
+  let probedProjects = plan.seedPlan?.projectCount ?? 0;
+  let probedMilestones = plan.seedPlan?.totalMilestoneCount ?? 0;
+  let probedHasContract = Boolean(plan.contractDraft);
+
+  if (!issues.some((i) => i.severity === 'error')) {
+    try {
+      const tpl = plan.effectiveTemplate;
+      const probeCmd: Command = {
+        type: 'createWorkspace',
+        name: input.name,
+        niche: effectiveNiche,
+        tone: input.tone,
+        status: input.workspaceKind ?? 'active',
+        ttlDays: input.workspaceKind === 'disposable' ? input.ttlDays : undefined,
+        now: input.nowIso,
+        today: input.referenceDay,
+        ...(tpl
+          ? tpl.isCustom || plan.isDerived
+            ? { customTemplate: tpl, templateId: tpl.templateId }
+            : { templateId: tpl.templateId }
+          : {}),
+        ...(plan.provenance ? { templateProvenance: plan.provenance } : {}),
+        ...(plan.contractDraft
+          ? { contract: plan.contractDraft, attachTemplateContract: true }
+          : {}),
+        ...(normalizedTags.length ? { tags: normalizedTags } : {}),
+        ...(input.accent ? { accent: input.accent } : {}),
+        ...(input.secondaryAccent ? { secondaryAccent: input.secondaryAccent } : {}),
+      };
+      const probeResult = applyCommand(state, probeCmd);
+      const createdId = probeResult.createdWorkspace?.workspaceId;
+      if (createdId) {
+        const createdProjs = probeResult.state.projects.filter((p) => p.workspaceId === createdId);
+        probedProjects = createdProjs.length;
+        probedMilestones = createdProjs.reduce((sum, p) => sum + p.milestones.length, 0);
+        const createdContract = activeContract(probeResult.state, createdId);
+        probedHasContract = Boolean(createdContract && createdContract.signature === null);
+      }
+    } catch (err) {
+      issues.push({
+        code: 'transaction-probe-failed',
+        severity: 'error',
+        field: 'template',
+        messageEn: err instanceof Error ? err.message : 'Creation validation failed.',
+        messageAr: err instanceof Error ? err.message : 'تعذّر التحقق من معاملة الإنشاء.',
+      });
+    }
+  }
+
+  const hasError = issues.some((i) => i.severity === 'error');
+  const hasWarning = issues.some((i) => i.severity === 'warning');
+  const fullFingerprint = `${plan.fingerprintKey}:${nameCheck.trimmed.toLowerCase()}:${effectiveNiche}:${normalizedTags.join('|')}`;
+
+  return {
+    valid: !hasError,
+    compatibility: hasError ? 'incompatible' : hasWarning ? 'warning' : 'compatible',
+    fingerprintKey: fullFingerprint,
+    referenceDay: input.referenceDay,
+    catalogNextId: state.nextId,
+    catalogWorkspaceCount: state.workspaces.length,
+    appliedCounts: {
+      projects: probedProjects,
+      milestones: probedMilestones,
+      specialtyTasks: plan.seedPlan?.specialtyTaskCount ?? 0,
+      tags: normalizedTags.length,
+      hasUnsignedContract: probedHasContract,
+    },
+    skippedParts: plan.skippedParts,
+    issues,
+    unavailableChecks: plan.unavailableChecks,
+    plan,
+    noticeEn:
+      'Local non-mutating dry-run only — no workspace created, no contract signed, no calendar slot reserved.',
+    noticeAr:
+      'تحقق محلي غير مُعدِّل فقط — لم تُنشأ مساحة عمل، ولم يُوقَّع عقد، ولم يُحجز موعد في التقويم.',
+  };
+}
+
+function truncateToVisibleChars(text: string, maxChars: number): string {
+  if (maxChars <= 0) return '';
+  if (visibleCharCount(text) <= maxChars) return text;
+  if (graphemeSegmenter) {
+    let out = '';
+    let count = 0;
+    for (const seg of graphemeSegmenter.segment(text)) {
+      if (count >= maxChars) break;
+      out += (seg as { segment: string }).segment;
+      count += 1;
+    }
+    return out.trimEnd();
+  }
+  return [...text].slice(0, maxChars).join('').trimEnd();
+}
+
+/**
+ * Derive an editable, guaranteed-unique clone workspace name respecting Unicode graphemes and MAX_WORKSPACE_NAME.
+ * Reserves space for the suffix BEFORE truncating so duplicate disambiguation always terminates cleanly.
+ */
+export function deriveUniqueCloneName(
+  state: Pick<CatalogState, 'workspaces'>,
+  sourceName: string,
+  suffix = '(copy)',
+): string {
+  const cleanSource = sourceName.trim() || 'Workspace';
+  const cleanSuffix = suffix.trim() || '(copy)';
+  for (let n = 1; n <= 500; n++) {
+    const tail = n === 1 ? ` ${cleanSuffix}` : ` ${cleanSuffix} ${n}`;
+    const tailLen = visibleCharCount(tail);
+    const maxBase = Math.max(1, MAX_WORKSPACE_NAME - tailLen);
+    const base = truncateToVisibleChars(cleanSource, maxBase);
+    const candidate = `${base}${tail}`.trim();
+    if (validateWorkspaceName(state, candidate).valid) {
+      return candidate;
+    }
+  }
+  // Bounded deterministic fallback guaranteed to terminate
+  const fallbackTail = ` #${state.workspaces.length + 1}`;
+  const base = truncateToVisibleChars(
+    cleanSource,
+    Math.max(1, MAX_WORKSPACE_NAME - visibleCharCount(fallbackTail)),
+  );
+  return `${base}${fallbackTail}`;
+}
+
+/**
+ * Build a validated, safe WorkspaceDnaV1 clone projection from an existing non-archived workspace.
+ * Never copies signed contracts, credentials, active jobs, approvals, calendar bookings, or live publishing state.
+ */
+export function buildCloneDnaProjection(
+  state: CatalogState,
+  workspaceId: string,
+  includeProjects: boolean,
+): WorkspaceDnaV1 {
+  const ws = findWorkspace(state, workspaceId);
+  if (!ws) throw new Error('Source workspace no longer exists.');
+  if (ws.archived) throw new Error('Archived workspaces cannot be cloned directly.');
+  const exported = exportWorkspaceDna(state, workspaceId);
+  const projected: WorkspaceDnaV1 = {
+    ...exported,
+    // Clone mode NEVER carries contracts, signatures, credentials, approvals, or bookings
+    contract: null,
+    projects: includeProjects ? exported.projects : [],
+  };
+  const verified = parseWorkspaceDna(JSON.stringify(projected));
+  if (!verified.ok) {
+    throw new Error(`Clone projection failed canonical validation: ${verified.errors.join(' ')}`);
+  }
+  return verified.dna;
 }

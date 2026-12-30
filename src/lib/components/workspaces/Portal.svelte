@@ -848,7 +848,7 @@
     await goto(href);
   }
 
-  function handleCreateWorkspace(payload: CreateWorkspaceDraftPayload) {
+  function handleCreateWorkspace(payload: CreateWorkspaceDraftPayload): boolean {
     const now = new Date().toISOString();
     const today = now.slice(0, 10);
     const result = registry.dispatch({
@@ -861,7 +861,12 @@
       now,
       ...(payload.templateId ? { templateId: payload.templateId, today } : {}),
       ...(payload.customTemplate ? { customTemplate: payload.customTemplate, today } : {}),
-      ...(payload.attachTemplateContract ? { attachTemplateContract: true, today } : {}),
+      ...(payload.templateProvenance ? { templateProvenance: payload.templateProvenance } : {}),
+      ...(payload.contract
+        ? { contract: payload.contract, attachTemplateContract: true, today }
+        : payload.attachTemplateContract
+          ? { attachTemplateContract: true, today }
+          : {}),
       ...(payload.tags?.length ? { tags: payload.tags } : {}),
       ...(payload.accent ? { accent: payload.accent } : {}),
       ...(payload.secondaryAccent ? { secondaryAccent: payload.secondaryAccent } : {}),
@@ -870,7 +875,9 @@
       dialog = null;
       showToast(`Created workspace "${payload.name.trim()}".`);
       void navigate(portalHref(result.createdWorkspace));
+      return true;
     }
+    return false;
   }
 
   async function inspectContract(workspace: Workspace, sign: boolean) {
@@ -1367,7 +1374,7 @@
     name: string;
     kind: WorkspaceStatus;
     ttlDays?: number;
-  }) {
+  }): boolean {
     actionError = '';
     // Single atomic owner command: all-or-nothing validation & creation (zero partial workspaces)
     const result = registry.dispatch({
@@ -1378,13 +1385,15 @@
       ttlDays: payload.kind === 'disposable' ? payload.ttlDays : undefined,
       now: new Date().toISOString(),
     });
-    dialog = null;
     if (result.createdWorkspace) {
+      dialog = null;
       showToast(
-        `Imported Workspace DNA atomically as "${payload.name}" (${payload.dna.projects.length} Draft project(s)).`,
+        `Created workspace "${payload.name.trim()}" (${payload.dna.projects.length} Draft project(s)).`,
       );
       void navigate(portalHref(result.createdWorkspace));
+      return true;
     }
+    return false;
   }
   // ── Workspace Identity: تقدم الأهداف من نشاط الكتالوج الحقيقي ──────
   function goalProgress(ws: Workspace, metric: WorkspaceGoalMetric): number {

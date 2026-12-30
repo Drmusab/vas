@@ -1,4 +1,4 @@
-import { tick } from 'svelte';
+﻿import { tick } from 'svelte';
 import type {
   FadeParams,
   FlyParams,
@@ -7717,7 +7717,171 @@ export const WSC_DIALOG_MOTION = Object.freeze({
   groupStepMs: 55,
   maxStaggerMs: 220,
   errorShakeMs: 360,
+  /* WSC-02 bounded micro-interaction timings (zero perpetual loops, zero fake dry-run waits) */
+  selectSpringMs: 280,
+  selectEdgeCueMs: 600,
+  rejectShakeMs: 280,
+  previewWipeMs: 260,
+  categoryStaggerStepMs: 45,
+  typingGlowIdleMs: 600,
+  checkDrawMs: 150,
+  checkBounceMs: 320,
+  domainPopMs: 220,
+  idleEscalationStepMs: 2000,
+  idleEscalationMaxLevel: 4,
+  stressCycleStepMs: 1600,
+  stressCycleMaxSteps: 6,
+  ambientMaxMs: 8000,
 });
+
+export type WscSurfaceEffectKind =
+  | 'none'
+  | 'pending'
+  | 'reject'
+  | 'selecting'
+  | 'preview-wipe'
+  | 'valid-bounce'
+  | 'domain-pop'
+  | 'typing'
+  | 'clock-demo'
+  | 'review-alarm'
+  | 'recommended';
+
+export interface WscSurfaceEffectInput {
+  readonly reducedMotion?: boolean;
+  readonly forcedColors?: boolean;
+  readonly hidden?: boolean;
+  readonly perfBudget?: boolean;
+  readonly silentProfile?: boolean;
+  readonly processing?: boolean;
+  readonly rejected?: boolean;
+  readonly selecting?: boolean;
+  readonly previewWipe?: boolean;
+  readonly validFirstTransition?: boolean;
+  readonly domainChanged?: boolean;
+  readonly typing?: boolean;
+  readonly selected?: boolean;
+  readonly clockDemo?: boolean;
+  readonly reviewAlarm?: boolean;
+  readonly recommended?: boolean;
+}
+
+export interface WscSurfaceEffectResult {
+  readonly effect: WscSurfaceEffectKind;
+  readonly durationMs: number;
+  readonly maxIterations: number;
+  readonly blockedByPolicy: boolean;
+}
+
+/**
+ * Single motion state arbiter for WSC-02 New Workspace surfaces.
+ * Enforces strict precedence: policy/accessibility gate > real processing >
+ * reject > explicit one-shot user cue > bounded advisory cue (never perpetual,
+ * and never colliding with selected state).
+ */
+export function resolveWscSurfaceEffect(input: WscSurfaceEffectInput): WscSurfaceEffectResult {
+  if (
+    input.reducedMotion ||
+    input.forcedColors ||
+    input.hidden ||
+    input.perfBudget ||
+    input.silentProfile
+  ) {
+    return { effect: 'none', durationMs: 0, maxIterations: 0, blockedByPolicy: true };
+  }
+  if (input.processing) {
+    return { effect: 'pending', durationMs: 0, maxIterations: 0, blockedByPolicy: false };
+  }
+  if (input.rejected) {
+    return {
+      effect: 'reject',
+      durationMs: WSC_DIALOG_MOTION.rejectShakeMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.selecting) {
+    return {
+      effect: 'selecting',
+      durationMs: WSC_DIALOG_MOTION.selectSpringMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.previewWipe) {
+    return {
+      effect: 'preview-wipe',
+      durationMs: WSC_DIALOG_MOTION.previewWipeMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.validFirstTransition) {
+    return {
+      effect: 'valid-bounce',
+      durationMs: WSC_DIALOG_MOTION.checkBounceMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.domainChanged) {
+    return {
+      effect: 'domain-pop',
+      durationMs: WSC_DIALOG_MOTION.domainPopMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.typing) {
+    return {
+      effect: 'typing',
+      durationMs: WSC_DIALOG_MOTION.typingGlowIdleMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.clockDemo) {
+    return {
+      effect: 'clock-demo',
+      durationMs: WSC_DIALOG_MOTION.ambientMaxMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.reviewAlarm) {
+    return {
+      effect: 'review-alarm',
+      durationMs: WSC_DIALOG_MOTION.ambientMaxMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  if (input.recommended && !input.selected) {
+    return {
+      effect: 'recommended',
+      durationMs: WSC_DIALOG_MOTION.ambientMaxMs,
+      maxIterations: 1,
+      blockedByPolicy: false,
+    };
+  }
+  return { effect: 'none', durationMs: 0, maxIterations: 0, blockedByPolicy: false };
+}
+
+/**
+ * Logical start-to-end wipe keyframes for WSC-02 preview context switches.
+ * Uses transform + opacity only and flips inline direction cleanly for RTL.
+ */
+export function wscLogicalWipeFrames(
+  rtl: boolean,
+  distancePx = 12,
+): Record<string, string | number>[] {
+  const safePx = Number.isFinite(distancePx) ? Math.max(0, Math.min(24, distancePx)) : 12;
+  const startX = (rtl ? -1 : 1) * safePx;
+  return [
+    { opacity: 0.72, transform: `translateX(${startX}px)` },
+    { opacity: 1, transform: 'translateX(0px)' },
+  ];
+}
 
 /**
  * Compute child local entrance scale inheriting a fraction of parent travel:
@@ -7735,7 +7899,7 @@ export function inheritedScaleFrom(parentScale: number, share = 0.5): number {
  */
 export function sampleSpringDecay(
   opts: { mass?: number; stiffness?: number; damping?: number; amplitude?: number } = {},
-  durationMs = WSC_DIALOG_MOTION.errorShakeMs,
+  durationMs: number = WSC_DIALOG_MOTION.errorShakeMs,
   samples = 20,
 ): number[] {
   const m = clampFinite(opts.mass ?? 1, 0.1, 10, 1);
