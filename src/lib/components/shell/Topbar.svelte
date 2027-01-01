@@ -133,11 +133,6 @@
       switch (portalLocation.kind) {
         case 'home':
           return [{ label: homeLabel, current: true }];
-        case 'news':
-          return [
-            { label: homeLabel, href: portalHref(), current: false },
-            { label: tKey('shell.news', $locale), current: true },
-          ];
         case 'agenda':
           return [
             { label: homeLabel, href: portalHref(), current: false },

@@ -200,12 +200,12 @@ try {
   );
   await cssClick('.scope-switcher button:nth-child(1)');
   await check(
-    'Global scope switcher reveals Home, Workspaces, News, Calendar, AI System, Settings',
+    'Global scope switcher reveals Home, Workspaces, Calendar, AI System, Settings (without News)',
     () =>
       evaluate(
         `(() => {
         const roots = [...document.querySelectorAll('nav[aria-label="Main navigation"] > .nav-item.root')].map(e => e.textContent.trim());
-        return JSON.stringify(roots) === JSON.stringify(['Home','Workspaces','News','Calendar','AI System','Settings']);
+        return JSON.stringify(roots) === JSON.stringify(['Home','Workspaces','Calendar','AI System','Settings']);
       })()`,
       ),
   );

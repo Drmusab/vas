@@ -28,7 +28,6 @@ import {
   type Command,
   type CommandResult,
   type EpisodeOption,
-  type NewsStory,
   type Project,
   type ProjectRef,
 } from './catalog';
@@ -39,16 +38,6 @@ import {
   type ApplyBundleImportResult,
   type ProjectBundleV1,
 } from './bundle';
-import {
-  promoteInboxItemToProject,
-  removeInboxItem,
-  saveStoryToInbox,
-  workspaceInboxItems,
-  type PromoteInboxPayload,
-  type PromoteInboxResult,
-  type SaveInboxResult,
-  type WorkspaceInboxItem,
-} from './inbox';
 import {
   createSeededScopedRunwaySchedules,
   projectRunwayCalendarEntries,
@@ -167,7 +156,6 @@ function isStoredCatalog(state: CatalogState | null): state is CatalogState {
 
 export class WorkspaceRegistry {
   data = $state.raw<CatalogState>(seedCatalog());
-  inbox = $state.raw<WorkspaceInboxItem[]>([]);
   runwaySchedules = $state.raw<ScopedRunwaySchedule[]>(createSeededScopedRunwaySchedules());
   recent = $state.raw<ProjectRef[]>([
     { workspaceId: 'vas-workspace', projectId: 'vsa-ep1-production' },
@@ -274,36 +262,6 @@ export class WorkspaceRegistry {
       return;
     }
     this.runwaySchedules = upsertScopedRunwaySchedule(this.runwaySchedules, schedule, scope);
-  }
-
-  inboxFor(workspaceId: string): WorkspaceInboxItem[] {
-    return workspaceInboxItems(this.inbox, workspaceId);
-  }
-
-  saveStory(workspaceId: string, story: NewsStory): SaveInboxResult {
-    const result = saveStoryToInbox(this.data, this.inbox, workspaceId, story);
-    this.inbox = result.items;
-    if (!result.alreadySaved) {
-      this.changed = true;
-    }
-    return result;
-  }
-
-  removeInbox(workspaceId: string, signalId: string): void {
-    this.inbox = removeInboxItem(this.inbox, workspaceId, signalId);
-    this.changed = true;
-  }
-
-  promoteInbox(
-    payload: PromoteInboxPayload,
-    episodes: readonly EpisodeOption[] = [],
-  ): PromoteInboxResult {
-    const result = promoteInboxItemToProject(this.data, this.inbox, payload, episodes);
-    this.data = result.catalog;
-    this.inbox = result.items;
-    this.changed = true;
-    this.visit(result.project);
-    return result;
   }
 
   visit(ref: ProjectRef): void {

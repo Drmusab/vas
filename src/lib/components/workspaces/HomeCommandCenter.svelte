@@ -6,6 +6,7 @@
     ChevronRight,
     Plus,
     Radio,
+    Search,
     Upload,
   } from 'lucide-svelte';
   import {
@@ -35,6 +36,7 @@
     HomeNextBestAction,
     HomeSnoozeEntry,
   } from '$lib/workspaces/home-command-center';
+  import type { RunwayCalendarEntry } from '$lib/workspaces/runway-calendar';
   import AgendaList from './AgendaList.svelte';
   import HomeActivityPanel from './HomeActivityPanel.svelte';
   import HomeDecisionQueue from './HomeDecisionQueue.svelte';
@@ -47,6 +49,7 @@
     archivedWorkspaces,
     recentProjects,
     healthReports,
+    runwayCalendarEntries = [],
     homeMode,
     acknowledgedKeys,
     snoozes,
@@ -67,13 +70,13 @@
     onbatchacknowledge,
     onbatchsnoozetomorrow,
     onsavenote,
-    onpromotesignal,
   }: {
     model: HomeCommandCenterModel;
     catalog: CatalogState;
     archivedWorkspaces: readonly Workspace[];
     recentProjects: readonly { readonly workspace: Workspace; readonly project: Project }[];
     healthReports: ReadonlyMap<string, WorkspaceHealthReport>;
+    runwayCalendarEntries?: readonly RunwayCalendarEntry[];
     homeMode: HomeMode;
     acknowledgedKeys: readonly string[];
     snoozes: Readonly<Record<string, HomeSnoozeEntry>>;
@@ -94,11 +97,11 @@
     onbatchacknowledge: (selected: readonly HomeAttentionItem[]) => void;
     onbatchsnoozetomorrow: (selected: readonly HomeAttentionItem[]) => void;
     onsavenote: (item: HomeAttentionItem, label: string, note: string) => void;
-    onpromotesignal: (workspaceId: string, signalId: string) => void;
   } = $props();
 
   let homeWorkspaceFilter = $state<'active' | 'archived'>('active');
   let selectedTagFilter = $state<string | null>(null);
+  let workspaceSearch = $state('');
 
   const priorityFactorDefs: readonly { id: keyof HomePriorityWeights; label: string }[] = [
     { id: 'impact', label: 'Impact · التأثير' },
@@ -118,12 +121,19 @@
   });
 
   let filteredActiveWorkspaces = $derived.by(() => {
-    if (!selectedTagFilter) return model.activeWorkspaces;
-    const key = selectedTagFilter.toLowerCase();
-    return model.activeWorkspaces.filter((ws) =>
-      (ws.tags ?? []).some((tag) => tag.toLowerCase() === key),
-    );
+    const query = workspaceSearch.trim().toLowerCase();
+    return model.activeWorkspaces.filter((ws) => {
+      if (selectedTagFilter) {
+        const key = selectedTagFilter.toLowerCase();
+        if (!(ws.tags ?? []).some((tag) => tag.toLowerCase() === key)) return false;
+      }
+      if (!query) return true;
+      return `${ws.name} ${ws.niche} ${(ws.tags ?? []).join(' ')}`.toLowerCase().includes(query);
+    });
   });
+
+  let globalAgendaEntries = $derived(calendarAgenda(catalog).slice(0, 6));
+  let globalRunwayPreview = $derived(runwayCalendarEntries.slice(0, 4));
 
   $effect(() => {
     if (
@@ -156,11 +166,15 @@
   <div>
     <h1 id="vp-home-title">Workspaces</h1>
     <p class="vp-sub">
-      Personal Command Center · Choose an editorial workspace, resume a project, or coordinate
-      decisions and launches.
+      Personal Command Center · Open a workspace, resume active production, or coordinate your
+      global calendar.
     </p>
   </div>
   <div class="vp-actions">
+    <a class="vp-secondary" href={portalHref(undefined, 'agenda')}>
+      <Calendar size={14} />
+      <span>Calendar</span>
+    </a>
     <div class="vp-filter-bar" role="group" aria-label="Filter workspaces by archive state">
       <button
         type="button"
@@ -257,77 +271,108 @@
       {/if}
     </section>
   {:else if model.activeWorkspaces.length}
-    {#if availableWorkspaceTags.length > 0}
-      <div class="home-tag-filter" role="group" aria-label="Filter active workspaces by tag">
-        <button
-          type="button"
-          class="vp-filter-pill"
-          class:active={selectedTagFilter === null}
-          aria-pressed={selectedTagFilter === null}
-          onclick={() => (selectedTagFilter = null)}
-        >
-          All tags
-        </button>
-        {#each availableWorkspaceTags as tag (tag.toLowerCase())}
+    <div class="home-workspace-toolbar">
+      <label class="vp-search home-ws-search">
+        <Search size={14} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Filter workspaces"
+          dir="auto"
+          placeholder="Search workspaces, niches, or tags…"
+          bind:value={workspaceSearch}
+        />
+      </label>
+      {#if availableWorkspaceTags.length > 0}
+        <div class="home-tag-filter" role="group" aria-label="Filter active workspaces by tag">
           <button
             type="button"
             class="vp-filter-pill"
-            class:active={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
-            aria-pressed={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
-            onclick={() =>
-              (selectedTagFilter =
-                selectedTagFilter?.toLowerCase() === tag.toLowerCase() ? null : tag)}
+            class:active={selectedTagFilter === null}
+            aria-pressed={selectedTagFilter === null}
+            onclick={() => (selectedTagFilter = null)}
           >
-            <bdi dir="auto">#{tag}</bdi>
+            All tags
           </button>
-        {/each}
-      </div>
-    {/if}
-    <section class="vp-cards" aria-label="Active workspaces" aria-labelledby="vp-home-title">
-      {#each filteredActiveWorkspaces as ws (ws.workspaceId)}
-        {@const count = nonArchivedCount(ws.workspaceId)}
-        {@const days = ttlDaysRemaining(ws, model.asOfIso)}
-        {@const health = healthReports.get(ws.workspaceId)}
-        <a
-          class="vp-space"
-          data-tone={ws.tone}
-          style={workspacePaletteStyle(ws)}
-          href={resolveWorkspaceHref(ws.workspaceId)}
-        >
-          <WorkspaceBadge tone={ws.tone} large />
-          <h2 dir="auto"><bdi>{ws.name}</bdi></h2>
-          <p class="vp-niche" dir="auto">{ws.niche}</p>
-          {#if ws.tags?.length}
-            <div class="vp-space-tags" aria-label="Workspace tags">
-              {#each ws.tags.slice(0, 4) as tag (tag)}
-                <span class="vp-chip vp-tag-chip" dir="auto"><bdi>{tag}</bdi></span>
-              {/each}
-              {#if ws.tags.length > 4}
-                <span class="vp-chip vp-tag-chip">+{ws.tags.length - 4}</span>
-              {/if}
-            </div>
-          {/if}
-          <div class="vp-cardfoot">
-            <span class="vp-cardfoot-meta">
-              <span>{count} {count === 1 ? 'project' : 'projects'}</span>
-              <span class="vp-chip">{effectiveWorkspaceState(ws)}</span>
-              <span class="vp-chip health-chip" data-health={health?.state ?? 'unknown'}>
-                {health?.state ?? 'unknown'}
+          {#each availableWorkspaceTags as tag (tag.toLowerCase())}
+            <button
+              type="button"
+              class="vp-filter-pill"
+              class:active={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
+              aria-pressed={selectedTagFilter?.toLowerCase() === tag.toLowerCase()}
+              onclick={() =>
+                (selectedTagFilter =
+                  selectedTagFilter?.toLowerCase() === tag.toLowerCase() ? null : tag)}
+            >
+              <bdi dir="auto">#{tag}</bdi>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+    {#if filteredActiveWorkspaces.length}
+      <section class="vp-cards" aria-label="Active workspaces" aria-labelledby="vp-home-title">
+        {#each filteredActiveWorkspaces as ws (ws.workspaceId)}
+          {@const count = nonArchivedCount(ws.workspaceId)}
+          {@const days = ttlDaysRemaining(ws, model.asOfIso)}
+          {@const health = healthReports.get(ws.workspaceId)}
+          <a
+            class="vp-space"
+            data-tone={ws.tone}
+            style={workspacePaletteStyle(ws)}
+            href={resolveWorkspaceHref(ws.workspaceId)}
+          >
+            <WorkspaceBadge tone={ws.tone} large />
+            <h2 dir="auto"><bdi>{ws.name}</bdi></h2>
+            <p class="vp-niche" dir="auto">{ws.niche}</p>
+            {#if ws.tags?.length}
+              <div class="vp-space-tags" aria-label="Workspace tags">
+                {#each ws.tags.slice(0, 4) as tag (tag)}
+                  <span class="vp-chip vp-tag-chip" dir="auto"><bdi>{tag}</bdi></span>
+                {/each}
+                {#if ws.tags.length > 4}
+                  <span class="vp-chip vp-tag-chip">+{ws.tags.length - 4}</span>
+                {/if}
+              </div>
+            {/if}
+            <div class="vp-cardfoot">
+              <span class="vp-cardfoot-meta">
+                <span>{count} {count === 1 ? 'project' : 'projects'}</span>
+                <span class="vp-chip">{effectiveWorkspaceState(ws)}</span>
+                <span class="vp-chip health-chip" data-health={health?.state ?? 'unknown'}>
+                  {health?.state ?? 'unknown'}
+                </span>
+                {#if health?.knownCount}
+                  <span>{health.healthyCount}/{health.knownCount} known checks healthy</span>
+                {:else}
+                  <span>Insufficient health evidence</span>
+                {/if}
+                {#if days !== null}
+                  <span>{days} {days === 1 ? 'day' : 'days'} until idle expiry</span>
+                {/if}
               </span>
-              {#if health?.knownCount}
-                <span>{health.healthyCount}/{health.knownCount} known checks healthy</span>
-              {:else}
-                <span>Insufficient health evidence</span>
-              {/if}
-              {#if days !== null}
-                <span>{days} {days === 1 ? 'day' : 'days'} until idle expiry</span>
-              {/if}
-            </span>
-            <ArrowRight size={15} />
-          </div>
-        </a>
-      {/each}
-    </section>
+              <ArrowRight size={15} />
+            </div>
+          </a>
+        {/each}
+      </section>
+    {:else}
+      <section class="vp-panel vp-panel-body" style="margin-bottom: 20px;">
+        <p class="vp-empty">
+          No workspaces match your current search or tag filter.
+          <button
+            type="button"
+            class="vp-link"
+            style="background: transparent; border: 0; padding: 0; margin-inline-start: 6px;"
+            onclick={() => {
+              workspaceSearch = '';
+              selectedTagFilter = null;
+            }}
+          >
+            Reset filters
+          </button>
+        </p>
+      </section>
+    {/if}
   {:else}
     <section class="vp-panel vp-panel-body" style="margin-bottom: 20px;">
       <p class="vp-empty">
@@ -418,7 +463,7 @@
     </section>
   {/if}
 
-  <div class="vp-grid">
+  <div class="vp-grid home-pillars-grid">
     <section class="vp-panel" aria-label="Continue working">
       <div class="vp-head">
         <h2>Continue working</h2>
@@ -448,15 +493,15 @@
       {/if}
     </section>
 
-    <section class="vp-panel" aria-label="Upcoming dates">
+    <section class="vp-panel" aria-label="Global Calendar">
       <div class="vp-head">
-        <h2>Upcoming dates</h2>
+        <h2>Global Calendar</h2>
         <a class="vp-link" href={portalHref(undefined, 'agenda')}>
           <span>Open calendar ({model.launch.upcomingWindowsCount} windows)</span>
           <ArrowRight size={14} />
         </a>
       </div>
-      <AgendaList entries={calendarAgenda(catalog).slice(0, 6)} showWorkspace />
+      <AgendaList entries={globalAgendaEntries} runwayEntries={globalRunwayPreview} showWorkspace />
     </section>
   </div>
 {:else if homeMode === 'review'}
@@ -474,7 +519,6 @@
       {onbatchacknowledge}
       {onbatchsnoozetomorrow}
       {onsavenote}
-      {onpromotesignal}
     />
 
     <HomeActivityPanel
@@ -672,6 +716,9 @@
 {/if}
 
 <style>
+  .vp-title-bar .vp-filter-bar {
+    margin-bottom: 0;
+  }
   .home-command-bar {
     display: flex;
     flex-wrap: wrap;
@@ -754,12 +801,34 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+  .home-workspace-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin-bottom: 14px;
+  }
+  .home-ws-search {
+    flex: 1 1 240px;
+    max-width: 380px;
+  }
   .home-tag-filter {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin-bottom: 12px;
+  }
+  .home-pillars-grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  @media (max-width: 960px) {
+    .home-pillars-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .home-ws-search {
+      max-width: none;
+    }
   }
   .vp-space-tags {
     display: flex;

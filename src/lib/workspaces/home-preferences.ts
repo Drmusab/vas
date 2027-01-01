@@ -156,6 +156,31 @@ export function saveHomePresentationPrefs(
   }
 }
 
+const OBSOLETE_NEWS_KEY_PATTERN = /^vas[._-]news(?:[._-]|$)/i;
+
+/**
+ * Safely removes any obsolete persisted News module preference keys without touching
+ * unrelated Home preferences, workspace catalog data, locale, or WSC template pins.
+ */
+export function purgeObsoleteNewsPreferences(storage: Storage | null): number {
+  if (!storage) return 0;
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key && OBSOLETE_NEWS_KEY_PATTERN.test(key)) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) {
+      storage.removeItem(key);
+    }
+    return toRemove.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Format a YYYY-MM-DD calendar day using the chosen display calendar (presentation only). */
 export function formatHomeDate(isoDay: string, calendar: HomeCalendarSystem): string {
   if (calendar !== 'hijri') return isoDay;

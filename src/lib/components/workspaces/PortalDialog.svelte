@@ -98,7 +98,6 @@
     type EpisodeOption,
     type ForkWorkspacePreview,
     type MilestoneKind,
-    type NewsStory,
     type Project,
     type Workspace,
     type WorkspaceAccent,
@@ -117,11 +116,7 @@
     type BundleImportPreview,
     type ProjectBundleV1,
   } from '$lib/workspaces/bundle';
-  import {
-    findInboxItem,
-    prepareProjectResearchBrief,
-    type WorkspaceInboxItem,
-  } from '$lib/workspaces/inbox';
+  import { prepareProjectResearchBrief } from '$lib/data/ideas.handoff';
 
   export interface CreateWorkspaceDraftPayload {
     name: string;
@@ -144,9 +139,6 @@
     | { kind: 'new-project'; workspace: Workspace }
     | { kind: 'edit-project'; project: Project }
     | { kind: 'add-milestone'; project: Project }
-    | { kind: 'news-draft'; story: NewsStory }
-    | { kind: 'save-inbox'; story: NewsStory }
-    | { kind: 'promote-inbox'; workspace: Workspace; item: WorkspaceInboxItem }
     | { kind: 'research-handoff'; workspace: Workspace; project: Project }
     | { kind: 'export-bundle'; workspace: Workspace; project: Project; bundle: ProjectBundleV1 }
     | { kind: 'import-bundle'; workspace: Workspace }
@@ -172,15 +164,12 @@
   let {
     dialog,
     catalog,
-    inbox = [],
     episodes,
     onclose,
     oncreateworkspace,
     oncreateproject,
     onupdateproject,
     onaddmilestone,
-    onsaveinbox,
-    onpromoteinbox,
     onresearchhandoff,
     onimportdna,
     onsaveidentity,
@@ -190,7 +179,6 @@
   }: {
     dialog: DialogState;
     catalog: CatalogState;
-    inbox?: readonly WorkspaceInboxItem[];
     episodes: EpisodeOption[] | null;
     onclose: () => void;
     oncreateworkspace: (
@@ -201,7 +189,6 @@
       title: string;
       brief: string;
       episode?: EpisodeOption | null;
-      sourceNewsId?: string;
     }) => void;
     onupdateproject: (payload: {
       project: Project;
@@ -215,15 +202,6 @@
       kind: MilestoneKind;
       date: string;
       note: string;
-    }) => void;
-    onsaveinbox?: (workspaceId: string, story: NewsStory) => void;
-    onpromoteinbox?: (payload: {
-      workspaceId: string;
-      signalId: string;
-      expectedRevision: number;
-      title: string;
-      brief: string;
-      episode?: EpisodeOption | null;
     }) => void;
     onresearchhandoff?: (payload: {
       workspace: Workspace;
@@ -395,25 +373,8 @@
   let identityResetCustomAccent = $state(false);
 
   let submitting = $state(false);
-  let title = $state(
-    initial.kind === 'edit-project'
-      ? initial.project.title
-      : initial.kind === 'news-draft'
-        ? initial.story.suggestedTitle
-        : initial.kind === 'promote-inbox'
-          ? initial.item.suggestedTitle
-          : '',
-  );
-  let brief = $state(
-    initial.kind === 'edit-project'
-      ? initial.project.brief
-      : initial.kind === 'news-draft'
-        ? initial.story.suggestedBrief
-        : initial.kind === 'promote-inbox'
-          ? initial.item.suggestedBrief
-          : '',
-  );
-  let targetWorkspaceId = $state('');
+  let title = $state(initial.kind === 'edit-project' ? initial.project.title : '');
+  let brief = $state(initial.kind === 'edit-project' ? initial.project.brief : '');
   let selectedEpisodeKey = $state('');
 
   let milestoneKind = $state<MilestoneKind>('Review');
@@ -1321,14 +1282,12 @@
   const capturedRevision =
     initial.kind === 'edit-project' || initial.kind === 'add-milestone'
       ? initial.project.revision
-      : initial.kind === 'promote-inbox'
-        ? initial.item.revision
-        : 0;
+      : 0;
 
   let activeWorkspaces = $derived(catalog.workspaces.filter((ws) => !ws.archived));
 
   let availableEpisodes = $derived.by(() => {
-    if ((dialog.kind !== 'new-project' && dialog.kind !== 'promote-inbox') || !episodes) return [];
+    if (dialog.kind !== 'new-project' || !episodes) return [];
     return episodes.filter(
       (ep) =>
         ep.workspaceId === dialog.workspace.workspaceId &&
@@ -1340,7 +1299,7 @@
   });
 
   let reservedEpisodeCount = $derived.by(() => {
-    if ((dialog.kind !== 'new-project' && dialog.kind !== 'promote-inbox') || !episodes) return 0;
+    if (dialog.kind !== 'new-project' || !episodes) return 0;
     return episodes.filter(
       (ep) =>
         ep.workspaceId === dialog.workspace.workspaceId &&
@@ -1783,41 +1742,6 @@
         });
         return;
       }
-      if (dialog.kind === 'news-draft') {
-        if (!targetWorkspaceId) {
-          throw new Error('Choose a destination workspace before creating a draft.');
-        }
-        oncreateproject({
-          workspaceId: targetWorkspaceId,
-          title,
-          brief,
-          sourceNewsId: dialog.story.id,
-        });
-        return;
-      }
-      if (dialog.kind === 'save-inbox') {
-        if (!targetWorkspaceId) {
-          throw new Error('Choose a destination workspace before saving to its inbox.');
-        }
-        onsaveinbox?.(targetWorkspaceId, dialog.story);
-        return;
-      }
-      if (dialog.kind === 'promote-inbox') {
-        const chosen = selectedEpisodeKey
-          ? (availableEpisodes.find(
-              (ep) => `${ep.seriesId}|${ep.seasonId}|${ep.episodeId}` === selectedEpisodeKey,
-            ) ?? null)
-          : null;
-        onpromoteinbox?.({
-          workspaceId: dialog.workspace.workspaceId,
-          signalId: dialog.item.signalId,
-          expectedRevision: capturedRevision,
-          title,
-          brief,
-          episode: chosen,
-        });
-        return;
-      }
       if (dialog.kind === 'research-handoff') {
         const prepared = prepareProjectResearchBrief({
           project: dialog.project,
@@ -1946,12 +1870,6 @@
           Edit project details
         {:else if dialog.kind === 'add-milestone'}
           Add project date
-        {:else if dialog.kind === 'news-draft'}
-          Create draft from sample story
-        {:else if dialog.kind === 'save-inbox'}
-          Save story to workspace inbox
-        {:else if dialog.kind === 'promote-inbox'}
-          Promote signal to project
         {:else if dialog.kind === 'research-handoff'}
           Review Research Lab intake
         {:else if dialog.kind === 'export-bundle'}
@@ -3542,100 +3460,6 @@
           bind:value={milestoneNote}
         />
       </label>
-    {:else if dialog.kind === 'news-draft'}
-      <p>
-        <strong>Sample story:</strong>
-        <span dir="auto">{dialog.story.title}</span>
-      </p>
-      <label>
-        Destination workspace
-        <select aria-label="Destination workspace" bind:value={targetWorkspaceId}>
-          <option value="">Choose a destination workspace…</option>
-          {#each activeWorkspaces as ws (ws.workspaceId)}
-            <option value={ws.workspaceId}>{ws.name} — {ws.niche}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Draft title
-        <input aria-label="Draft title" dir="auto" bind:value={title} />
-      </label>
-      <label>
-        Draft brief
-        <textarea aria-label="Draft brief" dir="auto" rows="3" bind:value={brief}></textarea>
-      </label>
-    {:else if dialog.kind === 'save-inbox'}
-      <p>
-        <strong>Sample story:</strong>
-        <span dir="auto">{dialog.story.title}</span>
-      </p>
-      <p class="vp-dialog-hint">
-        Saves this signal by <code>(workspaceId, signalId, revision)</code> inside the chosen
-        workspace inbox with <strong>no project ID yet</strong>. Promote it later when you are ready
-        to open a Draft project.
-      </p>
-      <label>
-        Destination workspace
-        <select aria-label="Destination workspace" bind:value={targetWorkspaceId}>
-          <option value="">Choose a destination workspace…</option>
-          {#each activeWorkspaces as ws (ws.workspaceId)}
-            {@const existing = findInboxItem(inbox, ws.workspaceId, dialog.story.id)}
-            <option value={ws.workspaceId}>
-              {ws.name} — {ws.niche}{existing
-                ? existing.status === 'promoted'
-                  ? ' (already promoted)'
-                  : ' (already saved in inbox)'
-                : ''}
-            </option>
-          {/each}
-        </select>
-      </label>
-    {:else if dialog.kind === 'promote-inbox'}
-      <p>
-        <strong>Signal:</strong>
-        <code>{dialog.item.signalId}</code> · revision r{capturedRevision} ·
-        <span dir="auto">{dialog.item.title}</span>
-      </p>
-      <p class="vp-dialog-hint">
-        Confirming promotion creates one Draft project bound to
-        <code>{dialog.workspace.workspaceId}</code> and locks this signal against duplicate promotion.
-      </p>
-      <label>
-        Project title
-        <input aria-label="Project title" dir="auto" bind:value={title} />
-      </label>
-      <label>
-        Project brief
-        <textarea aria-label="Project brief" dir="auto" rows="3" bind:value={brief}></textarea>
-      </label>
-      {#if episodes !== null}
-        <label>
-          Optional Series Studio episode
-          <select aria-label="Link Series episode" bind:value={selectedEpisodeKey}>
-            <option value="">Standalone project (no episode)</option>
-            {#each availableEpisodes as ep (`${ep.seriesId}|${ep.seasonId}|${ep.episodeId}`)}
-              <option value={`${ep.seriesId}|${ep.seasonId}|${ep.episodeId}`}>
-                {ep.seriesTitle} · {ep.seasonTitle} · EP{String(ep.order).padStart(2, '0')} — {ep.episodeTitle}
-              </option>
-            {/each}
-          </select>
-        </label>
-        {#if availableEpisodes.length === 0 && reservedEpisodeCount === 0}
-          <small class="vp-dialog-hint">
-            No episodes created in this workspace yet. Leave as Standalone or create a series and
-            episodes in Series Studio first.
-          </small>
-        {:else if reservedEpisodeCount > 0}
-          <small class="vp-dialog-hint">
-            {reservedEpisodeCount} episode{reservedEpisodeCount === 1 ? '' : 's'} already linked to a
-            project (including archived or cancelled) and hidden to prevent duplicates.
-          </small>
-        {/if}
-      {:else}
-        <small class="vp-dialog-hint">
-          Series Studio episodes are unavailable for this workspace state. Leave as Standalone.
-        </small>
-      {/if}
     {:else if dialog.kind === 'research-handoff'}
       <p>
         Prepares a versioned <code>ResearchBrief</code> scoped strictly to
@@ -4062,12 +3886,6 @@
           Save details
         {:else if dialog.kind === 'add-milestone'}
           Add date
-        {:else if dialog.kind === 'news-draft'}
-          Create draft
-        {:else if dialog.kind === 'save-inbox'}
-          Save to inbox
-        {:else if dialog.kind === 'promote-inbox'}
-          Promote to draft project
         {:else if dialog.kind === 'research-handoff'}
           Send to Research Lab
         {:else if dialog.kind === 'export-bundle'}

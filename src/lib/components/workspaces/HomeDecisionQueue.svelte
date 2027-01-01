@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowRight, Calendar, ClipboardCheck, Plus, Radio, Send, X } from 'lucide-svelte';
+  import { ArrowRight, Calendar, ClipboardCheck, Radio, Send, X } from 'lucide-svelte';
   import type {
     AttentionCategory,
     HomeAttentionItem,
@@ -21,7 +21,6 @@
     onbatchacknowledge,
     onbatchsnoozetomorrow,
     onsavenote,
-    onpromotesignal,
   }: {
     items: readonly HomeAttentionItem[];
     suppressedItems: readonly HomeAttentionItem[];
@@ -35,7 +34,6 @@
     onbatchacknowledge: (selected: readonly HomeAttentionItem[]) => void;
     onbatchsnoozetomorrow: (selected: readonly HomeAttentionItem[]) => void;
     onsavenote: (item: HomeAttentionItem, label: string, note: string) => void;
-    onpromotesignal: (workspaceId: string, signalId: string) => void;
   } = $props();
 
   let categoryFilter = $state<'all' | AttentionCategory>('all');
@@ -106,7 +104,7 @@
 
 <section class="vp-panel vp-panel-body" aria-label="Unified Decision Queue">
   <div class="vp-head">
-    <h2>Decision Queue &amp; Signal Inbox</h2>
+    <h2>Decision Queue</h2>
     <span class="vp-chip tabular"
       >{filtered.length} visible · {suppressedItems.length} suppressed</span
     >
@@ -114,7 +112,7 @@
 
   <div class="dq-controls">
     <div class="vp-filter-bar" role="group" aria-label="Decision category filter">
-      {#each [{ id: 'all', label: 'All' }, { id: 'approval', label: 'Approvals' }, { id: 'release', label: 'Release / Handoff' }, { id: 'review', label: 'Reviews' }, { id: 'conflict', label: 'Conflicts' }, { id: 'permission', label: 'Permissions' }, { id: 'signal', label: 'Signals' }, { id: 'lifecycle', label: 'Lifecycle' }] as f (f.id)}
+      {#each [{ id: 'all', label: 'All' }, { id: 'approval', label: 'Approvals' }, { id: 'release', label: 'Release / Handoff' }, { id: 'review', label: 'Reviews' }, { id: 'conflict', label: 'Conflicts' }, { id: 'permission', label: 'Permissions' }, { id: 'lifecycle', label: 'Lifecycle' }] as f (f.id)}
         <button
           type="button"
           class="vp-filter-pill"
@@ -249,20 +247,10 @@
           </span>
 
           <div class="vp-actions dq-item-actions">
-            {#if item.promoteSignalId}
-              <button
-                type="button"
-                class="vp-secondary"
-                onclick={() => onpromotesignal(item.workspaceId, item.promoteSignalId!)}
-              >
-                <Plus size={14} /><span>Promote…</span>
-              </button>
-            {:else}
-              <a class="vp-secondary" href={item.href}>
-                <span>{item.actionLabel}</span>
-                <ArrowRight size={14} />
-              </a>
-            {/if}
+            <a class="vp-secondary" href={item.href}>
+              <span>{item.actionLabel}</span>
+              <ArrowRight size={14} />
+            </a>
 
             <button
               type="button"

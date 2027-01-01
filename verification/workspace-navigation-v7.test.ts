@@ -455,7 +455,7 @@ test('3-scope projection derives Global, Workspace, and Project menus cleanly wi
   });
   assert.deepEqual(
     globalNav.map((item) => item.label),
-    ['Home', 'Workspaces', 'News', 'Calendar', 'AI System', 'Settings'],
+    ['Home', 'Workspaces', 'Calendar', 'AI System', 'Settings'],
   );
   const wsGroup = globalNav.find((item) => item.id === 'workspaces')!;
   assert.ok(wsGroup.children!.some((item) => item.href === '/home?workspace=history-atlas'));

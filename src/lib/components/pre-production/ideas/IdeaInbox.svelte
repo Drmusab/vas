@@ -153,7 +153,7 @@
         {:else if scopedWorkspace}
           <p>
             {scopedWorkspace.name} starts without sample demo sources. Create an original idea on the
-            Board or save signals via News → Pre-project inbox.
+            Board or discover sources in Research Lab.
           </p>
           <a class="text-button" href={scopedWorkspace.portalHref}>Open workspace overview</a>
         {:else}

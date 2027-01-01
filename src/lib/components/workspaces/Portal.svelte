@@ -18,7 +18,6 @@
     FlaskConical,
     FolderKanban,
     Home,
-    Inbox,
     Layers,
     Lightbulb,
     LineChart,
@@ -67,7 +66,6 @@
     formatCalendarDay,
     previewForkWorkspace,
     projectStatuses,
-    sampleStories,
     resolveWorkspaceSlo,
     transitionAction,
     transitions,
@@ -80,7 +78,6 @@
     type ConnectionHealthSample,
     type HealthDimensionId,
     type MilestoneKind,
-    type NewsStory,
     type Project,
     type ProjectStatus,
     type RunHealthSample,
@@ -96,11 +93,11 @@
     type WorkspaceGoalMetric,
   } from '$lib/workspaces/catalog';
   import type { BundleConflictResolution, ProjectBundleV1 } from '$lib/workspaces/bundle';
-  import type { WorkspaceInboxItem } from '$lib/workspaces/inbox';
   import {
     DEFAULT_HOME_PREFS,
     DEFAULT_PRIORITY_WEIGHTS,
     loadHomePresentationPrefs,
+    purgeObsoleteNewsPreferences,
     resolvePriorityWeights,
     saveHomePresentationPrefs,
     type HomeMode,
@@ -155,7 +152,6 @@
   let contractBusy = $state(false);
   let contractVerification = $state<{ id: string; result: ContractVerification } | null>(null);
   let contractAmending = $state<{ id: string; revision: number } | null>(null);
-  let expandedStoryId = $state('');
   let projectStatusFilter = $state<'All' | ProjectStatus>('All');
 
   // ── Non-authoritative Home presentation preferences (validated) ──
@@ -245,7 +241,6 @@
     return buildHomeCommandCenterModel({
       priorityWeights,
       catalog: registry.data,
-      inbox: registry.inbox,
       recentProjects,
       healthReports,
       calendarSnapshot: homeCalendarSnapshot,
@@ -374,18 +369,7 @@
     showToast('Saved local follow-up note (session-only; no authority transferred).');
   }
 
-  function promoteSignalFromHome(workspaceId: string, signalId: string) {
-    const ws = findWorkspace(registry.data, workspaceId);
-    const item = registry.inboxFor(workspaceId).find((i) => i.signalId === signalId);
-    if (!ws || !item) return;
-    openPromoteInboxDialog(ws, item);
-  }
-
   function runNextAction(action: HomeNextBestAction) {
-    if (action.kind === 'signal' && action.signal) {
-      openPromoteInboxDialog(action.workspace, action.signal);
-      return;
-    }
     if (action.kind === 'create') {
       openNewProjectDialog(action.workspace);
       return;
@@ -707,10 +691,6 @@
     activeWorkspace ? calendarAgenda(registry.data, activeWorkspace.workspaceId) : [],
   );
 
-  let workspaceInbox = $derived(
-    activeWorkspace ? registry.inboxFor(activeWorkspace.workspaceId) : [],
-  );
-
   let projectResearchQuestionCount = $derived(
     activeProject
       ? research.peekReceivedQuestions(activeProject.workspaceId, activeProject.projectId)
@@ -735,8 +715,6 @@
     switch (location.kind) {
       case 'home':
         return 'Home · VAS';
-      case 'news':
-        return 'News · VAS';
       case 'agenda':
         return 'Calendar · VAS';
       case 'archive':
@@ -762,9 +740,9 @@
 
   onMount(() => {
     displayZone = resolveDeviceTimezone();
-    const prefs = loadHomePresentationPrefs(
-      typeof localStorage !== 'undefined' ? localStorage : null,
-    );
+    const storage = typeof localStorage !== 'undefined' ? localStorage : null;
+    purgeObsoleteNewsPreferences(storage);
+    const prefs = loadHomePresentationPrefs(storage);
     homeMode = prefs.homeMode;
     priorityWeights = resolvePriorityWeights(prefs);
     previousVisitIso = prefs.lastVisitIso;
@@ -786,7 +764,6 @@
     search = '';
     dialog = null;
     actionError = '';
-    expandedStoryId = '';
     projectStatusFilter = 'All';
   });
 
@@ -1021,7 +998,6 @@
     title: string;
     brief: string;
     episode?: EpisodeOption | null;
-    sourceNewsId?: string;
   }) {
     const freshEpisodes = loadWorkspaceEpisodes(session, payload.workspaceId) ?? [];
     const result = registry.dispatch(
@@ -1038,7 +1014,6 @@
               capturedTitle: payload.episode.episodeTitle,
             }
           : null,
-        sourceNewsId: payload.sourceNewsId,
       },
       freshEpisodes,
     );
@@ -1237,61 +1212,6 @@
     void navigate(appendScopeQuery('/library', ws));
   }
 
-  function openNewsDraftDialog(story: NewsStory) {
-    actionError = '';
-    dialog = { kind: 'news-draft', story };
-  }
-
-  function openSaveInboxDialog(story: NewsStory) {
-    actionError = '';
-    dialog = { kind: 'save-inbox', story };
-  }
-
-  function handleSaveInbox(workspaceId: string, story: NewsStory) {
-    const result = registry.saveStory(workspaceId, story);
-    dialog = null;
-    const ws = findWorkspace(registry.data, workspaceId);
-    showToast(
-      result.alreadySaved
-        ? `Signal is already saved in ${ws?.name ?? workspaceId} inbox (no duplicate created).`
-        : `Saved signal to ${ws?.name ?? workspaceId} inbox (no project ID yet).`,
-    );
-  }
-
-  function handleRemoveInbox(workspaceId: string, signalId: string) {
-    actionError = '';
-    try {
-      registry.removeInbox(workspaceId, signalId);
-      showToast('Removed signal from workspace inbox.');
-    } catch (err) {
-      actionError = err instanceof Error ? err.message : 'Unable to remove inbox signal.';
-    }
-  }
-
-  function openPromoteInboxDialog(workspace: Workspace, item: WorkspaceInboxItem) {
-    actionError = '';
-    episodeLoader.cancel();
-    const items = loadWorkspaceEpisodes(session, workspace.workspaceId);
-    loadedEpisodesFor = workspace.workspaceId;
-    loadedEpisodes = items;
-    dialog = { kind: 'promote-inbox', workspace, item };
-  }
-
-  function handlePromoteInbox(payload: {
-    workspaceId: string;
-    signalId: string;
-    expectedRevision: number;
-    title: string;
-    brief: string;
-    episode?: EpisodeOption | null;
-  }) {
-    const freshEpisodes = loadWorkspaceEpisodes(session, payload.workspaceId) ?? [];
-    const result = registry.promoteInbox(payload, freshEpisodes);
-    dialog = null;
-    showToast(`Promoted signal to Draft project "${result.project.title}".`);
-    void navigate(portalHref(result.project));
-  }
-
   function handleResearchHandoff(payload: {
     workspace: Workspace;
     project: Project;
@@ -1478,19 +1398,6 @@
     void navigate(portalHref(result.importedProject));
   }
 
-  function storyInboxLocations(
-    storyId: string,
-  ): { workspaceName: string; status: 'saved' | 'promoted' }[] {
-    const out: { workspaceName: string; status: 'saved' | 'promoted' }[] = [];
-    for (const entry of registry.inbox) {
-      if (entry.signalId !== storyId) continue;
-      const ws = findWorkspace(registry.data, entry.workspaceId);
-      if (!ws || ws.archived) continue;
-      out.push({ workspaceName: ws.name, status: entry.status });
-    }
-    return out;
-  }
-
   const previewModuleLinks = [
     {
       label: 'Workspace · Ideas Lab (Demo)',
@@ -1567,6 +1474,7 @@
           {archivedWorkspaces}
           {recentProjects}
           {healthReports}
+          runwayCalendarEntries={registry.runwayCalendar(undefined, displayZone)}
           {homeMode}
           acknowledgedKeys={registry.acknowledgedAlerts}
           {snoozes}
@@ -1587,7 +1495,6 @@
           onbatchacknowledge={batchAcknowledgeItems}
           onbatchsnoozetomorrow={batchSnoozeItemsTomorrow}
           onsavenote={saveFollowUpNote}
-          onpromotesignal={promoteSignalFromHome}
         />
       {:else if location.kind === 'projects'}
         <header class="vp-title-bar">
@@ -2254,79 +2161,6 @@
                   {search.trim()
                     ? 'No matching projects in this workspace.'
                     : 'No active projects yet. Create a standalone video project or link an episode.'}
-                </p>
-              {/if}
-            </section>
-
-            <section class="vp-panel vp-panel-body" aria-label="Workspace pre-project inbox">
-              <div class="vp-head">
-                <h2>Pre-project inbox</h2>
-                <span class="vp-chip">
-                  {workspaceInbox.filter((entry) => entry.status === 'saved').length} saved ·
-                  {workspaceInbox.filter((entry) => entry.status === 'promoted').length} promoted
-                </span>
-              </div>
-              <p class="vp-note" style="margin-top: 0; margin-bottom: 10px;">
-                Saved News signals stay workspace-scoped with no project ID until you explicitly
-                confirm promotion into a Draft project.
-              </p>
-              {#if workspaceInbox.length}
-                {#each workspaceInbox as item (item.signalId)}
-                  {@const promotedProject = item.promotedProjectId
-                    ? findProject(registry.data, {
-                        workspaceId: ws.workspaceId,
-                        projectId: item.promotedProjectId,
-                      })
-                    : undefined}
-                  <div class="vp-row vp-inbox-row" data-signal-id={item.signalId}>
-                    <span class="vp-grow">
-                      <strong dir="auto">{item.title}</strong>
-                      <small dir="auto">
-                        {item.sampleLabel} · {item.signalId} · r{item.revision} ·
-                        {item.status === 'promoted'
-                          ? `Promoted (${item.promotedProjectId})`
-                          : 'No project ID yet'}
-                      </small>
-                    </span>
-                    {#if item.status === 'saved'}
-                      <div class="vp-actions">
-                        <button
-                          type="button"
-                          class="vp-secondary"
-                          onclick={() => openPromoteInboxDialog(ws, item)}
-                        >
-                          <Plus size={14} />
-                          <span>Promote to project…</span>
-                        </button>
-                        <button
-                          type="button"
-                          class="vp-icon-btn"
-                          aria-label={`Remove ${item.title} from inbox`}
-                          onclick={() => handleRemoveInbox(ws.workspaceId, item.signalId)}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    {:else}
-                      <div class="vp-actions">
-                        <span class="vp-badge active">Promoted</span>
-                        {#if promotedProject && !promotedProject.archived}
-                          <a class="vp-secondary" href={portalHref(promotedProject)}>
-                            <span>Open project</span>
-                            <ArrowRight size={14} />
-                          </a>
-                        {:else}
-                          <span class="vp-chip">Archived project</span>
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                {/each}
-              {:else}
-                <p class="vp-empty">
-                  No saved signals yet. Save a story from
-                  <a class="vp-link" href={portalHref(undefined, 'news')}>News</a>
-                  to stage it here before creating a project.
                 </p>
               {/if}
             </section>
@@ -3014,81 +2848,6 @@
             </p>
           </section>
         </div>
-      {:else if location.kind === 'news'}
-        <header class="vp-title-bar">
-          <div>
-            <div class="vp-actions" style="margin-bottom: 8px;">
-              <span class="vp-chip sample">Sample news · illustrative local feed</span>
-            </div>
-            <h1>News</h1>
-            <p class="vp-sub">
-              Inspect sample stories without creating projects. Save a story to a workspace
-              pre-project inbox (no project ID yet), or convert directly into a Draft after choosing
-              the destination workspace.
-            </p>
-          </div>
-        </header>
-
-        <div class="vp-stack">
-          {#each sampleStories as story (story.id)}
-            {@const savedPlaces = storyInboxLocations(story.id)}
-            <article class="vp-story" data-story-id={story.id}>
-              <div class="vp-story-meta">
-                <span class="vp-chip sample">{story.sampleLabel}</span>
-                <span>{story.category}</span>
-                <span>·</span>
-                <time datetime={story.date}>{formatCalendarDay(story.date).full}</time>
-                {#each savedPlaces as place (`${place.workspaceName}:${place.status}`)}
-                  <span class="vp-chip" dir="auto">
-                    {place.status === 'promoted'
-                      ? `Promoted in ${place.workspaceName}`
-                      : `In ${place.workspaceName} inbox`}
-                  </span>
-                {/each}
-              </div>
-              <h2 dir="auto">{story.title}</h2>
-              <p class="vp-copy" dir="auto">{story.summary}</p>
-              {#if expandedStoryId === story.id}
-                <div class="vp-banner" style="margin: 4px 0 0;">
-                  <div>
-                    <strong>Suggested angle (preview only — no project created yet):</strong>
-                    <p class="vp-note" dir="auto" style="margin-top: 6px;">
-                      {story.suggestedTitle} — {story.suggestedBrief}
-                    </p>
-                  </div>
-                </div>
-              {/if}
-              <div class="vp-actions" style="margin-top: 4px;">
-                <button
-                  type="button"
-                  class="vp-secondary"
-                  aria-expanded={expandedStoryId === story.id}
-                  onclick={() => (expandedStoryId = expandedStoryId === story.id ? '' : story.id)}
-                >
-                  <span>{expandedStoryId === story.id ? 'Hide story notes' : 'Inspect story'}</span>
-                </button>
-                <button
-                  type="button"
-                  class="vp-secondary"
-                  disabled={activeWorkspaces.length === 0}
-                  onclick={() => openSaveInboxDialog(story)}
-                >
-                  <Inbox size={14} />
-                  <span>Save to workspace inbox…</span>
-                </button>
-                <button
-                  type="button"
-                  class="vp-primary"
-                  disabled={activeWorkspaces.length === 0}
-                  onclick={() => openNewsDraftDialog(story)}
-                >
-                  <Plus size={14} />
-                  <span>Create draft…</span>
-                </button>
-              </div>
-            </article>
-          {/each}
-        </div>
       {:else if location.kind === 'agenda'}
         <CalendarWorkbench initialDay={hydrated ? page.url.searchParams.get('day') : null} />
       {:else if location.kind === 'archive'}
@@ -3222,15 +2981,12 @@
     <PortalDialog
       {dialog}
       catalog={registry.data}
-      inbox={registry.inbox}
       episodes={currentWorkspaceEpisodes}
       onclose={() => (dialog = null)}
       oncreateworkspace={handleCreateWorkspace}
       oncreateproject={handleCreateProject}
       onupdateproject={handleUpdateProject}
       onaddmilestone={handleAddMilestone}
-      onsaveinbox={handleSaveInbox}
-      onpromoteinbox={handlePromoteInbox}
       onresearchhandoff={handleResearchHandoff}
       onimportdna={handleImportDna}
       onsaveidentity={handleSaveIdentity}

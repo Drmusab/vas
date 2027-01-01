@@ -23,6 +23,7 @@ import {
   formatHomeDate,
   loadHomePresentationPrefs,
   parseHomePresentationPrefs,
+  purgeObsoleteNewsPreferences,
   saveHomePresentationPrefs,
 } from '../src/lib/workspaces/home-preferences.ts';
 
@@ -79,6 +80,19 @@ test('HWC-01 S1: validated presentation preferences ignore corrupt data and neve
   assert.equal(loaded.a11y.calendar, 'hijri');
   assert.equal(loaded.lastVisitIso, '2026-05-10T10:00:00.000Z');
   assert.ok(formatHomeDate('2026-05-10', 'hijri').includes('2026-05-10'));
+
+  // Obsolete News preference cleanup removes only vas.news* / vas-news* keys and preserves unrelated settings
+  storage.setItem('vas.news.filters', '{"topic":"tech"}');
+  storage.setItem('vas-news-prefs', '1');
+  storage.setItem('vas.workspace-catalog.v1', '{"keep":true}');
+  storage.setItem('vas-locale-v1', 'ar');
+  const purged = purgeObsoleteNewsPreferences(storage);
+  assert.equal(purged, 2);
+  assert.equal(storage.getItem('vas.news.filters'), null);
+  assert.equal(storage.getItem('vas-news-prefs'), null);
+  assert.equal(storage.getItem('vas.workspace-catalog.v1'), '{"keep":true}');
+  assert.equal(storage.getItem('vas-locale-v1'), 'ar');
+  assert.equal(loadHomePresentationPrefs(storage).homeMode, 'review');
 });
 
 test('HWC-01 S1/S2: unified attention projection strictly scopes active workspaces, excludes demo leakage, deduplicates, and honors timezone', () => {
@@ -108,22 +122,6 @@ test('HWC-01 S1/S2: unified attention projection strictly scopes active workspac
 
   const model = buildHomeCommandCenterModel({
     catalog,
-    inbox: [
-      {
-        signalId: 'sig-1',
-        workspaceId: 'vas-workspace',
-        title: 'Tigris map angle',
-        sampleLabel: 'Sample story',
-        category: 'History',
-        date: '2026-05-02',
-        summary: 'Summary',
-        suggestedTitle: 'Suggested',
-        suggestedBrief: 'Brief',
-        status: 'saved',
-        revision: 1,
-        savedAt: '2026-05-18T08:00:00.000Z',
-      },
-    ],
     recentProjects: [],
     healthReports,
     calendarSnapshot: calSnapshot,

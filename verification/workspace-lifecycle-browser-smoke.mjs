@@ -548,108 +548,42 @@ await browserSuite(
       ),
     );
 
-    // 6. News -> inspect story (no project created) -> require destination workspace -> create draft
+    // 6. NEWS-REMOVAL-01: Verify global News is permanently removed & /home?view=news fails closed, then create a History Draft project for Research Lab handoff
     await press('Return to Home', '.vp-main');
-    await press('News', 'aside.sidebar');
-    const countBeforeNews = await evaluate(
-      `document.querySelectorAll('#navigation-workspaces a[href^="/home?workspace="]').length`,
-    );
-    await press('Inspect story', '.vp-main');
     await check(
-      'Inspecting a sample story previews angle without creating a project',
-      async () =>
-        (await shows('preview only — no project created yet', '.vp-main')) && countBeforeNews >= 3,
-    );
-    await press('Create draft…', '.vp-main');
-    await press('Create draft', 'dialog');
-    await check('News draft dialog blocks creation until destination workspace is chosen', () =>
-      shows('Choose a destination workspace', 'dialog [role="alert"]'),
-    );
-    await select('Destination workspace', 'history-atlas');
-    await press('Create draft', 'dialog');
-    await check(
-      'News draft creates a Draft project inside chosen History workspace',
-      async () => (await shows('History', 'header.topbar')) && (await shows('Draft', '.vp-main')),
-    );
-
-    // 6b. AUD-05: News -> Workspace Pre-project Inbox (no projectId) -> Confirmed idempotent Promote -> Project -> Scoped Research Lab handoff
-    await pressGlobalNav('News');
-    await evaluate(
-      `(() => {
-        const btn = [...document.querySelectorAll('article[data-story-id="news-agent-handoffs"] button')].find((b) => b.textContent.replace(/\\s+/g, ' ').trim() === 'Save to workspace inbox…');
-        if (!btn) throw Error('Missing Save to workspace inbox button');
-        btn.click();
-      })()`,
-    );
-    await delay(220);
-    await press('Save to inbox', 'dialog');
-    await check('Workspace inbox dialog requires a destination workspace before saving', () =>
-      shows('Choose a destination workspace', 'dialog [role="alert"]'),
-    );
-    await select('Destination workspace', 'history-atlas');
-    await press('Save to inbox', 'dialog');
-    await check(
-      'Saving News signal to History inbox records badge without creating a project yet',
+      'Global sidebar excludes removed News entry and centers on Workspaces & Calendar',
       () =>
         evaluate(
-          `document.querySelector('article[data-story-id="news-agent-handoffs"]')?.innerText.includes('In History inbox')
-            && document.querySelector('.vp-toast')?.innerText.includes('no project ID yet')`,
+          `![...document.querySelectorAll('aside.sidebar a, aside.sidebar button')].some((el) => el.textContent.trim() === 'News')
+          && !document.querySelector('aside.sidebar a[href="/home?view=news"]')`,
         ),
     );
-
-    // Saving the same signal into History a second time stays idempotent
-    await evaluate(
-      `(() => {
-        const btn = [...document.querySelectorAll('article[data-story-id="news-agent-handoffs"] button')].find((b) => b.textContent.replace(/\\s+/g, ' ').trim() === 'Save to workspace inbox…');
-        if (!btn) throw Error('Missing repeat Save to workspace inbox button');
-        btn.click();
-      })()`,
+    await navigate('/home?view=news');
+    await waitForSelector('.vp-invalid-card');
+    await check('Removed /home?view=news route fails closed cleanly as unavailable', () =>
+      shows('Destination unavailable', '.vp-invalid-card'),
     );
-    await delay(220);
-    await select('Destination workspace', 'history-atlas');
-    await press('Save to inbox', 'dialog');
-    await check('Repeat inbox save in same workspace is idempotent with no duplicate created', () =>
-      shows('already saved', '.vp-toast'),
-    );
+    await press('Return to Home', '.vp-main');
 
-    // Open History workspace: verify Pre-project inbox shows saved signal with no project ID and Projects list does not have it yet
+    // Open History workspace, verify removed Pre-project inbox panel is gone, and create a Draft project for Research Lab handoff
     await switchWorkspace('History');
-    await check(
-      'History Pre-project inbox lists saved signal with no project ID and no premature project',
-      () =>
-        evaluate(
-          `document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('news-agent-handoffs')
-            && document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('No project ID yet')
-            && !document.querySelector('[aria-label="Workspace projects"]')?.innerText.includes('Editorial Checkpoints Research Cut')`,
-        ),
+    await check('Workspace overview excludes removed News pre-project inbox panel', () =>
+      evaluate(`!document.querySelector('[aria-label="Workspace pre-project inbox"]')`),
     );
-
-    // Explicitly promote inbox signal into a Draft project
-    await press('Promote to project…', '[aria-label="Workspace pre-project inbox"]');
+    await press('New project', '.vp-main');
     await input('Project title', 'Editorial Checkpoints Research Cut');
-    await press('Promote to draft project', 'dialog');
+    await input(
+      'Project brief',
+      'Explainer breaking down concrete review checkpoints that separate draft proposals from canonical creative decisions.',
+    );
+    await press('Create draft project', 'dialog');
     await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
     await check(
-      'Confirmed promotion creates a Draft project in History with sourceSignalId provenance',
+      'Draft project created inside History opens cleanly for Research Lab handoff',
       async () =>
         (await shows('Editorial Checkpoints Research Cut', '.vp-main')) &&
-        (await shows('Promoted signal · news-agent-handoffs', '.vp-main')) &&
         (await shows('Draft', '.vp-main')),
     );
-
-    // Return to History workspace: verify inbox item is locked as Promoted (no duplicate Promote CTA) and links to the project
-    await switchWorkspace('History');
-    await check(
-      'Promoted inbox item locks against duplicate promotion and exposes Open project link',
-      () =>
-        evaluate(
-          `document.querySelector('[aria-label="Workspace pre-project inbox"]')?.innerText.includes('0 saved · 1 promoted')
-            && ![...document.querySelectorAll('[aria-label="Workspace pre-project inbox"] button')].some((b) => b.textContent.includes('Promote to project'))
-            && !![...document.querySelectorAll('[aria-label="Workspace pre-project inbox"] a')].find((a) => a.textContent.replace(/\\s+/g, ' ').trim() === 'Open project')`,
-        ),
-    );
-    await press('Open project', '[aria-label="Workspace pre-project inbox"]');
-    await waitForSelector('.vp[data-hydrated="true"][data-portal-view="project"]');
 
     // Exercise Research Lab intake approval and reviewer gates from Project Overview
     await press('Review Research intake…', '.vp-main');

@@ -1,5 +1,17 @@
 import type { Idea, ResearchBrief, SeriesProposal } from '../types/ideas';
 import { ref } from '../types/production.ts';
+import type { Project } from '../workspaces/catalog.ts';
+
+export interface ProjectResearchBriefInput {
+  project: Project;
+  workspaceName: string;
+  premise: string;
+  audience: string;
+  angle: string;
+  editorialApproval: 'pending' | 'approved';
+  sourceRefs?: readonly string[];
+  constraints?: readonly string[];
+}
 
 /** Local payload preparation only. Consumers must review and perform the actual handoff. */
 export function prepareResearchBrief(idea: Idea): ResearchBrief {
@@ -28,6 +40,59 @@ export function prepareResearchBrief(idea: Idea): ResearchBrief {
     constraints: [...idea.constraints],
     reviewStatus: idea.editorialApproval === 'approved' ? 'approved' : 'draft',
   };
+}
+
+/**
+ * Prepares a versioned ResearchBrief for a scoped (workspaceId, projectId) project
+ * by delegating to the canonical Ideas handoff contract (prepareResearchBrief).
+ * Preserves editorialApproval, revision pinning, and sameScope validation without weakening Research gates.
+ */
+export function prepareProjectResearchBrief(input: ProjectResearchBriefInput): ResearchBrief {
+  const premise = input.premise.trim() || input.project.brief.trim();
+  const audience = input.audience.trim() || `${input.workspaceName} audience`;
+  const angle = input.angle.trim() || input.project.title;
+  const ideaId = input.project.sourceIdeaId
+    ? `idea-${input.project.sourceIdeaId}`
+    : input.project.sourceSignalId
+      ? `signal-${input.project.sourceSignalId}`
+      : `project-${input.project.projectId}`;
+
+  const syntheticIdea: Idea = {
+    workspaceId: input.project.workspaceId,
+    projectId: input.project.projectId,
+    revision: input.project.revision,
+    sourceRefs: [
+      ...(input.sourceRefs ?? (input.project.sourceNewsId ? [input.project.sourceNewsId] : [])),
+    ],
+    clusterIds: [],
+    constraints: [
+      ...(input.constraints ?? [
+        'Session-only workspace handoff; verify sources independently in Research Lab.',
+      ]),
+    ],
+    editorialApproval: input.editorialApproval,
+    history: [],
+    id: ideaId,
+    title: input.project.title,
+    description: premise,
+    status: input.editorialApproval === 'approved' ? 'ready' : 'candidate',
+    phase: input.editorialApproval === 'approved' ? 'approval' : 'development',
+    cluster: input.workspaceName,
+    priority: 'Medium',
+    tags: input.project.sourceIdeaId ? ['promoted-idea'] : ['project-brief'],
+    image: 0,
+    impact: 70,
+    saved: true,
+    audience,
+    hook: angle,
+    outcome: premise || input.project.title,
+    duration: '8 min',
+    shots: 0,
+    sourceId: input.project.sourceNewsId,
+    notes: input.project.brief,
+  };
+
+  return prepareResearchBrief(syntheticIdea);
 }
 
 export function prepareSeriesProposal(seed: Idea, candidates: Idea[]): SeriesProposal {

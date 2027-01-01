@@ -38,11 +38,10 @@ import {
   type WorkspaceHealthReport,
 } from './catalog.ts';
 import { DEFAULT_PRIORITY_WEIGHTS, type HomePriorityWeights } from './home-preferences.ts';
-import type { WorkspaceInboxItem } from './inbox.ts';
 import { portalHref } from './navigation.ts';
 
 export type AttentionCategory =
-  'approval' | 'review' | 'conflict' | 'permission' | 'release' | 'signal' | 'lifecycle';
+  'approval' | 'review' | 'conflict' | 'permission' | 'release' | 'lifecycle';
 
 export type AttentionSeverity = 'critical' | 'warning' | 'info';
 
@@ -87,8 +86,6 @@ export interface HomeAttentionItem {
   readonly dueDay: string | null;
   readonly actionLabel: string;
   readonly href: string;
-  /** Optional promote-signal payload so Review/Focus can invoke the canonical promote dialog. */
-  readonly promoteSignalId?: string;
 }
 
 export interface HomeSnoozeEntry {
@@ -225,13 +222,12 @@ export interface HomePriorityFactors {
 export interface HomeNextBestAction {
   readonly workspace: Workspace;
   readonly attentionId: string | null;
-  readonly kind: 'blocker' | 'approval' | 'overdue' | 'signal' | 'draft' | 'create' | 'open';
+  readonly kind: 'blocker' | 'approval' | 'overdue' | 'draft' | 'create' | 'open';
   readonly severity: AttentionSeverity;
   readonly label: string;
   readonly reason: string;
   readonly href: string;
   readonly projectRef?: { readonly workspaceId: string; readonly projectId: string };
-  readonly signal?: WorkspaceInboxItem;
   readonly isHardBlocker: boolean;
   readonly priorityScore: number;
   readonly priorityFactors: HomePriorityFactors;
@@ -272,7 +268,6 @@ export interface HomeWeeklyDigest {
 
 export interface HomeCommandCenterInput {
   readonly catalog: CatalogState;
-  readonly inbox: readonly WorkspaceInboxItem[];
   readonly recentProjects: readonly { readonly workspace: Workspace; readonly project: Project }[];
   readonly healthReports: ReadonlyMap<string, WorkspaceHealthReport>;
   readonly calendarSnapshot: CalendarReadSnapshot;
@@ -412,7 +407,6 @@ const KIND_IMPACT_BASE: Record<HomeNextBestAction['kind'], number> = {
   blocker: 1,
   approval: 0.85,
   overdue: 0.8,
-  signal: 0.6,
   draft: 0.45,
   create: 0.3,
   open: 0.3,
@@ -1017,40 +1011,7 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
     });
   }
 
-  // 3g) Saved News Inbox Signals awaiting one-time promotion
-  for (const entry of input.inbox) {
-    if (entry.status !== 'saved') continue;
-    const ws = activeWsMap.get(entry.workspaceId);
-    if (!ws) continue;
-    addAttention({
-      id: `signal:${ws.workspaceId}:${entry.signalId}`,
-      sourceOwner: 'Workspaces',
-      sourceEntityId: entry.signalId,
-      sourceRevision: entry.revision,
-      workspaceId: ws.workspaceId,
-      workspaceName: ws.name,
-      projectId: null,
-      projectTitle: null,
-      category: 'signal',
-      severity: 'info',
-      isSignal: true,
-      isHardBlocker: false,
-      title: entry.title,
-      detail: `${ws.name} · ${entry.signalId} · r${entry.revision} (no project ID yet)`,
-      reason: 'Saved signal staged in pre-project inbox awaiting explicit promotion',
-      provenance: 'canonical-catalog',
-      observedAtIso: null,
-      ageHours: null,
-      slaHours: null,
-      slaBreached: false,
-      dueDay: null,
-      actionLabel: 'Promote to Draft',
-      href: portalHref(ws),
-      promoteSignalId: entry.signalId,
-    });
-  }
-
-  // 3h) Remaining Health Doctor findings (deduplicated against overdue milestones & approvals already surfaced)
+  // 3g) Remaining Health Doctor findings (deduplicated against overdue milestones & approvals already surfaced)
   for (const finding of doctorFindings) {
     if (
       finding.dimension === 'overdue' &&
@@ -1266,11 +1227,6 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
     for (const wsAttention of visibleAttentionItems.filter(
       (i) => i.workspaceId === ws.workspaceId && i.isSignal,
     )) {
-      const signalMatch = wsAttention.promoteSignalId
-        ? input.inbox.find(
-            (x) => x.workspaceId === ws.workspaceId && x.signalId === wsAttention.promoteSignalId,
-          )
-        : undefined;
       candidates.push(
         scoreCandidate(
           {
@@ -1280,9 +1236,7 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
               ? 'blocker'
               : wsAttention.category === 'approval'
                 ? 'approval'
-                : wsAttention.category === 'signal'
-                  ? 'signal'
-                  : 'overdue',
+                : 'overdue',
             severity: wsAttention.severity,
             label: wsAttention.title,
             reason: wsAttention.reason,
@@ -1290,7 +1244,6 @@ export function buildHomeCommandCenterModel(input: HomeCommandCenterInput): Home
             ...(wsAttention.projectId
               ? { projectRef: { workspaceId: ws.workspaceId, projectId: wsAttention.projectId } }
               : {}),
-            ...(signalMatch ? { signal: signalMatch } : {}),
           },
           wsAttention,
         ),

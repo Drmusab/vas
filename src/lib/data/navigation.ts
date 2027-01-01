@@ -141,7 +141,6 @@ export const arNavLabels: Readonly<Record<string, string>> = {
 
   // Canonical route paths & view-qualified paths (all 67 canonical destinations + scope routes)
   '/home': 'الرئيسية',
-  '/home?view=news': 'الأخبار',
   '/home?view=archive': 'الأرشيف',
   '/home?new=workspace': 'مساحة عمل جديدة',
   '/home?view=projects': 'المشاريع',
@@ -259,7 +258,6 @@ export const UI_MESSAGES = {
   'shell.projectOverview': { en: 'Project Overview', ar: 'نظرة عامة على المشروع' },
   'shell.overview': { en: 'Overview', ar: 'نظرة عامة' },
   'shell.projects': { en: 'Projects', ar: 'المشاريع' },
-  'shell.news': { en: 'News', ar: 'الأخبار' },
   'shell.calendar': { en: 'Calendar', ar: 'التقويم' },
   'shell.archive': { en: 'Archive', ar: 'الأرشيف' },
   'shell.newWorkspace': { en: 'New workspace', ar: 'مساحة عمل جديدة' },
@@ -683,7 +681,6 @@ const arUiFallback: Readonly<Record<string, string>> = {
   Overview: 'نظرة عامة',
   Projects: 'المشاريع',
   'Project Overview': 'نظرة عامة على المشروع',
-  News: 'الأخبار',
   Archive: 'الأرشيف',
   'New workspace': 'مساحة عمل جديدة',
   Workspace: 'مساحة العمل',
@@ -1317,7 +1314,6 @@ export function navigationForScope(
         ],
         { defaultExpanded: true, scope: 'global' },
       ),
-      route('News', '/home?view=news', 'web', { scope: 'global' }),
       route('Calendar', '/calendar', 'calendar', { scope: 'global' }),
       cloneWithScope(canonicalGroup('ai-system')),
       route('Settings', '/settings', 'settings', { scope: 'global' }),

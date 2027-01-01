@@ -51,3 +51,9 @@ Legacy Series Studio URLs render [LegacySeriesRedirect.svelte](../src/lib/compon
 - Retained the established V4 Pre-Production sequence (`Transcript` before `Story Intelligence`, followed by `Script`) to preserve chronological pipeline alignment and existing V4 regression expectations.
 - Legacy client-side query/hash-preserving redirects require JavaScript after hydration; a static fallback link is rendered in the prerendered HTML.
 - `Library` and `Media Intelligence` remain navigation shells (`WorkspacePlaceholder.svelte`) with frontend-only fixtures; no media-processing pipelines or backend services were added.
+
+## Global scope update (`NEWS-REMOVAL-01` · 2026-12-31)
+
+- Permanently removed the global `News` route (`/home?view=news`) and navigation item. Global scope navigation now centers on **Workspaces** and **Calendar**: `Home`, `Workspaces` (active workspaces, `Archive`, `New workspace`), `Calendar`, `AI System`, and `Settings`.
+- Visiting `/home?view=news` resolves cleanly to `Destination unavailable`.
+- Preserved `/pre-production/research/news-desk` solely as a legacy Research Lab Discovery alias (`resolveCanonicalPathname('/pre-production/research/news-desk') === '/pre-production/research/discovery'`).

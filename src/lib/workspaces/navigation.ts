@@ -14,11 +14,10 @@ import {
   type WorkspaceRef,
 } from './catalog.ts';
 
-export type PortalViewParam = 'news' | 'agenda' | 'archive' | 'projects' | 'script';
+export type PortalViewParam = 'agenda' | 'archive' | 'projects' | 'script';
 
 export type PortalLocation =
   | { kind: 'home' }
-  | { kind: 'news' }
   | { kind: 'agenda' }
   | { kind: 'archive' }
   | { kind: 'projects' }
@@ -121,7 +120,7 @@ export function resolvePortalLocation(
   if (rawView !== null && !view) {
     return invalid('Destination unavailable', 'The view parameter in this URL is empty.');
   }
-  if (view && !['news', 'agenda', 'archive', 'projects', 'script'].includes(view)) {
+  if (view && !['agenda', 'archive', 'projects', 'script'].includes(view)) {
     return invalid(
       'Destination unavailable',
       `Unknown workspace view "${view}". Open Home to choose an available destination.`,
@@ -206,7 +205,6 @@ export function resolvePortalLocation(
   if (!view) {
     return defaultView === 'agenda' ? { kind: 'agenda' } : { kind: 'home' };
   }
-  if (view === 'news') return { kind: 'news' };
   if (view === 'agenda') return { kind: 'agenda' };
   if (view === 'archive') return { kind: 'archive' };
   if (view === 'projects') return { kind: 'projects' };

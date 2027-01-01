@@ -639,22 +639,12 @@ export interface Project extends ProjectRef {
   revision: number;
   milestones: MilestoneTarget[];
   origin: EpisodeOrigin | null;
+  /** Legacy provenance ID retained read-only for stored catalog & ProjectBundleV1 compatibility. */
   sourceNewsId?: string;
-  /** Stable inbox signal ID used to block duplicate promotions inside the same workspace. */
+  /** Legacy provenance ID retained read-only for stored catalog & ProjectBundleV1 compatibility. */
   sourceSignalId?: string;
   /** Stable Ideas Lab idea ID used to block duplicate promotions inside the same workspace. */
   sourceIdeaId?: string;
-}
-
-export interface NewsStory {
-  id: string;
-  sampleLabel: 'Sample story';
-  category: string;
-  date: string;
-  title: string;
-  summary: string;
-  suggestedTitle: string;
-  suggestedBrief: string;
 }
 
 export interface AgendaEntry {
@@ -2916,7 +2906,7 @@ export function previewForkWorkspace(
     'Signed workspace contracts, signatures, and contract audit history',
     'Completed/Active execution statuses, Calendar windows, and Publishing receipts/authorizations',
     'Connected channel bindings, credentials, AI grants/runs, and private cross-scope memory',
-    'Series episode reservations, News signal promotions, and archived projects',
+    'Series episode reservations and archived projects',
   ];
   return {
     sourceWorkspaceId: source.workspaceId,
@@ -3365,45 +3355,6 @@ export function parseWorkspaceDna(
     },
   };
 }
-export const sampleStories: readonly NewsStory[] = [
-  {
-    id: 'news-baghdad-maps',
-    sampleLabel: 'Sample story',
-    category: 'Urban History · Sample',
-    date: '2026-05-02',
-    title: 'Digitized 19th-century Tigris river maps show how Baghdad shifted around flood canals',
-    summary:
-      'An archival cartography release compares three historical surveys of Baghdad bridges, market quarters, and seasonal bends in the Tigris.',
-    suggestedTitle: 'بغداد عبر الخرائط — كيف غيّر دجلة شكل المدينة',
-    suggestedBrief:
-      'Visual essay comparing archival maps of Baghdad with modern districts to explain how bridges and flood canals shaped urban growth.',
-  },
-  {
-    id: 'news-ct-protocols',
-    sampleLabel: 'Sample story',
-    category: 'Clinical Education · Sample',
-    date: '2026-05-04',
-    title:
-      'Updated resident checklists emphasize structured lung-window review before vascular cuts',
-    summary:
-      'A clinical teaching note summarizes common first-year chest CT scan reading errors and recommends a repeatable four-zone sequence.',
-    suggestedTitle: 'Structured Chest CT Review Sequence for Residents',
-    suggestedBrief:
-      'Short teaching video walking through a four-zone chest CT checklist and highlighting two frequent windowing pitfalls.',
-  },
-  {
-    id: 'news-agent-handoffs',
-    sampleLabel: 'Sample story',
-    category: 'AI Production · Sample',
-    date: '2026-05-06',
-    title: 'Editorial teams report lower revision churn when automated summaries stay read-only',
-    summary:
-      'Production retrospectives highlight that keeping human sign-off separate from draft suggestions prevents silent drift across episodes.',
-    suggestedTitle: 'Why Read-Only AI Drafts Cut Editorial Rework',
-    suggestedBrief:
-      'Explainer breaking down concrete review checkpoints that separate draft proposals from canonical creative decisions.',
-  },
-] as const;
 
 export function seedCatalog(): CatalogState {
   return {

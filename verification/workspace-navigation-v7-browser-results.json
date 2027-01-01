@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-30T03:39:02.895Z",
+  "checkedAt": "2026-12-31T19:56:23.470Z",
   "method": "Isolated headless Chrome over loopback against production build",
   "checks": [
     {
@@ -7,7 +7,7 @@
       "passed": true
     },
     {
-      "name": "Global scope switcher reveals Home, Workspaces, News, Calendar, AI System, Settings",
+      "name": "Global scope switcher reveals Home, Workspaces, Calendar, AI System, Settings (without News)",
       "passed": true
     },
     {
